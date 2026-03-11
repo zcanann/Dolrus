@@ -6,7 +6,7 @@ These are runbooks that an agent can be directed to work on for a specific run.
 
 ### EXECUTION RUNBOOK
 - Continue porting the Dolphin C++ code over to Rust, bearing in mind that this is not a 1:1 port but instead porting to our architecture.
-- Review a couple previous session logs to get an idea of where we should begin.
+- Review the two most recent session logs to get an idea of where we should begin.
 - At the end of a session, write to session_logs/yyyy-mm-dd-HH-MM-SS.txt.txt
 
 ### CONTROLLED BURN RUNBOOK
