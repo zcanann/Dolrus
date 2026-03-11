@@ -24,6 +24,8 @@ This could include custom front ends, or exposing Dolrus to an AI agent to autom
 ### Stable in Unstable Conditions
 Dolrus aims to be stable even in unexpected situations. Rogue game code, graphics commands, etc. that often crash Dolphin are expected to be handled gracefully and safely. Rust can be both fast and safe, and we aim to prove it, even while emulating a console.
 
+It may be viable to do a much safer form of JIT that does not involve executing raw instructions (which is a major source of Dolphin instability when memory glitches occur in games). This is viable today simply due to PCs being faster, and Rust having zero-cost abstractions to run substantially faster as well. The necessity for unsafe low-level optimizations may be unecessary.
+
 ## Building
 
 ### Building Dolrus
