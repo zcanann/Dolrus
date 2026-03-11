@@ -24,7 +24,11 @@ This could include custom front ends, or exposing Dolrus to an AI agent to autom
 ### Stable in Unstable Conditions
 Dolrus aims to be stable even in unexpected situations. Rogue game code, graphics commands, etc. that often crash Dolphin are expected to be handled gracefully and safely. Rust can be both fast and safe, and we aim to prove it, even while emulating a console.
 
-It may be viable to do a much safer form of JIT that does not involve executing raw instructions (which is a major source of Dolphin instability when memory glitches occur in games). This is viable today simply due to PCs being faster, and Rust having zero-cost abstractions to run substantially faster as well. The necessity for unsafe low-level optimizations may be unecessary.
+Interpreter-only instead of JIT may be viable today simply due to PCs being faster, and Rust having zero-cost abstractions. Given that CPUs are at least 40x faster today on most devices, an interpreter may suffice in all cases, avoiding the pitfalls of JITing brittle assembly that can crash the entire emulator.
+
+If we profile our interpreter once it is mature and discover that it cannot overcome throughput obstacles, then we can start thinking about doing JIT. Even then, we would prefer something like Cranelift to avoid JIT to native ASM that is brittle and can bring down the entire emulator, especially if memory glitches are used in the game to create instability. We should be able to gracefully emulate instability.
+
+However, avoiding this altogether would substantially cut down on code complexity, cache coherence, a major source of emulation bugs, etc.
 
 ## Building
 
@@ -96,13 +100,13 @@ dolrus/
 |   |   |   | -- powerpc/
 |   |   |   |   |-- emulation-powerpc-core/               # PPC ISA surface, registers, exceptions, special-purpose regs, decoder interfaces.
 |   |   |   |   |-- emulation-powerpc-interpreter/        # Shared interpreter engine for Gekko/Broadway.
-|   |   |   |   |-- emulation-powerpc-jit/                # PPC dynarec/JIT backend.
+|   |   |   |   |-- emulation-powerpc-jit/                # [DO NOT CREATE UNTIL WE DEEM IT NECESSARY] PPC Cranelift JIT backend.
 |   |   |   |   |-- emulation-powerpc-gekko/              # GameCube CPU-specific behavior.
 |   |   |   |   `-- emulation-powerpc-broadway/           # Wii CPU-specific behavior.
 |   |   |   `-- arm/
 |   |   |       |-- emulation-arm-core/                   # ARM/Thumb ISA, registers, exceptions, decoder interfaces.
 |   |   |       |-- emulation-arm-interpreter/            # Shared interpreter engine for ARM7/9 variants.
-|   |   |       |-- emulation-arm-jit/                    # ARM dynarec/JIT backend.
+|   |   |       |-- emulation-arm-jit/                    # [DO NOT CREATE UNTIL WE DEEM IT NECESSARY] ARM Cranelift JIT backend.
 |   |   |       |-- emulation-arm-arm7tdmi/               # GBA-specific behavior (e.g., pipeline quirks, coprocessors).
 |   |   |       `-- emulation-arm-arm926ejs/              # Wii Starlet-specific.
 |   |   |
@@ -111,7 +115,7 @@ dolrus/
 |   |   |   |-- emulation-gamecube-board/       # Composition of chips/devices/buses that form the motherboard.
 |   |   |   |-- emulation-gamecube-memory/      # Bus, address map, MMIO routing, memory snapshots.
 |   |   |   |-- emulation-gamecube-cpu/         # PPC decode/execute/JIT boundary (interpreter first).
-|   |   |   |-- emulation-gamecube-audio/       # DSP core and ucode handling boundary.
+|   |   |   |-- emulation-gamecube-audio/       # DSP core and ucode handling boundary, not to be confused with the audio interface.
 |   |   |   |-- emulation-gamecube-gpu/         # Flipper model: GP FIFO, CP, XF, TEV command semantics.
 |   |   |   |-- emulation-gamecube-io/
 |   |   |   |   |-- emulation-gamecube-io-serial-interface/    # Serial interface (si) for controller-port communication for the 4 controller ports.
