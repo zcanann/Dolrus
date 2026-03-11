@@ -106,6 +106,7 @@ dolrus/
 |   |   |
 |   |   |-- gamecube/
 |   |   |   |-- emulation-gamecube-machine/     # Console lifecycle, scheduler, reset/boot orchestration.
+|   |   |   |-- emulation-gamecube-board/       # Composition of chips/devices/buses that form the motherboard.
 |   |   |   |-- emulation-gamecube-memory/      # Bus, address map, MMIO routing, memory snapshots.
 |   |   |   |-- emulation-gamecube-cpu/         # PPC decode/execute/JIT boundary (interpreter first).
 |   |   |   |-- emulation-gamecube-audio/       # DSP core and ucode handling boundary.
@@ -118,6 +119,7 @@ dolrus/
 |   |   |   |   |-- emulation-gamecube-io-video-interface/     # Video interface (vi) for video output.
 |   |   |   |   |-- emulation-gamecube-io-audio-interface/     # Audio interface (ai) for audio output
 |   |   |   `-- emulation-gamecube-loader/      # Disc formats, filesystem view, apploader/boot metadata.
+|   |   |
 |   |   |-- wii/                                # Wii console, which can be considered an extension of the gamecube console, and may leverage gamecube internals.
 |   |   |   |-- emulation-wii-machine/          # Wii lifecycle as extension of GC machine shape.
 |   |   |   |-- emulation-wii-board/            # Hollywood-era motherboard assembly; composes/inherits GC-derived pieces.
@@ -137,16 +139,15 @@ dolrus/
 |   |   |   `-- emulation-wii-state/            # Wii-specific savestate sections and migration glue.
 |   |   |
 |   |   |-- gba/
-|   |   |   |-- emulation-gba-machine/
-|   |   |   |-- emulation-gba-board/
-|   |   |   |-- emulation-gba-memory/
-|   |   |   |-- emulation-gba-cpu/
-|   |   |   |-- emulation-gba-audio/
-|   |   |   |-- emulation-gba-gpu/
-|   |   |   |-- emulation-gba-timers/
-|   |   |   |-- emulation-gba-io/
-|   |   |   |-- emulation-gba-loader/
-|   |   |   `-- emulation-gba-state/
+|   |   |   |-- emulation-gba-machine/          # Handheld lifecycle, scheduler, reset/boot orchestration.
+|   |   |   |-- emulation-gba-board/            # Composition of chips/devices/buses that form the motherboard.
+|   |   |   |-- emulation-gba-memory/           # Bus, address map...
+|   |   |   |-- emulation-gba-cpu/              # arm7tdmi decode/execute/JIT boundary (interpreter first).
+|   |   |   |-- emulation-gba-audio/            # 
+|   |   |   |-- emulation-gba-gpu/              # 
+|   |   |   |-- emulation-gba-timers/           # 
+|   |   |   |-- emulation-gba-io/               # 
+|   |   |   `-- emulation-gba-state/            # 
 |   |   |   `-- emulation-gba-loader/           # Catridge format, app-loader, booting.
 |   |   `-- gba-link-cable/
 |   |       `-- emulation-gba-link-cable/       # Shared logic for gba link cable data transfer.
@@ -155,11 +156,14 @@ dolrus/
 |   |-- runtime/
 |   |   |-- runtime-events/                     # Unified event bus (memory watches, TAS rule triggers, debugger hooks, AI introspection)
 |   |   |-- runtime-control/                    # Pause, frame-advance, reset, TAS branching orchestration
+|   |   |-- runtime-debugger/                   # Breakpoints/watchpoints, tracing, event log, symbol loading, memory/register inspection, etc.
 |   |   |-- runtime-input/                      # Abstract bridge (platform-input + TAS rules + Wiimote)
-|   |   |-- runtime-serialization/              # Prost schemas + migration adapters (runtime-snapshot/ now depends on this)
+|   |   |-- runtime-media/                      # Media management for TAS movies.
+|   |   |-- runtime-profiler/                   # Profiler hooks and utilities.
 |   |   |-- runtime-rendering/                  # Emulator-side frame production.
-|   |   |-- runtime-debugger/                   # Breakpoints/watchpoints, tracing, event log, profiler hooks, symbol loading, memory/register inspection, etc.
+|   |   |-- runtime-serialization/              # Prost schemas + migration adapters (runtime-snapshot/ now depends on this)
 |   |   |-- runtime-snapshot/                   # Save/load format, rewind chunks, migration/version adapters.
+|   |   |-- runtime-symbols/                    # Symbol store.
 |   |   `-- runtime-tas/                        # Movie input log, TAS tree, rule/state-machine execution.
 |   |
 |   | [PLATFORM LAYER]
@@ -185,6 +189,7 @@ dolrus/
 |   |-- testing-fixtures/                       # ROMs, BIOS test inputs, controller scripts, synthetic traces.
 |   |-- testing-determinism/                    # Replay, rollback, rewind, lockstep determinism checks.
 |   |-- testing-compatibility/
+|   |-- testing-hardware-timing/
 |   |-- testing-integration/                    # End-to-end console boot, save/load, TAS, GBA link scenarios.
 |   `-- testing-performance/
 `-- docs/
