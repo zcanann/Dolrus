@@ -84,7 +84,7 @@ dolrus/
 |   |-- common/                                                # Cross-layer foundations, imported by all other layers.
 |   |   |-- common-types/                                      # Universal structs/enums (e.g., timestamps, IDs, vectors) not tied to a specific domain.
 |   |   |-- common-errors/                                     # Centralized error enums and handling traits to enforce no-unwrap policies uniformly.
-|   |   `-- common-logging/                                    # Log macro wrappers and filters, ensuring consistent output for Dolphin cross-referencing.
+|   |   |-- common-logging/                                    # Log macro wrappers and filters, ensuring consistent output for Dolphin cross-referencing.
 |   |   `-- common-determinism/                                # Moved/expanded from emulation-common-determinism/ for broader use (e.g., in runtime-snapshot/ or testing/).
 |   |
 |   | [EMULATION LAYER]
@@ -102,11 +102,16 @@ dolrus/
 |   |   |   |-- emulation-common-scheduler/                    # Event queues, clock domains, tick coordination, determinism hooks.
 |   |   |   |-- emulation-common-serialization/                # Prost-facing helpers for core/device state, version tags, migration glue.
 |   |   |   |-- emulation-common-loader/                       # Shared boot image / metadata abstractions, not console-specific parsing.
-|   |   |   `-- emulation-common-peripherals/
-|   |   |       |-- emulation-peripherals-common/              # Shared traits for device attachment, detachment, power states, and hot-swap events.
-|   |   |       |-- emulation-peripherals-memory-card/         # GC/Wii memcard models, save data hooks.
-|   |   |       |-- emulation-peripherals-gamepad/             # Standard gamepad, input mapping abstractions.
-|   |   |       `-- emulation-peripherals-link/                # Expanded from gba-link-cable/ for multi-device cabling graphs.
+|   |   |   |-- emulation-common-peripherals/
+|   |   |   |   |-- emulation-peripherals-common/              # Shared traits for device attachment, detachment, power states, and hot-swap events.
+|   |   |   |   |-- emulation-peripherals-memory-card/         # GC/Wii memcard models, save data hooks.
+|   |   |   |   |-- emulation-peripherals-gamepad/             # Standard gamepad, input mapping abstractions.
+|   |   |   |   `-- emulation-peripherals-link/                # Expanded from gba-link-cable/ for multi-device cabling graphs.
+|   |   |   `-- emulation-interconnects/
+|   |   |       |-- emulation-interconnects-common/            # Shared traits for graphs, attachment events.
+|   |   |       |-- emulation-interconnects-link-cable/        # Gameboy advance link cable.
+|   |   |       |-- emulation-interconnects-bluetooth/         # Wii-specific bluetooth connection.
+|   |   |       `-- emulation-interconnects-usb/               # Placeholder for expansions.
 |   |   |
 |   |   |-- emulation-powerpc/
 |   |   |   |-- emulation-powerpc-core/                        # PPC ISA surface, registers, exceptions, special-purpose regs, decoder interfaces.
@@ -116,11 +121,11 @@ dolrus/
 |   |   |   `-- emulation-powerpc-broadway/                    # Wii CPU-specific behavior.
 |   |   |
 |   |   |-- emulation-arm/
-|   |   |       |-- emulation-arm-core/                        # ARM/Thumb ISA, registers, exceptions, decoder interfaces.
-|   |   |       |-- emulation-arm-interpreter/                 # Shared interpreter engine for ARM7/9 variants.
-|   |   |       |-- emulation-arm-jit/                         # [DO NOT CREATE UNTIL WE DEEM IT NECESSARY] ARM Cranelift JIT backend.
-|   |   |       |-- emulation-arm-arm7tdmi/                    # GBA-specific behavior (e.g., pipeline quirks, coprocessors).
-|   |   |       `-- emulation-arm-arm926ejs/                   # Wii Starlet-specific.
+|   |   |   |-- emulation-arm-core/                        # ARM/Thumb ISA, registers, exceptions, decoder interfaces.
+|   |   |   |-- emulation-arm-interpreter/                 # Shared interpreter engine for ARM7/9 variants.
+|   |   |   |-- emulation-arm-jit/                         # [DO NOT CREATE UNTIL WE DEEM IT NECESSARY] ARM Cranelift JIT backend.
+|   |   |   |-- emulation-arm-arm7tdmi/                    # GBA-specific behavior (e.g., pipeline quirks, coprocessors).
+|   |   |   `-- emulation-arm-arm926ejs/                   # Wii Starlet-specific.
 |   |   |
 |   |   |-- gamecube/
 |   |   |   |-- emulation-gamecube-machine/                    # Console lifecycle, scheduler, reset/boot orchestration.
@@ -144,6 +149,7 @@ dolrus/
 |   |   |   |-- emulation-wii-base/                            # Adapts/reuses GC baseline behaviors that Wii keeps.
 |   |   |   |-- emulation-wii-memory/                          # Wii memory map extensions/replacements.
 |   |   |   |-- emulation-wii-cpu/                             # Broadway-facing integration over powerpc/*.
+|   |   |   |   |-- emulation-wii-cpu-starlet/                 # Starlet processor.
 |   |   |   |-- emulation-wii-gpu/                             # Hollywood-specific graphics behavior and deltas from Flipper baseline.
 |   |   |   |-- emulation-wii-storage/                         # Nand storage
 |   |   |   |-- emulation-wii-ios/                             # IOS/HLE-or-LLE boundary, IPC surface, service orchestration.
@@ -157,19 +163,17 @@ dolrus/
 |   |   |   |-- emulation-wii-loader/                          # Disc/channel/title boot flows, title metadata, ticket/tmd parsing boundary.
 |   |   |   `-- emulation-wii-state/                           # Wii-specific savestate sections and migration glue.
 |   |   |
-|   |   |-- gba/
-|   |   |   |-- emulation-gba-machine/                         # Handheld lifecycle, scheduler, reset/boot orchestration.
-|   |   |   |-- emulation-gba-board/                           # Composition of chips/devices/buses that form the motherboard.
-|   |   |   |-- emulation-gba-memory/                          # Bus, address map...
-|   |   |   |-- emulation-gba-cpu/                             # arm7tdmi decode/execute/JIT boundary (interpreter first).
-|   |   |   |-- emulation-gba-audio/                           # 
-|   |   |   |-- emulation-gba-gpu/                             # 
-|   |   |   |-- emulation-gba-timers/                          # 
-|   |   |   |-- emulation-gba-io/                              # 
-|   |   |   `-- emulation-gba-state/                           # 
-|   |   |   `-- emulation-gba-loader/                          # Catridge format, app-loader, booting.
-|   |   `-- gba-link-cable/
-|   |       `-- emulation-gba-link-cable/                      # Shared logic for gba link cable data transfer.
+|   |   `-- gba/
+|   |       |-- emulation-gba-machine/                         # Handheld lifecycle, scheduler, reset/boot orchestration.
+|   |       |-- emulation-gba-board/                           # Composition of chips/devices/buses that form the motherboard.
+|   |       |-- emulation-gba-memory/                          # Bus, address map...
+|   |       |-- emulation-gba-cpu/                             # arm7tdmi decode/execute/JIT boundary (interpreter first).
+|   |       |-- emulation-gba-audio/                           # 
+|   |       |-- emulation-gba-gpu/                             # 
+|   |       |-- emulation-gba-timers/                          # 
+|   |       |-- emulation-gba-io/                              # 
+|   |       |-- emulation-gba-state/                           # 
+|   |       `-- emulation-gba-loader/                          # Catridge format, app-loader, booting.
 |   |
 |   | [RUNTIME LAYER]
 |   |-- runtime/
