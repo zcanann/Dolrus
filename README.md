@@ -80,6 +80,12 @@ Additionally, mid/low level abstractions are deliberately omitted here. Many of 
 dolrus/
 |-- Cargo.toml
 |-- source/
+|   | [UNIVERSAL LAYER]
+|   |-- common/                                           # Cross-layer foundations, imported by all other layers.
+|   |   |-- common-types/                                 # Universal structs/enums (e.g., timestamps, IDs, vectors) not tied to a specific domain.
+|   |   |-- common-errors/                                # Centralized error enums and handling traits to enforce no-unwrap policies uniformly.
+|   |   `-- common-logging/                               # Log macro wrappers and filters, ensuring consistent output for Dolphin cross-referencing.
+|   |   `-- common-determinism/                           # Moved/expanded from emulation-common-determinism/ for broader use (e.g., in runtime-snapshot/ or testing/).
 |   |
 |   | [EMULATION LAYER]
 |   |-- emulation/
@@ -168,7 +174,9 @@ dolrus/
 |   |   |-- runtime-profiler/                   # Profiler hooks and utilities.
 |   |   |-- runtime-rendering/                  # Emulator-side frame production.
 |   |   |-- runtime-serialization/              # Prost schemas + migration adapters (runtime-snapshot/ now depends on this)
+|   |   |   `-- migrations/  # Version-specific adapters (e.g., v1-to-v2 state converters).
 |   |   |-- runtime-snapshot/                   # Save/load format, rewind chunks, migration/version adapters.
+|   |   |   `-- migrations/  # Snapshot-specific migration glue, cross-referenced with Dolphin save formats for inspiration.
 |   |   |-- runtime-symbols/                    # Symbol store.
 |   |   `-- runtime-tas/                        # Movie input log, TAS tree, rule/state-machine execution.
 |   |
@@ -189,13 +197,20 @@ dolrus/
 |   |   |-- app-desktop/                        # GUI frontend. Egui based, very lightweight, should interact with configs. No heavy logic.
 |   |   `-- app-headless/                       # CLI runner, CI harness, TAS batch/agent workflows.
 |   |
-|   `-- tools/                                  # Disasm, trace diff, state inspector, regression utilities.
-|   |   `-- TBD
+|   `-- tools/
+|       |-- dolphin-comparison/                 # Tooling for comparing with output from headless Dolphin builds.
+|       |   |-- log-differ/                         # Utilities to parse/compare headless logs from Dolrus vs. DolphinNoGUI.
+|       |   |   |-- behavior-validator/             # Differs for state machines, memory snapshots, or extreme TAS scenarios.
+|       |   |   `-- trace-analyzer/                 # Tools to extract insights from Dolphin traces for next-gen improvements.
+|       |-- disasm/                             # Disassembly tools.
+|       |-- state-inspector/                    # Hooks for prost migrations.
+|       `-- regression/                         # Integrated with dolphin-comparison/ for compatibility checks.
 |-- testing/
 |   |-- testing-fixtures/                       # ROMs, BIOS test inputs, controller scripts, synthetic traces.
 |   |-- testing-determinism/                    # Replay, rollback, rewind, lockstep determinism checks.
-|   |-- testing-compatibility/
-|   |-- testing-hardware-timing/
+|   |-- testing-compatibility/                  # 
+|   |-- testing-fuzz/                           # Fuzz testing for instability in interpreter/JIT/etc.
+|   |-- testing-hardware-timing/                # Testing around hardware timing.
 |   |-- testing-integration/                    # End-to-end console boot, save/load, TAS, GBA link scenarios.
 |   `-- testing-performance/
 `-- docs/
@@ -207,6 +222,7 @@ dolrus/
 ```
 
 ### Milestone-oriented Rollout
+(Note: absolutely no migrations are necessary until well beyond VII other than perhaps a test v1 to v2, as this project is nowhere near release).
 
 #### Phase I: GC/Wii
 1. Skeleton workspace + dependency linting in CI.
