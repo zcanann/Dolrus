@@ -116,22 +116,20 @@ dolrus/
 |   |   |-- emulation-powerpc/
 |   |   |   |-- emulation-powerpc-core/                        # PPC ISA surface, registers, exceptions, special-purpose regs, decoder interfaces.
 |   |   |   |-- emulation-powerpc-interpreter/                 # Shared interpreter engine for Gekko/Broadway.
-|   |   |   |-- emulation-powerpc-jit/                         # [DO NOT CREATE UNTIL WE DEEM IT NECESSARY] PPC Cranelift JIT backend.
 |   |   |   |-- emulation-powerpc-gekko/                       # GameCube CPU-specific behavior.
 |   |   |   `-- emulation-powerpc-broadway/                    # Wii CPU-specific behavior.
 |   |   |
 |   |   |-- emulation-arm/
-|   |   |   |-- emulation-arm-core/                        # ARM/Thumb ISA, registers, exceptions, decoder interfaces.
-|   |   |   |-- emulation-arm-interpreter/                 # Shared interpreter engine for ARM7/9 variants.
-|   |   |   |-- emulation-arm-jit/                         # [DO NOT CREATE UNTIL WE DEEM IT NECESSARY] ARM Cranelift JIT backend.
-|   |   |   |-- emulation-arm-arm7tdmi/                    # GBA-specific behavior (e.g., pipeline quirks, coprocessors).
-|   |   |   `-- emulation-arm-arm926ejs/                   # Wii Starlet-specific.
+|   |   |   |-- emulation-arm-core/                            # ARM/Thumb ISA, registers, exceptions, decoder interfaces.
+|   |   |   |-- emulation-arm-interpreter/                     # Shared interpreter engine for ARM7/9 variants.
+|   |   |   |-- emulation-arm-arm7tdmi/                        # GBA-specific behavior (e.g., pipeline quirks, coprocessors).
+|   |   |   `-- emulation-arm-arm926ejs/                       # Wii Starlet-specific.
 |   |   |
 |   |   |-- gamecube/
 |   |   |   |-- emulation-gamecube-machine/                    # Console lifecycle, scheduler, reset/boot orchestration.
 |   |   |   |-- emulation-gamecube-board/                      # Composition of chips/devices/buses that form the motherboard.
 |   |   |   |-- emulation-gamecube-memory/                     # Bus, address map, MMIO routing, memory snapshots.
-|   |   |   |-- emulation-gamecube-cpu/                        # PPC decode/execute/JIT boundary (interpreter first).
+|   |   |   |-- emulation-gamecube-cpu/                        # PPC decode/execute interpreter boundary.
 |   |   |   |-- emulation-gamecube-audio/                      # DSP core and ucode handling boundary, not to be confused with the audio interface.
 |   |   |   |-- emulation-gamecube-gpu/                        # Flipper model: GP FIFO, CP, XF, TEV command semantics.
 |   |   |   |-- emulation-gamecube-io/
@@ -141,7 +139,8 @@ dolrus/
 |   |   |   |   |-- emulation-gamecube-io-processor-interface/ # Processor interface (pi) for cpu/system control bridge.
 |   |   |   |   |-- emulation-gamecube-io-video-interface/     # Video interface (vi) for video output.
 |   |   |   |   `-- emulation-gamecube-io-audio-interface/     # Audio interface (ai) for audio output
-|   |   |   `-- emulation-gamecube-loader/                     # Disc formats, filesystem view, apploader/boot metadata.
+|   |   |   |-- emulation-gamecube-loader/                     # Disc formats, filesystem view, apploader/boot metadata.
+|   |   |   `-- emulation-gamecube-state/                      # Gamecube-specific savestate sections and migration glue.
 |   |   |
 |   |   |-- wii/                                               # Wii console, which can be considered an extension of the gamecube console, and may leverage gamecube internals.
 |   |   |   |-- emulation-wii-machine/                         # Wii lifecycle as extension of GC machine shape.
@@ -172,7 +171,7 @@ dolrus/
 |   |       |-- emulation-gba-gpu/                             # 
 |   |       |-- emulation-gba-timers/                          # 
 |   |       |-- emulation-gba-io/                              # 
-|   |       |-- emulation-gba-state/                           # 
+|   |       |-- emulation-gba-state/                           # Gba-specific savestate sections and migration glue.
 |   |       `-- emulation-gba-loader/                          # Catridge format, app-loader, booting.
 |   |
 |   | [RUNTIME LAYER]
@@ -221,10 +220,15 @@ dolrus/
 |   |-- testing-fixtures/                                      # ROMs, BIOS test inputs, controller scripts, synthetic traces.
 |   |-- testing-determinism/                                   # Replay, rollback, rewind, lockstep determinism checks.
 |   |-- testing-compatibility/                                 # 
-|   |-- testing-fuzz/                                          # Fuzz testing for instability in interpreter/JIT/etc.
+|   |-- testing-fuzz/                                          # Fuzz testing for instability in interpreter, inputs, hardware emulation, whatever makes sense to test.
 |   |-- testing-hardware-timing/                               # Testing around hardware timing.
 |   |-- testing-integration/                                   # End-to-end console boot, save/load, TAS, GBA link scenarios.
 |   `-- testing-performance/
+|
+|-- experiments/                                               # AI/agent sandbox for prototypes, TAS experiments, Dolphin diff trials; migrate to main layers once validated.
+|   |-- emulation/                                             # ..
+|   |-- runtime/                                               # ..
+|   `-- ...                                                    # Expand as needed.
 |
 `-- docs/
     |-- architecture/
