@@ -77,23 +77,34 @@ dolrus/
 |   |
 |   | [EMULATION LAYER]
 |   |-- emulation/
-|   |   |-- emulation-session/
-|   |   |   |-- emulation-session-types/        # Session, ConsoleHandle, LinkCableGraph, etc.
-|   |   |   `-- emulation-session-orchestrator/ # Orchestration of the entire session.
-|   |   |-- emulation-common/
-|   |   |   |-- emulation-common-bus/           # Generic address maps, MMIO, snapshot traits.
-|   |   |   |-- emulation-common-cpu/           # PPC base (shared with future Wii), interpreter traits.
-|   |   |   |-- emulation-common-determinism/   # Core `Snapshot` + `Introspect` traits + prost helpers.
-|   |   |   |-- emulation-common-device/        # Hot-plug/hot-swap device model (memcard eject, cable swap, power cycle).
-|   |   |   |-- emulation-common-jit/           # Dynamic recompilation jit logic.
-|   |   |   `-- emulation-common-scheduler/     # Unified timing, events, determinism hooks.
+|   |   |   |-- emulation-session/
+|   |   |   |   | -- emulation-session-types/             # Session, ConsoleHandle, LinkCableGraph, device topology, session ids.
+|   |   |   |   | -- emulation-session-orchestrator/      # Starts/stops consoles, wires runtime/platform adapters, owns top-level lifecycle.
+|   |   |   |   | -- emulation-session-registry/          # Multi-device session membership, lookup, hot-attach/detach bookkeeping.
+|   |   |   |   | -- emulation-session-topology/          # Relationships between GC/Wii/GBA instances, ports, cables, attachment graph.
+|   |   |   |
+|   |   |   |-- emulation-common/
+|   |   |   |   |   | -- emulation-common-bus/            # Generic address maps, MMIO traits, bus composition.
+|   |   |   |   |   | -- emulation-common-determinism/    # Snapshot, restore, introspection, deterministic stepping contracts.
+|   |   |   |   |   | -- emulation-common-device/         # Hot-plug, hot-swap, power-cycle, device presence/state contracts.
+|   |   |   |   |-- emulation-common-scheduler/           # Event queues, clock domains, tick coordination, determinism hooks.
+|   |   |   |   |-- emulation-common-serialization/       # Prost-facing helpers for core/device state, version tags, migration glue.
+|   |   |   |   `-- emulation-common-loader/              # Shared boot image / metadata abstractions, not console-specific parsing.
+|   |   |   | 
+|   |   |   | -- powerpc/
+|   |   |   |   |-- emulation-powerpc-core/               # PPC ISA surface, registers, exceptions, special-purpose regs, decoder interfaces.
+|   |   |   |   |-- emulation-powerpc-interpreter/        # Shared interpreter engine for Gekko/Broadway.
+|   |   |   |   |-- emulation-powerpc-jit/                # PPC dynarec/JIT backend.
+|   |   |   |   |-- emulation-powerpc-gekko/              # GameCube CPU-specific behavior.
+|   |   |   |   `-- emulation-powerpc-broadway/           # Wii CPU-specific behavior.
+|   |   |
 |   |   |-- gamecube/
 |   |   |   |-- emulation-gamecube-machine/     # Console lifecycle, scheduler, reset/boot orchestration.
 |   |   |   |-- emulation-gamecube-memory/      # Bus, address map, MMIO routing, memory snapshots.
 |   |   |   |-- emulation-gamecube-cpu/         # PPC decode/execute/JIT boundary (interpreter first).
 |   |   |   |-- emulation-gamecube-audio/       # DSP core and ucode handling boundary.
 |   |   |   |-- emulation-gamecube-gpu/         # Flipper model: GP FIFO, CP, XF, TEV command semantics.
-|   |   |   |-- emulation-gamecube-io/          # SI/EXI/DI/PI/VI/AI + device models (pads, memcards, gameboy advance link cable, etc.).
+|   |   |   |-- emulation-gamecube-io/
 |   |   |   |   |-- emulation-gamecube-io-serial-interface/    # Serial interface (si) for controller-port communication for the 4 controller ports.
 |   |   |   |   |-- emulation-gamecube-io-external-interface/  # External interface (exi) multi-channel bus for external peripherals (pads, memcards, gameboy advance link cable, etc.)
 |   |   |   |   |-- emulation-gamecube-io-disc-interface/      # Disc interface (di) to interface with the optical disc/DVD drive controller.
@@ -102,19 +113,34 @@ dolrus/
 |   |   |   |   |-- emulation-gamecube-io-audio-interface/     # Audio interface (ai) for audio output
 |   |   |   `-- emulation-gamecube-loader/      # Disc formats, filesystem view, apploader/boot metadata.
 |   |   |-- wii/                                # Wii console, which can be considered an extension of the gamecube console, and may leverage gamecube internals.
-|   |   |   |-- emulation-wii-machine/
-|   |   |   |-- emulation-wii-memory/
-|   |   |   |-- emulation-wii-cpu/              # Re-uses emulation-common-cpu/.
-|   |   |   |-- emulation-wii-gpu/              # Hollywood.
-|   |   |   |-- emulation-wii-io/               # Wiimotes + Bluetooth + extensions.
-|   |   |   `-- emulation-wii-loader/
+|   |   |   |-- emulation-wii-machine/          # Wii lifecycle as extension of GC machine shape.
+|   |   |   |-- emulation-wii-board/            # Hollywood-era motherboard assembly; composes/inherits GC-derived pieces.
+|   |   |   |-- emulation-wii-base/             # Adapts/reuses GC baseline behaviors that Wii keeps.
+|   |   |   |-- emulation-wii-memory/           # Wii memory map extensions/replacements.
+|   |   |   |-- emulation-wii-cpu/              # Broadway-facing integration over powerpc/*.
+|   |   |   |-- emulation-wii-gpu/              # Hollywood-specific graphics behavior and deltas from Flipper baseline.
+|   |   |   |-- emulation-wii-ios/              # IOS/HLE-or-LLE boundary, IPC surface, service orchestration.
+|   |   |   |-- emulation-wii-io/
+|   |   |   |   |-- emulation-wii-io-core/                     # Wii-specific I/O composition.
+|   |   |   |   |-- emulation-wii-io-bluetooth/                # Bluetooth transport, pairing, Wiimote link state.
+|   |   |   |   |-- emulation-wii-io-wiimote/                  # Wiimote device model.
+|   |   |   |   |-- emulation-wii-io-wiimote-extension/        # Nunchuk, Classic, MotionPlus, etc.
+|   |   |   |   |-- emulation-wii-io-sd/                       # SD card and filesystem-facing hardware boundary.
+|   |   |   |   `-- emulation-wii-io-usb/                      # USB host/device-facing boundary as needed later.
+|   |   |   |-- emulation-wii-loader/           # Disc/channel/title boot flows, title metadata, ticket/tmd parsing boundary.
+|   |   |   `-- emulation-wii-state/            # Wii-specific savestate sections and migration glue.
+|   |   |
 |   |   |-- gba/
-|   |   |   |-- emulation-gba-machine/          # Handheld lifecycle, scheduler, reset/boot orchestration.
-|   |   |   |-- emulation-gba-memory/           # 
-|   |   |   |-- emulation-gba-cpu/              # 
-|   |   |   |-- emulation-gba-audio/            # 
-|   |   |   |-- emulation-gba-gpu/              # 
-|   |   |   |-- emulation-gba-io/               # 
+|   |   |   |-- emulation-gba-machine/
+|   |   |   |-- emulation-gba-board/
+|   |   |   |-- emulation-gba-memory/
+|   |   |   |-- emulation-gba-cpu/
+|   |   |   |-- emulation-gba-audio/
+|   |   |   |-- emulation-gba-gpu/
+|   |   |   |-- emulation-gba-timers/
+|   |   |   |-- emulation-gba-io/
+|   |   |   |-- emulation-gba-loader/
+|   |   |   `-- emulation-gba-state/
 |   |   |   `-- emulation-gba-loader/           # Catridge format, app-loader, booting.
 |   |   `-- gba-link-cable/
 |   |       `-- emulation-gba-link-cable/       # Shared logic for gba link cable data transfer.
