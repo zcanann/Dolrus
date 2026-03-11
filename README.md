@@ -81,48 +81,53 @@ dolrus/
 |-- Cargo.toml
 |-- source/
 |   | [UNIVERSAL LAYER]
-|   |-- common/                                           # Cross-layer foundations, imported by all other layers.
-|   |   |-- common-types/                                 # Universal structs/enums (e.g., timestamps, IDs, vectors) not tied to a specific domain.
-|   |   |-- common-errors/                                # Centralized error enums and handling traits to enforce no-unwrap policies uniformly.
-|   |   `-- common-logging/                               # Log macro wrappers and filters, ensuring consistent output for Dolphin cross-referencing.
-|   |   `-- common-determinism/                           # Moved/expanded from emulation-common-determinism/ for broader use (e.g., in runtime-snapshot/ or testing/).
+|   |-- common/                                                # Cross-layer foundations, imported by all other layers.
+|   |   |-- common-types/                                      # Universal structs/enums (e.g., timestamps, IDs, vectors) not tied to a specific domain.
+|   |   |-- common-errors/                                     # Centralized error enums and handling traits to enforce no-unwrap policies uniformly.
+|   |   `-- common-logging/                                    # Log macro wrappers and filters, ensuring consistent output for Dolphin cross-referencing.
+|   |   `-- common-determinism/                                # Moved/expanded from emulation-common-determinism/ for broader use (e.g., in runtime-snapshot/ or testing/).
 |   |
 |   | [EMULATION LAYER]
 |   |-- emulation/
-|   |   |   |-- emulation-session/
-|   |   |   |   | -- emulation-session-types/             # Session, ConsoleHandle, LinkCableGraph, device topology, session ids.
-|   |   |   |   | -- emulation-session-orchestrator/      # Starts/stops consoles, wires runtime/platform adapters, owns top-level lifecycle.
-|   |   |   |   | -- emulation-session-registry/          # Multi-device session membership, lookup, hot-attach/detach bookkeeping.
-|   |   |   |   | -- emulation-session-topology/          # Relationships between GC/Wii/GBA instances, ports, cables, attachment graph.
-|   |   |   |
-|   |   |   |-- emulation-common/
-|   |   |   |   |   | -- emulation-common-bus/            # Generic address maps, MMIO traits, bus composition.
-|   |   |   |   |   | -- emulation-common-determinism/    # Snapshot, restore, introspection, deterministic stepping contracts.
-|   |   |   |   |   | -- emulation-common-device/         # Hot-plug, hot-swap, power-cycle, device presence/state contracts.
-|   |   |   |   |-- emulation-common-scheduler/           # Event queues, clock domains, tick coordination, determinism hooks.
-|   |   |   |   |-- emulation-common-serialization/       # Prost-facing helpers for core/device state, version tags, migration glue.
-|   |   |   |   `-- emulation-common-loader/              # Shared boot image / metadata abstractions, not console-specific parsing.
-|   |   |   | 
-|   |   |   | -- powerpc/
-|   |   |   |   |-- emulation-powerpc-core/               # PPC ISA surface, registers, exceptions, special-purpose regs, decoder interfaces.
-|   |   |   |   |-- emulation-powerpc-interpreter/        # Shared interpreter engine for Gekko/Broadway.
-|   |   |   |   |-- emulation-powerpc-jit/                # [DO NOT CREATE UNTIL WE DEEM IT NECESSARY] PPC Cranelift JIT backend.
-|   |   |   |   |-- emulation-powerpc-gekko/              # GameCube CPU-specific behavior.
-|   |   |   |   `-- emulation-powerpc-broadway/           # Wii CPU-specific behavior.
-|   |   |   `-- arm/
-|   |   |       |-- emulation-arm-core/                   # ARM/Thumb ISA, registers, exceptions, decoder interfaces.
-|   |   |       |-- emulation-arm-interpreter/            # Shared interpreter engine for ARM7/9 variants.
-|   |   |       |-- emulation-arm-jit/                    # [DO NOT CREATE UNTIL WE DEEM IT NECESSARY] ARM Cranelift JIT backend.
-|   |   |       |-- emulation-arm-arm7tdmi/               # GBA-specific behavior (e.g., pipeline quirks, coprocessors).
-|   |   |       `-- emulation-arm-arm926ejs/              # Wii Starlet-specific.
+|   |   |-- emulation-session/
+|   |   |   |-- emulation-session-types/                       # Session, ConsoleHandle, LinkCableGraph, device topology, session ids.
+|   |   |   |-- emulation-session-orchestrator/                # Starts/stops consoles, wires runtime/platform adapters, owns top-level lifecycle.
+|   |   |   |-- emulation-session-registry/                    # Multi-device session membership, lookup, hot-attach/detach bookkeeping.
+|   |   |   |-- emulation-session-topology/                    # Relationships between GC/Wii/GBA instances, ports, cables, attachment graph.
+|   |   |-- emulation-common/
+|   |   |   |-- emulation-common-bus/                          # Generic address maps, MMIO traits, bus composition.
+|   |   |   |-- emulation-common-determinism/                  # Snapshot, restore, introspection, deterministic stepping contracts.
+|   |   |   |-- emulation-common-device/                       # Hot-plug, hot-swap, power-cycle, device presence/state contracts.
+|   |   |   |-- emulation-common-scheduler/                    # Event queues, clock domains, tick coordination, determinism hooks.
+|   |   |   |-- emulation-common-serialization/                # Prost-facing helpers for core/device state, version tags, migration glue.
+|   |   |   |-- emulation-common-loader/                       # Shared boot image / metadata abstractions, not console-specific parsing.
+|   |   |   |-- emulation-common-peripherals/
+|   |   |   |   |-- emulation-peripherals-common/              # Shared traits for device attachment, power states, hot-swap events.
+|   |   |   |   |-- emulation-peripherals-memory-card/         # GC/Wii memcard models, save data hooks.
+|   |   |   |   |-- emulation-peripherals-controller/          # Standard controllers, input mapping abstractions.
+|   |   |   |   `-- emulation-peripherals-link/                # Expanded from gba-link-cable/ for multi-device cabling graphs.
+|   |   |
+|   |   |-- emulation-powerpc/
+|   |   |   |-- emulation-powerpc-core/                        # PPC ISA surface, registers, exceptions, special-purpose regs, decoder interfaces.
+|   |   |   |-- emulation-powerpc-interpreter/                 # Shared interpreter engine for Gekko/Broadway.
+|   |   |   |-- emulation-powerpc-jit/                         # [DO NOT CREATE UNTIL WE DEEM IT NECESSARY] PPC Cranelift JIT backend.
+|   |   |   |-- emulation-powerpc-gekko/                       # GameCube CPU-specific behavior.
+|   |   |   `-- emulation-powerpc-broadway/                    # Wii CPU-specific behavior.
+|   |   |
+|   |   |-- emulation-arm/
+|   |   |       |-- emulation-arm-core/                        # ARM/Thumb ISA, registers, exceptions, decoder interfaces.
+|   |   |       |-- emulation-arm-interpreter/                 # Shared interpreter engine for ARM7/9 variants.
+|   |   |       |-- emulation-arm-jit/                         # [DO NOT CREATE UNTIL WE DEEM IT NECESSARY] ARM Cranelift JIT backend.
+|   |   |       |-- emulation-arm-arm7tdmi/                    # GBA-specific behavior (e.g., pipeline quirks, coprocessors).
+|   |   |       `-- emulation-arm-arm926ejs/                   # Wii Starlet-specific.
 |   |   |
 |   |   |-- gamecube/
-|   |   |   |-- emulation-gamecube-machine/     # Console lifecycle, scheduler, reset/boot orchestration.
-|   |   |   |-- emulation-gamecube-board/       # Composition of chips/devices/buses that form the motherboard.
-|   |   |   |-- emulation-gamecube-memory/      # Bus, address map, MMIO routing, memory snapshots.
-|   |   |   |-- emulation-gamecube-cpu/         # PPC decode/execute/JIT boundary (interpreter first).
-|   |   |   |-- emulation-gamecube-audio/       # DSP core and ucode handling boundary, not to be confused with the audio interface.
-|   |   |   |-- emulation-gamecube-gpu/         # Flipper model: GP FIFO, CP, XF, TEV command semantics.
+|   |   |   |-- emulation-gamecube-machine/                    # Console lifecycle, scheduler, reset/boot orchestration.
+|   |   |   |-- emulation-gamecube-board/                      # Composition of chips/devices/buses that form the motherboard.
+|   |   |   |-- emulation-gamecube-memory/                     # Bus, address map, MMIO routing, memory snapshots.
+|   |   |   |-- emulation-gamecube-cpu/                        # PPC decode/execute/JIT boundary (interpreter first).
+|   |   |   |-- emulation-gamecube-audio/                      # DSP core and ucode handling boundary, not to be confused with the audio interface.
+|   |   |   |-- emulation-gamecube-gpu/                        # Flipper model: GP FIFO, CP, XF, TEV command semantics.
 |   |   |   |-- emulation-gamecube-io/
 |   |   |   |   |-- emulation-gamecube-io-serial-interface/    # Serial interface (si) for controller-port communication for the 4 controller ports.
 |   |   |   |   |-- emulation-gamecube-io-external-interface/  # External interface (exi) multi-channel bus for external peripherals (pads, memcards, gameboy advance link cable, etc.)
@@ -130,16 +135,17 @@ dolrus/
 |   |   |   |   |-- emulation-gamecube-io-processor-interface/ # Processor interface (pi) for cpu/system control bridge.
 |   |   |   |   |-- emulation-gamecube-io-video-interface/     # Video interface (vi) for video output.
 |   |   |   |   |-- emulation-gamecube-io-audio-interface/     # Audio interface (ai) for audio output
-|   |   |   `-- emulation-gamecube-loader/      # Disc formats, filesystem view, apploader/boot metadata.
+|   |   |   `-- emulation-gamecube-loader/                     # Disc formats, filesystem view, apploader/boot metadata.
 |   |   |
-|   |   |-- wii/                                # Wii console, which can be considered an extension of the gamecube console, and may leverage gamecube internals.
-|   |   |   |-- emulation-wii-machine/          # Wii lifecycle as extension of GC machine shape.
-|   |   |   |-- emulation-wii-board/            # Hollywood-era motherboard assembly; composes/inherits GC-derived pieces.
-|   |   |   |-- emulation-wii-base/             # Adapts/reuses GC baseline behaviors that Wii keeps.
-|   |   |   |-- emulation-wii-memory/           # Wii memory map extensions/replacements.
-|   |   |   |-- emulation-wii-cpu/              # Broadway-facing integration over powerpc/*.
-|   |   |   |-- emulation-wii-gpu/              # Hollywood-specific graphics behavior and deltas from Flipper baseline.
-|   |   |   |-- emulation-wii-ios/              # IOS/HLE-or-LLE boundary, IPC surface, service orchestration.
+|   |   |-- wii/                                               # Wii console, which can be considered an extension of the gamecube console, and may leverage gamecube internals.
+|   |   |   |-- emulation-wii-machine/                         # Wii lifecycle as extension of GC machine shape.
+|   |   |   |-- emulation-wii-board/                           # Hollywood-era motherboard assembly; composes/inherits GC-derived pieces.
+|   |   |   |-- emulation-wii-base/                            # Adapts/reuses GC baseline behaviors that Wii keeps.
+|   |   |   |-- emulation-wii-memory/                          # Wii memory map extensions/replacements.
+|   |   |   |-- emulation-wii-cpu/                             # Broadway-facing integration over powerpc/*.
+|   |   |   |-- emulation-wii-gpu/                             # Hollywood-specific graphics behavior and deltas from Flipper baseline.
+|   |   |   |-- emulation-wii-storage/                         # Nand storage
+|   |   |   |-- emulation-wii-ios/                             # IOS/HLE-or-LLE boundary, IPC surface, service orchestration.
 |   |   |   |-- emulation-wii-io/
 |   |   |   |   |-- emulation-wii-io-core/                     # Wii-specific I/O composition.
 |   |   |   |   |-- emulation-wii-io-bluetooth/                # Bluetooth transport, pairing, Wiimote link state.
@@ -147,78 +153,78 @@ dolrus/
 |   |   |   |   |-- emulation-wii-io-wiimote-extension/        # Nunchuk, Classic, MotionPlus, etc.
 |   |   |   |   |-- emulation-wii-io-sd/                       # SD card and filesystem-facing hardware boundary.
 |   |   |   |   `-- emulation-wii-io-usb/                      # USB host/device-facing boundary as needed later.
-|   |   |   |-- emulation-wii-loader/           # Disc/channel/title boot flows, title metadata, ticket/tmd parsing boundary.
-|   |   |   `-- emulation-wii-state/            # Wii-specific savestate sections and migration glue.
+|   |   |   |-- emulation-wii-loader/                          # Disc/channel/title boot flows, title metadata, ticket/tmd parsing boundary.
+|   |   |   `-- emulation-wii-state/                           # Wii-specific savestate sections and migration glue.
 |   |   |
 |   |   |-- gba/
-|   |   |   |-- emulation-gba-machine/          # Handheld lifecycle, scheduler, reset/boot orchestration.
-|   |   |   |-- emulation-gba-board/            # Composition of chips/devices/buses that form the motherboard.
-|   |   |   |-- emulation-gba-memory/           # Bus, address map...
-|   |   |   |-- emulation-gba-cpu/              # arm7tdmi decode/execute/JIT boundary (interpreter first).
-|   |   |   |-- emulation-gba-audio/            # 
-|   |   |   |-- emulation-gba-gpu/              # 
-|   |   |   |-- emulation-gba-timers/           # 
-|   |   |   |-- emulation-gba-io/               # 
-|   |   |   `-- emulation-gba-state/            # 
-|   |   |   `-- emulation-gba-loader/           # Catridge format, app-loader, booting.
+|   |   |   |-- emulation-gba-machine/                         # Handheld lifecycle, scheduler, reset/boot orchestration.
+|   |   |   |-- emulation-gba-board/                           # Composition of chips/devices/buses that form the motherboard.
+|   |   |   |-- emulation-gba-memory/                          # Bus, address map...
+|   |   |   |-- emulation-gba-cpu/                             # arm7tdmi decode/execute/JIT boundary (interpreter first).
+|   |   |   |-- emulation-gba-audio/                           # 
+|   |   |   |-- emulation-gba-gpu/                             # 
+|   |   |   |-- emulation-gba-timers/                          # 
+|   |   |   |-- emulation-gba-io/                              # 
+|   |   |   `-- emulation-gba-state/                           # 
+|   |   |   `-- emulation-gba-loader/                          # Catridge format, app-loader, booting.
 |   |   `-- gba-link-cable/
-|   |       `-- emulation-gba-link-cable/       # Shared logic for gba link cable data transfer.
+|   |       `-- emulation-gba-link-cable/                      # Shared logic for gba link cable data transfer.
 |   |
 |   | [RUNTIME LAYER]
 |   |-- runtime/
-|   |   |-- runtime-events/                     # Unified event bus (memory watches, TAS rule triggers, debugger hooks, AI introspection)
-|   |   |-- runtime-control/                    # Pause, frame-advance, reset, TAS branching orchestration
-|   |   |-- runtime-debugger/                   # Breakpoints/watchpoints, tracing, event log, symbol loading, memory/register inspection, etc.
-|   |   |-- runtime-input/                      # Abstract bridge (platform-input + TAS rules + Wiimote)
-|   |   |-- runtime-media/                      # Media management for TAS movies.
-|   |   |-- runtime-profiler/                   # Profiler hooks and utilities.
-|   |   |-- runtime-rendering/                  # Emulator-side frame production.
-|   |   |-- runtime-serialization/              # Prost schemas + migration adapters (runtime-snapshot/ now depends on this)
-|   |   |   `-- migrations/  # Version-specific adapters (e.g., v1-to-v2 state converters).
-|   |   |-- runtime-snapshot/                   # Save/load format, rewind chunks, migration/version adapters.
-|   |   |   `-- migrations/  # Snapshot-specific migration glue, cross-referenced with Dolphin save formats for inspiration.
-|   |   |-- runtime-symbols/                    # Symbol store.
-|   |   `-- runtime-tas/                        # Movie input log, TAS tree, rule/state-machine execution.
+|   |   |-- runtime-events/                                    # Unified event bus (memory watches, TAS rule triggers, debugger hooks, AI introspection)
+|   |   |-- runtime-control/                                   # Pause, frame-advance, reset, TAS branching orchestration
+|   |   |-- runtime-debugger/                                  # Breakpoints/watchpoints, tracing, event log, symbol loading, memory/register inspection, etc.
+|   |   |-- runtime-input/                                     # Abstract bridge (platform-input + TAS rules + Wiimote)
+|   |   |-- runtime-media/                                     # Media management for TAS movies.
+|   |   |-- runtime-profiler/                                  # Profiler hooks and utilities.
+|   |   |-- runtime-rendering/                                 # Emulator-side frame production.
+|   |   |-- runtime-serialization/                             # Prost schemas + migration adapters (runtime-snapshot/ now depends on this)
+|   |   |   `-- migrations/                                    # Version-specific adapters (e.g., v1-to-v2 state converters).
+|   |   |-- runtime-snapshot/                                  # Save/load format, rewind chunks, migration/version adapters.
+|   |   |   `-- migrations/                                    # Snapshot-specific migration glue, cross-referenced with Dolphin save formats for inspiration.
+|   |   |-- runtime-symbols/                                   # Symbol store.
+|   |   `-- runtime-tas/                                       # Movie input log, TAS tree, rule/state-machine execution.
 |   |
 |   | [PLATFORM LAYER]
 |   |-- platform/
-|   |   |-- platform-rendering/                 # Graphics presenter implementation to supported formats (software, etc.).
-|   |   |-- platform-audio/                     # Audio output implementation (ie cpal).
-|   |   `-- platform-input/                     # Input adapters (winit for standard, bluetooth/wiimote support, etc.).
+|   |   |-- platform-rendering/                                # Graphics presenter implementation to supported formats (software, etc.).
+|   |   |-- platform-audio/                                    # Audio output implementation (ie cpal).
+|   |   `-- platform-input/                                    # Input adapters (winit for standard, bluetooth/wiimote support, etc.).
 |   |
 |   | [API LAYER]
-|   |-- dolrus-api/                             # Public stable facade for embedding Dolrus in apps/tools that gives acccess to the platform/runtime.
-|   |   |-- dolrus-api-core/                    # API without rendering.
-|   |   `-- dolrus-api-full/                    # API including rendering.
+|   |-- dolrus-api/                                            # Public stable facade for embedding Dolrus in apps/tools that gives acccess to the platform/runtime.
+|   |   |-- dolrus-api-core/                                   # API without rendering.
+|   |   `-- dolrus-api-full/                                   # API including rendering.
 |   |
 |   | [APP LAYER]
 |   |-- app/
-|   |   |-- app-configuration/                  # Config for input devices, memory cards, etc. Storage layer for app configurations, which TAS does not use.
-|   |   |-- app-desktop/                        # GUI frontend. Egui based, very lightweight, should interact with configs. No heavy logic.
-|   |   `-- app-headless/                       # CLI runner, CI harness, TAS batch/agent workflows.
+|   |   |-- app-configuration/                                 # Config for input devices, memory cards, etc. Storage layer for app configurations, which TAS does not use.
+|   |   |-- app-desktop/                                       # GUI frontend. Egui based, very lightweight, should interact with configs. No heavy logic.
+|   |   `-- app-headless/                                      # CLI runner, CI harness, TAS batch/agent workflows.
 |   |
 |   `-- tools/
-|       |-- dolphin-comparison/                 # Tooling for comparing with output from headless Dolphin builds.
-|       |   |-- log-differ/                         # Utilities to parse/compare headless logs from Dolrus vs. DolphinNoGUI.
-|       |   |   |-- behavior-validator/             # Differs for state machines, memory snapshots, or extreme TAS scenarios.
-|       |   |   `-- trace-analyzer/                 # Tools to extract insights from Dolphin traces for next-gen improvements.
-|       |-- disasm/                             # Disassembly tools.
-|       |-- state-inspector/                    # Hooks for prost migrations.
-|       `-- regression/                         # Integrated with dolphin-comparison/ for compatibility checks.
+|       |-- dolphin-comparison/                                # Tooling for comparing with output from headless Dolphin builds.
+|       |   |-- log-differ/                                    # Utilities to parse/compare headless logs from Dolrus vs. DolphinNoGUI.
+|       |   |   |-- behavior-validator/                        # Differs for state machines, memory snapshots, or extreme TAS scenarios.
+|       |   |   `-- trace-analyzer/                            # Tools to extract insights from Dolphin traces for next-gen improvements.
+|       |-- disasm/                                            # Disassembly tools.
+|       |-- state-inspector/                                   # Hooks for prost migrations.
+|       `-- regression/                                        # Integrated with dolphin-comparison/ for compatibility checks.
 |-- testing/
-|   |-- testing-fixtures/                       # ROMs, BIOS test inputs, controller scripts, synthetic traces.
-|   |-- testing-determinism/                    # Replay, rollback, rewind, lockstep determinism checks.
-|   |-- testing-compatibility/                  # 
-|   |-- testing-fuzz/                           # Fuzz testing for instability in interpreter/JIT/etc.
-|   |-- testing-hardware-timing/                # Testing around hardware timing.
-|   |-- testing-integration/                    # End-to-end console boot, save/load, TAS, GBA link scenarios.
+|   |-- testing-fixtures/                                      # ROMs, BIOS test inputs, controller scripts, synthetic traces.
+|   |-- testing-determinism/                                   # Replay, rollback, rewind, lockstep determinism checks.
+|   |-- testing-compatibility/                                 # 
+|   |-- testing-fuzz/                                          # Fuzz testing for instability in interpreter/JIT/etc.
+|   |-- testing-hardware-timing/                               # Testing around hardware timing.
+|   |-- testing-integration/                                   # End-to-end console boot, save/load, TAS, GBA link scenarios.
 |   `-- testing-performance/
 `-- docs/
     |-- architecture/
     |   |-- dependency-rules.md
     |   |-- dolphin-to-dolrus-map.md
     |   `-- ...
-    `-- decisions/                              # ADRs (one decision per file).
+    `-- decisions/                                            # ADRs (one decision per file).
 ```
 
 ### Milestone-oriented Rollout
