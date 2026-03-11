@@ -68,7 +68,7 @@ Key differences from Dolphin:
 
 Note that the crate names are intentionally verbose to make understanding the repository incredibly easy at a glance.
 
-Additionally, "medium" level abstractions are deliberately omitted here. Many of these systems are incredibly complex, ie io can span a massive range of devices. However, it is expected that these will be created and properly segregated into distinct folders as development continues.
+Additionally, mid/low level abstractions are deliberately omitted here. Many of these systems are incredibly complex, ie io can span a massive range of devices. However, it is expected that these will be created and properly segregated into distinct folders as development continues.
 
 ```
 dolrus/
@@ -77,7 +77,7 @@ dolrus/
 |   |
 |   | [EMULATION LAYER]
 |   |-- emulation/
-|   |   `-- emulation-session/
+|   |   |-- emulation-session/
 |   |   |   |-- emulation-session-types/        # Session, ConsoleHandle, LinkCableGraph, etc.
 |   |   |   `-- emulation-session-orchestrator/ # Orchestration of the entire session.
 |   |   |-- emulation-common/
@@ -94,13 +94,19 @@ dolrus/
 |   |   |   |-- emulation-gamecube-audio/       # DSP core and ucode handling boundary.
 |   |   |   |-- emulation-gamecube-gpu/         # Flipper model: GP FIFO, CP, XF, TEV command semantics.
 |   |   |   |-- emulation-gamecube-io/          # SI/EXI/DI/PI/VI/AI + device models (pads, memcards, gameboy advance link cable, etc.).
+|   |   |   |   |-- emulation-gamecube-io-serial-interface/    # Serial interface (si) for controller-port communication for the 4 controller ports.
+|   |   |   |   |-- emulation-gamecube-io-external-interface/  # External interface (exi) multi-channel bus for external peripherals (pads, memcards, gameboy advance link cable, etc.)
+|   |   |   |   |-- emulation-gamecube-io-disc-interface/      # Disc interface (di) to interface with the optical disc/DVD drive controller.
+|   |   |   |   |-- emulation-gamecube-io-processor-interface/ # Processor interface (pi) for cpu/system control bridge.
+|   |   |   |   |-- emulation-gamecube-io-video-interface/     # Video interface (vi) for video output.
+|   |   |   |   |-- emulation-gamecube-io-audio-interface/     # Audio interface (ai) for audio output
 |   |   |   `-- emulation-gamecube-loader/      # Disc formats, filesystem view, apploader/boot metadata.
-|   |   |-- wii/
+|   |   |-- wii/                                # Wii console, which can be considered an extension of the gamecube console, and may leverage gamecube internals.
 |   |   |   |-- emulation-wii-machine/
 |   |   |   |-- emulation-wii-memory/
-|   |   |   |-- emulation-wii-cpu/              # Re-uses emulation-common-cpu/
-|   |   |   |-- emulation-wii-gpu/              # Hollywood
-|   |   |   |-- emulation-wii-io/               # Wiimotes + Bluetooth + extensions
+|   |   |   |-- emulation-wii-cpu/              # Re-uses emulation-common-cpu/.
+|   |   |   |-- emulation-wii-gpu/              # Hollywood.
+|   |   |   |-- emulation-wii-io/               # Wiimotes + Bluetooth + extensions.
 |   |   |   `-- emulation-wii-loader/
 |   |   |-- gba/
 |   |   |   |-- emulation-gba-machine/          # Handheld lifecycle, scheduler, reset/boot orchestration.
@@ -111,7 +117,7 @@ dolrus/
 |   |   |   |-- emulation-gba-io/               # 
 |   |   |   `-- emulation-gba-loader/           # Catridge format, app-loader, booting.
 |   |   `-- gba-link-cable/
-|   |   |   `-- emulation-gba-link-cable/       # Shared logic for gba link cable data transfer.
+|   |       `-- emulation-gba-link-cable/       # Shared logic for gba link cable data transfer.
 |   |
 |   | [RUNTIME LAYER]
 |   |-- runtime/
