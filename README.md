@@ -97,6 +97,12 @@ dolrus/
 |   |   |   |   |-- emulation-powerpc-jit/                # PPC dynarec/JIT backend.
 |   |   |   |   |-- emulation-powerpc-gekko/              # GameCube CPU-specific behavior.
 |   |   |   |   `-- emulation-powerpc-broadway/           # Wii CPU-specific behavior.
+|   |   |   `-- arm/
+|   |   |       |-- emulation-arm-core/                   # ARM/Thumb ISA, registers, exceptions, decoder interfaces.
+|   |   |       |-- emulation-arm-interpreter/            # Shared interpreter engine for ARM7/9 variants.
+|   |   |       |-- emulation-arm-jit/                    # ARM dynarec/JIT backend.
+|   |   |       |-- emulation-arm-arm7tdmi/               # GBA-specific behavior (e.g., pipeline quirks, coprocessors).
+|   |   |       `-- emulation-arm-arm926ejs/              # Wii Starlet-specific.
 |   |   |
 |   |   |-- gamecube/
 |   |   |   |-- emulation-gamecube-machine/     # Console lifecycle, scheduler, reset/boot orchestration.
