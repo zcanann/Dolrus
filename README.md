@@ -77,15 +77,15 @@ dolrus/
 |   | [EMULATION LAYER]
 |   |-- emulation/
 |   |   `-- emulation-session/
-|   |   |   |-- emulation-session-types/        # Session, ConsoleHandle, LinkGraph, etc.
-|   |   |   |-- emulation-session-orchestrator/ # Orchestration of the entire session.
+|   |   |   |-- emulation-session-types/        # Session, ConsoleHandle, LinkCableGraph, etc.
+|   |   |   `-- emulation-session-orchestrator/ # Orchestration of the entire session.
 |   |   |-- emulation-common/
-|   |   |   |-- emulation-common-scheduler/     # Unified timing, events, determinism hooks
-|   |   |   |-- emulation-common-bus/           # Generic address maps, MMIO, snapshot traits
-|   |   |   |-- emulation-common-cpu/           # PPC base (shared with future Wii), interpreter traits
-|   |   |   |-- emulation-common-device/        # Hot-plug/hot-swap device model (memcard eject, cable swap, power cycle)
-|   |   |   `-- emulation-common-determinism/   # Core `Snapshot` + `Introspect` traits + prost helpers
-|   |   |   `-- emulation-common-state/         # Core `Snapshot` + `Introspect` traits + prost helpers
+|   |   |   |-- emulation-common-bus/           # Generic address maps, MMIO, snapshot traits.
+|   |   |   |-- emulation-common-cpu/           # PPC base (shared with future Wii), interpreter traits.
+|   |   |   |-- emulation-common-determinism/   # Core `Snapshot` + `Introspect` traits + prost helpers.
+|   |   |   |-- emulation-common-device/        # Hot-plug/hot-swap device model (memcard eject, cable swap, power cycle).
+|   |   |   |-- emulation-common-jit/           # Dynamic recompilation jit logic.
+|   |   |   `-- emulation-common-scheduler/     # Unified timing, events, determinism hooks.
 |   |   |-- gamecube/
 |   |   |   |-- emulation-gamecube-machine/     # Console lifecycle, scheduler, reset/boot orchestration.
 |   |   |   |-- emulation-gamecube-memory/      # Bus, address map, MMIO routing, memory snapshots.
@@ -132,13 +132,13 @@ dolrus/
 |   | [API LAYER]
 |   |-- dolrus-api/                             # Public stable facade for embedding Dolrus in apps/tools that gives acccess to the platform/runtime.
 |   |   |-- dolrus-api-core/                    # API without rendering.
-|   |   |-- dolrus-api-full/                    # API including rendering.
+|   |   `-- dolrus-api-full/                    # API including rendering.
 |   |
 |   | [APP LAYER]
 |   |-- app/
 |   |   |-- app-configuration/                  # Config for input devices, memory cards, etc. Storage layer for app configurations, which TAS does not use.
 |   |   |-- app-desktop/                        # GUI frontend. Egui based, very lightweight, should interact with configs. No heavy logic.
-|   |   |-- app-headless/                       # CLI runner, CI harness, TAS batch/agent workflows.
+|   |   `-- app-headless/                       # CLI runner, CI harness, TAS batch/agent workflows.
 |   |
 |   `-- tools/                                  # Disasm, trace diff, state inspector, regression utilities.
 |   |   `-- TBD
@@ -174,7 +174,3 @@ This phase is expected to take the bulk of our time. Success can be measured by 
 
 #### Phase IV
 1. GBA synchronized integration + cross-version state migration harness.
-
-### 10) Measures for success
-
-
