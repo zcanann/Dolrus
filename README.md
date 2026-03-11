@@ -166,7 +166,7 @@ dolrus/
 |   |       |-- emulation-gba-machine/                         # Handheld lifecycle, scheduler, reset/boot orchestration.
 |   |       |-- emulation-gba-board/                           # Composition of chips/devices/buses that form the motherboard.
 |   |       |-- emulation-gba-memory/                          # Bus, address map...
-|   |       |-- emulation-gba-cpu/                             # arm7tdmi decode/execute/JIT boundary (interpreter first).
+|   |       |-- emulation-gba-cpu/                             # arm7tdmi decode/execute interpreter boundary.
 |   |       |-- emulation-gba-audio/                           # 
 |   |       |-- emulation-gba-gpu/                             # 
 |   |       |-- emulation-gba-timers/                          # 
@@ -207,28 +207,28 @@ dolrus/
 |   |   |-- app-desktop/                                       # GUI frontend. Egui based, very lightweight, should interact with configs. No heavy logic.
 |   |   `-- app-headless/                                      # CLI runner, CI harness, TAS batch/agent workflows.
 |   |
-|   `-- tools/
-|       |-- dolphin-comparison/                                # Tooling for comparing with output from headless Dolphin builds.
-|       |   |-- log-differ/                                    # Utilities to parse/compare headless logs from Dolrus vs. DolphinNoGUI.
-|       |   |   |-- behavior-validator/                        # Differs for state machines, memory snapshots, or extreme TAS scenarios.
-|       |   |   `-- trace-analyzer/                            # Tools to extract insights from Dolphin traces for next-gen improvements.
-|       |-- disasm/                                            # Disassembly tools.
-|       |-- state-inspector/                                   # Hooks for prost migrations.
-|       `-- regression/                                        # Integrated with dolphin-comparison/ for compatibility checks.
-|
-|-- testing/
-|   |-- testing-fixtures/                                      # ROMs, BIOS test inputs, controller scripts, synthetic traces.
-|   |-- testing-determinism/                                   # Replay, rollback, rewind, lockstep determinism checks.
-|   |-- testing-compatibility/                                 # 
-|   |-- testing-fuzz/                                          # Fuzz testing for instability in interpreter, inputs, hardware emulation, whatever makes sense to test.
-|   |-- testing-hardware-timing/                               # Testing around hardware timing.
-|   |-- testing-integration/                                   # End-to-end console boot, save/load, TAS, GBA link scenarios.
-|   `-- testing-performance/
-|
-|-- experiments/                                               # AI/agent sandbox for prototypes, TAS experiments, Dolphin diff trials; migrate to main layers once validated.
-|   |-- emulation/                                             # ..
-|   |-- runtime/                                               # ..
-|   `-- ...                                                    # Expand as needed.
+|   |-- tools/
+|   |   |-- dolphin-comparison/                                # Tooling for comparing with output from headless Dolphin builds.
+|   |   |   |-- log-differ/                                    # Utilities to parse/compare headless logs from Dolrus vs. DolphinNoGUI.
+|   |   |   |   |-- behavior-validator/                        # Differs for state machines, memory snapshots, or extreme TAS scenarios.
+|   |   |   |   `-- trace-analyzer/                            # Tools to extract insights from Dolphin traces for next-gen improvements.
+|   |   |-- disasm/                                            # Disassembly tools.
+|   |   |-- state-inspector/                                   # Hooks for prost migrations.
+|   |   `-- regression/                                        # Integrated with dolphin-comparison/ for compatibility checks.
+|   |
+|   |-- testing/
+|   |   |-- testing-fixtures/                                      # ROMs, BIOS test inputs, controller scripts, synthetic traces.
+|   |   |-- testing-determinism/                                   # Replay, rollback, rewind, lockstep determinism checks.
+|   |   |-- testing-compatibility/                                 # 
+|   |   |-- testing-fuzz/                                          # Fuzz testing for instability in interpreter, inputs, hardware emulation, whatever makes sense to test.
+|   |   |-- testing-hardware-timing/                               # Testing around hardware timing.
+|   |   |-- testing-integration/                                   # End-to-end console boot, save/load, TAS, GBA link scenarios.
+|   |   `-- testing-performance/
+|   |
+|   `-- experiments/                                               # AI/agent sandbox for prototypes, TAS experiments, Dolphin diff trials; migrate to main layers once validated.
+|       |-- emulation/                                             # ..
+|       |-- runtime/                                               # ..
+|       `-- ...                                                    # Expand as needed.
 |
 `-- docs/
     |-- architecture/
