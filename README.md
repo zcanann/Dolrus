@@ -1,5 +1,5 @@
 # Dolrus
-Dolrus is a GameCube emulator written entirely in safe Rust for maximum performance.
+Dolrus is a GameCube/Wii emulator written entirely in safe Rust for maximum performance.
 
 Additionally, Dolrus was designed with automation and TASing in mind, for a cleaner integration
 
@@ -158,19 +158,34 @@ dolrus/
 
 ### Milestone-oriented Rollout
 
-#### Phase I
+#### Phase I: GC/Wii
 1. Skeleton workspace + dependency linting in CI.
 2. Boot to IPL/apploader with interpreter-only CPU and minimal MMIO.
 3. Deterministic frame stepping + savestate v0 + headless runner.
 
-This phase is expected to take the bulk of our time. Success can be measured by whether we can boot actual GameCube games (in gitignored ./games/ folder), and have them display healthy boot logs compared to what a headless Dolphin client displays. Even better if we send some inputs into these games and prove they react (ie spamming A to boot into a game).
+This phase is expected to take the bulk of our time. Success can be measured by whether we can boot actual GameCube/Wii games (in gitignored ./games/ folder), and have them display healthy boot logs compared to what a headless Dolphin client displays. Even better if we send some inputs into these games and prove they react (ie spamming A to boot into a game).
 
-#### Phase II
-1. TAS recording/playback + branching tree + memory API.
+While annoying to target GC/Wii simultaneously, this ensures we minimize redundency and create the correct traits/abstractions.
+
+#### Phase II: GBA
+1. Skeleton workspace + dependency linting in CI.
+2. Boot to IPL/apploader with interpreter-only CPU and minimal MMIO.
+3. Deterministic frame stepping + savestate v0 + headless runner.
+
+Same as before, but getting the GBA up and running.
 
 #### Phase III
-1. GPU command path + basic presentation backend.
-2. TAS movie output
+1. TAS recording/playback + branching tree + memory API.
 
 #### Phase IV
+1. Audio output
+2. TAS movie output
+
+#### Phase V
+1. GPU command path + basic presentation backend.
+
+#### Phase VI
 1. GBA synchronized integration + cross-version state migration harness.
+
+#### Phase VII
+1. TAS movie output (video + audio stitching) for GC/Wii/GBA. Separate video files for each device to allow compositing in video editing software).
