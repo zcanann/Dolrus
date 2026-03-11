@@ -93,7 +93,8 @@ dolrus/
 |   |   |   |-- emulation-session-types/                       # Session, ConsoleHandle, LinkCableGraph, device topology, session ids.
 |   |   |   |-- emulation-session-orchestrator/                # Starts/stops consoles, wires runtime/platform adapters, owns top-level lifecycle.
 |   |   |   |-- emulation-session-registry/                    # Multi-device session membership, lookup, hot-attach/detach bookkeeping.
-|   |   |   |-- emulation-session-topology/                    # Relationships between GC/Wii/GBA instances, ports, cables, attachment graph.
+|   |   |   `-- emulation-session-topology/                    # Relationships between GC/Wii/GBA instances, ports, cables, attachment graph.
+|   |   |
 |   |   |-- emulation-common/
 |   |   |   |-- emulation-common-bus/                          # Generic address maps, MMIO traits, bus composition.
 |   |   |   |-- emulation-common-determinism/                  # Snapshot, restore, introspection, deterministic stepping contracts.
@@ -101,11 +102,11 @@ dolrus/
 |   |   |   |-- emulation-common-scheduler/                    # Event queues, clock domains, tick coordination, determinism hooks.
 |   |   |   |-- emulation-common-serialization/                # Prost-facing helpers for core/device state, version tags, migration glue.
 |   |   |   |-- emulation-common-loader/                       # Shared boot image / metadata abstractions, not console-specific parsing.
-|   |   |   |-- emulation-common-peripherals/
-|   |   |   |   |-- emulation-peripherals-common/              # Shared traits for device attachment, power states, hot-swap events.
-|   |   |   |   |-- emulation-peripherals-memory-card/         # GC/Wii memcard models, save data hooks.
-|   |   |   |   |-- emulation-peripherals-controller/          # Standard controllers, input mapping abstractions.
-|   |   |   |   `-- emulation-peripherals-link/                # Expanded from gba-link-cable/ for multi-device cabling graphs.
+|   |   |   `-- emulation-common-peripherals/
+|   |   |       |-- emulation-peripherals-common/              # Shared traits for device attachment, detachment, power states, and hot-swap events.
+|   |   |       |-- emulation-peripherals-memory-card/         # GC/Wii memcard models, save data hooks.
+|   |   |       |-- emulation-peripherals-gamepad/             # Standard gamepad, input mapping abstractions.
+|   |   |       `-- emulation-peripherals-link/                # Expanded from gba-link-cable/ for multi-device cabling graphs.
 |   |   |
 |   |   |-- emulation-powerpc/
 |   |   |   |-- emulation-powerpc-core/                        # PPC ISA surface, registers, exceptions, special-purpose regs, decoder interfaces.
@@ -134,7 +135,7 @@ dolrus/
 |   |   |   |   |-- emulation-gamecube-io-disc-interface/      # Disc interface (di) to interface with the optical disc/DVD drive controller.
 |   |   |   |   |-- emulation-gamecube-io-processor-interface/ # Processor interface (pi) for cpu/system control bridge.
 |   |   |   |   |-- emulation-gamecube-io-video-interface/     # Video interface (vi) for video output.
-|   |   |   |   |-- emulation-gamecube-io-audio-interface/     # Audio interface (ai) for audio output
+|   |   |   |   `-- emulation-gamecube-io-audio-interface/     # Audio interface (ai) for audio output
 |   |   |   `-- emulation-gamecube-loader/                     # Disc formats, filesystem view, apploader/boot metadata.
 |   |   |
 |   |   |-- wii/                                               # Wii console, which can be considered an extension of the gamecube console, and may leverage gamecube internals.
@@ -211,6 +212,7 @@ dolrus/
 |       |-- disasm/                                            # Disassembly tools.
 |       |-- state-inspector/                                   # Hooks for prost migrations.
 |       `-- regression/                                        # Integrated with dolphin-comparison/ for compatibility checks.
+|
 |-- testing/
 |   |-- testing-fixtures/                                      # ROMs, BIOS test inputs, controller scripts, synthetic traces.
 |   |-- testing-determinism/                                   # Replay, rollback, rewind, lockstep determinism checks.
@@ -219,6 +221,7 @@ dolrus/
 |   |-- testing-hardware-timing/                               # Testing around hardware timing.
 |   |-- testing-integration/                                   # End-to-end console boot, save/load, TAS, GBA link scenarios.
 |   `-- testing-performance/
+|
 `-- docs/
     |-- architecture/
     |   |-- dependency-rules.md
