@@ -1,39 +1,7 @@
 # Dolrus
-Dolrus is a GameCube/Wii emulator written entirely in safe Rust for maximum performance.
-
-Additionally, Dolrus was designed with automation and TASing in mind, for a cleaner integration
-
-## Building
-
-### Building Dolrus
-Build dolrus with:
-WIP
-
-### Building local Dolphin (gitignored)
-Dolphin should already be built. But, if a rebuild is needed, this can be done with:
-
-cmake -S . -B Build\vs2022-x64-rel -G "Visual Studio 17 2022" -A x64 -DMZ_FETCH_LIBS=OFF -DMZ_BZIP2=OFF -DMZ_LZMA=OFF -DMZ_ZSTD=OFF
-cmake --build Build\vs2022-x64-rel --config Release -- /m
-
-Testing should be done on Binary\x64\Release\DolphinNoGUI.exe
-
-### Building local mgba (gitignored)
-
-## [READONLY] Coding Conventions
-- Variable names must be coherent and specific. `i`, `idx`, and generic `index` are forbidden. Use names like `entity_index`, `range_index`, `scan_result_index`, etc. You are a systems programmer, not an academic.
-- No unhandled `unwrap()`, panics, etc. On failure: return a `Result` or log via `log!` macros.
-- Comments end with a period.
-- Format with default Rust formatter (repo includes `.rustfmt.toml` which should be copied into any new crates).
-- Prefer rustdoc/intellisense-friendly function comments where practical.
-- Remove unused imports.
-- Prefer single-responsibility principal. Do not inline structs that do not belong in the file. Make separate files for separate concerns. NEVER put implementations inside of mod.rs, lib.rs, etc. File names should indicate what the file does.
-- NO POWERSHELL ALLOWED. Cross-platform code only. Favor Rust native where it makes sense, python if absolutely necessary for a scripting task. Even then, ideally just Rust.
+Dolrus is a GameCube/Wii emulator written entirely in Rust for maximum performance, safety, and stability, with first-class support for GBAs, TASing, Wiimotes, robust save states etc.
 
 ## Aims and Ambitions
-Dolrus aims to be a highly stable, lightning fast emulator with first-class support for GBAs, TASing, Wiimotes, robust save states etc.
-
-### Highly Integrated GBA Support
-GBAs that run in the same window, rather than brittle window spawning that can cause serious lag.
 
 ### Robust Save States
 Save states that are fairly compatible  between versions to allow easy sharing with friends who may have a different version of Dolrus. Backed with prost binary serialization to support migrations.
@@ -45,6 +13,9 @@ Additionally, TASes are state machine driven. This means instead of just "input 
 
 And finally, Dolrus supports EXTREME scenarios in TASing (removing the memory card, powering off the console and restarting it, physically unplugging the controller or swapping GBA cables without having turned the devices off -- literally anything somebody could do physically to interact with the console in a controlled manner).
 
+### Highly Integrated GBA Support
+GBAs that run in the same window, rather than brittle window spawning that can cause serious lag.
+
 ### Library APIs
 Dolrus is exposed as a library, such that developers can easily extend it for arbitrary use cases.
 
@@ -52,6 +23,36 @@ This could include custom front ends, or exposing Dolrus to an AI agent to autom
 
 ### Stable in Unstable Conditions
 Dolrus aims to be stable even in unexpected situations. Rogue game code, graphics commands, etc. that often crash Dolphin are expected to be handled gracefully and safely. Rust can be both fast and safe, and we aim to prove it, even while emulating a console.
+
+## Building
+
+### Building Dolrus
+Build dolrus with:
+
+(WIP)
+
+### Building local Dolphin (gitignored)
+Dolphin should already be built. But, if a rebuild is needed, this can be done with:
+
+cmake -S . -B Build\vs2022-x64-rel -G "Visual Studio 17 2022" -A x64 -DMZ_FETCH_LIBS=OFF -DMZ_BZIP2=OFF -DMZ_LZMA=OFF -DMZ_ZSTD=OFF
+cmake --build Build\vs2022-x64-rel --config Release -- /m
+
+Testing should be done on Binary\x64\Release\DolphinNoGUI.exe
+
+### Building local mgba (gitignored)
+mgba should already be built. If a rebuild is needed, this can be done with:
+
+(WIP)
+
+## [READONLY] Coding Conventions
+- Variable names must be coherent and specific. `i`, `idx`, and generic `index` are forbidden. Use names like `entity_index`, `range_index`, `scan_result_index`, etc. You are a systems programmer, not an academic.
+- No unhandled `unwrap()`, panics, etc. On failure: return a `Result` or log via `log!` macros.
+- Comments end with a period.
+- Format with default Rust formatter (repo includes `.rustfmt.toml` which should be copied into any new crates).
+- Prefer rustdoc/intellisense-friendly function comments where practical.
+- Remove unused imports.
+- Prefer single-responsibility principal. Do not inline structs that do not belong in the file. Make separate files for separate concerns. NEVER put implementations inside of mod.rs, lib.rs, etc. File names should indicate what the file does.
+- NO POWERSHELL ALLOWED. Cross-platform code only. Favor Rust native where it makes sense, python if absolutely necessary for a scripting task. Even then, ideally just Rust.
 
 ## [READONLY] Architecture
 
