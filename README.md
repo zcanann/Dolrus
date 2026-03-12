@@ -139,29 +139,29 @@ dolrus/
 |   |   |   |-- emulation-gamecube-board/                      # Composition of chips/devices/buses that form the motherboard.
 |   |   |   |-- emulation-gamecube-memory/                     # Bus, address map, MMIO routing, memory snapshots.
 |   |   |   |   |-- emulation-gamecube-memory-aram/            # 
-|   |   |   |   `-- emulation-gamecube-memory-bus/             # Central address map, RAM routing + MMIO dispatcher
-|   |   |   |   `-- emulation-gamecube-memory-dram/            # 
+|   |   |   |   |-- emulation-gamecube-memory-bus/             # Central address map, RAM routing + MMIO dispatcher
+|   |   |   |   |-- emulation-gamecube-memory-dram/            # 
 |   |   |   |   `-- emulation-gamecube-memory-sram/            # 
 |   |   |   |-- emulation-gamecube-cpu/                        # PPC decode/execute interpreter boundary.
-|   |   |   |   |-- emulation-gamecube-cpu-interrupts/         # Exception routing from Flipper chips + PI IRQ controller. 
+|   |   |   |   `-- emulation-gamecube-cpu-interrupts/         # Exception routing from Flipper chips + PI IRQ controller. 
 |   |   |   |-- emulation-gamecube-audio/                      # DSP core and ucode handling boundary, not to be confused with the audio interface.
-|   |   |   |   |-- emulation-gamecube-audio-dsp/              # 
+|   |   |   |   `-- emulation-gamecube-audio-dsp/              # 
 |   |   |   |-- emulation-gamecube-gpu/                        # Flipper graphics processing unit
 |   |   |   |   |-- emulation-gamecube-gpu-fifo/               # 
-|   |   |   |   `-- emulation-gamecube-gpu-command-processor/  # 
-|   |   |   |   `-- emulation-gamecube-gpu-xf/                 # 
-|   |   |   |   `-- emulation-gamecube-gpu-tev/                # 
-|   |   |   |   `-- emulation-gamecube-gpu-efb/                # 
-|   |   |   |   `-- emulation-gamecube-gpu-pe/                 # 
+|   |   |   |   |-- emulation-gamecube-gpu-command-processor/  # 
+|   |   |   |   |-- emulation-gamecube-gpu-xf/                 # 
+|   |   |   |   |-- emulation-gamecube-gpu-tev/                # 
+|   |   |   |   |-- emulation-gamecube-gpu-efb/                # 
+|   |   |   |   |-- emulation-gamecube-gpu-pe/                 # 
 |   |   |   |   `-- emulation-gamecube-gpu-texture/            # 
 |   |   |   |-- emulation-gamecube-io/                         #
-|   |   |   |   `-- emulation-gamecube-io-audio-interface/     # Audio interface (ai) for audio output
+|   |   |   |   |-- emulation-gamecube-io-audio-interface/     # Audio interface (ai) for audio output
 |   |   |   |   |-- emulation-gamecube-io-disc-interface/      # Disc interface (di) to interface with the optical disc/DVD drive controller.
 |   |   |   |   |-- emulation-gamecube-io-external-interface/  # External interface (exi) multi-channel bus for external peripherals (pads, memcards, gameboy advance link cable, etc.)
 |   |   |   |   |-- emulation-gamecube-io-processor-interface/ # Processor interface (pi) for cpu/system control bridge.
 |   |   |   |   |-- emulation-gamecube-io-memory-interface/    # Memory interface (mi) registers and logic.
 |   |   |   |   |-- emulation-gamecube-io-serial-interface/    # Serial interface (si) for controller-port communication for the 4 controller ports.
-|   |   |   |   |-- emulation-gamecube-io-video-interface/     # Video interface (vi) for video output.
+|   |   |   |   `-- emulation-gamecube-io-video-interface/     # Video interface (vi) for video output.
 |   |   |   |-- emulation-gamecube-loader/                     # Disc formats, filesystem view, apploader/boot metadata.
 |   |   |   |-- emulation-gamecube-os/                         # Operating system
 |   |   |   |   `-- emulation-gamecube-initial-program-loader  # Initial Program Loader (IPL) lightweight firmware/BIOS OS.
@@ -196,32 +196,18 @@ dolrus/
 |   |   |   |       |-- emulation-wii-os-ios-embedded-system/  # Handles title metadata, tickets, title installation/launch permissions, signature checks, UID/ownership-style security decisions.
 |   |   |   |       |-- emulation-wii-os-ios-filesystem/       # File system.
 |   |   |   |       |-- emulation-wii-os-ios-ipc/              # Inter-processor communication between Startlet and Broadway.
-|   |   |   |       `-- emulation-wii-os-ios-network/          # MIOS operating system for running Gamecube games
-|   |   |   |       `-- emulation-wii-os-ios-mios/             # MIOS operating system for running Gamecube games
+|   |   |   |       |-- emulation-wii-os-ios-network/          # MIOS operating system for running Gamecube games
+|   |   |   |       |-- emulation-wii-os-ios-mios/             # MIOS operating system for running Gamecube games
 |   |   |   |       |-- emulation-wii-os-ios-sd-io/            # SD card i/o and related controller behavior.
 |   |   |   |       |-- emulation-wii-os-ios-system-manager/   # Power/reset/front-panel style services and low-level console state transitions.
-|   |   |   |       |-- emulation-wii-os-ios-usb/              # 
+|   |   |   |       `-- emulation-wii-os-ios-usb/              # 
 |   |   |   `-- emulation-wii-state/                           # Wii-specific savestate sections and migration glue.
 |   |   |
 |   |   `-- gba/                                               # Gameboy Advance console
-|   |       |-- emulation-gba-machine/                         # Top-level lifecycle, reset modes, boot sequencing, scheduler ownership.
-|   |       |   |-- emulation-gba-machine-clocking/            # Master clock policy, frame/scanline cadence, CPU<->PPU<->APU stepping contracts.
-|   |       |   |-- emulation-gba-machine-boot/                # BIOS boot, skip-bios path, post-boot register initialization.
-|   |       |   |-- emulation-gba-machine-interrupts/          # IE/IF/IME coordination and top-level IRQ routing policy.
-|   |       |   `-- emulation-gba-machine-model/               # AGB/AGS/Game Boy Player-style model flags and feature toggles.
+|   |       |-- emulation-gba-bios/                            # BIOS emulation (SWI handlers), built-in implementation with external BIOS load support, HLE options for performance/determinism.
 |   |       |-- emulation-gba-board/                           # Composition of chips/devices/buses (e.g., ARM7TDMI + PPU + APU integration), motherboard topology, device attachment graph hooks.
-|   |       |   |-- emulation-gba-memory/                      # Bus composition (via common-bus/), address mapping, MMIO routing/dispatch, memory snapshots/introspection.
-|   |       |   |-- emulation-gba-memory-bus/                  # Central address map, RAM routing + MMIO dispatcher, waitstate control.
-|   |       |   |-- emulation-gba-memory-ewram/                # External Work RAM (256KB).
-|   |       |   |-- emulation-gba-memory-iwram/                # Internal Work RAM (32KB).
-|   |       |   |-- emulation-gba-memory-vram/                 # Video RAM (96KB) for tiles, maps, bitmaps.
-|   |       |   |-- emulation-gba-memory-palette/              # Palette RAM (1KB) for BG/OBJ colors.
-|   |       |   |-- emulation-gba-memory-oam/                  # Object Attribute Memory (1KB) for sprite data.
-|   |       |   |-- emulation-gba-memory-rom/                  # Cartridge ROM mapping (up to 32MB).
-|   |       |   `-- emulation-gba-memory-savedata/             # Save data abstractions (EEPROM, SRAM, Flash), integrated with common-serialization/ for robust save states including cart data.
 |   |       |-- emulation-gba-cpu/                             # ARM7TDMI integration boundary (via arm-arm7tdmi/), decode/execute interpreter hooks, pipeline quirks, coprocessor stubs.
 |   |       |   `-- emulation-gba-cpu-interrupts/              # Interrupt controller, vectoring, enable/mask registers, hooks to common-scheduler/ for event queuing.
-|   |       |-- emulation-gba-dma/                             # 4 DMA channels, transfer modes (immediate, VBlank, etc.), priority handling, integration with memory-bus/ and interrupts/.
 |   |       |-- emulation-gba-audio/                           # Audio processing unit, sound mixing, output pipeline hooks to platform-audio/.
 |   |       |   |-- emulation-gba-audio-psg/                   # Programmable Sound Generator: 4 tone channels (pulse, wave, noise).
 |   |       |   `-- emulation-gba-audio-direct/                # Direct Sound (DMA-based PCM channels A/B), FIFO management.
@@ -231,18 +217,33 @@ dolrus/
 |   |       |   |-- emulation-gba-gpu-objects/                 # Sprite engine (up to 128 OBJs), OAM management, priority/blending.
 |   |       |   `-- emulation-gba-gpu-effects/                 # Special effects (alpha blending, brightness, color specials).
 |   |       |-- emulation-gba-io/                              # Memory-mapped I/O registers, hardware control, abstracted via common-bus/MMIO traits.
+|   |       |   |-- emulation-gba-cartridge/                       # Cartridge models, GPIO interface for special hardware, save data hooks to memory-savedata/.
+|   |       |   |   |-- emulation-gba-cartridge-gpio/              # General Purpose I/O for cart sensors/actuators.
+|   |       |   |   |-- emulation-gba-cartridge-rtc/               # Real-Time Clock (ie as used by Pokemon Ruby/Sapphire).
+|   |       |   |   |-- emulation-gba-cartridge-solar-sensor/      # Solar sensor (ie as used by Boktai series).
+|   |       |   |   |-- emulation-gba-cartridge-tilt-sensor/       # Tilt sensor (ie as used by Yoshi's Universal Gravitation).
+|   |       |   |   |-- emulation-gba-cartridge-gyro-sensor/       # Gyro sensor (ie as used by  WarioWare: Twisted!).
+|   |       |   |   `-- emulation-gba-cartridge-rumble/            # Rumble motor (ie as used by Drill Dozer).
 |   |       |   |-- emulation-gba-io-keyinput/                 # Key input registers, interrupt-on-keypress.
 |   |       |   |-- emulation-gba-io-serial/                   # Serial communication (SIO) modes (normal, multiplayer, UART, JOY BUS, general), link-cable hooks to interconnects-link-cable/.
 |   |       |   |-- emulation-gba-io-gamepak/                  # Game Pak control (WAITCNT, prefetch buffer).
 |   |       |   `-- emulation-gba-io-system/                   # System control (halt, stop, IRQ enable/wait, POSTFLG).
-|   |       |-- emulation-gba-cartridge/                       # Cartridge models, GPIO interface for special hardware, save data hooks to memory-savedata/.
-|   |       |   |-- emulation-gba-cartridge-gpio/              # General Purpose I/O for cart sensors/actuators.
-|   |       |   |-- emulation-gba-cartridge-rtc/               # Real-Time Clock (e.g., Pokemon Ruby/Sapphire).
-|   |       |   |-- emulation-gba-cartridge-solar-sensor/      # Solar sensor (e.g., Boktai series).
-|   |       |   |-- emulation-gba-cartridge-tilt-sensor/       # Tilt sensor (e.g., Yoshi's Universal Gravitation).
-|   |       |   |-- emulation-gba-cartridge-gyro-sensor/       # Gyro sensor (e.g., WarioWare: Twisted!).
-|   |       |   `-- emulation-gba-cartridge-rumble/            # Rumble motor (e.g., Drill Dozer).
-|   |       |-- emulation-gba-bios/                            # BIOS emulation (SWI handlers), built-in implementation with external BIOS load support, HLE options for performance/determinism.
+|   |       |-- emulation-gba-machine/                         # Top-level lifecycle, reset modes, boot sequencing, scheduler ownership.
+|   |       |   |-- emulation-gba-machine-clocking/            # Master clock policy, frame/scanline cadence, CPU<->PPU<->APU stepping contracts.
+|   |       |   |-- emulation-gba-machine-boot/                # BIOS boot, skip-bios path, post-boot register initialization.
+|   |       |   |-- emulation-gba-machine-interrupts/          # IE/IF/IME coordination and top-level IRQ routing policy.
+|   |       |   `-- emulation-gba-machine-model/               # AGB/AGS/Game Boy Player-style model flags and feature toggles.
+|   |       |-- emulation-gba-memory/                          # Bus composition (via common-bus/), address mapping, MMIO routing/dispatch, memory snapshots/introspection.
+|   |       |   |-- emulation-gba-memory-bus/                  # Central address map, RAM routing + MMIO dispatcher, waitstate control.
+|   |       |   |-- emulation-gba-memory-dma/                  # 4 DMA channels, transfer modes (immediate, VBlank, etc.), priority handling, integration with memory-bus/ and interrupts/.
+|   |       |   |-- emulation-gba-memory-ewram/                # External Work RAM (256KB).
+|   |       |   |-- emulation-gba-memory-iwram/                # Internal Work RAM (32KB).
+|   |       |   |-- emulation-gba-memory-vram/                 # Video RAM (96KB) for tiles, maps, bitmaps.
+|   |       |   |-- emulation-gba-memory-palette/              # Palette RAM (1KB) for BG/OBJ colors.
+|   |       |   |-- emulation-gba-memory-oam/                  # Object Attribute Memory (1KB) for sprite data.
+|   |       |   |-- emulation-gba-memory-rom/                  # Cartridge ROM mapping (up to 32MB).
+|   |       |-- emulation-gba-storage/                         # Storage
+|   |       |   `-- emulation-gba-memory-savedata/             # Save data abstractions (EEPROM, SRAM, Flash), integrated with common-serialization/ for robust save states including cart data.
 |   |       |-- emulation-gba-state/                           # GBA-specific savestate sections (prost schemas via common-serialization/), migration adapters, includes cart/peripheral data for full-state capture.
 |   |       |   `-- migrations/                                # Version-specific converters (e.g., v1-to-v2 state upgrades), cross-referenced with mGBA formats for validation.
 |   |       `-- emulation-gba-loader/ # Cartridge format parsing, metadata extraction (e.g., save type detection), boot vector handling, apploader stubs.
