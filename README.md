@@ -13,9 +13,14 @@ From the start, Dolrus is designed with TAS recording and playback in mind, with
 
 Additionally, TASes are state machine driven. This means instead of just "input on a specific frame" we support rules based TASing. For example, state nodes that query memory for positions, and navigate to specific targets. Essentially, scriptable TASes that are more robust (minus the overhead of a scripting language by using native state machines and allowed functions).
 
-And finally, Dolrus supports EXTREME scenarios in TASing (removing the memory card, powering off the console and restarting it, physically unplugging the controller or swapping GBA cables without having turned the devices off -- literally anything somebody could do physically to interact with the console in a controlled manner).
+#### Extreme TAS Event Support 
+Dolrus aims to support EXTREME scenarios in TASing, such as removing the memory card, powering off the console and restarting it, physically unplugging the controller or swapping GBA cables without having turned the devices off, or opening the disc tray while the console is running -- literally anything somebody could do physically to interact with the console in a controlled manner.
 
 Another example could be running a 5th GBA, fully controlled by the TAS, playing an unrelated game at boot, and being swapped in via Link Cable in the middle of the gamecube TAS at a synchronized moment. This goes beyond what is even imagined in modern TAS tools, as they expect very clean environments.
+
+Some of these events are fully legal in many speedrun categories (ie removing or swapping controllers and memory cards), and others are generally forbidden, which gives the TAS the opportunity to create realistic runs that other emulators do not currently support.
+
+This is also quite helpful for exploring unexplained glitches that may happen on a console by simulating disc read latency or disc damage.
 
 ### Highly Integrated GBA Support
 GBAs that run in the same window, rather than brittle window spawning that can cause serious lag.
