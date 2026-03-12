@@ -57,6 +57,7 @@ mgba should already be built. If a rebuild is needed, this can be done with:
 ## [READONLY] Coding Conventions
 - Variable names must be coherent and specific. `i`, `idx`, and generic `index` are forbidden. Use names like `entity_index`, `range_index`, `scan_result_index`, etc. You are a systems programmer, not an academic.
 - No unhandled `unwrap()`, panics, etc. On failure: return a `Result` or log via `log!` macros.
+- No raw pointer accesses. Prefer slices if DMA-like access is required.
 - Comments end with a period.
 - Format with default Rust formatter (repo includes `.rustfmt.toml` which should be copied into any new crates).
 - Prefer rustdoc/intellisense-friendly function comments where practical.
