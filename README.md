@@ -213,9 +213,15 @@ dolrus/
 |   |       |-- emulation-gba-audio/                           # PSG + Direct Sound + mixer + timer/DMA coupling boundary.
 |   |       |   |-- emulation-gba-audio-psg/                   # Programmable Sound Generator: 4 tone channels (pulse, wave, noise).
 |   |       |   |-- emulation-gba-audio-direct-sound/          # Direct Sound (DMA-based PCM channels A/B), FIFO management.
-|   |       |   `-- emulation-gba-audio-mixer/            
+|   |       |   |-- emulation-gba-audio-mixer/            
+|   |       |   `-- emulation-gba-audio-timing/                # Sample events / frame sequencer hooks.
 |   |       |-- emulation-gba-board/                           # Composition of chips/devices/buses (e.g., ARM7TDMI + PPU + APU integration), motherboard topology, device attachment graph hooks.
+|   |       |-- emulation-gba-bus/                             # Memory bus + MMIO routing + region decode.
+|   |       |   |-- emulation-gba-bus-address-map/
+|   |       |   |-- emulation-gba-bus-mmio/
+|   |       |   `-- emulation-gba-bus-arbitration/             # Region access timing, ownership, stall rules.
 |   |       |-- emulation-gba-cartridge/                       # Cartridge sub-device.
+|   |       |   |-- emulation-gba-cartridge-bus/               # Game Pak electrical/protocol view.
 |   |       |   |-- emulation-gba-cartridge-gpio/              # General Purpose I/O for cart sensors/actuators.
 |   |       |   |   |-- emulation-gba-cartridge-gpio-real-time-clock/   # Real-Time Clock (ie as used by Pokemon Ruby/Sapphire).
 |   |       |   |   |-- emulation-gba-cartridge-gpio-solar-sensor/      # Solar sensor (ie as used by Boktai series).
@@ -232,12 +238,17 @@ dolrus/
 |   |       |-- emulation-gba-cpu/                             # ARM7TDMI integration boundary (via arm-arm7tdmi/).
 |   |       |-- emulation-gba-display/                         # Display Pixel Processing Unit - LCD controller, rendering pipeline, frame production (via common-scheduler/ for VBlank/HBlank timing).
 |   |       |   `-- emulation-gba-display-registers/
-|   |       |       |-- emulation-gba-display-scanline/
 |   |       |       |-- emulation-gba-display-backgrounds/     # 4 background layers, tile/affine/bitmap modes, scrolling/rotation/scaling.
 |   |       |       |-- emulation-gba-display-objects/         # Sprite engine (up to 128 OBJs), OAM management, priority/blending.
-|   |       |       |-- emulation-gba-display-windowing/
 |   |       |       |-- emulation-gba-display-blending/
-|   |       |       `-- emulation-gba-display-framebuffer/
+|   |       |       |-- emulation-gba-display-framebuffer/
+|   |       |       |-- emulation-gba-display-scanline/
+|   |       |       |-- emulation-gba-display-timing/          # HBlank/VBlank/LY/STAT-like state machine.
+|   |       |       `-- emulation-gba-display-windowing/
+|   |       |-- emulation-gba-dma/
+|   |       |   |-- emulation-gba-dma-controller/
+|   |       |   |-- emulation-gba-dma-channel/
+|   |       |   `-- emulation-gba-dma-triggers/                # HBlank/VBlank/audio FIFO/immediate/special.
 |   |       |-- emulation-gba-firmware/                        # BIOS ROM behavior, SWI semantics, optional HLE BIOS surface.
 |   |       |   `-- emulation-gba-firmware-bios-rom/
 |   |       |-- emulation-gba-input/                           # Keypad state + key IRQ logic.
@@ -268,6 +279,9 @@ dolrus/
 |   |       |  `-- emulation-gba-serial-gpio/
 |   |       |-- emulation-gba-state/                           # GBA-specific savestate sections (prost schemas via common-serialization/), migration adapters, includes cart/peripheral data for full-state capture.
 |   |       |   `-- migrations/                                # Version-specific converters (e.g., v1-to-v2 state upgrades), cross-referenced with mGBA formats for validation.
+|   |       |-- emulation-gba-timers/
+|   |       |   |-- emulation-gba-timers-controller/
+|   |       |   `-- emulation-gba-timers-cascade/
 |   |       `-- emulation-gba-loader/ # Cartridge format parsing, metadata extraction (e.g., save type detection), boot vector handling, apploader stubs.
 |   |
 |   | [RUNTIME LAYER]
