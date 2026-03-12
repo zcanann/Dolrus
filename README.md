@@ -209,7 +209,6 @@ dolrus/
 |   |   |   `-- emulation-wii-state/                           # Wii-specific savestate sections and migration glue.
 |   |   |
 |   |   `-- gba/                                               # Gameboy Advance console
-|   |       |-- emulation-gba-bios/                            # BIOS emulation (SWI handlers), built-in implementation with external BIOS load support, HLE options for performance/determinism.
 |   |       |-- emulation-gba-board/                           # Composition of chips/devices/buses (e.g., ARM7TDMI + PPU + APU integration), motherboard topology, device attachment graph hooks.
 |   |       |-- emulation-gba-cartridge/                       # Cartridge sub-device.
 |   |       |   |-- emulation-gba-cartridge-gpio/              # General Purpose I/O for cart sensors/actuators.
@@ -227,11 +226,17 @@ dolrus/
 |   |       |-- emulation-gba-audio/                           # Audio processing unit, sound mixing, output pipeline hooks to platform-audio/.
 |   |       |   |-- emulation-gba-audio-psg/                   # Programmable Sound Generator: 4 tone channels (pulse, wave, noise).
 |   |       |   `-- emulation-gba-audio-direct/                # Direct Sound (DMA-based PCM channels A/B), FIFO management.
-|   |       |-- emulation-gba-gpu/                             # LCD controller, rendering pipeline, frame production (via common-scheduler/ for VBlank/HBlank timing).
-|   |       |   |-- emulation-gba-gpu-lcd/                     # Display control (DISPCNT), modes (0-5), windowing, mosaic effects.
-|   |       |   |-- emulation-gba-gpu-backgrounds/             # 4 background layers, tile/affine/bitmap modes, scrolling/rotation/scaling.
-|   |       |   |-- emulation-gba-gpu-objects/                 # Sprite engine (up to 128 OBJs), OAM management, priority/blending.
-|   |       |   `-- emulation-gba-gpu-effects/                 # Special effects (alpha blending, brightness, color specials).
+|   |       |-- emulation-gba-gpu-ppu/                         # Graphics processing unit (as a Pixel Processing Unit) LCD controller, rendering pipeline, frame production (via common-scheduler/ for VBlank/HBlank timing).
+|   |       |   |-- emulation-gba-gpu-ppu-background-fetch/    # 
+|   |       |   |-- emulation-gba-gpu-ppu-backgrounds/         # 4 background layers, tile/affine/bitmap modes, scrolling/rotation/scaling.
+|   |       |   |-- emulation-gba-gpu-ppu-blending/            # 
+|   |       |   |-- emulation-gba-gpu-ppu-composer/            # 
+|   |       |   |-- emulation-gba-gpu-ppu-effects/             # Special effects (alpha blending, brightness, color specials).
+|   |       |   |-- emulation-gba-gpu-ppu-lcd/                 # Display control (DISPCNT), modes (0-5), windowing, mosaic effects.
+|   |       |   |-- emulation-gba-gpu-ppu-objects/             # Sprite engine (up to 128 OBJs), OAM management, priority/blending.
+|   |       |   |-- emulation-gba-gpu-ppu-registers/           # 
+|   |       |   |-- emulation-gba-gpu-ppu-timing/              # 
+|   |       |   `-- emulation-gba-gpu-ppu-windowing/           # 
 |   |       |-- emulation-gba-io/                              # Memory-mapped I/O registers, hardware control, abstracted via common-bus/MMIO traits.
 |   |       |   |-- emulation-gba-io-keyinput/                 # Key input registers, interrupt-on-keypress.
 |   |       |   |-- emulation-gba-io-serial/                   # Serial communication (SIO) modes (normal, multiplayer, UART, JOY BUS, general), link-cable hooks to interconnects-link-cable/.
@@ -243,6 +248,7 @@ dolrus/
 |   |       |   |-- emulation-gba-machine-interrupts/          # IE/IF/IME coordination and top-level IRQ routing policy.
 |   |       |   `-- emulation-gba-machine-model/               # AGB/AGS/Game Boy Player-style model flags and feature toggles.
 |   |       |-- emulation-gba-memory/                          # Bus composition (via common-bus/), address mapping, MMIO routing/dispatch, memory snapshots/introspection.
+|   |       |   |-- emulation-gba-boot-rom/                    # 
 |   |       |   |-- emulation-gba-memory-bus/                  # Central address map, RAM routing + MMIO dispatcher, waitstate control.
 |   |       |   |-- emulation-gba-memory-dma/                  # 4 DMA channels, transfer modes (immediate, VBlank, etc.), priority handling, integration with memory-bus/ and interrupts/.
 |   |       |   |-- emulation-gba-memory-ewram/                # External Work RAM (256KB).
