@@ -211,6 +211,17 @@ dolrus/
 |   |   `-- gba/                                               # Gameboy Advance console
 |   |       |-- emulation-gba-bios/                            # BIOS emulation (SWI handlers), built-in implementation with external BIOS load support, HLE options for performance/determinism.
 |   |       |-- emulation-gba-board/                           # Composition of chips/devices/buses (e.g., ARM7TDMI + PPU + APU integration), motherboard topology, device attachment graph hooks.
+|   |       |-- emulation-gba-cartridge/                       # Cartridge sub-device.
+|   |       |   |-- emulation-gba-cartridge-gpio/              # General Purpose I/O for cart sensors/actuators.
+|   |       |   |-- emulation-gba-cartridge-real-time-clock/   # Real-Time Clock (ie as used by Pokemon Ruby/Sapphire).
+|   |       |   |-- emulation-gba-cartridge-solar-sensor/      # Solar sensor (ie as used by Boktai series).
+|   |       |   |-- emulation-gba-cartridge-tilt-sensor/       # Tilt sensor (ie as used by Yoshi's Universal Gravitation).
+|   |       |   |-- emulation-gba-cartridge-gyro-sensor/       # Gyro sensor (ie as used by  WarioWare: Twisted!).
+|   |       |   |-- emulation-gba-cartridge-rumble/            # Rumble motor (ie as used by Drill Dozer).
+|   |       |   `-- emulation-gba-storage/                     # Cartridge storage.
+|   |       |       |-- emulation-gba-storage-eeprom/          # EEProm storage.
+|   |       |       |-- emulation-gba-storage-flash/           # Flash storage.
+|   |       |       `-- emulation-gba-storage-sram/            # SRam storage.
 |   |       |-- emulation-gba-cpu/                             # ARM7TDMI integration boundary (via arm-arm7tdmi/), decode/execute interpreter hooks, pipeline quirks, coprocessor stubs.
 |   |       |   `-- emulation-gba-cpu-interrupts/              # Interrupt controller, vectoring, enable/mask registers, hooks to common-scheduler/ for event queuing.
 |   |       |-- emulation-gba-audio/                           # Audio processing unit, sound mixing, output pipeline hooks to platform-audio/.
@@ -222,13 +233,6 @@ dolrus/
 |   |       |   |-- emulation-gba-gpu-objects/                 # Sprite engine (up to 128 OBJs), OAM management, priority/blending.
 |   |       |   `-- emulation-gba-gpu-effects/                 # Special effects (alpha blending, brightness, color specials).
 |   |       |-- emulation-gba-io/                              # Memory-mapped I/O registers, hardware control, abstracted via common-bus/MMIO traits.
-|   |       |   |-- emulation-gba-cartridge/                       # Cartridge models, GPIO interface for special hardware, save data hooks to memory-savedata/.
-|   |       |   |   |-- emulation-gba-cartridge-gpio/              # General Purpose I/O for cart sensors/actuators.
-|   |       |   |   |-- emulation-gba-cartridge-rtc/               # Real-Time Clock (ie as used by Pokemon Ruby/Sapphire).
-|   |       |   |   |-- emulation-gba-cartridge-solar-sensor/      # Solar sensor (ie as used by Boktai series).
-|   |       |   |   |-- emulation-gba-cartridge-tilt-sensor/       # Tilt sensor (ie as used by Yoshi's Universal Gravitation).
-|   |       |   |   |-- emulation-gba-cartridge-gyro-sensor/       # Gyro sensor (ie as used by  WarioWare: Twisted!).
-|   |       |   |   `-- emulation-gba-cartridge-rumble/            # Rumble motor (ie as used by Drill Dozer).
 |   |       |   |-- emulation-gba-io-keyinput/                 # Key input registers, interrupt-on-keypress.
 |   |       |   |-- emulation-gba-io-serial/                   # Serial communication (SIO) modes (normal, multiplayer, UART, JOY BUS, general), link-cable hooks to interconnects-link-cable/.
 |   |       |   |-- emulation-gba-io-gamepak/                  # Game Pak control (WAITCNT, prefetch buffer).
@@ -247,8 +251,6 @@ dolrus/
 |   |       |   |-- emulation-gba-memory-palette/              # Palette RAM (1KB) for BG/OBJ colors.
 |   |       |   |-- emulation-gba-memory-oam/                  # Object Attribute Memory (1KB) for sprite data.
 |   |       |   |-- emulation-gba-memory-rom/                  # Cartridge ROM mapping (up to 32MB).
-|   |       |-- emulation-gba-storage/                         # Storage
-|   |       |   `-- emulation-gba-memory-savedata/             # Save data abstractions (EEPROM, SRAM, Flash), integrated with common-serialization/ for robust save states including cart data.
 |   |       |-- emulation-gba-state/                           # GBA-specific savestate sections (prost schemas via common-serialization/), migration adapters, includes cart/peripheral data for full-state capture.
 |   |       |   `-- migrations/                                # Version-specific converters (e.g., v1-to-v2 state upgrades), cross-referenced with mGBA formats for validation.
 |   |       `-- emulation-gba-loader/ # Cartridge format parsing, metadata extraction (e.g., save type detection), boot vector handling, apploader stubs.
@@ -319,7 +321,7 @@ dolrus/
 
 #### General Rules
 
-The goal is not to be "Dolphin in Rust". The goal is to transcend Dolphin.
+The goal is not to be "Dolphin in Rust", nor "mgba in Rust". The goal is to transcend these.
 - If it schedules work generically, it belongs in emulation-common-scheduler.
 - If it defines how a specific console uses time, it belongs in that console’s machine layer.
 - If it models a hardware block’s delays/cadence, it belongs in that hardware block.
