@@ -6,6 +6,8 @@ Dolrus is a GameCube/Wii emulator written entirely in Rust for maximum performan
 ### Robust Save States
 Save states that are fairly compatible  between versions to allow easy sharing with friends who may have a different version of Dolrus. Backed with prost binary serialization to support migrations.
 
+Additionally, save states include memory card data for the current game. This means save states actually accurately model the true state, rather than allowing memory cards to drift independently.
+
 ### First-Class TAS Support
 From the start, Dolrus is designed with TAS recording and playback in mind, with support for branching TAS trees to allow exploring many ideas simultaneously.
 
@@ -99,7 +101,7 @@ dolrus/
 |   |   |   |-- emulation-common-bus/                          # Generic address maps, MMIO traits, bus composition.
 |   |   |   |-- emulation-common-determinism/                  # Snapshot, restore, introspection, deterministic stepping contracts.
 |   |   |   |-- emulation-common-device/                       # Hot-plug, hot-swap, power-cycle, device presence/state contracts.
-|   |   |   |-- emulation-common-scheduler/                    # Event queues, clock domains, tick coordination, determinism hooks.
+|   |   |   |-- emulation-common-scheduler/                    # Event queues, clock domains, tick coordination, determinism hooks, timers, etc.
 |   |   |   |-- emulation-common-serialization/                # Prost-facing helpers for core/device state, version tags, migration glue.
 |   |   |   |-- emulation-common-loader/                       # Shared boot image / metadata abstractions, not console-specific parsing.
 |   |   |   |-- emulation-common-peripherals/
@@ -125,44 +127,76 @@ dolrus/
 |   |   |   |-- emulation-arm-arm7tdmi/                        # GBA-specific behavior (e.g., pipeline quirks, coprocessors).
 |   |   |   `-- emulation-arm-arm926ejs/                       # Wii Starlet-specific.
 |   |   |
-|   |   |-- gamecube/
-|   |   |   |-- emulation-gamecube-machine/                    # Console lifecycle, scheduler, reset/boot orchestration.
+|   |   |-- gamecube/                                          # Gamecube console
+|   |   |   |-- emulation-gamecube-machine/                    # Console lifecycle, scheduler, reset/boot orchestration, and clocking.
 |   |   |   |-- emulation-gamecube-board/                      # Composition of chips/devices/buses that form the motherboard.
 |   |   |   |-- emulation-gamecube-memory/                     # Bus, address map, MMIO routing, memory snapshots.
+|   |   |   |   |-- emulation-gamecube-memory-aram/            # 
+|   |   |   |   `-- emulation-gamecube-memory-bus/             # Central address map, RAM routing + MMIO dispatcher
+|   |   |   |   `-- emulation-gamecube-memory-dram/            # 
+|   |   |   |   `-- emulation-gamecube-memory-sram/            # 
 |   |   |   |-- emulation-gamecube-cpu/                        # PPC decode/execute interpreter boundary.
+|   |   |   |   |-- emulation-gamecube-cpu-interrupts/         # Exception routing from Flipper chips + PI IRQ controller. 
 |   |   |   |-- emulation-gamecube-audio/                      # DSP core and ucode handling boundary, not to be confused with the audio interface.
-|   |   |   |-- emulation-gamecube-gpu/                        # Flipper model: GP FIFO, CP, XF, TEV command semantics.
-|   |   |   |-- emulation-gamecube-io/
-|   |   |   |   |-- emulation-gamecube-io-serial-interface/    # Serial interface (si) for controller-port communication for the 4 controller ports.
-|   |   |   |   |-- emulation-gamecube-io-external-interface/  # External interface (exi) multi-channel bus for external peripherals (pads, memcards, gameboy advance link cable, etc.)
-|   |   |   |   |-- emulation-gamecube-io-disc-interface/      # Disc interface (di) to interface with the optical disc/DVD drive controller.
-|   |   |   |   |-- emulation-gamecube-io-processor-interface/ # Processor interface (pi) for cpu/system control bridge.
-|   |   |   |   |-- emulation-gamecube-io-video-interface/     # Video interface (vi) for video output.
+|   |   |   |   |-- emulation-gamecube-audio-dsp/              # 
+|   |   |   |-- emulation-gamecube-gpu/                        # Flipper graphics processing unit
+|   |   |   |   |-- emulation-gamecube-gpu-fifo/               # 
+|   |   |   |   `-- emulation-gamecube-gpu-command-processor/  # 
+|   |   |   |   `-- emulation-gamecube-gpu-xf/                 # 
+|   |   |   |   `-- emulation-gamecube-gpu-tev/                # 
+|   |   |   |   `-- emulation-gamecube-gpu-efb/                # 
+|   |   |   |   `-- emulation-gamecube-gpu-pe/                 # 
+|   |   |   |   `-- emulation-gamecube-gpu-texture/            # 
+|   |   |   |-- emulation-gamecube-io/                         #
 |   |   |   |   `-- emulation-gamecube-io-audio-interface/     # Audio interface (ai) for audio output
+|   |   |   |   |-- emulation-gamecube-io-disc-interface/      # Disc interface (di) to interface with the optical disc/DVD drive controller.
+|   |   |   |   |-- emulation-gamecube-io-external-interface/  # External interface (exi) multi-channel bus for external peripherals (pads, memcards, gameboy advance link cable, etc.)
+|   |   |   |   |-- emulation-gamecube-io-processor-interface/ # Processor interface (pi) for cpu/system control bridge.
+|   |   |   |   |-- emulation-gamecube-io-memory-interface/    # Memory interface (mi) registers and logic.
+|   |   |   |   |-- emulation-gamecube-io-serial-interface/    # Serial interface (si) for controller-port communication for the 4 controller ports.
+|   |   |   |   |-- emulation-gamecube-io-video-interface/     # Video interface (vi) for video output.
 |   |   |   |-- emulation-gamecube-loader/                     # Disc formats, filesystem view, apploader/boot metadata.
+|   |   |   |-- emulation-gamecube-os/                         # Operating system
+|   |   |   |   `-- emulation-gamecube-initial-program-loader  # Initial Program Loader (IPL) lightweight firmware/BIOS OS.
 |   |   |   `-- emulation-gamecube-state/                      # Gamecube-specific savestate sections and migration glue.
 |   |   |
 |   |   |-- wii/                                               # Wii console, which can be considered an extension of the gamecube console, and may leverage gamecube internals.
 |   |   |   |-- emulation-wii-machine/                         # Wii lifecycle as extension of GC machine shape.
 |   |   |   |-- emulation-wii-board/                           # Hollywood-era motherboard assembly; composes/inherits GC-derived pieces.
-|   |   |   |-- emulation-wii-base/                            # Adapts/reuses GC baseline behaviors that Wii keeps.
-|   |   |   |-- emulation-wii-memory/                          # Wii memory map extensions/replacements.
+|   |   |   |-- emulation-wii-gamecube-base/                   # Adapts/reuses GC baseline behaviors that Wii keeps.
 |   |   |   |-- emulation-wii-cpu/                             # Broadway-facing integration over powerpc/*.
 |   |   |   |   |-- emulation-wii-cpu-starlet/                 # Starlet processor.
+|   |   |   |   `-- emulation-wii-cpu-ipc/                     # Inter-processor communication between Startlet and Broadway.
 |   |   |   |-- emulation-wii-gpu/                             # Hollywood-specific graphics behavior and deltas from Flipper baseline.
-|   |   |   |-- emulation-wii-storage/                         # Nand storage
-|   |   |   |-- emulation-wii-ios/                             # IOS/HLE-or-LLE boundary, IPC surface, service orchestration.
-|   |   |   |-- emulation-wii-io/
+|   |   |   |-- emulation-wii-storage/                         # 
+|   |   |   |   |-- emulation-wii-io-nand/                     # Nand storage
+|   |   |   |   `-- emulation-wii-io-otp/                      # One-time programmable memory
+|   |   |   |   `-- emulation-wii-io-sd/                       # SD card memory
+|   |   |   |-- emulation-wii-io/                              # 
 |   |   |   |   |-- emulation-wii-io-core/                     # Wii-specific I/O composition.
 |   |   |   |   |-- emulation-wii-io-bluetooth/                # Bluetooth transport, pairing, Wiimote link state.
-|   |   |   |   |-- emulation-wii-io-wiimote/                  # Wiimote device model.
-|   |   |   |   |-- emulation-wii-io-wiimote-extension/        # Nunchuk, Classic, MotionPlus, etc.
+|   |   |   |   |-- emulation-wii-io-wiimote/                  # Wiimote device model + extensions (Nunchuk, Classic, MotionPlus, etc.).
 |   |   |   |   |-- emulation-wii-io-sd/                       # SD card and filesystem-facing hardware boundary.
 |   |   |   |   `-- emulation-wii-io-usb/                      # USB host/device-facing boundary as needed later.
 |   |   |   |-- emulation-wii-loader/                          # Disc/channel/title boot flows, title metadata, ticket/tmd parsing boundary.
+|   |   |   |-- emulation-wii-memory/                          # Wii memory map extensions/replacements.
+|   |   |   |-- emulation-wii-os/                              # Operating system
+|   |   |   |   `-- emulation-wii-os-ios/                      # IOS operating system
+|   |   |   |       |-- emulation-wii-os-ios-bluetooth/        # 
+|   |   |   |       |-- emulation-wii-os-ios-core/             # 
+|   |   |   |       |-- emulation-wii-os-ios-cryptography/     # Wii-specific cryptography formats.
+|   |   |   |       |-- emulation-wii-os-ios-disc-interface/   # 
+|   |   |   |       |-- emulation-wii-os-ios-embedded-system/  # Handles title metadata, tickets, title installation/launch permissions, signature checks, UID/ownership-style security decisions.
+|   |   |   |       |-- emulation-wii-os-ios-filesystem/       # File system.
+|   |   |   |       |-- emulation-wii-os-ios-ipc/              # Inter-processor communication between Startlet and Broadway.
+|   |   |   |       `-- emulation-wii-os-ios-network/          # MIOS operating system for running Gamecube games
+|   |   |   |       `-- emulation-wii-os-ios-mios/             # MIOS operating system for running Gamecube games
+|   |   |   |       |-- emulation-wii-os-ios-sd-io/            # SD card i/o and related controller behavior.
+|   |   |   |       |-- emulation-wii-os-ios-system-manager/   # Power/reset/front-panel style services and low-level console state transitions.
+|   |   |   |       |-- emulation-wii-os-ios-usb/              # 
 |   |   |   `-- emulation-wii-state/                           # Wii-specific savestate sections and migration glue.
 |   |   |
-|   |   `-- gba/
+|   |   `-- gba/                                               # Gameboy Advance console
 |   |       |-- emulation-gba-machine/                         # Handheld lifecycle, scheduler, reset/boot orchestration.
 |   |       |-- emulation-gba-board/                           # Composition of chips/devices/buses that form the motherboard.
 |   |       |-- emulation-gba-memory/                          # Bus, address map...
@@ -217,18 +251,18 @@ dolrus/
 |   |   `-- regression/                                        # Integrated with dolphin-comparison/ for compatibility checks.
 |   |
 |   |-- testing/
-|   |   |-- testing-fixtures/                                      # ROMs, BIOS test inputs, controller scripts, synthetic traces.
-|   |   |-- testing-determinism/                                   # Replay, rollback, rewind, lockstep determinism checks.
-|   |   |-- testing-compatibility/                                 # 
-|   |   |-- testing-fuzz/                                          # Fuzz testing for instability in interpreter, inputs, hardware emulation, whatever makes sense to test.
-|   |   |-- testing-hardware-timing/                               # Testing around hardware timing.
-|   |   |-- testing-integration/                                   # End-to-end console boot, save/load, TAS, GBA link scenarios.
+|   |   |-- testing-fixtures/                                  # ROMs, BIOS test inputs, controller scripts, synthetic traces.
+|   |   |-- testing-determinism/                               # Replay, rollback, rewind, lockstep determinism checks.
+|   |   |-- testing-compatibility/                             # 
+|   |   |-- testing-hardware-timing/                           # Testing around hardware timing.
+|   |   |-- testing-integration/                               # End-to-end console boot, save/load, TAS, GBA link scenarios.
+|   |   |-- testing-fuzz/                                      # Fuzz testing for instability in interpreter, inputs, hardware emulation, whatever makes sense to test.
 |   |   `-- testing-performance/
 |   |
-|   `-- experiments/                                               # AI/agent sandbox for prototypes, TAS experiments, Dolphin diff trials; migrate to main layers once validated.
-|       |-- emulation/                                             # ..
-|       |-- runtime/                                               # ..
-|       `-- ...                                                    # Expand as needed.
+|   `-- experiments/                                           # AI/agent sandbox for prototypes, TAS experiments, Dolphin diff trials; migrate to main layers once validated.
+|       |-- emulation/                                         # ..
+|       |-- runtime/                                           # ..
+|       `-- ...                                                # Expand as needed.
 |
 `-- docs/
     |-- architecture/
@@ -238,37 +272,54 @@ dolrus/
     `-- decisions/                                            # ADRs (one decision per file).
 ```
 
+#### General Rules
+
+The goal is not to be "Dolphin in Rust". The goal is to transcend Dolphin.
+- If it schedules work generically, it belongs in emulation-common-scheduler.
+- If it defines how a specific console uses time, it belongs in that console’s machine layer.
+- If it models a hardware block’s delays/cadence, it belongs in that hardware block.
+
 ### Milestone-oriented Rollout
-(Note: absolutely no migrations are necessary until well beyond VII other than perhaps a test v1 to v2, as this project is nowhere near release).
+Note: save-state migrations are banned until Phase 7 except for a trivial v0 -> v1 test harness. We stay on a single format until everything is stable.
 
-#### Phase I: GC/Wii
-1. Skeleton workspace + dependency linting in CI.
-2. Boot to IPL/apploader with interpreter-only CPU and minimal MMIO.
-3. Deterministic frame stepping + savestate v0 + headless runner.
+**Phase 1: Foundations & CPU Core**  
+1. Complete workspace + all `common/` and `emulation-common-*` crates (scheduler, bus, determinism contracts, serialization).  
+2. PowerPC interpreter (Gekko + Broadway base) + memory bus + central MMIO dispatcher.  
+3. GC machine skeleton (lifecycle, board, reset).  
+**Testable success:** Headless binary boots to IPL splash; first 10 000 cycles produce identical logs to DolphinNoGUI (CI regression test).
 
-This phase is expected to take the bulk of our time. Success can be measured by whether we can boot actual GameCube/Wii games (in gitignored ./games/ folder), and have them display healthy boot logs compared to what a headless Dolphin client displays. Even better if we send some inputs into these games and prove they react (ie spamming A to boot into a game).
+**Phase 2: GameCube I/O & Boot**  
+1. All Flipper MMIO blocks (SI/EXI/DI/PI/MI/VI/AI + memcard stub).  
+2. Disc loader + apploader + basic peripherals (gamepad + memory card data model).  
+3. Commercial GameCube games.  
+**Testable success:** Real GC games (from `./games/`) reach title screen / main menu; basic inputs work; memcard read/write succeeds; logs still 100 % match Dolphin.
 
-While annoying to target GC/Wii simultaneously, this ensures we minimize redundency and create the correct traits/abstractions.
+**Phase 3: Save States & Determinism**  
+1. Prost-backed snapshot/restore for entire core + memory card data.  
+2. Deterministic frame stepping + rewind harness.  
+3. Runtime introspection (memory watches, register dumps).  
+**Testable success:** Savestate round-trip (save → run N frames → load) produces bit-identical execution; TAS replay matches original frame-for-frame (CI determinism suite passes).
 
-#### Phase II: GBA
-1. Skeleton workspace + dependency linting in CI.
-2. Boot to IPL/apploader with interpreter-only CPU and minimal MMIO.
-3. Deterministic frame stepping + savestate v0 + headless runner.
+**Phase 4: GPU Pipeline & Video**  
+1. Full graphics command path (FIFO → CP → XF → TEV → EFB/PE + texture decoder).  
+2. Software renderer stub (or minimal platform-rendering backend).  
+3. Frame production pipeline.  
+**Testable success:** Games render visible output in headless mode; frame checksums / screenshot diffs match Dolphin for boot screens and first 60 seconds of play (pixel-accurate regression).
 
-Same as before, but getting the GBA up and running.
+**Phase 5: TAS Framework**  
+1. Input recording + playback.  
+2. Branching TAS tree + rule-based state machine engine.  
+3. Extreme TAS actions (hot-swap, power-cycle, unplug controller, etc.).  
+**Testable success:** Record/play a TAS movie that reaches a known ending; branching works; rule nodes (e.g. “wait until memory X == Y”) execute correctly.
 
-#### Phase III
-1. TAS recording/playback + branching tree + memory API.
+**Phase 6: Audio, GBA & Cross-Device Integration**  
+1. DSP + audio interface + platform audio output.  
+2. Full GBA core (CPU/memory/GPU/timers) + synchronized link-cable graph.  
+3. Multi-device session orchestrator (GC+Wii+GBA in one process).  
+**Testable success:** Sound plays cleanly; GBA games run linked to GC (e.g. Four Swords); combined save states capture both consoles; GBA appears in same window with zero lag.
 
-#### Phase IV
-1. Audio output
-2. TAS movie output
-
-#### Phase V
-1. GPU command path + basic presentation backend.
-
-#### Phase VI
-1. GBA synchronized integration + cross-version state migration harness.
-
-#### Phase VII
-1. TAS movie output (video + audio stitching) for GC/Wii/GBA. Separate video files for each device to allow compositing in video editing software).
+**Phase 7: Wii Extensions & Production Readiness**  
+1. Broadway/Starlet + IOS + NAND/OTP/SD + Wiimote/Bluetooth stack (reusing GC base).  
+2. Public `dolrus-api` library + desktop/headless frontends.  
+3. Cross-version migration harness + stability testing under rogue conditions.  
+**Testable success:** Wii titles boot and play; embeddable in external tools; full TAS + save-state sharing works across version bumps; no crashes on invalid graphics/memory commands.
