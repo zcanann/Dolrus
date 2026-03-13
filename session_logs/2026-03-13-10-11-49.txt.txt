@@ -1,0 +1,37 @@
+Session: 2026-03-13 10:11:49
+
+Task:
+- Audit the local mGBA fork against the proposed README crate tree.
+- Confirm whether the skeleton is suitable for Dolrus-style porting.
+- Sanity-check GameCube/Wii structure and note architecture changes that improve file placement.
+
+What was reviewed:
+- README proposed crate tree, especially GBA and GC/Wii sections.
+- Local `mgba/src` layout.
+- Dolphin major source areas under `dolphin/Source/Core`.
+
+Findings:
+- The GBA hardware split in the README is strong and matches mGBA porting seams well.
+- The main missing homes are shared/runtime concerns rather than hardware blocks:
+  - runtime scripting/automation
+  - shared filesystem/VFS
+  - shared hashing/crypto helpers
+  - shared GC/Wii optical disc/media container layer
+- Wii CPU ownership should be clarified because the current tree mixes Broadway-facing naming with Starlet contents.
+- README-referenced docs were missing:
+  - `docs/architecture/mgba-to-dolrus-map.md`
+  - `docs/architecture/dolphin-to-dolrus-map.md`
+
+Changes made:
+- Added `docs/architecture/mgba-to-dolrus-map.md`
+- Added `docs/architecture/dolphin-to-dolrus-map.md`
+- Added this session log
+
+Outcome:
+- The skeleton is good enough to start porting mGBA into Dolrus architecture.
+- Recommended additions before larger porting work:
+  - `runtime-scripting`
+  - shared filesystem/VFS crate
+  - shared hashing/crypto crate
+  - shared GC/Wii disc/media crate
+  - clearer Wii Starlet/Broadway ownership

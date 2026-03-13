@@ -134,6 +134,8 @@ dolrus/
 |   |   |-- [CRATE] common-types/                                      # Universal structs/enums (e.g., timestamps, IDs, vectors) not tied to a specific domain.
 |   |   |-- [CRATE] common-errors/                                     # Centralized error enums and handling traits to enforce no-unwrap policies uniformly.
 |   |   |-- [CRATE] common-logging/                                    # Log macro wrappers and filters, ensuring consistent output for Dolphin cross-referencing.
+|   |   |-- [CRATE] common-filesystem/                                 # Shared path roots, VFS traits/adapters, blob/file readers, archive-backed inputs for loaders and tooling.
+|   |   |-- [CRATE] common-crypto/                                     # Shared hashing/digest and crypto helpers used across emulation, loaders, and tooling.
 |   |   `-- [CRATE] common-determinism/                                # Moved/expanded from emulation-common-determinism/ for broader use (e.g., in runtime-snapshot/ or testing/).
 |   |
 |   | [EMULATION LAYER]
@@ -151,6 +153,7 @@ dolrus/
 |   |   |   |-- [CRATE] emulation-common-scheduler/                    # Event queues, clock domains, tick coordination, determinism hooks, timers, etc.
 |   |   |   |-- [CRATE] emulation-common-serialization/                # Prost-facing helpers for core/device state, version tags, migration glue.
 |   |   |   |-- [CRATE] emulation-common-loader/                       # Shared boot image / metadata abstractions, not console-specific parsing.
+|   |   |   |-- [CRATE] emulation-common-disc/                         # Shared disc optical media containers, blob formats, partition/block readers, and common filesystem views.
 |   |   |   |-- emulation-common-peripherals/                          # Generic abstraction of peripherals for standardized use in higher layers.
 |   |   |   |   |-- [CRATE] emulation-peripherals-traits/              # Shared traits for device attachment, detachment, power states, and hot-swap events.
 |   |   |   |   |-- [CRATE] emulation-peripherals-cartridge/           # GBA cartridge models, save data hooks.
@@ -206,7 +209,7 @@ dolrus/
 |   |   |   |   |-- memory-interface/                                  # Memory interface (mi) registers and logic.
 |   |   |   |   |-- serial-interface/                                  # Serial interface (si) for controller-port communication for the 4 controller ports.
 |   |   |   |   `-- video-interface/                                   # Video interface (vi) for video output.
-|   |   |   |-- [CRATE] emulation-gamecube-loader/                     # Disc formats, filesystem view, apploader/boot metadata.
+|   |   |   |-- [CRATE] emulation-gamecube-loader/                     # GameCube-specific disc boot flow, apploader, boot metadata; composes emulation-common-disc.
 |   |   |   |-- [CRATE] emulation-gamecube-os-ipl/                     # Operating system (Initial Program Loader) lightweight firmware/BIOS OS.
 |   |   |   `-- [CRATE] emulation-gamecube-state/                      # Gamecube-specific savestate sections and migration glue.
 |   |   |
@@ -214,8 +217,8 @@ dolrus/
 |   |   |   |-- [CRATE] emulation-wii-board/                           # Hollywood-era motherboard assembly; composes/inherits GC-derived pieces.
 |   |   |   |-- [CRATE] emulation-wii-machine/                         # Wii lifecycle as extension of GC machine shape.
 |   |   |   |-- [CRATE] emulation-wii-cpu/                             # Broadway-facing integration over powerpc/*.
-|   |   |   |   |-- starlet/                                           # Starlet processor.
-|   |   |   |   `-- ipc/                                               # Inter-processor communication between Startlet and Broadway.
+|   |   |   |-- [CRATE] emulation-wii-starlet/                         # Starlet ARM926 integration over emulation-arm/*, including CPU-local interrupts and execution state.
+|   |   |   |-- [CRATE] emulation-wii-ipc/                             # Hardware mailbox/shared-memory/interrupt boundary between Broadway and Starlet/IOS.
 |   |   |   |-- [CRATE] emulation-wii-gpu/                             # Hollywood-specific graphics behavior and deltas from Flipper baseline.
 |   |   |   |-- [CRATE] emulation-wii-io/                              # 
 |   |   |   |   |-- core/                                              # Wii-specific I/O composition.
@@ -225,16 +228,16 @@ dolrus/
 |   |   |   |   `-- usb/                                               # USB host/device-facing boundary as needed later.
 |   |   |   |-- [CRATE] emulation-wii-nand/                            # NAND chip model, title storage layout, bad block behavior, persistence hooks.
 |   |   |   |-- [CRATE] emulation-wii-secrets/                         # OTP/keys/console-unique material and related secure boot data.
-|   |   |   |-- [CRATE] emulation-wii-loader/                          # Disc/channel/title boot flows, title metadata, ticket/tmd parsing boundary.
+|   |   |   |-- [CRATE] emulation-wii-loader/                          # Wii disc/channel/title boot flows, title metadata, ticket/tmd parsing boundary; composes emulation-common-disc.
 |   |   |   |-- [CRATE] emulation-wii-memory/                          # Wii memory map extensions/replacements.
 |   |   |   |-- [CRATE] emulation-wii-os-ios/                          # IOS Operating system
 |   |   |   |   |-- bluetooth/                                         # IOS Bluetooth services/protocol handling layered over emulation-wii-io/bluetooth transport.
 |   |   |   |   |-- core/                                              # 
-|   |   |   |   |-- cryptography/                                      # Wii-specific cryptography formats.
+|   |   |   |   |-- cryptography/                                      # Wii-specific title/content/secure-boot formats layered over common-crypto primitives.
 |   |   |   |   |-- disc-interface/                                    # 
 |   |   |   |   |-- embedded-system/                                   # Handles title metadata, tickets, title installation/launch permissions, signature checks, UID/ownership-style security decisions.
-|   |   |   |   |-- filesystem/                                        # File system.
-|   |   |   |   |-- ipc/                                               # Inter-processor communication between Startlet and Broadway.
+|   |   |   |   |-- filesystem/                                        # IOS filesystem services layered over common-filesystem and Wii storage devices.
+|   |   |   |   |-- ipc/                                               # IOS-facing side of Broadway <-> Starlet IPC, layered over emulation-wii-ipc.
 |   |   |   |   |-- network/                                           # MIOS operating system for running Gamecube games
 |   |   |   |   |-- mios/                                              # MIOS operating system for running Gamecube games
 |   |   |   |   |-- sd-io/                                             # IOS-facing SD protocol/services layered over emulation-wii-io/sd hardware.
@@ -395,18 +398,24 @@ dolrus/
     `-- decisions/                                                    # ADRs (one decision per file).
 ```
 
+### Deliberate Omissions
+Dolrus does not currently support:
+- Scripting. The state machine system is expected to handle scripted actions, and these can be considered offloaded to anything pulling this in as a library.
+- A full featured memory scanner/editor. This will be left to external tools. App layers can still have this, but its just converted into a patching system.
+- Too-extreme scenarios (cartridge tilt, disc scratch). Although this could change, so some care in our abstractions is still nice.
+
 #### General Rules
 
 The goal is not to be "Dolphin in Rust", nor "mgba in Rust". The goal is to transcend these.
 - If it schedules work generically, it belongs in emulation-common-scheduler.
-- If it defines how a specific console uses time, it belongs in that console’s machine layer.
-- If it models a hardware block’s delays/cadence, it belongs in that hardware block.
+- If it defines how a specific console uses time, it belongs in that console's machine layer.
+- If it models a hardware block's delays/cadence, it belongs in that hardware block.
 
 ### Milestone-oriented Rollout
 Note: save-state migrations are banned until Phase 7 except for a trivial v0 -> v1 test harness. We stay on a single format until everything is stable.
 
 **Phase 1: Foundations & CPU Core**  
-1. Complete workspace + all `common/` and `emulation-common-*` crates (scheduler, bus, determinism contracts, serialization).  
+1. Complete workspace + all `common/` and `emulation-common-*` crates (scheduler, bus, determinism contracts, serialization, shared filesystem, shared crypto, shared disc/media).  
 2. PowerPC interpreter (Gekko + Broadway base) + memory bus + central MMIO dispatcher.  
 3. GC machine skeleton (lifecycle, board, reset).  
 **Testable success:** Headless binary boots to IPL splash; first 10 000 cycles produce identical logs to DolphinNoGUI (CI regression test).
@@ -442,7 +451,7 @@ Note: save-state migrations are banned until Phase 7 except for a trivial v0 -> 
 **Testable success:** Sound plays cleanly; GBA games run linked to GC (e.g. Four Swords); combined save states capture both consoles; GBA appears in same window with zero lag.
 
 **Phase 7: Wii Extensions & Production Readiness**  
-1. Broadway/Starlet + IOS + NAND/OTP/SD + Wiimote/Bluetooth stack (reusing GC base).  
+1. Broadway + Starlet + Wii IPC + IOS + NAND/OTP/SD + Wiimote/Bluetooth stack (reusing GC base).  
 2. Public `dolrus-api` library + desktop/headless frontends.  
 3. Cross-version migration harness + stability testing under rogue conditions.  
 **Testable success:** Wii titles boot and play; embeddable in external tools; full TAS + save-state sharing works across version bumps; no crashes on invalid graphics/memory commands.
