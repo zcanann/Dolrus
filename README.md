@@ -247,6 +247,7 @@ dolrus/
 |   |   |   `-- [CRATE] emulation-wii-state/                   # Wii-specific savestate sections and migration glue.
 |   |   |
 |   |   `-- gba/                                               # Gameboy Advance console
+|   |       |-- [CRATE] emulation-gba-model/                   # GBA hardware model/configuration (AGB/AGS/GBP traits, boot policy, feature flags).
 |   |       |-- [CRATE] emulation-gba-audio/                   # PSG + Direct Sound + mixer + timer/DMA coupling boundary.
 |   |       |   |-- emulation-gba-audio-psg/                   # Programmable Sound Generator: 4 tone channels (pulse, wave, noise).
 |   |       |   |-- emulation-gba-audio-direct-sound/          # Direct Sound (DMA-based PCM channels A/B), FIFO management.
@@ -259,18 +260,19 @@ dolrus/
 |   |       |   `-- arbitration/                               # Region access timing, ownership, stall rules.
 |   |       |-- [CRATE] emulation-gba-cartridge/               # Cartridge sub-device.
 |   |       |   |-- emulation-gba-cartridge-bus/               # Game Pak electrical/protocol view.
-|   |       |   |-- emulation-gba-cartridge-gpio/              # General Purpose I/O for cart sensors/actuators.
-|   |       |   |   |-- real-time-clock/                       # Real-Time Clock (ie as used by Pokemon Ruby/Sapphire).
-|   |       |   |   |-- solar-sensor/                          # Solar sensor (ie as used by Boktai series).
-|   |       |   |   |-- tilt-sensor/                           # Tilt sensor (ie as used by Yoshi's Universal Gravitation).
-|   |       |   |   |-- gyro-sensor/                           # Gyro sensor (ie as used by  WarioWare: Twisted!).
-|   |       |   |   `-- rumble/                                # Rumble motor (ie as used by Drill Dozer).
+|   |       |   |-- emulation-gba-cartridge-gpio/              # Game Pak GPIO register interface and signal plumbing.
 |   |       |   |-- emulation-gba-cartridge-memory/            # Cartridge physical memory.
 |   |       |   |   `-- rom/                                   # Cartridge ROM mapping (up to 32MB).
 |   |       |   |-- emulation-gba-cartridge-storage/           # Cartridge storage.
 |   |       |   |   |-- eeprom/                                # EEProm storage.
 |   |       |   |   |-- flash/                                 # Flash storage.
 |   |       |   |   `-- sram/                                  # SRam storage.
+|   |       |   |-- emulation-gba-cartridge-peripherals/       # Cartridge-backed sensors/actuators layered above GPIO/storage.
+|   |       |   |   |-- real-time-clock/                       # Real-Time Clock (ie as used by Pokemon Ruby/Sapphire).
+|   |       |   |   |-- solar-sensor/                          # Solar sensor (ie as used by Boktai series).
+|   |       |   |   |-- tilt-sensor/                           # Tilt sensor (ie as used by Yoshi's Universal Gravitation).
+|   |       |   |   |-- gyro-sensor/                           # Gyro sensor (ie as used by WarioWare: Twisted!).
+|   |       |   |   `-- rumble/                                # Rumble motor (ie as used by Drill Dozer).
 |   |       |   `-- emulation-gba-cartridge-detection/
 |   |       |-- [CRATE] emulation-gba-cpu/                     # ARM7TDMI integration boundary (via arm-arm7tdmi/).
 |   |       |-- [CRATE] emulation-gba-ppu/                     # Display Pixel Processing Unit - LCD controller, rendering pipeline, frame production (via common-scheduler/ for VBlank/HBlank timing).
@@ -291,6 +293,8 @@ dolrus/
 |   |       |-- [CRATE] emulation-gba-input/                   # Keypad state + key IRQ logic.
 |   |       |-- [CRATE] emulation-gba-interrupts/              # ARM7TDMI integration boundary (via arm-arm7tdmi/).
 |   |       |-- [CRATE] emulation-gba-io/                      # Memory-mapped I/O registers, hardware control, abstracted via common-bus/MMIO traits.
+|   |       |   |-- registers/                                 # Register definitions, masks, and typed field helpers.
+|   |       |   |-- dispatch/                                  # Central MMIO read/write dispatch and side-effect routing.
 |   |       |   |-- keyinput/                                  # Key input registers, interrupt-on-keypress.
 |   |       |   |-- gamepak/                                   # Game Pak control (WAITCNT, prefetch buffer).
 |   |       |   `-- system/                                    # System control (halt, stop, IRQ enable/wait, POSTFLG)
@@ -306,13 +310,15 @@ dolrus/
 |   |       |   |-- vram/                                      # Video RAM (96KB) for tiles, maps, bitmaps.
 |   |       |   |-- palette/                                   # Palette RAM (1KB) for BG/OBJ colors.
 |   |       |   `-- oam/                                       # Object Attribute Memory (1KB) for sprite data..
-|   |       |-- [CRATE] emulation-gba-serial/                  # SIO controller + mode implementations.
+|   |       |-- [CRATE] emulation-gba-serial/                  # SIO controller + mode implementations at the single-console hardware boundary.
 |   |       |   |-- controller/                                #
 |   |       |   |-- normal/                                    #
 |   |       |   |-- multiplayer/                               #
 |   |       |   |-- uart/                                      #
 |   |       |   |-- joybus/                                    #
 |   |       |  `-- gpio/                                       #
+|   |       |-- [CRATE] emulation-gba-link/                    # GBA-side link behaviors/protocol adapters that plug into session/interconnect layers.
+|   |       |   `-- gameboy-player/                            # Game Boy Player interactions and protocol-specific glue.
 |   |       |-- [CRATE] emulation-gba-state/                   # GBA-specific savestate sections schemas, migration adapters, includes cart/peripheral data for full-state capture.
 |   |       |   `-- migrations/                                # Version-specific converters (e.g., v1-to-v2 state upgrades), cross-referenced with mGBA formats for validation.
 |   |       |-- [CRATE] emulation-gba-timers/
@@ -329,6 +335,7 @@ dolrus/
 |   |   |-- [CRATE] runtime-media/                             # Media management for TAS movies.
 |   |   |-- [CRATE] runtime-profiler/                          # Profiler hooks and utilities.
 |   |   |-- [CRATE] runtime-rendering/                         # Emulator-side frame production.
+|   |   |-- [CRATE] runtime-tracing/                           # Execution traces, event streams, and reference diff capture for emulator bring-up.
 |   |   |-- [CRATE] runtime-serialization/                     # Prost schemas + migration adapters (runtime-snapshot/ now depends on this)
 |   |   |   `-- migrations/                                    # Version-specific adapters (e.g., v1-to-v2 state converters).
 |   |   |-- [CRATE] runtime-snapshot/                          # Save/load format, rewind chunks, migration/version adapters.
@@ -354,13 +361,15 @@ dolrus/
 |   |   `-- [CRATE] app-headless/                              # CLI runner, CI harness, TAS batch/agent workflows.
 |   |
 |   |-- tools/
-|   |   |-- [CRATE] dolphin-comparison/                        # Tooling for comparing with output from headless Dolphin builds.
-|   |   |   |-- log-differ/                                    # Utilities to parse/compare headless logs from Dolrus vs. DolphinNoGUI.
-|   |   |   |   |-- behavior-validator/                        # Differs for state machines, memory snapshots, or extreme TAS scenarios.
-|   |   |   |   `-- trace-analyzer/                            # Tools to extract insights from Dolphin traces for next-gen improvements.
+|   |   |-- reference-comparison/                              # Shared tooling for validating Dolrus behavior against external emulator references.
+|   |   |   |-- [CRATE] reference-comparison-dolphin/          # Tooling for comparing with output from headless Dolphin builds.
+|   |   |   |   |-- log-differ/                                # Utilities to parse/compare headless logs from Dolrus vs. DolphinNoGUI.
+|   |   |   |   |   |-- behavior-validator/                    # Differs for state machines, memory snapshots, or extreme TAS scenarios.
+|   |   |   |   |   `-- trace-analyzer/                        # Tools to extract insights from Dolphin traces for next-gen improvements.
+|   |   |   `-- [CRATE] reference-comparison-mgba/             # Tooling for comparing GBA execution, memory, and device behavior against mGBA.
 |   |   |-- [CRATE] disasm/                                    # Disassembly tools.
 |   |   |-- [CRATE] state-inspector/                           # Hooks for prost migrations.
-|   |   `-- [CRATE] regression/                                # Integrated with dolphin-comparison/ for compatibility checks.
+|   |   `-- [CRATE] regression/                                # Integrated with reference-comparison/ for compatibility checks.
 |   |
 |   |-- testing/
 |   |   |-- [CRATE] testing-fixtures/                          # ROMs, BIOS test inputs, controller scripts, synthetic traces.
@@ -373,6 +382,9 @@ dolrus/
 |   |
 |   `-- experiments/                                           # AI/agent sandbox for prototypes, TAS experiments, Dolphin diff trials; migrate to main layers once validated.
 |       |-- emulation/                                         # ..
+|       |   |-- gba-cpu-lab/                                   # Temporary GBA CPU bring-up experiments.
+|       |   |-- gba-memory-lab/                                # Temporary GBA memory/MMIO bring-up experiments.
+|       |   `-- gba-ppu-lab/                                   # Temporary GBA video timing/rendering experiments.
 |       |-- runtime/                                           # ..
 |       `-- ...                                                # Expand as needed.
 |
@@ -381,6 +393,7 @@ dolrus/
     |   |-- dependency-rules.md
     |   |-- dolphin-to-dolrus-map.md
     |   |-- mgba-to-dolrus-map.md
+    |   |-- gba-porting-order.md
     |   `-- ...
     `-- decisions/                                            # ADRs (one decision per file).
 ```
