@@ -130,263 +130,260 @@ dolrus/
 |-- Cargo.toml
 |-- source/
 |   | [UNIVERSAL LAYER]
-|   |-- common/                                                # Cross-layer foundations, imported by all other layers.
-|   |   |-- [CRATE] common-types/                              # Universal structs/enums (e.g., timestamps, IDs, vectors) not tied to a specific domain.
-|   |   |-- [CRATE] common-errors/                             # Centralized error enums and handling traits to enforce no-unwrap policies uniformly.
-|   |   |-- [CRATE] common-logging/                            # Log macro wrappers and filters, ensuring consistent output for Dolphin cross-referencing.
-|   |   `-- [CRATE] common-determinism/                        # Moved/expanded from emulation-common-determinism/ for broader use (e.g., in runtime-snapshot/ or testing/).
+|   |-- common/                                                        # Cross-layer foundations, imported by all other layers.
+|   |   |-- [CRATE] common-types/                                      # Universal structs/enums (e.g., timestamps, IDs, vectors) not tied to a specific domain.
+|   |   |-- [CRATE] common-errors/                                     # Centralized error enums and handling traits to enforce no-unwrap policies uniformly.
+|   |   |-- [CRATE] common-logging/                                    # Log macro wrappers and filters, ensuring consistent output for Dolphin cross-referencing.
+|   |   `-- [CRATE] common-determinism/                                # Moved/expanded from emulation-common-determinism/ for broader use (e.g., in runtime-snapshot/ or testing/).
 |   |
 |   | [EMULATION LAYER]
 |   |-- emulation/
 |   |   |-- emulation-session/
-|   |   |   |-- [CRATE] emulation-session-types/               # Session, ConsoleHandle, LinkCableGraph, device topology, session ids.
-|   |   |   |-- [CRATE] emulation-session-orchestrator/        # Starts/stops consoles, wires runtime/platform adapters, owns top-level lifecycle.
-|   |   |   |-- [CRATE] emulation-session-registry/            # Multi-device session membership, lookup, hot-attach/detach bookkeeping.
-|   |   |   `-- [CRATE] emulation-session-topology/            # Relationships between GC/Wii/GBA instances, ports, cables, attachment graph.
+|   |   |   |-- [CRATE] emulation-session-types/                       # Session, ConsoleHandle, LinkCableGraph, device topology, session ids.
+|   |   |   |-- [CRATE] emulation-session-orchestrator/                # Starts/stops consoles, wires runtime/platform adapters, owns top-level lifecycle.
+|   |   |   |-- [CRATE] emulation-session-registry/                    # Multi-device session membership, lookup, hot-attach/detach bookkeeping.
+|   |   |   `-- [CRATE] emulation-session-topology/                    # Relationships between GC/Wii/GBA instances, ports, cables, attachment graph.
 |   |   |
 |   |   |-- emulation-common/
-|   |   |   |-- [CRATE] emulation-common-bus/                  # Generic address maps, MMIO traits, bus composition.
-|   |   |   |-- [CRATE] emulation-common-determinism/          # Snapshot, restore, introspection, deterministic stepping contracts.
-|   |   |   |-- [CRATE] emulation-common-device/               # Hot-plug, hot-swap, power-cycle, device presence/state contracts.
-|   |   |   |-- [CRATE] emulation-common-scheduler/            # Event queues, clock domains, tick coordination, determinism hooks, timers, etc.
-|   |   |   |-- [CRATE] emulation-common-serialization/        # Prost-facing helpers for core/device state, version tags, migration glue.
-|   |   |   |-- [CRATE] emulation-common-loader/               # Shared boot image / metadata abstractions, not console-specific parsing.
-|   |   |   |-- emulation-common-peripherals/                  # Generic abstraction of peripherals for standardized use in higher layers.
-|   |   |   |   |-- [CRATE] emulation-peripherals-traits/      # Shared traits for device attachment, detachment, power states, and hot-swap events.
-|   |   |   |   |-- [CRATE] emulation-peripherals-cartridge/   # GBA cartridge models, save data hooks.
-|   |   |   |   |-- [CRATE] emulation-peripherals-memory-card/ # GC/Wii memcard models, save data hooks.
-|   |   |   |   |-- [CRATE] emulation-peripherals-gamepad/     # Standard gamepad, input mapping abstractions.
-|   |   |   |   `-- [CRATE] emulation-peripherals-link-cable/  # Gameboy advance link cable for multi-device cabling graphs.
-|   |   |   `-- emulation-interconnects/                       # Generic abstraction of interconnects for standardized use in higher layers.
-|   |   |       |-- [CRATE] emulation-interconnects-traits/    # Shared traits for graphs, attachment events.
-|   |   |       |-- [CRATE] emulation-interconnects-link-cable/# Gameboy advance link cable.
-|   |   |       |-- [CRATE] emulation-interconnects-bluetooth/ # Wii-specific bluetooth connection.
-|   |   |       `-- [CRATE] emulation-interconnects-usb/       # Placeholder for expansions.
+|   |   |   |-- [CRATE] emulation-common-bus/                          # Generic address maps, MMIO traits, bus composition.
+|   |   |   |-- [CRATE] emulation-common-determinism/                  # Snapshot, restore, introspection, deterministic stepping contracts.
+|   |   |   |-- [CRATE] emulation-common-device/                       # Hot-plug, hot-swap, power-cycle, device presence/state contracts.
+|   |   |   |-- [CRATE] emulation-common-scheduler/                    # Event queues, clock domains, tick coordination, determinism hooks, timers, etc.
+|   |   |   |-- [CRATE] emulation-common-serialization/                # Prost-facing helpers for core/device state, version tags, migration glue.
+|   |   |   |-- [CRATE] emulation-common-loader/                       # Shared boot image / metadata abstractions, not console-specific parsing.
+|   |   |   |-- emulation-common-peripherals/                          # Generic abstraction of peripherals for standardized use in higher layers.
+|   |   |   |   |-- [CRATE] emulation-peripherals-traits/              # Shared traits for device attachment, detachment, power states, and hot-swap events.
+|   |   |   |   |-- [CRATE] emulation-peripherals-cartridge/           # GBA cartridge models, save data hooks.
+|   |   |   |   |-- [CRATE] emulation-peripherals-memory-card/         # GC/Wii memcard models, save data hooks.
+|   |   |   |   |-- [CRATE] emulation-peripherals-gamepad/             # Standard gamepad, input mapping abstractions.
+|   |   |   |   `-- [CRATE] emulation-peripherals-link-cable/          # Gameboy advance link cable for multi-device cabling graphs.
+|   |   |   `-- emulation-interconnects/                               # Generic abstraction of interconnects for standardized use in higher layers.
+|   |   |       |-- [CRATE] emulation-interconnects-traits/            # Shared traits for graphs, attachment events.
+|   |   |       |-- [CRATE] emulation-interconnects-gba-link-cable/    # Gameboy + Gameboy advance link cable.
+|   |   |       |-- [CRATE] emulation-interconnects-gc-gba-link-cable/ # Gamecube + Gameboy advance link cable.
+|   |   |       `-- [CRATE] emulation-interconnects-usb/               # Placeholder for expansions.
 |   |   |
 |   |   |-- emulation-powerpc/
-|   |   |   |-- [CRATE] emulation-powerpc-core/                # PPC ISA surface, registers, exceptions, special-purpose regs, decoder interfaces.
-|   |   |   |-- [CRATE] emulation-powerpc-interpreter/         # Shared interpreter engine for Gekko/Broadway.
-|   |   |   |-- [CRATE] emulation-powerpc-gekko/               # GameCube CPU-specific behavior.
-|   |   |   `-- [CRATE] emulation-powerpc-broadway/            # Wii CPU-specific behavior.
+|   |   |   |-- [CRATE] emulation-powerpc-core/                        # PPC ISA surface, registers, exceptions, special-purpose regs, decoder interfaces.
+|   |   |   |-- [CRATE] emulation-powerpc-interpreter/                 # Shared interpreter engine for Gekko/Broadway.
+|   |   |   |-- [CRATE] emulation-powerpc-gekko/                       # GameCube CPU-specific behavior.
+|   |   |   `-- [CRATE] emulation-powerpc-broadway/                    # Wii CPU-specific behavior.
 |   |   |
 |   |   |-- emulation-arm/
-|   |   |   |-- [CRATE] emulation-arm-core/                    # ARM/Thumb ISA, registers, exceptions, decoder interfaces.
-|   |   |   |-- [CRATE] emulation-arm-interpreter/             # Shared interpreter engine for ARM7/9 variants.
-|   |   |   |-- [CRATE] emulation-arm-arm7tdmi/                # GBA-specific behavior (e.g., pipeline quirks, coprocessors).
-|   |   |   `-- [CRATE] emulation-arm-arm926ejs/               # Wii Starlet-specific.
+|   |   |   |-- [CRATE] emulation-arm-core/                            # ARM/Thumb ISA, registers, exceptions, decoder interfaces.
+|   |   |   |-- [CRATE] emulation-arm-interpreter/                     # Shared interpreter engine for ARM7/9 variants.
+|   |   |   |-- [CRATE] emulation-arm-arm7tdmi/                        # GBA-specific behavior (e.g., pipeline quirks, coprocessors).
+|   |   |   `-- [CRATE] emulation-arm-arm926ejs/                       # Wii Starlet-specific.
 |   |   |
-|   |   |-- gamecube/                                          # Gamecube console
-|   |   |   |-- [CRATE] emulation-gamecube-machine/            # Console lifecycle, scheduler, reset/boot orchestration, and clocking.
-|   |       |   |-- clocking/                                  #
-|   |       |   |-- boot/                                      #
-|   |       |   |-- interrupts/                                #
-|   |       |   `-- model/                                     #
-|   |   |   |-- [CRATE] emulation-gamecube-board/              # Composition of chips/devices/buses that form the motherboard.
-|   |   |   |-- [CRATE] emulation-gamecube-memory/             # Bus, address map, MMIO routing, memory snapshots.
-|   |   |   |   |-- aram/                                      # 
-|   |   |   |   |-- bus/                                       # Central address map, RAM routing + MMIO dispatcher
-|   |   |   |   |-- dram/                                      # 
-|   |   |   |   `-- sram/                                      # 
-|   |   |   |-- [CRATE] emulation-gamecube-cpu/                # PPC decode/execute interpreter boundary.
-|   |   |   |   `-- interrupts/                                # Exception routing from Flipper chips + PI IRQ controller. 
-|   |   |   |-- [CRATE] emulation-gamecube-audio/              # DSP core and ucode handling boundary, not to be confused with the audio interface.
-|   |   |   |   `-- audio-dsp/                                 # 
-|   |   |   |-- [CRATE] emulation-gamecube-gpu/                # Flipper graphics processing unit
-|   |   |   |   |-- fifo/                                      # 
-|   |   |   |   |-- command-processor/                         # 
-|   |   |   |   |-- xf/                                        # 
-|   |   |   |   |-- tev/                                       # 
-|   |   |   |   |-- efb/                                       # 
-|   |   |   |   |-- pe/                                        # 
-|   |   |   |   `-- texture/                                   # 
-|   |   |   |-- [CRATE] emulation-gamecube-io/                 #
-|   |   |   |   |-- audio-interface/                           # Audio interface (ai) for audio output
-|   |   |   |   |-- disc-interface/                            # Disc interface (di) to interface with the optical disc/DVD drive controller.
-|   |   |   |   |-- external-interface/                        # External interface (exi) multi-channel bus for external peripherals (pads, memcards, gameboy advance link cable, etc.)
-|   |   |   |   |-- processor-interface/                       # Processor interface (pi) for cpu/system control bridge.
-|   |   |   |   |-- memory-interface/                          # Memory interface (mi) registers and logic.
-|   |   |   |   |-- serial-interface/                          # Serial interface (si) for controller-port communication for the 4 controller ports.
-|   |   |   |   `-- video-interface/                           # Video interface (vi) for video output.
-|   |   |   |-- [CRATE] emulation-gamecube-loader/             # Disc formats, filesystem view, apploader/boot metadata.
-|   |   |   |-- [CRATE] emulation-gamecube-os-ipl/             # Operating system (Initial Program Loader) lightweight firmware/BIOS OS.
-|   |   |   `-- [CRATE] emulation-gamecube-state/              # Gamecube-specific savestate sections and migration glue.
+|   |   |-- gamecube/                                                  # Gamecube console
+|   |   |   |-- [CRATE] emulation-gamecube-board/                      # Composition of chips/devices/buses that form the motherboard.
+|   |   |   |-- [CRATE] emulation-gamecube-dsp/                        # DSP audio core and ucode handling boundary, not to be confused with the audio interface.
+|   |   |   |-- [CRATE] emulation-gamecube-machine/                    # Console lifecycle, scheduler, reset/boot orchestration, and clocking.
+|   |       |   |-- clocking/                                          #
+|   |       |   |-- boot/                                              #
+|   |       |   |-- interrupts/                                        #
+|   |       |   `-- model/                                             #
+|   |   |   |-- [CRATE] emulation-gamecube-memory/                     # Bus, address map, MMIO routing, memory snapshots.
+|   |   |   |   |-- aram/                                              # 
+|   |   |   |   |-- bus/                                               # Central address map, RAM routing + MMIO dispatcher
+|   |   |   |   |-- dram/                                              # 
+|   |   |   |   `-- sram/                                              # 
+|   |   |   |-- [CRATE] emulation-gamecube-cpu/                        # PPC decode/execute interpreter boundary.
+|   |   |   |   `-- interrupts/                                        # Exception routing from Flipper chips + PI IRQ controller.
+|   |   |   |-- [CRATE] emulation-gamecube-gpu/                        # Flipper graphics processing unit
+|   |   |   |   |-- fifo/                                              # 
+|   |   |   |   |-- command-processor/                                 # 
+|   |   |   |   |-- xf/                                                # 
+|   |   |   |   |-- tev/                                               # 
+|   |   |   |   |-- efb/                                               # 
+|   |   |   |   |-- pe/                                                # 
+|   |   |   |   `-- texture/                                           # 
+|   |   |   |-- [CRATE] emulation-gamecube-io/                         #
+|   |   |   |   |-- audio-interface/                                   # Audio interface (ai) for audio output
+|   |   |   |   |-- disc-interface/                                    # Disc interface (di) to interface with the optical disc/DVD drive controller.
+|   |   |   |   |-- external-interface/                                # External interface (exi) multi-channel bus for external peripherals (pads, memcards, gc <-> gba link cable, etc.)
+|   |   |   |   |-- processor-interface/                               # Processor interface (pi) for cpu/system control bridge.
+|   |   |   |   |-- memory-interface/                                  # Memory interface (mi) registers and logic.
+|   |   |   |   |-- serial-interface/                                  # Serial interface (si) for controller-port communication for the 4 controller ports.
+|   |   |   |   `-- video-interface/                                   # Video interface (vi) for video output.
+|   |   |   |-- [CRATE] emulation-gamecube-loader/                     # Disc formats, filesystem view, apploader/boot metadata.
+|   |   |   |-- [CRATE] emulation-gamecube-os-ipl/                     # Operating system (Initial Program Loader) lightweight firmware/BIOS OS.
+|   |   |   `-- [CRATE] emulation-gamecube-state/                      # Gamecube-specific savestate sections and migration glue.
 |   |   |
-|   |   |-- wii/                                               # Wii console, which can be considered an extension of the gamecube console, and may leverage gamecube internals.
-|   |   |   |-- [CRATE] emulation-wii-machine/                 # Wii lifecycle as extension of GC machine shape.
-|   |   |   |-- [CRATE] emulation-wii-board/                   # Hollywood-era motherboard assembly; composes/inherits GC-derived pieces.
-|   |   |   |-- [CRATE] emulation-wii-gamecube-base/           # Adapts/reuses GC baseline behaviors that Wii keeps.
-|   |   |   |-- [CRATE] emulation-wii-cpu/                     # Broadway-facing integration over powerpc/*.
-|   |   |   |   |-- starlet/                                   # Starlet processor.
-|   |   |   |   `-- ipc/                                       # Inter-processor communication between Startlet and Broadway.
-|   |   |   |-- [CRATE] emulation-wii-gpu/                     # Hollywood-specific graphics behavior and deltas from Flipper baseline.
-|   |   |   |-- [CRATE] emulation-wii-storage/                 # 
-|   |   |   |   |-- nand/                                      # Nand storage
-|   |   |   |   `-- otp/                                       # One-time programmable memory
-|   |   |   |   `-- sd/                                        # SD card memory
-|   |   |   |-- [CRATE] emulation-wii-io/                      # 
-|   |   |   |   |-- core/                                      # Wii-specific I/O composition.
-|   |   |   |   |-- bluetooth/                                 # Bluetooth transport, pairing, Wiimote link state.
-|   |   |   |   |-- wiimote/                                   # Wiimote device model + extensions (Nunchuk, Classic, MotionPlus, etc.).
-|   |   |   |   |-- sd/                                        # SD card and filesystem-facing hardware boundary.
-|   |   |   |   `-- usb/                                       # USB host/device-facing boundary as needed later.
-|   |   |   |-- [CRATE] emulation-wii-loader/                  # Disc/channel/title boot flows, title metadata, ticket/tmd parsing boundary.
-|   |   |   |-- [CRATE] emulation-wii-memory/                  # Wii memory map extensions/replacements.
-|   |   |   |-- [CRATE] emulation-wii-os-ios/                  # IOS Operating system
-|   |   |   |   |-- bluetooth/                                 # 
-|   |   |   |   |-- core/                                      # 
-|   |   |   |   |-- cryptography/                              # Wii-specific cryptography formats.
-|   |   |   |   |-- disc-interface/                            # 
-|   |   |   |   |-- embedded-system/                           # Handles title metadata, tickets, title installation/launch permissions, signature checks, UID/ownership-style security decisions.
-|   |   |   |   |-- filesystem/                                # File system.
-|   |   |   |   |-- ipc/                                       # Inter-processor communication between Startlet and Broadway.
-|   |   |   |   |-- network/                                   # MIOS operating system for running Gamecube games
-|   |   |   |   |-- mios/                                      # MIOS operating system for running Gamecube games
-|   |   |   |   |-- sd-io/                                     # SD card i/o and related controller behavior.
-|   |   |   |   |-- system-manager/                            # Power/reset/front-panel style services and low-level console state transitions.
-|   |   |   |   `-- usb/                                       # 
-|   |   |   `-- [CRATE] emulation-wii-state/                   # Wii-specific savestate sections and migration glue.
+|   |   |-- wii/                                                       # Wii console, which can be considered an extension of the gamecube console, and may leverage gamecube internals.
+|   |   |   |-- [CRATE] emulation-wii-board/                           # Hollywood-era motherboard assembly; composes/inherits GC-derived pieces.
+|   |   |   |-- [CRATE] emulation-wii-machine/                         # Wii lifecycle as extension of GC machine shape.
+|   |   |   |-- [CRATE] emulation-wii-cpu/                             # Broadway-facing integration over powerpc/*.
+|   |   |   |   |-- starlet/                                           # Starlet processor.
+|   |   |   |   `-- ipc/                                               # Inter-processor communication between Startlet and Broadway.
+|   |   |   |-- [CRATE] emulation-wii-gpu/                             # Hollywood-specific graphics behavior and deltas from Flipper baseline.
+|   |   |   |-- [CRATE] emulation-wii-io/                              # 
+|   |   |   |   |-- core/                                              # Wii-specific I/O composition.
+|   |   |   |   |-- bluetooth/                                         # Sole owner of Bluetooth transport, pairing, host-controller state, and Wiimote link state.
+|   |   |   |   |-- wiimote/                                           # Wiimote device model + extensions (Nunchuk, Classic, MotionPlus, etc.).
+|   |   |   |   |-- sd/                                                # SD host controller and card-facing hardware boundary.
+|   |   |   |   `-- usb/                                               # USB host/device-facing boundary as needed later.
+|   |   |   |-- [CRATE] emulation-wii-nand/                            # NAND chip model, title storage layout, bad block behavior, persistence hooks.
+|   |   |   |-- [CRATE] emulation-wii-secrets/                         # OTP/keys/console-unique material and related secure boot data.
+|   |   |   |-- [CRATE] emulation-wii-loader/                          # Disc/channel/title boot flows, title metadata, ticket/tmd parsing boundary.
+|   |   |   |-- [CRATE] emulation-wii-memory/                          # Wii memory map extensions/replacements.
+|   |   |   |-- [CRATE] emulation-wii-os-ios/                          # IOS Operating system
+|   |   |   |   |-- bluetooth/                                         # IOS Bluetooth services/protocol handling layered over emulation-wii-io/bluetooth transport.
+|   |   |   |   |-- core/                                              # 
+|   |   |   |   |-- cryptography/                                      # Wii-specific cryptography formats.
+|   |   |   |   |-- disc-interface/                                    # 
+|   |   |   |   |-- embedded-system/                                   # Handles title metadata, tickets, title installation/launch permissions, signature checks, UID/ownership-style security decisions.
+|   |   |   |   |-- filesystem/                                        # File system.
+|   |   |   |   |-- ipc/                                               # Inter-processor communication between Startlet and Broadway.
+|   |   |   |   |-- network/                                           # MIOS operating system for running Gamecube games
+|   |   |   |   |-- mios/                                              # MIOS operating system for running Gamecube games
+|   |   |   |   |-- sd-io/                                             # IOS-facing SD protocol/services layered over emulation-wii-io/sd hardware.
+|   |   |   |   |-- system-manager/                                    # Power/reset/front-panel style services and low-level console state transitions.
+|   |   |   |   `-- usb/                                               # 
+|   |   |   `-- [CRATE] emulation-wii-state/                           # Wii-specific savestate sections and migration glue.
 |   |   |
-|   |   `-- gba/                                               # Gameboy Advance console
-|   |       |-- [CRATE] emulation-gba-model/                   # GBA hardware model/configuration (AGB/AGS/GBP traits, boot policy, feature flags).
-|   |       |-- [CRATE] emulation-gba-audio/                   # PSG + Direct Sound + mixer + timer/DMA coupling boundary.
-|   |       |   |-- emulation-gba-audio-psg/                   # Programmable Sound Generator: 4 tone channels (pulse, wave, noise).
-|   |       |   |-- emulation-gba-audio-direct-sound/          # Direct Sound (DMA-based PCM channels A/B), FIFO management.
+|   |   `-- gba/                                                       # Gameboy Advance console
+|   |       |-- [CRATE] emulation-gba-model/                           # GBA hardware model/configuration (AGB/AGS/GBP traits, boot policy, feature flags).
+|   |       |-- [CRATE] emulation-gba-audio/                           # PSG + Direct Sound + mixer + timer/DMA coupling boundary.
+|   |       |   |-- emulation-gba-audio-psg/                           # Programmable Sound Generator: 4 tone channels (pulse, wave, noise).
+|   |       |   |-- emulation-gba-audio-direct-sound/                  # Direct Sound (DMA-based PCM channels A/B), FIFO management.
 |   |       |   |-- emulation-gba-audio-mixer/            
-|   |       |   `-- emulation-gba-audio-timing/                # Sample events / frame sequencer hooks.
-|   |       |-- [CRATE] emulation-gba-board/                   # Composition of chips/devices/buses (e.g., ARM7TDMI + PPU + APU integration), motherboard topology, device attachment graph hooks.
-|   |       |-- [CRATE] emulation-gba-bus/                     # Memory bus + MMIO routing + region decode.
-|   |       |   |-- address-map/                               #
-|   |       |   |-- mmio/                                      #
-|   |       |   `-- arbitration/                               # Region access timing, ownership, stall rules.
-|   |       |-- [CRATE] emulation-gba-cartridge/               # Cartridge sub-device.
-|   |       |   |-- emulation-gba-cartridge-bus/               # Game Pak electrical/protocol view.
-|   |       |   |-- emulation-gba-cartridge-gpio/              # Game Pak GPIO register interface and signal plumbing.
-|   |       |   |-- emulation-gba-cartridge-memory/            # Cartridge physical memory.
-|   |       |   |   `-- rom/                                   # Cartridge ROM mapping (up to 32MB).
-|   |       |   |-- emulation-gba-cartridge-storage/           # Cartridge storage.
-|   |       |   |   |-- eeprom/                                # EEProm storage.
-|   |       |   |   |-- flash/                                 # Flash storage.
-|   |       |   |   `-- sram/                                  # SRam storage.
-|   |       |   |-- emulation-gba-cartridge-peripherals/       # Cartridge-backed sensors/actuators layered above GPIO/storage.
-|   |       |   |   |-- real-time-clock/                       # Real-Time Clock (ie as used by Pokemon Ruby/Sapphire).
-|   |       |   |   |-- solar-sensor/                          # Solar sensor (ie as used by Boktai series).
-|   |       |   |   |-- tilt-sensor/                           # Tilt sensor (ie as used by Yoshi's Universal Gravitation).
-|   |       |   |   |-- gyro-sensor/                           # Gyro sensor (ie as used by WarioWare: Twisted!).
-|   |       |   |   `-- rumble/                                # Rumble motor (ie as used by Drill Dozer).
+|   |       |   `-- emulation-gba-audio-timing/                        # Sample events / frame sequencer hooks.
+|   |       |-- [CRATE] emulation-gba-board/                           # Composition of chips/devices/buses (e.g., ARM7TDMI + PPU + APU integration), motherboard topology, device attachment graph hooks.
+|   |       |-- [CRATE] emulation-gba-bus/                             # Memory bus + MMIO routing + region decode.
+|   |       |   |-- address-map/                                       #
+|   |       |   |-- mmio/                                              #
+|   |       |   `-- arbitration/                                       # Region access timing, ownership, stall rules.
+|   |       |-- [CRATE] emulation-gba-cartridge/                       # Cartridge sub-device.
+|   |       |   |-- emulation-gba-cartridge-bus/                       # Game Pak electrical/protocol view.
+|   |       |   |-- emulation-gba-cartridge-gpio/                      # Game Pak GPIO register interface and signal plumbing.
+|   |       |   |-- emulation-gba-cartridge-memory/                    # Cartridge physical memory.
+|   |       |   |   `-- rom/                                           # Cartridge ROM mapping (up to 32MB).
+|   |       |   |-- emulation-gba-cartridge-storage/                   # Cartridge storage.
+|   |       |   |   |-- eeprom/                                        # EEProm storage.
+|   |       |   |   |-- flash/                                         # Flash storage.
+|   |       |   |   `-- sram/                                          # SRam storage.
+|   |       |   |-- emulation-gba-cartridge-peripherals/               # Cartridge-backed sensors/actuators layered above GPIO/storage.
+|   |       |   |   |-- real-time-clock/                               # Real-Time Clock (ie as used by Pokemon Ruby/Sapphire).
+|   |       |   |   |-- solar-sensor/                                  # Solar sensor (ie as used by Boktai series).
+|   |       |   |   |-- tilt-sensor/                                   # Tilt sensor (ie as used by Yoshi's Universal Gravitation).
+|   |       |   |   |-- gyro-sensor/                                   # Gyro sensor (ie as used by WarioWare: Twisted!).
+|   |       |   |   `-- rumble/                                        # Rumble motor (ie as used by Drill Dozer).
 |   |       |   `-- emulation-gba-cartridge-detection/
-|   |       |-- [CRATE] emulation-gba-cpu/                     # ARM7TDMI integration boundary (via arm-arm7tdmi/).
-|   |       |-- [CRATE] emulation-gba-ppu/                     # Display Pixel Processing Unit - LCD controller, rendering pipeline, frame production (via common-scheduler/ for VBlank/HBlank timing).
+|   |       |-- [CRATE] emulation-gba-cpu/                             # ARM7TDMI integration boundary (via arm-arm7tdmi/).
+|   |       |-- [CRATE] emulation-gba-ppu/                             # Display Pixel Processing Unit - LCD controller, rendering pipeline, frame production (via common-scheduler/ for VBlank/HBlank timing).
 |   |       |   `-- registers/
-|   |       |       |-- backgrounds/                           # 4 background layers, tile/affine/bitmap modes, scrolling/rotation/scaling.
-|   |       |       |-- objects/                               # Sprite engine (up to 128 OBJs), OAM management, priority/blending.
+|   |       |       |-- backgrounds/                                   # 4 background layers, tile/affine/bitmap modes, scrolling/rotation/scaling.
+|   |       |       |-- objects/                                       # Sprite engine (up to 128 OBJs), OAM management, priority/blending.
 |   |       |       |-- blending/
 |   |       |       |-- framebuffer/
 |   |       |       |-- scanline/
-|   |       |       |-- timing/                                # HBlank/VBlank/LY/STAT-like state machine.
+|   |       |       |-- timing/                                        # HBlank/VBlank/LY/STAT-like state machine.
 |   |       |       `-- windowing/
-|   |       |-- [CRATE] emulation-gba-dma/                     #
-|   |       |   |-- controller/                                #
-|   |       |   |-- channel/                                   #
-|   |       |   `-- triggers/                                  # HBlank/VBlank/audio FIFO/immediate/special.
-|   |       |-- [CRATE] emulation-gba-firmware/                # BIOS ROM behavior, SWI semantics, optional HLE BIOS surface.
+|   |       |-- [CRATE] emulation-gba-dma/                             #
+|   |       |   |-- controller/                                        #
+|   |       |   |-- channel/                                           #
+|   |       |   `-- triggers/                                          # HBlank/VBlank/audio FIFO/immediate/special.
+|   |       |-- [CRATE] emulation-gba-firmware/                        # BIOS ROM behavior, SWI semantics, optional HLE BIOS surface.
 |   |       |   `-- bios-rom/
-|   |       |-- [CRATE] emulation-gba-input/                   # Keypad state + key IRQ logic.
-|   |       |-- [CRATE] emulation-gba-interrupts/              # ARM7TDMI integration boundary (via arm-arm7tdmi/).
-|   |       |-- [CRATE] emulation-gba-io/                      # Memory-mapped I/O registers, hardware control, abstracted via common-bus/MMIO traits.
-|   |       |   |-- registers/                                 # Register definitions, masks, and typed field helpers.
-|   |       |   |-- dispatch/                                  # Central MMIO read/write dispatch and side-effect routing.
-|   |       |   |-- keyinput/                                  # Key input registers, interrupt-on-keypress.
-|   |       |   |-- gamepak/                                   # Game Pak control (WAITCNT, prefetch buffer).
-|   |       |   `-- system/                                    # System control (halt, stop, IRQ enable/wait, POSTFLG)
-|   |       |-- [CRATE] emulation-gba-machine/                 # Top-level lifecycle, reset modes, boot sequencing, scheduler ownership.
-|   |       |   |-- clocking/                                  # Master clock policy, frame/scanline cadence, CPU<->PPU<->APU stepping contracts.
-|   |       |   |-- boot/                                      # BIOS boot, skip-bios path, post-boot register initialization.
-|   |       |   `-- model/                                     # AGB/AGS/Game Boy Player-style model flags and feature toggles.
-|   |       |-- [CRATE] emulation-gba-memory/                  # Bus composition (via common-bus/), address mapping, MMIO routing/dispatch, memory snapshots/introspection.
-|   |       |   |-- bios/                                      # 
-|   |       |   |-- bus/                                       # Central address map, RAM routing + MMIO dispatcher, waitstate control.
-|   |       |   |-- ewram/                                     # External Work RAM (256KB).
-|   |       |   |-- iwram/                                     # Internal Work RAM (32KB).
-|   |       |   |-- vram/                                      # Video RAM (96KB) for tiles, maps, bitmaps.
-|   |       |   |-- palette/                                   # Palette RAM (1KB) for BG/OBJ colors.
-|   |       |   `-- oam/                                       # Object Attribute Memory (1KB) for sprite data..
-|   |       |-- [CRATE] emulation-gba-serial/                  # SIO controller + mode implementations at the single-console hardware boundary.
-|   |       |   |-- controller/                                #
-|   |       |   |-- normal/                                    #
-|   |       |   |-- multiplayer/                               #
-|   |       |   |-- uart/                                      #
-|   |       |   |-- joybus/                                    #
-|   |       |  `-- gpio/                                       #
-|   |       |-- [CRATE] emulation-gba-link/                    # GBA-side link behaviors/protocol adapters that plug into session/interconnect layers.
-|   |       |   `-- gameboy-player/                            # Game Boy Player interactions and protocol-specific glue.
-|   |       |-- [CRATE] emulation-gba-state/                   # GBA-specific savestate sections schemas, migration adapters, includes cart/peripheral data for full-state capture.
-|   |       |   `-- migrations/                                # Version-specific converters (e.g., v1-to-v2 state upgrades), cross-referenced with mGBA formats for validation.
+|   |       |-- [CRATE] emulation-gba-input/                           # Keypad state + key IRQ logic.
+|   |       |-- [CRATE] emulation-gba-interrupts/                      # ARM7TDMI integration boundary (via arm-arm7tdmi/).
+|   |       |-- [CRATE] emulation-gba-io/                              # Memory-mapped I/O registers, hardware control, abstracted via common-bus/MMIO traits.
+|   |       |   |-- registers/                                         # Register definitions, masks, and typed field helpers.
+|   |       |   |-- dispatch/                                          # Central MMIO read/write dispatch and side-effect routing.
+|   |       |   |-- keyinput/                                          # Key input registers, interrupt-on-keypress.
+|   |       |   |-- gamepak/                                           # Game Pak control (WAITCNT, prefetch buffer).
+|   |       |   `-- system/                                            # System control (halt, stop, IRQ enable/wait, POSTFLG)
+|   |       |-- [CRATE] emulation-gba-machine/                         # Top-level lifecycle, reset modes, boot sequencing, scheduler ownership.
+|   |       |   |-- clocking/                                          # Master clock policy, frame/scanline cadence, CPU<->PPU<->APU stepping contracts.
+|   |       |   |-- boot/                                              # BIOS boot, skip-bios path, post-boot register initialization.
+|   |       |   `-- model/                                             # AGB/AGS/Game Boy Player-style model flags and feature toggles.
+|   |       |-- [CRATE] emulation-gba-memory/                          # Bus composition (via common-bus/), address mapping, MMIO routing/dispatch, memory snapshots/introspection.
+|   |       |   |-- bios/                                              # 
+|   |       |   |-- bus/                                               # Central address map, RAM routing + MMIO dispatcher, waitstate control.
+|   |       |   |-- ewram/                                             # External Work RAM (256KB).
+|   |       |   |-- iwram/                                             # Internal Work RAM (32KB).
+|   |       |   |-- vram/                                              # Video RAM (96KB) for tiles, maps, bitmaps.
+|   |       |   |-- palette/                                           # Palette RAM (1KB) for BG/OBJ colors.
+|   |       |   `-- oam/                                               # Object Attribute Memory (1KB) for sprite data..
+|   |       |-- [CRATE] emulation-gba-serial/                          # SIO controller + mode implementations at the single-console hardware boundary.
+|   |       |   |-- controller/                                        #
+|   |       |   |-- normal/                                            #
+|   |       |   |-- multiplayer/                                       #
+|   |       |   |-- uart/                                              #
+|   |       |   |-- joybus/                                            #
+|   |       |  `-- gpio/                                               #
+|   |       |-- [CRATE] emulation-gba-link/                            # GBA-side link behaviors/protocol adapters that plug into session/interconnect layers.
+|   |       |   `-- gameboy-player/                                    # Game Boy Player interactions and protocol-specific glue.
+|   |       |-- [CRATE] emulation-gba-state/                           # GBA-specific savestate sections schemas, migration adapters, includes cart/peripheral data for full-state capture.
+|   |       |   `-- migrations/                                        # Version-specific converters (e.g., v1-to-v2 state upgrades), cross-referenced with mGBA formats for validation.
 |   |       |-- [CRATE] emulation-gba-timers/
 |   |       |   |-- emulation-gba-timers-controller/
 |   |       |   `-- emulation-gba-timers-cascade/
-|   |       `-- [CRATE] emulation-gba-loader/                  # Cartridge format parsing, metadata extraction (e.g., save type detection), boot vector handling, apploader stubs.
+|   |       `-- [CRATE] emulation-gba-loader/                          # Cartridge format parsing, metadata extraction (e.g., save type detection), boot vector handling, apploader stubs.
 |   |
 |   | [RUNTIME LAYER]
-|   |-- runtime/                                               # Crates to decouple state and device augmentation from the underlying device emulation layer.
-|   |   |-- [CRATE] runtime-events/                            # Unified event bus (memory watches, TAS rule triggers, debugger hooks, AI introspection)
-|   |   |-- [CRATE] runtime-control/                           # Pause, frame-advance, reset, TAS branching orchestration
-|   |   |-- [CRATE] runtime-debugger/                          # Breakpoints/watchpoints, tracing, event log, symbol loading, memory/register inspection, etc.
-|   |   |-- [CRATE] runtime-input/                             # Abstract bridge (platform-input + TAS rules + Wiimote)
-|   |   |-- [CRATE] runtime-media/                             # Media management for TAS movies.
-|   |   |-- [CRATE] runtime-profiler/                          # Profiler hooks and utilities.
-|   |   |-- [CRATE] runtime-rendering/                         # Emulator-side frame production.
-|   |   |-- [CRATE] runtime-tracing/                           # Execution traces, event streams, and reference diff capture for emulator bring-up.
-|   |   |-- [CRATE] runtime-serialization/                     # Prost schemas + migration adapters (runtime-snapshot/ now depends on this)
-|   |   |   `-- migrations/                                    # Version-specific adapters (e.g., v1-to-v2 state converters).
-|   |   |-- [CRATE] runtime-snapshot/                          # Save/load format, rewind chunks, migration/version adapters.
-|   |   |   `-- migrations/                                    # Snapshot-specific migration glue, cross-referenced with Dolphin save formats for inspiration.
-|   |   |-- [CRATE] runtime-symbols/                           # Symbol store.
-|   |   `-- [CRATE] runtime-tas/                               # Movie input log, TAS tree, rule/state-machine execution.
+|   |-- runtime/                                                       # Crates to decouple state and device augmentation from the underlying device emulation layer.
+|   |   |-- [CRATE] runtime-events/                                    # Unified event bus (memory watches, TAS rule triggers, debugger hooks, AI introspection)
+|   |   |-- [CRATE] runtime-control/                                   # Pause, frame-advance, reset, TAS branching orchestration
+|   |   |-- [CRATE] runtime-debugger/                                  # Breakpoints/watchpoints, tracing, event log, symbol loading, memory/register inspection, memory patches (cheats) etc.
+|   |   |-- [CRATE] runtime-input/                                     # Abstract bridge (platform-input + TAS rules + Wiimote)
+|   |   |-- [CRATE] runtime-media/                                     # Media management for TAS movies.
+|   |   |-- [CRATE] runtime-profiler/                                  # Profiler hooks and utilities.
+|   |   |-- [CRATE] runtime-rendering/                                 # Emulator-side frame production.
+|   |   |-- [CRATE] runtime-tracing/                                   # Execution traces, event streams, and reference diff capture for emulator bring-up.
+|   |   |-- [CRATE] runtime-serialization/                             # Prost schemas + migration adapters (runtime-snapshot/ now depends on this)
+|   |   |   `-- migrations/                                            # Version-specific adapters (e.g., v1-to-v2 state converters).
+|   |   |-- [CRATE] runtime-snapshot/                                  # Save/load format, rewind chunks, migration/version adapters.
+|   |   |   `-- migrations/                                            # Snapshot-specific migration glue, cross-referenced with Dolphin save formats for inspiration.
+|   |   |-- [CRATE] runtime-symbols/                                   # Symbol store.
+|   |   `-- [CRATE] runtime-tas/                                       # Movie input log, TAS tree, rule/state-machine execution.
 |   |
 |   | [PLATFORM LAYER]
-|   |-- platform/                                              # Platform machine adapter crates.
-|   |   |-- [CRATE] platform-rendering/                        # Graphics presenter implementation to supported formats (software, etc.).
-|   |   |-- [CRATE] platform-audio/                            # Audio output implementation (ie cpal).
-|   |   `-- [CRATE] platform-input/                            # Input adapters (winit for standard, bluetooth/wiimote support, etc.).
+|   |-- platform/                                                      # Platform machine adapter crates.
+|   |   |-- [CRATE] platform-rendering/                                # Graphics presenter implementation to supported formats (software, etc.).
+|   |   |-- [CRATE] platform-audio/                                    # Audio output implementation (ie cpal).
+|   |   `-- [CRATE] platform-input/                                    # Input adapters (winit for standard, bluetooth/wiimote support, etc.).
 |   |
 |   | [API LAYER]
-|   |-- dolrus-api/                                            # Public stable facade for embedding Dolrus in apps/tools that gives acccess to the platform/runtime.
-|   |   |-- [CRATE] dolrus-api-core/                           # API without rendering.
-|   |   `-- [CRATE] dolrus-api-full/                           # API including rendering.
+|   |-- dolrus-api/                                                    # Public stable facade for embedding Dolrus in apps/tools that gives acccess to the platform/runtime.
+|   |   |-- [CRATE] dolrus-api-core/                                   # API without rendering.
+|   |   `-- [CRATE] dolrus-api-full/                                   # API including rendering.
 |   |
 |   | [APP LAYER]
-|   |-- app/                                                   # End-user application related crates.
-|   |   |-- [CRATE] app-configuration/                         # Config for input devices, memory cards, etc. Storage layer for app configurations that persist to ini files, which TAS does not use.
-|   |   |-- [CRATE] app-desktop/                               # GUI frontend. Egui based, very lightweight, should interact with configs. No heavy logic.
-|   |   `-- [CRATE] app-headless/                              # CLI runner, CI harness, TAS batch/agent workflows.
+|   |-- app/                                                           # End-user application related crates.
+|   |   |-- [CRATE] app-cheats/                                        # Specific cheat formats that can be adapted into generic memory patches. Again, TAS nor emulators should not really rely on proprietary formats, but rather raw memory patches, so this is lifted to a higher level.
+|   |   |-- [CRATE] app-configuration/                                 # Config for input devices, memory cards, etc. Storage layer for app configurations that persist to ini files, which TAS does not use.
+|   |   |-- [CRATE] app-desktop/                                       # GUI frontend. Egui based, very lightweight, should interact with configs. No heavy logic.
+|   |   `-- [CRATE] app-headless/                                      # CLI runner, CI harness, TAS batch/agent workflows.
 |   |
 |   |-- tools/
-|   |   |-- reference-comparison/                              # Shared tooling for validating Dolrus behavior against external emulator references.
-|   |   |   |-- [CRATE] reference-comparison-dolphin/          # Tooling for comparing with output from headless Dolphin builds.
-|   |   |   |   |-- log-differ/                                # Utilities to parse/compare headless logs from Dolrus vs. DolphinNoGUI.
-|   |   |   |   |   |-- behavior-validator/                    # Differs for state machines, memory snapshots, or extreme TAS scenarios.
-|   |   |   |   |   `-- trace-analyzer/                        # Tools to extract insights from Dolphin traces for next-gen improvements.
-|   |   |   `-- [CRATE] reference-comparison-mgba/             # Tooling for comparing GBA execution, memory, and device behavior against mGBA.
-|   |   |-- [CRATE] disasm/                                    # Disassembly tools.
-|   |   |-- [CRATE] state-inspector/                           # Hooks for prost migrations.
-|   |   `-- [CRATE] regression/                                # Integrated with reference-comparison/ for compatibility checks.
+|   |   |-- reference-comparison/                                      # Shared tooling for validating Dolrus behavior against external emulator references.
+|   |   |   |-- [CRATE] reference-comparison-dolphin/                  # Tooling for comparing with output from headless Dolphin builds.
+|   |   |   |   |-- log-differ/                                        # Utilities to parse/compare headless logs from Dolrus vs. DolphinNoGUI.
+|   |   |   |   |   |-- behavior-validator/                            # Differs for state machines, memory snapshots, or extreme TAS scenarios.
+|   |   |   |   |   `-- trace-analyzer/                                # Tools to extract insights from Dolphin traces for next-gen improvements.
+|   |   |   `-- [CRATE] reference-comparison-mgba/                     # Tooling for comparing GBA execution, memory, and device behavior against mGBA.
+|   |   |-- [CRATE] disasm/                                            # Disassembly tools.
+|   |   |-- [CRATE] state-inspector/                                   # Hooks for prost migrations.
+|   |   `-- [CRATE] regression/                                        # Integrated with reference-comparison/ for compatibility checks.
 |   |
 |   |-- testing/
-|   |   |-- [CRATE] testing-fixtures/                          # ROMs, BIOS test inputs, controller scripts, synthetic traces.
-|   |   |-- [CRATE] testing-determinism/                       # Replay, rollback, rewind, lockstep determinism checks.
-|   |   |-- [CRATE] testing-compatibility/                     # 
-|   |   |-- [CRATE] testing-hardware-timing/                   # Testing around hardware timing.
-|   |   |-- [CRATE] testing-integration/                       # End-to-end console boot, save/load, TAS, GBA link scenarios.
-|   |   |-- [CRATE] testing-fuzz/                              # Fuzz testing for instability in interpreter, inputs, hardware emulation, whatever makes sense to test.
+|   |   |-- [CRATE] testing-fixtures/                                  # ROMs, BIOS test inputs, controller scripts, synthetic traces.
+|   |   |-- [CRATE] testing-determinism/                               # Replay, rollback, rewind, lockstep determinism checks.
+|   |   |-- [CRATE] testing-compatibility/                             # 
+|   |   |-- [CRATE] testing-hardware-timing/                           # Testing around hardware timing.
+|   |   |-- [CRATE] testing-integration/                               # End-to-end console boot, save/load, TAS, GBA link scenarios.
+|   |   |-- [CRATE] testing-fuzz/                                      # Fuzz testing for instability in interpreter, inputs, hardware emulation, whatever makes sense to test.
 |   |   `-- [CRATE] testing-performance/
 |   |
-|   `-- experiments/                                           # AI/agent sandbox for prototypes, TAS experiments, Dolphin diff trials; migrate to main layers once validated.
-|       |-- emulation/                                         # ..
-|       |   |-- gba-cpu-lab/                                   # Temporary GBA CPU bring-up experiments.
-|       |   |-- gba-memory-lab/                                # Temporary GBA memory/MMIO bring-up experiments.
-|       |   `-- gba-ppu-lab/                                   # Temporary GBA video timing/rendering experiments.
-|       |-- runtime/                                           # ..
-|       `-- ...                                                # Expand as needed.
+|   `-- experiments/                                                   # AI/agent sandbox for prototypes, TAS experiments, Dolphin diff trials; migrate to main layers once validated.
+|       |-- emulation/                                                 # ..
+|       |   |-- gba-cpu-lab/                                           # Temporary GBA CPU bring-up experiments.
+|       |   |-- gba-memory-lab/                                        # Temporary GBA memory/MMIO bring-up experiments.
+|       |   `-- gba-ppu-lab/                                           # Temporary GBA video timing/rendering experiments.
+|       |-- runtime/                                                   # ..
+|       `-- ...                                                        # Expand as needed.
 |
 `-- docs/
     |-- architecture/
@@ -395,7 +392,7 @@ dolrus/
     |   |-- mgba-to-dolrus-map.md
     |   |-- gba-porting-order.md
     |   `-- ...
-    `-- decisions/                                            # ADRs (one decision per file).
+    `-- decisions/                                                    # ADRs (one decision per file).
 ```
 
 #### General Rules
