@@ -57,7 +57,42 @@ Testing should be done on Binary\x64\Release\DolphinNoGUI.exe
 ### Building local mgba (gitignored)
 mgba should already be built. If a rebuild is needed, this can be done with:
 
-(WIP)
+Prerequisite: install Visual Studio 2022 Build Tools (or Visual Studio 2022) with the C++ toolchain.
+
+If you only need the library used for integration/reference work, build `libmgba` with:
+
+```text
+cmd /c "\"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat\" && cmake -S mgba -B mgba\build-libonly-vsgen -G \"Visual Studio 17 2022\" -A x64 -DLIBMGBA_ONLY=ON -DUSE_LZMA=ON"
+cmd /c "\"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat\" && cmake --build mgba\build-libonly-vsgen --config Release --target mgba -- /m"
+```
+
+The resulting library will be at:
+
+```text
+mgba\build-libonly-vsgen\Release\mgba.lib
+```
+
+If you want a runnable SDL frontend for local testing, first build a local SDL3 and then build `mgba-sdl` against it:
+
+```text
+cmd /c "\"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat\" && cmake -S dolphin\Externals\SDL\SDL -B dolphin\Externals\SDL\build-mgba -G \"Visual Studio 17 2022\" -A x64 -DCMAKE_INSTALL_PREFIX=C:/Projects/Dolrus/dolphin/Externals/SDL/install-mgba -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF"
+cmd /c "\"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat\" && cmake --build dolphin\Externals\SDL\build-mgba --config Release --target SDL3-shared -- /m"
+cmd /c "\"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat\" && cmake -S mgba -B mgba\build-sdl-min-vsgen -G \"Visual Studio 17 2022\" -A x64 -DCMAKE_PREFIX_PATH=C:/Projects/Dolrus/dolphin/Externals/SDL/build-mgba -DBUILD_SDL=ON -DBUILD_QT=OFF -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF -DUSE_EPOXY=OFF -DUSE_FFMPEG=OFF -DUSE_ZLIB=OFF -DUSE_MINIZIP=OFF -DUSE_PNG=OFF -DUSE_LIBZIP=OFF -DUSE_SQLITE3=OFF -DUSE_DISCORD_RPC=OFF -DUSE_LUA=OFF -DUSE_JSON_C=OFF -DUSE_FREETYPE=OFF -DUSE_ELF=OFF"
+cmd /c "\"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat\" && cmake --build mgba\build-sdl-min-vsgen --config Release --target mgba-sdl -- /m"
+```
+
+The resulting executable will be at:
+
+```text
+mgba\build-sdl-min-vsgen\Release\mgba-sdl.exe
+```
+
+Runtime note: `mgba-sdl.exe` needs `dolphin\Externals\SDL\build-mgba\Release\SDL3.dll` on `PATH`, or copied next to the exe.
+
+Notes:
+- This uses the Visual Studio generator on purpose. `Ninja` hung during compiler detection in this environment, while the VS 2022 generator built successfully.
+- The current upstream mGBA source emits MSVC warnings, but the `Release` library still builds successfully.
+- The SDL frontend build above is intentionally a minimal local-test build: SDL only, no Qt, no OpenGL frontend, and no optional FFmpeg/PNG/ZIP/SQLite/Discord/Lua extras.
 
 ## [READONLY] Coding Conventions
 - Variable names must be coherent and specific. `i`, `idx`, and generic `index` are forbidden. Use names like `entity_index`, `range_index`, `scan_result_index`, etc. You are a systems programmer, not an academic.
