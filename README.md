@@ -94,6 +94,9 @@ Notes:
 - The current upstream mGBA source emits MSVC warnings, but the `Release` library still builds successfully.
 - The SDL frontend build above is intentionally a minimal local-test build: SDL only, no Qt, no OpenGL frontend, and no optional FFmpeg/PNG/ZIP/SQLite/Discord/Lua extras.
 
+## Game Library
+Games are kept in game_library/, and this folder is gitignored deliberately. If a specific game is required for an experiment or test, please leave a REQUESTS FROM REPO OWNER in Agents.md.
+
 ## [READONLY] Coding Conventions
 - Variable names must be coherent and specific. `i`, `idx`, and generic `index` are forbidden. Use names like `entity_index`, `range_index`, `scan_result_index`, etc. You are a systems programmer, not an academic.
 - No unhandled `unwrap()`, panics, etc. On failure: return a `Result` or log via `log!` macros.
