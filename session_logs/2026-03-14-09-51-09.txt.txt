@@ -1,0 +1,46 @@
+Session: 2026-03-14 09:51:09
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two recent session logs.
+- Add the first real `emulation-gba-memory` crate so GBA bring-up has a concrete bus-backed ARM7TDMI memory implementation instead of only CPU-side instruction executors.
+
+Why this task was chosen:
+- `docs/architecture/gba-porting-order.md` puts `emulation-gba-memory` immediately after the completed ARM and common-bus/scheduler foundations.
+- Repo state had no GBA crates in the Rust workspace yet, so the largest current gap was not another ARM cleanup but the absence of any concrete GBA memory surface to attach future IO, timers, DMA, and CPU integration to.
+- The recent session logs had just finished ARM7TDMI-owned opcode dispatch and API narrowing. The next smallest enabling step was a real memory implementation that consumes the shared bus layer and the public `Arm7tdmiMemory` trait.
+- I also noted that the prior 2026-03-14 09:43:11 ARM7TDMI visibility-cleanup files were still uncommitted in the working tree. I kept them intact because they matched the recorded session log and the workspace still verified cleanly with them present.
+
+What was changed:
+- Added a new crate at `dolrus/source/emulation/gba/emulation-gba-memory`.
+- Updated `dolrus/Cargo.toml` and `dolrus/Cargo.lock` so the new crate is part of the workspace.
+- Added `GbaMemoryRegion` as a byte-addressable `BusDevice` with:
+  - explicit read-only vs writable policy,
+  - range-checked local addressing,
+  - an initialization path for fixed-size region contents such as BIOS data.
+- Added `GbaMemoryMap` as the first concrete GBA memory composition layer:
+  - maps BIOS at `0x0000_0000..=0x0000_3FFF`,
+  - maps EWRAM across `0x0200_0000..=0x02FF_FFFF` with a 256 KiB mirrored local window,
+  - maps IWRAM across `0x0300_0000..=0x03FF_FFFF` with a 32 KiB mirrored local window,
+  - exposes raw `read_u8` / `write_u8` access for future bus and device composition,
+  - implements `emulation_arm_arm7tdmi::Arm7tdmiMemory` with ARM7TDMI-aligned halfword/word loads and stores plus mGBA-style unaligned load rotation behavior.
+- Added focused tests that lock in:
+  - BIOS initialization and runtime write protection,
+  - EWRAM mirroring,
+  - IWRAM mirroring,
+  - unaligned ARM7TDMI word-load rotation,
+  - aligned-and-truncated ARM7TDMI halfword stores,
+  - region-local size checking and read-only enforcement.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has its first real GBA crate in the Rust workspace.
+- The shared bus abstraction is now exercised by a concrete GBA memory map instead of only unit-level common-bus tests.
+- Future GBA work can attach MMIO, timers, DMA, and other devices onto a real memory surface without inventing a new bus shape later.
+- No ADR was needed because this stayed within the existing placement rules and the documented GBA bring-up order.
+
+Next follow-up:
+- The next likely EXECUTION task is the first `emulation-gba-io` slice: add an MMIO device and route the `0x0400_0000` register window through `emulation-gba-memory` so interrupts, timers, DMA, and input have a concrete place to land.

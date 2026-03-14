@@ -17,6 +17,7 @@ members = [
     "source/emulation/emulation-arm/emulation-arm-core",
     "source/emulation/emulation-arm/emulation-arm-interpreter",
     "source/emulation/emulation-arm/emulation-arm-arm7tdmi",
+    "source/emulation/gba/emulation-gba-memory",
     "source/emulation/emulation-powerpc/emulation-powerpc-broadway",
     "source/emulation/emulation-powerpc/emulation-powerpc-core",
     "source/emulation/emulation-powerpc/emulation-powerpc-gekko",
@@ -48,6 +49,7 @@ emulation-common-serialization = { path = "source/emulation/emulation-common/emu
 emulation-arm-core = { path = "source/emulation/emulation-arm/emulation-arm-core" }
 emulation-arm-interpreter = { path = "source/emulation/emulation-arm/emulation-arm-interpreter" }
 emulation-arm-arm7tdmi = { path = "source/emulation/emulation-arm/emulation-arm-arm7tdmi" }
+emulation-gba-memory = { path = "source/emulation/gba/emulation-gba-memory" }
 emulation-powerpc-broadway = { path = "source/emulation/emulation-powerpc/emulation-powerpc-broadway" }
 emulation-powerpc-core = { path = "source/emulation/emulation-powerpc/emulation-powerpc-core" }
 emulation-powerpc-gekko = { path = "source/emulation/emulation-powerpc/emulation-powerpc-gekko" }
