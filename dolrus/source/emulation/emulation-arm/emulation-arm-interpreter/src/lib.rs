@@ -23,6 +23,8 @@ mod arm_shifted_register_operand;
 
 pub use arm_branch_execution::try_execute_arm_branch_opcode;
 pub use arm_branch_execution_outcome::ArmBranchExecutionOutcome;
+pub use arm_condition_gate::should_execute_arm_opcode;
+pub use arm_control_transfer_program_counter::prepare_program_counter_for_control_transfer;
 pub use arm_data_processing_execution_outcome::ArmDataProcessingExecutionOutcome;
 pub use arm_data_processing_immediate_execution::try_execute_arm_data_processing_immediate_opcode;
 pub use arm_data_processing_register_execution::try_execute_arm_data_processing_register_opcode;
@@ -31,3 +33,7 @@ pub use arm_exception_kind::ArmExceptionKind;
 pub use arm_multiply_execution::try_execute_arm_multiply_opcode;
 pub use arm_multiply_execution_outcome::ArmMultiplyExecutionOutcome;
 pub use arm_sequential_program_counter::advance_program_counter_for_sequential_execution;
+pub use arm_shifted_register_operand::{
+    ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperand, ArmShiftedRegisterOperandSpec, decode_arm_shifted_register_operand_spec,
+    evaluate_arm_shifted_register_operand,
+};

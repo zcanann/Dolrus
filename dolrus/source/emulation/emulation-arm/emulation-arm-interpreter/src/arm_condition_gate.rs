@@ -21,7 +21,7 @@ const fn decode_arm_opcode_condition(opcode: u32) -> ArmCondition {
     }
 }
 
-pub(crate) const fn should_execute_arm_opcode(
+pub const fn should_execute_arm_opcode(
     opcode: u32,
     program_status_register: ArmProgramStatusRegister,
 ) -> bool {

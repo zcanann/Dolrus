@@ -42,6 +42,8 @@ name = "emulation-arm-arm7tdmi"
 version = "0.1.0"
 dependencies = [
  "common-errors",
+ "emulation-arm-core",
+ "emulation-arm-interpreter",
 ]
 
 [[package]]

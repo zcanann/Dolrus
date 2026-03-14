@@ -14,33 +14,33 @@ const ARM_ARITHMETIC_RIGHT_SHIFT_TYPE_BITS: u8 = 2;
 const ARM_ROTATE_RIGHT_SHIFT_TYPE_BITS: u8 = 3;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct ArmShiftedRegisterOperand {
+pub struct ArmShiftedRegisterOperand {
     pub value: u32,
     pub carry_out: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct ArmShiftedRegisterOperandSpec {
+pub struct ArmShiftedRegisterOperandSpec {
     pub source_register_index: usize,
     pub shift_type: ArmShiftType,
     pub shift_amount: ArmShiftAmount,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ArmShiftAmount {
+pub enum ArmShiftAmount {
     Immediate(u8),
     Register(usize),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ArmShiftType {
+pub enum ArmShiftType {
     LogicalLeft,
     LogicalRight,
     ArithmeticRight,
     RotateRight,
 }
 
-pub(crate) fn decode_arm_shifted_register_operand_spec(opcode: u32) -> Option<ArmShiftedRegisterOperandSpec> {
+pub fn decode_arm_shifted_register_operand_spec(opcode: u32) -> Option<ArmShiftedRegisterOperandSpec> {
     let source_register_index = (opcode & ARM_SHIFTED_REGISTER_OPERAND_SOURCE_REGISTER_MASK) as usize;
     let shift_type = decode_arm_shift_type(((opcode & ARM_SHIFTED_REGISTER_OPERAND_SHIFT_TYPE_MASK) >> 5) as u8)?;
 
@@ -65,7 +65,7 @@ pub(crate) fn decode_arm_shifted_register_operand_spec(opcode: u32) -> Option<Ar
     })
 }
 
-pub(crate) fn evaluate_arm_shifted_register_operand(
+pub fn evaluate_arm_shifted_register_operand(
     register_file: &ArmRegisterFile,
     operand_spec: ArmShiftedRegisterOperandSpec,
 ) -> Result<ArmShiftedRegisterOperand, DolrusError> {

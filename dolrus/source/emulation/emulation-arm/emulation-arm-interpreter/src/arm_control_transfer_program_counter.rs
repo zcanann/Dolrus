@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 
-pub(crate) fn prepare_program_counter_for_control_transfer(
+pub fn prepare_program_counter_for_control_transfer(
     register_file: &mut ArmRegisterFile,
     target_instruction_address: u32,
     target_execution_mode: ArmExecutionMode,
