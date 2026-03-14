@@ -1,0 +1,34 @@
+Session: 2026-03-13 21:48:25
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next Phase 1 task from repo state, architecture docs, and the two most recent session logs.
+- Deepen `emulation-common-bus` so future GameCube and GBA memory/MMIO work has a reusable address-map primitive instead of each console inventing its own routing logic.
+
+Why this task was chosen:
+- The current milestone is still Phase 1 foundations and CPU core.
+- `emulation-common-bus` existed only as `AddressRange` plus a byte read/write trait, so the shared bus layer was still missing a meaningful address-map primitive.
+- A generic address map unblocks both the GameCube memory path and the GBA bring-up order without crossing layer boundaries or inventing console-specific architecture too early.
+
+What was changed:
+- Extended `emulation-common-bus` `AddressRange` with:
+  - validated construction via `AddressRange::new`
+  - overlap checks
+  - global-to-local address translation
+- Added `bus_address_map.rs` with:
+  - `AddressMapping`
+  - `AddressResolution`
+  - `BusAddressMap`
+- Implemented overlap rejection and deterministic sorting of registered mappings.
+- Added unit tests covering invalid ranges, overlap detection, local offset translation, unmapped lookups, and resolution of mapped addresses.
+- Re-exported the new bus types from the crate root while keeping implementations out of `lib.rs`.
+
+Verification:
+- `cargo fmt --all` from `dolrus/`: passed.
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Outcome:
+- The shared emulation bus layer now has a reusable address-map/routing primitive that can back future console-local memory and MMIO dispatchers.
+- The next concrete step should likely be one of:
+  - start a console memory crate that consumes `BusAddressMap`, or
+  - add the next shared bus/MMIO seam only if a concrete caller needs it.
