@@ -1,0 +1,47 @@
+Session: 2026-03-14 14:25:27
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add a typed serial transfer request/completion seam so future `emulation-gba-link` work can observe and complete active GBA SIO transfers through `emulation-gba-machine` without decoding raw mode-specific register state or choosing among several finish methods itself.
+
+Why this task was chosen:
+- The previous two execution sessions exposed serial payloads, mode state, and transfer countdown ownership through `GbaMachine`, which was enough to inspect the port state but still left future link code with too much mode-specific logic.
+- Repo state still required a future caller to read `GbaSerialPortState`, infer the active transfer kind from the mode and payload fields, and then manually choose one of the three mode-specific completion methods.
+- Creating `emulation-gba-link` immediately would have pushed that mode decoding into a new crate before the single-console serial seam was shaped well enough, so the smaller unblocker was to make active transfer intent and completion typed inside `emulation-gba-serial`.
+
+What was changed:
+- Added `GbaSerialTransferRequest` in `emulation-gba-serial` as a typed snapshot of an active transfer:
+  - `Multiplayer` carries connected device count, device id, outbound send data, remaining cycle count, and total cycle count.
+  - `Normal8` and `Normal32` carry outbound send data plus timing state.
+- Added `GbaSerialTransferCompletion` in `emulation-gba-serial` as a typed completion payload for the active transfer mode.
+- Extended `GbaSerialPortState` with `active_transfer()` so a caller can derive the typed active transfer request from the machine-visible port snapshot instead of re-decoding the mode and payload registers by hand.
+- Added controller-level helpers in `emulation-gba-serial`:
+  - `active_transfer`,
+  - `finish_transfer`, which validates that a completion matches the currently active transfer mode before dispatching to the existing mode-specific finish behavior.
+- Exposed the same seam through `emulation-gba-machine` with:
+  - `active_serial_transfer`,
+  - `finish_serial_transfer`.
+
+Tests added or updated:
+- Added `emulation-gba-serial` coverage for:
+  - typed multiplayer transfer request reporting,
+  - rejecting mismatched typed completions,
+  - finishing normal 8-bit transfers through the generic typed completion API.
+- Added `emulation-gba-machine` coverage for:
+  - machine-level typed active transfer reporting,
+  - finishing normal 32-bit transfers through the typed completion seam.
+
+Deliberate scope limit:
+- I did not add an `emulation-gba-link` crate in this session.
+- I did not remove the existing mode-specific completion methods; the typed seam sits above them so existing callers and tests remain valid while future link work moves to the new API.
+- I did not choose multi-console transfer orchestration, peer disconnect behavior, or scheduler ownership for cross-machine serial timing. This session stayed inside the single-console GBA emulation layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `GbaMachine` now exposes a typed active-transfer and typed completion surface that future link orchestration can use directly.
+- This keeps mode-specific SIO details in `emulation-gba-serial` and reduces the amount of raw register interpretation that a future `emulation-gba-link` crate would otherwise need to own.
+- The next likely EXECUTION task is to start a small `emulation-gba-link` seam, or the smallest equivalent integration step, around coordinating typed serial transfers across multiple `GbaMachine` instances without bypassing machine ownership.

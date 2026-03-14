@@ -5,7 +5,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
 };
 
-use crate::{GbaSerialControl, GbaSerialMode, GbaSerialPortState};
+use crate::{GbaSerialControl, GbaSerialMode, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 
 const GBA_SERIAL_CLOCK_SIGNAL_MASK: u16 = 0x0001;
 const GBA_SERIAL_INPUT_SIGNAL_MASK: u16 = 0x0004;
@@ -73,6 +73,13 @@ impl GbaSerialController {
             self.remaining_transfer_cycle_count,
             self.transfer_cycle_count(register_bank)?,
         ))
+    }
+
+    pub fn active_transfer(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<Option<GbaSerialTransferRequest>, DolrusError> {
+        Ok(self.port_state(register_bank)?.active_transfer())
     }
 
     pub fn advance_transfer_cycles(
@@ -165,6 +172,30 @@ impl GbaSerialController {
         }
 
         Ok(false)
+    }
+
+    pub fn finish_transfer(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        completion: GbaSerialTransferCompletion,
+    ) -> Result<bool, DolrusError> {
+        let Some(active_transfer) = self.active_transfer(register_bank)? else {
+            return Err(DolrusError::new("gba serial transfer completion requested with no active transfer"));
+        };
+
+        if active_transfer.mode() != completion.mode() {
+            return Err(DolrusError::new(format!(
+                "gba serial transfer completion mode {:?} does not match active transfer mode {:?}",
+                completion.mode(),
+                active_transfer.mode()
+            )));
+        }
+
+        match completion {
+            GbaSerialTransferCompletion::Multiplayer { received_data } => self.finish_multiplayer_transfer(register_bank, received_data),
+            GbaSerialTransferCompletion::Normal8 { received_value } => self.finish_normal_8_transfer(register_bank, received_value),
+            GbaSerialTransferCompletion::Normal32 { received_value } => self.finish_normal_32_transfer(register_bank, received_value),
+        }
     }
 
     pub fn write_multiplayer_send_data(

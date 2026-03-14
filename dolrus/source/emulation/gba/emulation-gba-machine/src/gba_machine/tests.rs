@@ -6,7 +6,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET,
     GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET,
 };
-use emulation_gba_serial::GbaSerialMode;
+use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
 
 use super::GbaMachine;
@@ -201,6 +201,30 @@ fn machine_starts_and_finishes_master_multiplayer_transfers_through_the_serial_s
 }
 
 #[test]
+fn machine_reports_typed_active_serial_transfer_requests() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.set_serial_connected_device_count(2).unwrap();
+    machine.write_serial_multiplayer_send_data(0xCAFE).unwrap();
+    machine.write_serial_control(0x2082).unwrap();
+
+    let active_transfer = machine.active_serial_transfer().unwrap().unwrap();
+
+    assert_eq!(
+        active_transfer,
+        GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 2,
+            device_id: 0,
+            send_data: 0xCAFE,
+            remaining_cycle_count: 16_241,
+            total_cycle_count: 16_241,
+        }
+    );
+    assert!(!active_transfer.ready_to_finish());
+}
+
+#[test]
 fn machine_finishes_normal_32_serial_transfers_and_requests_serial_interrupts() {
     let mut machine = GbaMachine::new().unwrap();
 
@@ -225,6 +249,43 @@ fn machine_finishes_normal_32_serial_transfers_and_requests_serial_interrupts() 
         .unwrap();
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIODATA32_LO_OFFSET), 0x3344);
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIODATA32_HI_OFFSET), 0x1122);
+}
+
+#[test]
+fn machine_finishes_serial_transfers_through_the_typed_completion_seam() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.write_serial_normal_32_data(0x5566_7788).unwrap(), 0x5566_7788);
+    assert_eq!(machine.write_serial_control(0x5082).unwrap(), 0x5086);
+
+    assert_eq!(
+        machine.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Normal32 {
+            send_data: 0x5566_7788,
+            remaining_cycle_count: 256,
+            total_cycle_count: 256,
+        })
+    );
+    assert!(
+        machine
+            .finish_serial_transfer(GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 })
+            .unwrap()
+    );
+
+    let serial_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(machine.active_serial_transfer().unwrap(), None);
+    assert_eq!(serial_port_state.normal_32_data(), 0x1122_3344);
+    assert_eq!(serial_port_state.active_transfer(), None);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Serial.bit_mask());
+            assert_eq!(register_bank.serial_control(), 0x5006);
+            Ok(())
+        })
+        .unwrap();
 }
 
 #[test]

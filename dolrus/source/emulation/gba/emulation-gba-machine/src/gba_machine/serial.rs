@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_gba_serial::GbaSerialPortState;
+use emulation_gba_serial::{GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 
 use super::GbaMachine;
 
@@ -15,6 +15,12 @@ impl GbaMachine {
         let serial_controller = &self.serial_controller;
         self.memory_map
             .with_io_register_bank(|register_bank| serial_controller.port_state(register_bank))
+    }
+
+    pub fn active_serial_transfer(&self) -> Result<Option<GbaSerialTransferRequest>, DolrusError> {
+        let serial_controller = &self.serial_controller;
+        self.memory_map
+            .with_io_register_bank(|register_bank| serial_controller.active_transfer(register_bank))
     }
 
     pub fn finish_serial_multiplayer_transfer(
@@ -42,6 +48,15 @@ impl GbaMachine {
         let serial_controller = &mut self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.finish_normal_32_transfer(register_bank, received_value))
+    }
+
+    pub fn finish_serial_transfer(
+        &mut self,
+        completion: GbaSerialTransferCompletion,
+    ) -> Result<bool, DolrusError> {
+        let serial_controller = &mut self.serial_controller;
+        self.memory_map
+            .with_io_register_bank_mut(|register_bank| serial_controller.finish_transfer(register_bank, completion))
     }
 
     pub fn set_serial_connected_device_count(

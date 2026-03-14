@@ -3,6 +3,7 @@ mod gba_serial_controller;
 mod gba_serial_mode;
 mod gba_serial_multiplayer_baud_rate;
 mod gba_serial_port_state;
+mod gba_serial_transfer;
 
 #[cfg(test)]
 mod gba_serial_controller_tests;
@@ -12,3 +13,4 @@ pub use gba_serial_controller::GbaSerialController;
 pub use gba_serial_mode::GbaSerialMode;
 pub use gba_serial_multiplayer_baud_rate::GbaSerialMultiplayerBaudRate;
 pub use gba_serial_port_state::GbaSerialPortState;
+pub use gba_serial_transfer::{GbaSerialTransferCompletion, GbaSerialTransferRequest};

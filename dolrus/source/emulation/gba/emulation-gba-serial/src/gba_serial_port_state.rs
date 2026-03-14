@@ -1,4 +1,4 @@
-use crate::GbaSerialMode;
+use crate::{GbaSerialMode, GbaSerialTransferRequest};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaSerialPortState {
@@ -80,5 +80,33 @@ impl GbaSerialPortState {
 
     pub const fn transfer_cycle_count(&self) -> Option<u32> {
         self.transfer_cycle_count
+    }
+
+    pub fn active_transfer(&self) -> Option<GbaSerialTransferRequest> {
+        let (remaining_cycle_count, total_cycle_count) = match (self.remaining_transfer_cycle_count, self.transfer_cycle_count) {
+            (Some(remaining_cycle_count), Some(total_cycle_count)) => (remaining_cycle_count, total_cycle_count),
+            _ => return None,
+        };
+
+        match self.mode {
+            GbaSerialMode::Multiplayer => Some(GbaSerialTransferRequest::Multiplayer {
+                connected_device_count: self.connected_device_count,
+                device_id: self.multiplayer_device_id,
+                send_data: self.multiplayer_send_data,
+                remaining_cycle_count,
+                total_cycle_count,
+            }),
+            GbaSerialMode::Normal8 => Some(GbaSerialTransferRequest::Normal8 {
+                send_data: self.normal_8_data,
+                remaining_cycle_count,
+                total_cycle_count,
+            }),
+            GbaSerialMode::Normal32 => Some(GbaSerialTransferRequest::Normal32 {
+                send_data: self.normal_32_data,
+                remaining_cycle_count,
+                total_cycle_count,
+            }),
+            GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => None,
+        }
     }
 }

@@ -4,7 +4,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
 };
 
-use crate::{GbaSerialControl, GbaSerialController, GbaSerialMode, GbaSerialMultiplayerBaudRate};
+use crate::{GbaSerialControl, GbaSerialController, GbaSerialMode, GbaSerialMultiplayerBaudRate, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 
 #[test]
 fn decodes_serial_modes_from_siocnt_and_rcnt() {
@@ -115,6 +115,41 @@ fn starts_multiplayer_transfers_for_master_writes() {
 }
 
 #[test]
+fn reports_typed_active_transfer_requests_for_master_multiplayer_transfers() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .set_connected_device_count(&mut register_bank, 2)
+        .unwrap();
+    serial_controller
+        .write_multiplayer_send_data(&mut register_bank, 0xCAFE)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x2082)
+        .unwrap();
+
+    let active_transfer = serial_controller
+        .active_transfer(&register_bank)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        active_transfer,
+        GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 2,
+            device_id: 0,
+            send_data: 0xCAFE,
+            remaining_cycle_count: 16_241,
+            total_cycle_count: 16_241,
+        }
+    );
+    assert!(!active_transfer.ready_to_finish());
+}
+
+#[test]
 fn finishes_multiplayer_transfers_and_requests_serial_interrupts() {
     let mut register_bank = GbaIoRegisterBank::new();
     let mut serial_controller = GbaSerialController::new();
@@ -146,6 +181,27 @@ fn finishes_multiplayer_transfers_and_requests_serial_interrupts() {
     assert_eq!(serial_port_state.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0x4444]);
     assert!(!serial_port_state.transfer_in_progress());
     assert_eq!(serial_port_state.remaining_transfer_cycle_count(), None);
+}
+
+#[test]
+fn generic_transfer_completion_rejects_mismatched_transfer_modes() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x2080)
+        .unwrap();
+
+    let mismatch_error = serial_controller
+        .finish_transfer(&mut register_bank, GbaSerialTransferCompletion::Normal8 { received_value: 0x12 })
+        .unwrap_err();
+
+    assert_eq!(
+        mismatch_error.message(),
+        "gba serial transfer completion mode Normal8 does not match active transfer mode Multiplayer"
+    );
 }
 
 #[test]
@@ -206,6 +262,46 @@ fn finishes_normal_32_transfers_and_requests_serial_interrupts() {
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Serial.bit_mask());
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIODATA32_LO_OFFSET), 0x3344);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIODATA32_HI_OFFSET), 0x1122);
+}
+
+#[test]
+fn generic_transfer_completion_finishes_normal_8_transfers() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .write_normal_8_data(&mut register_bank, 0x7A)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x4082)
+        .unwrap();
+
+    let active_transfer = serial_controller
+        .active_transfer(&register_bank)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        active_transfer,
+        GbaSerialTransferRequest::Normal8 {
+            send_data: 0x7A,
+            remaining_cycle_count: 64,
+            total_cycle_count: 64,
+        }
+    );
+    assert!(
+        serial_controller
+            .finish_transfer(&mut register_bank, GbaSerialTransferCompletion::Normal8 { received_value: 0xBC },)
+            .unwrap()
+    );
+
+    let completed_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(completed_state.normal_8_data(), 0xBC);
+    assert_eq!(completed_state.active_transfer(), None);
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Serial.bit_mask());
 }
 
 #[test]
