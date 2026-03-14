@@ -1,0 +1,40 @@
+Session: 2026-03-13 21:53:37
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next Phase 1 task from repo state, architecture docs, GBA porting order, and the two most recent session logs.
+- Deepen `emulation-common-bus` with a reusable mapped-bus router so future console memory/MMIO crates can reuse shared address decoding and dispatch instead of reimplementing it.
+
+Why this task was chosen:
+- Phase 1 is still focused on common and emulation-common foundations.
+- The prior session added `AddressRange` and `BusAddressMap`, but the shared bus layer still stopped short of actual read/write dispatch.
+- A generic mapped-bus router is the next smallest enabling step for both GameCube and GBA memory work, and it fits `emulation-common-bus` without inventing speculative console-specific crates.
+
+What was changed:
+- Added `mapped_bus.rs` to `emulation-common-bus` with:
+  - `BusDeviceHandle`
+  - `MappedBus`
+- Implemented:
+  - device insertion
+  - validated address-range registration against known device handles
+  - routed `read_u8` and `write_u8` dispatch through `BusAddressMap`
+  - `BusDevice` implementation for `MappedBus` so mapped buses can compose as devices
+  - direct device accessors for future higher-level assembly and tests
+- Added unit tests covering:
+  - local-offset read routing
+  - local-offset write routing
+  - unmapped address errors
+  - invalid device-handle mapping rejection
+  - alias mappings that target the same device through multiple address ranges
+- Re-exported `BusDeviceHandle` and `MappedBus` from the crate root.
+- Replaced derived `Default` impls on generic bus structs with manual `Default` impls so bus utilities do not incorrectly require defaultable device or handle types.
+
+Verification:
+- `cargo fmt --all` from `dolrus/`: passed.
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Outcome:
+- `emulation-common-bus` now provides both address resolution and reusable read/write routing, which is a more complete foundation for future memory/MMIO work.
+- The next concrete task should likely be one of:
+  - add a shared bus mapping primitive for mirrored/aliased address translation if a real console memory caller needs it, or
+  - start the first console memory crate that consumes `MappedBus` and `BusAddressMap` rather than inventing another routing layer.

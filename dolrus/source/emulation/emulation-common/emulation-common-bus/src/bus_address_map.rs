@@ -24,9 +24,15 @@ pub struct AddressResolution<'bus, DeviceHandle> {
     pub local_address: u32,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BusAddressMap<DeviceHandle> {
     mappings: Vec<AddressMapping<DeviceHandle>>,
+}
+
+impl<DeviceHandle> Default for BusAddressMap<DeviceHandle> {
+    fn default() -> Self {
+        Self { mappings: Vec::new() }
+    }
 }
 
 impl<DeviceHandle> BusAddressMap<DeviceHandle> {
