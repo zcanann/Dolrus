@@ -106,3 +106,7 @@ version = "0.1.0"
 dependencies = [
  "emulation-powerpc-core",
 ]
+
+[[package]]
+name = "emulation-session-types"
+version = "0.1.0"

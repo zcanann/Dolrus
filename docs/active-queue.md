@@ -8,7 +8,6 @@ This is the single source of truth for what autonomous agents should work on nex
 
 ## Queue
 
-- `ready` `execute` Define a minimal `emulation-session-types` crate so future GC/GBA orchestration has a stable home.
 - `ready` `execute` Draft `docs/decisions/0001-workspace-boundaries.md` to lock down the initial workspace split.
 - `ready` `code-cleanup` Keep the new Rust scaffold small and focused; do not add placeholder crates with no near-term purpose.
 - `ready` `controlled-burn` Remove or rewrite README language that implies finished build support where the repo is still scaffold-only.

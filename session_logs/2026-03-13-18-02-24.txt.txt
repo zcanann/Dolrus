@@ -1,0 +1,26 @@
+Session: 2026-03-13 18:02:24
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Take the first ready execute item in the current Phase 1 milestone.
+- Define a minimal `emulation-session-types` crate so future GC/GBA orchestration has a stable home.
+
+What was changed:
+- Added a new `emulation-session-types` crate under `dolrus/source/emulation/emulation-session/`.
+- Added minimal session-facing types:
+  - `SessionId`
+  - `ConsoleKind`
+  - `ConsoleHandle`
+  - `SessionTopologySummary`
+- Kept implementations out of `lib.rs` and used the crate as a small, meaningful scaffold for future multi-console orchestration work.
+- Wired the new crate into `dolrus/Cargo.toml` workspace members and workspace dependencies.
+- Updated `dolrus/Cargo.lock` for the new workspace member.
+- Removed the completed queue item from `docs/active-queue.md` in the same change, per queue maintenance rules.
+
+Verification:
+- `cargo fmt --all` from `dolrus/`: passed.
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Outcome:
+- Phase 1 now has a stable home for multi-console session identity and lightweight topology summaries without crossing the dependency guardrails in `docs/architecture/dependency-rules.md`.
+- The next ready execute item is `Draft docs/decisions/0001-workspace-boundaries.md to lock down the initial workspace split.`
