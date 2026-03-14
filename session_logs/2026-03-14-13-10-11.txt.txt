@@ -1,0 +1,44 @@
+Session: 2026-03-14 13:10:11
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the missing machine-facing MMIO dispatch seam so FIFO-targeted DMA writes can reach `GbaAudioController` instead of failing on detached IO access.
+
+Why this task was chosen:
+- The two most recent EXECUTION logs converged on the same blocker: `GbaMachine` could now service non-IO DMA transfers, but Direct Sound FIFO destinations still failed because the DMA service path only had a raw non-IO memory view.
+- This was the smallest architecture-safe follow-up because it unblocks later Direct Sound special-DMA refill work without inventing a second MMIO owner or pushing audio-specific routing down into `emulation-gba-memory`.
+- A full audio refill bridge remained a larger step because repo state still needed a legitimate path for FIFO destination writes to reach the machine-owned audio controller first.
+
+What was changed:
+- Extended `GbaDmaController` with a destination-store callback seam:
+  - `service_next_active_transfer_with_destination_store` now lets higher-level composition intercept the destination-side store while keeping the existing `service_next_active_transfer` behavior as the default memory-only path.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`:
+  - machine-local dispatch now routes `0x0400_00A0` and `0x0400_00A4` word stores into `GbaAudioController::write_fifo_word`,
+  - non-IO destinations still go through the existing detached DMA memory view,
+  - other IO destinations still fail explicitly instead of silently mutating the wrong owner.
+- Updated `GbaMachine::service_next_dma_transfer` to use the new controller seam and the machine-local FIFO destination dispatcher.
+- Expanded machine coverage:
+  - replaced the old detached-IO failure test with a passing special-DMA FIFO test that proves a DMA-written word reaches Channel A and is later drained by timer-driven audio sampling in little-endian byte order,
+  - added a new guardrail test proving unsupported detached IO destinations still return an explicit error.
+
+Reference basis:
+- Used local mGBA source as the behavior reference for the FIFO destination path:
+  - `mgba/src/gba/audio.c`
+  - `mgba/src/gba/io.c`
+  - `mgba/src/gba/dma.c`
+- I kept the resulting seam in `emulation-gba-machine` because that crate owns both the `GbaAudioController` and the single shared MMIO register bank.
+
+Deliberate scope limit:
+- I did not bridge `GbaAudioTimerStepOutcome` refill requests into automatic `request_special` activation yet.
+- I did not add mGBA-style special-DMA refill scheduling details such as automatically forcing four-word FIFO refill bursts or normalizing the configured DMA channel when audio requests a refill.
+- I did not widen machine stepping to auto-drain pending DMA work or assign DMA cycle costs.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- FIFO-targeted DMA writes no longer dead-end on detached IO when they target the Direct Sound FIFOs.
+- The remaining special-DMA work is now narrower and composition-level: translate audio refill requests into DMA1/DMA2 special activation and model the refill burst semantics cleanly.
+- The next likely EXECUTION task is the actual Direct Sound refill bridge, now that the destination write path is legitimate.

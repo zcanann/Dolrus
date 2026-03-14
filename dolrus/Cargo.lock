@@ -174,8 +174,10 @@ name = "emulation-gba-machine"
 version = "0.1.0"
 dependencies = [
  "common-errors",
+ "emulation-arm-arm7tdmi",
  "emulation-gba-audio",
  "emulation-gba-dma",
+ "emulation-gba-io",
  "emulation-gba-memory",
  "emulation-gba-ppu",
  "emulation-gba-timers",

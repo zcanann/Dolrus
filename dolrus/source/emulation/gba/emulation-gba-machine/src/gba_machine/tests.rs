@@ -178,13 +178,22 @@ fn services_hblank_activated_dma_transfers_through_the_machine_memory_map() {
 }
 
 #[test]
-fn reports_an_explicit_error_when_dma_targets_detached_io_space() {
+fn services_fifo_targeted_special_dma_through_the_audio_controller() {
     let mut machine = GbaMachine::new().unwrap();
     write_word(&mut machine, 0x0200_0080, 0x1122_3344);
 
     machine
+        .timer_controller
+        .write_reload(GbaTimerId::Timer0, 0xFFFF);
+    machine
         .memory_map
         .with_io_register_bank_mut(|register_bank| {
+            machine
+                .audio_controller
+                .write_enable_control(register_bank, 0x0080)?;
+            machine
+                .timer_controller
+                .write_control(register_bank, GbaTimerId::Timer0, 0x0080)?;
             machine
                 .dma_controller
                 .write_source_address(register_bank, GbaDmaChannelId::Dma1, 0x0200_0080)?;
@@ -211,11 +220,54 @@ fn reports_an_explicit_error_when_dma_targets_detached_io_space() {
         })
         .unwrap();
 
+    let dma_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let first_audio_step_outcome = machine.step(1).unwrap();
+    let continued_audio_step_outcome = machine.step(3).unwrap();
+    let first_channel_a_summary = first_audio_step_outcome
+        .audio_step_outcome()
+        .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
+    let continued_channel_a_summary = continued_audio_step_outcome
+        .audio_step_outcome()
+        .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
+
+    assert_eq!(dma_transfer_outcome.destination_address(), 0x0400_00A0);
+    assert_eq!(dma_transfer_outcome.transferred_value(), 0x1122_3344);
+    assert!(dma_transfer_outcome.completed_channel_transfer());
+    assert_eq!(first_channel_a_summary.sample_count(), 1);
+    assert_eq!(first_channel_a_summary.last_output_sample(), 0x44);
+    assert_eq!(continued_channel_a_summary.sample_count(), 3);
+    assert_eq!(continued_channel_a_summary.last_output_sample(), 0x11);
+    assert_eq!(machine.pending_dma_channel(), None);
+}
+
+#[test]
+fn reports_an_explicit_error_when_dma_targets_unsupported_detached_io_space() {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, 0x0200_0090, 0xABCD);
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .dma_controller
+                .write_source_address(register_bank, GbaDmaChannelId::Dma0, 0x0200_0090)?;
+            machine
+                .dma_controller
+                .write_destination_address(register_bank, GbaDmaChannelId::Dma0, 0x0400_0130)?;
+            machine
+                .dma_controller
+                .write_transfer_unit_count(register_bank, GbaDmaChannelId::Dma0, 1)?;
+            machine
+                .dma_controller
+                .write_control(register_bank, GbaDmaChannelId::Dma0, 0x8000)
+        })
+        .unwrap();
+
     let detached_io_access_error = machine.service_next_dma_transfer().unwrap_err();
 
     assert_eq!(
         detached_io_access_error.message(),
-        "gba dma memory view cannot access detached IO address 0x040000A0; device-aware MMIO dispatch is required"
+        "gba machine DMA cannot write detached IO address 0x04000130; only Direct Sound FIFO word stores are currently supported"
     );
 }
 

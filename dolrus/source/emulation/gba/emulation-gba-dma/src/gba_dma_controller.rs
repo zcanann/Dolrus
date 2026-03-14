@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_arm_arm7tdmi::Arm7tdmiMemory;
+use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_interrupts::request_interrupt;
 use emulation_gba_io::GbaIoRegisterBank;
 
@@ -97,6 +97,21 @@ impl GbaDmaController {
     where
         Memory: Arm7tdmiMemory + ?Sized,
     {
+        self.service_next_active_transfer_with_destination_store(register_bank, memory, |_, memory, destination_address, access_width, transferred_value| {
+            memory.store(destination_address, access_width, transferred_value)
+        })
+    }
+
+    pub fn service_next_active_transfer_with_destination_store<Memory, DestinationStore>(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        memory: &mut Memory,
+        mut destination_store: DestinationStore,
+    ) -> Result<Option<GbaDmaTransferStepOutcome>, DolrusError>
+    where
+        Memory: Arm7tdmiMemory + ?Sized,
+        DestinationStore: FnMut(&mut GbaIoRegisterBank, &mut Memory, u32, Arm7tdmiMemoryAccessWidth, u32) -> Result<(), DolrusError>,
+    {
         let channel_id = match self.pending_channel() {
             Some(channel_id) => channel_id,
             None => return Ok(None),
@@ -108,7 +123,7 @@ impl GbaDmaController {
             (channel_state.active_source_address, channel_state.active_destination_address)
         };
         let transferred_value = memory.load(source_address, transfer_width.access_width())?;
-        memory.store(destination_address, transfer_width.access_width(), transferred_value)?;
+        destination_store(register_bank, memory, destination_address, transfer_width.access_width(), transferred_value)?;
 
         {
             let channel_state = &mut self.channels[channel_id.index()];
