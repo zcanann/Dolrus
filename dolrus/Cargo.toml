@@ -29,6 +29,7 @@ members = [
     "source/emulation/gba/emulation-gba-ppu",
     "source/emulation/gba/emulation-gba-timers",
     "source/emulation/gba/emulation-gba-machine",
+    "source/emulation/gba/emulation-gba-link",
     "source/emulation/emulation-powerpc/emulation-powerpc-broadway",
     "source/emulation/emulation-powerpc/emulation-powerpc-core",
     "source/emulation/emulation-powerpc/emulation-powerpc-gekko",
@@ -72,6 +73,7 @@ emulation-gba-memory = { path = "source/emulation/gba/emulation-gba-memory" }
 emulation-gba-ppu = { path = "source/emulation/gba/emulation-gba-ppu" }
 emulation-gba-timers = { path = "source/emulation/gba/emulation-gba-timers" }
 emulation-gba-machine = { path = "source/emulation/gba/emulation-gba-machine" }
+emulation-gba-link = { path = "source/emulation/gba/emulation-gba-link" }
 emulation-powerpc-broadway = { path = "source/emulation/emulation-powerpc/emulation-powerpc-broadway" }
 emulation-powerpc-core = { path = "source/emulation/emulation-powerpc/emulation-powerpc-core" }
 emulation-powerpc-gekko = { path = "source/emulation/emulation-powerpc/emulation-powerpc-gekko" }

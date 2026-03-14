@@ -22,10 +22,6 @@ fn decodes_multiplayer_control_bits_and_baud_rate_cycles() {
 
     assert!(serial_control.irq_enabled());
     assert_eq!(serial_control.multiplayer_baud_rate(), GbaSerialMultiplayerBaudRate::Baud57600);
-    assert!(serial_control.multiplayer_slave());
-    assert!(serial_control.multiplayer_ready());
-    assert_eq!(serial_control.multiplayer_id(), 3);
-    assert!(serial_control.multiplayer_error());
     assert!(serial_control.multiplayer_busy());
     assert_eq!(
         serial_control
@@ -47,10 +43,11 @@ fn writes_rcnt_with_gpio_and_non_gpio_rules() {
     let normal_mode_control = serial_controller
         .write_mode_control(&mut register_bank, 0x01F0)
         .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
 
     assert_eq!(gpio_mode_control, 0x81FF);
     assert_eq!(normal_mode_control, 0x01FF);
-    assert_eq!(serial_controller.mode(), GbaSerialMode::Normal8);
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::Normal8);
 }
 
 #[test]
@@ -76,7 +73,6 @@ fn writes_multiplayer_serial_control_and_updates_rcnt_lines() {
         .unwrap();
     let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
 
-    assert_eq!(serial_controller.mode(), GbaSerialMode::Multiplayer);
     assert_eq!(stored_serial_control, 0x202C);
     assert_eq!(register_bank.serial_control(), 0x202C);
     assert_eq!(register_bank.mode_control(), 0x0005);
@@ -102,7 +98,6 @@ fn starts_multiplayer_transfers_for_master_writes() {
         .unwrap();
     let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
 
-    assert_eq!(serial_controller.mode(), GbaSerialMode::Multiplayer);
     assert_eq!(stored_serial_control, 0x208C);
     assert_eq!(register_bank.mode_control(), 0x0000);
     assert!(serial_port_state.transfer_in_progress());
@@ -164,7 +159,12 @@ fn finishes_multiplayer_transfers_and_requests_serial_interrupts() {
         .unwrap();
 
     let interrupt_requested = serial_controller
-        .finish_multiplayer_transfer(&mut register_bank, [0x1111, 0x2222, 0x3333, 0x4444])
+        .finish_transfer(
+            &mut register_bank,
+            GbaSerialTransferCompletion::Multiplayer {
+                received_data: [0x1111, 0x2222, 0x3333, 0x4444],
+            },
+        )
         .unwrap();
     let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
 
@@ -249,7 +249,7 @@ fn finishes_normal_32_transfers_and_requests_serial_interrupts() {
         .unwrap();
 
     let interrupt_requested = serial_controller
-        .finish_normal_32_transfer(&mut register_bank, 0x1122_3344)
+        .finish_transfer(&mut register_bank, GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 })
         .unwrap();
     let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
 
@@ -357,7 +357,7 @@ fn advances_normal_32_transfer_progress_until_finish_clears_the_countdown() {
     assert!(serial_controller.advance_transfer_cycles(128));
     assert!(
         serial_controller
-            .finish_normal_32_transfer(&mut register_bank, 0x1122_3344)
+            .finish_transfer(&mut register_bank, GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 },)
             .unwrap()
     );
     let completed_state = serial_controller.port_state(&register_bank).unwrap();

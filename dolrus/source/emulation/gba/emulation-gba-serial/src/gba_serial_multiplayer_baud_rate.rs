@@ -9,7 +9,7 @@ const GBA_SERIAL_MULTIPLAYER_TRANSFER_CYCLES: [[u32; 4]; 4] = [
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum GbaSerialMultiplayerBaudRate {
+pub(crate) enum GbaSerialMultiplayerBaudRate {
     Baud9600,
     Baud38400,
     Baud57600,
@@ -17,7 +17,7 @@ pub enum GbaSerialMultiplayerBaudRate {
 }
 
 impl GbaSerialMultiplayerBaudRate {
-    pub const fn from_control_bits(control_bits: u16) -> Self {
+    pub(crate) const fn from_control_bits(control_bits: u16) -> Self {
         match control_bits & 0x0003 {
             0 => Self::Baud9600,
             1 => Self::Baud38400,
@@ -26,7 +26,7 @@ impl GbaSerialMultiplayerBaudRate {
         }
     }
 
-    pub fn transfer_cycles_for_connected_device_count(
+    pub(crate) fn transfer_cycles_for_connected_device_count(
         self,
         connected_device_count: u8,
     ) -> Result<u32, DolrusError> {

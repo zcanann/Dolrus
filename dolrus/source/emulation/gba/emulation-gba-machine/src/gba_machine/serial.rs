@@ -23,33 +23,6 @@ impl GbaMachine {
             .with_io_register_bank(|register_bank| serial_controller.active_transfer(register_bank))
     }
 
-    pub fn finish_serial_multiplayer_transfer(
-        &mut self,
-        received_data: [u16; 4],
-    ) -> Result<bool, DolrusError> {
-        let serial_controller = &mut self.serial_controller;
-        self.memory_map
-            .with_io_register_bank_mut(|register_bank| serial_controller.finish_multiplayer_transfer(register_bank, received_data))
-    }
-
-    pub fn finish_serial_normal_8_transfer(
-        &mut self,
-        received_value: u8,
-    ) -> Result<bool, DolrusError> {
-        let serial_controller = &mut self.serial_controller;
-        self.memory_map
-            .with_io_register_bank_mut(|register_bank| serial_controller.finish_normal_8_transfer(register_bank, received_value))
-    }
-
-    pub fn finish_serial_normal_32_transfer(
-        &mut self,
-        received_value: u32,
-    ) -> Result<bool, DolrusError> {
-        let serial_controller = &mut self.serial_controller;
-        self.memory_map
-            .with_io_register_bank_mut(|register_bank| serial_controller.finish_normal_32_transfer(register_bank, received_value))
-    }
-
     pub fn finish_serial_transfer(
         &mut self,
         completion: GbaSerialTransferCompletion,

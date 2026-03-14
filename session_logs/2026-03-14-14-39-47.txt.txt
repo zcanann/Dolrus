@@ -1,0 +1,40 @@
+Session: 2026-03-14 14:39:47
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Add the smallest `emulation-gba-link` seam that consumes the new typed `GbaMachine` serial transfer API so future cross-device work can coordinate multiplayer SIO transfers without reopening `emulation-gba-serial` internals.
+
+Why this task was chosen:
+- The previous two sessions deliberately moved single-console serial work toward a typed machine-owned transfer seam and then cleaned the public API to point callers at that seam.
+- Repo state still had no `emulation-gba-link` crate, so the next likely porting task from `docs/architecture/gba-porting-order.md` remained blocked on there being any cross-machine consumer of `GbaMachine::active_serial_transfer` and `GbaMachine::finish_serial_transfer`.
+- A small multiplayer-only coordinator was the highest-leverage next step because it stays within the documented GBA link crate, uses the existing machine seam directly, and avoids inventing session/runtime architecture before it is needed.
+
+What was changed:
+- Added a new workspace crate at `dolrus/source/emulation/gba/emulation-gba-link`.
+- Registered the crate in `dolrus/Cargo.toml` and let Cargo update `dolrus/Cargo.lock`.
+- Implemented `GbaMultiplayerLink` with two narrow responsibilities:
+  - `synchronize_attached_machines`, which assigns multiplayer device ids in attachment order and synchronizes each machine's connected-device count.
+  - `complete_ready_transfer`, which polls attached machines for typed multiplayer transfers, waits until every attached machine is ready, validates transfer topology, and completes the transfer through `GbaMachine::finish_serial_transfer`.
+- Kept the previously uncommitted serial cleanup from the last session because this new link seam depends directly on that typed machine-owned API and on the narrowed public serial surface.
+
+Tests added or updated:
+- Added `emulation-gba-link` unit tests covering:
+  - multiplayer topology synchronization across attached machines,
+  - safe polling when not every machine is ready yet,
+  - successful completion of a three-machine multiplayer transfer with shared receive data,
+  - rejection of unsynchronized multiplayer topology.
+
+Deliberate scope limit:
+- I did not add session-level attachment graphs, link-cable hot-plug behavior, or runtime orchestration.
+- I did not attempt to coordinate normal 8-bit or normal 32-bit serial modes in `emulation-gba-link`; this session stayed multiplayer-only.
+- I did not invent scheduler ownership for cross-machine transfer start timing. Callers still advance each machine's transfer countdown and then poll the link seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has an initial `emulation-gba-link` crate that actually consumes the typed serial API introduced by the previous sessions.
+- Future work can build upward from a concrete cross-machine multiplayer seam instead of pushing more mode decoding or completion selection back into `emulation-gba-serial`.
+- The next likely execution task is to extend link-side orchestration around transfer start/readiness or to begin lifting this multiplayer seam into broader multi-console attachment flows once the current GBA-only boundary proves sufficient.

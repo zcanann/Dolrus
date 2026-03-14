@@ -1,0 +1,39 @@
+Session: 2026-03-14 14:32:28
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Review the current Phase 1/Phase 6 GBA bring-up context from `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Clean up the recent GBA serial/machine seam so the public API matches the typed transfer flow introduced by the last two sessions instead of keeping redundant mode-specific completion entry points and internal helper types exposed.
+
+Why this task was chosen:
+- The two most recent sessions deliberately shaped a machine-facing typed serial transfer seam so future `emulation-gba-link` work can coordinate transfers without decoding raw register state.
+- Repo state still exposed parallel mode-specific completion APIs on both `emulation-gba-machine` and `emulation-gba-serial`, plus internal control-bit helper types that no external crate consumed.
+- Tightening that surface was the highest-leverage cleanup in the recently touched area because it removes redundant choices before cross-machine link work starts, while staying within the existing architecture and not inventing new placement.
+
+What was changed:
+- Narrowed `emulation-gba-serial` exports in `src/lib.rs` so `GbaSerialControl` and `GbaSerialMultiplayerBaudRate` remain crate-internal helpers instead of part of the crate's public API.
+- Reduced `GbaSerialController` surface:
+  - removed unused getter methods that were not consumed outside tests,
+  - made mode-specific completion helpers private implementation details,
+  - made transfer-cycle lookup private because only controller internals use it.
+- Removed the redundant mode-specific completion methods from `emulation-gba-machine`, leaving `finish_serial_transfer` as the machine-owned completion seam.
+- Updated serial and machine tests to finish transfers through `GbaSerialTransferCompletion` instead of the deleted mode-specific completion methods.
+- Removed leftover unused serial-control decode helpers that became dead code after the API narrowing, so the crate now builds without warnings.
+
+Tests added or updated:
+- Updated `emulation-gba-serial` tests covering multiplayer and normal 32-bit completion to use the generic typed completion path.
+- Updated `emulation-gba-machine` serial tests to use the typed completion seam for multiplayer completion, normal 32-bit completion, and transfer-progress completion.
+
+Deliberate scope limit:
+- I did not change transfer timing, IRQ behavior, or MMIO semantics.
+- I did not add `emulation-gba-link`; this session stayed inside cleanup of the single-console serial and machine seam.
+- I did not unify the payload write methods yet, because the current architecture docs only clearly justified collapsing the redundant completion path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The public GBA serial surface now points callers toward a single typed completion path owned by `GbaMachine`, which is a better fit for the dependency rules and the previous serial bring-up work.
+- Internal serial register helper types are no longer exported as consumable API, and the cleanup removed dead code instead of leaving warning-only leftovers behind.
+- The next likely task is the smallest `emulation-gba-link` integration step that consumes `GbaMachine`'s typed serial transfer API, or another nearby cleanup if that work reveals a remaining structural blocker first.

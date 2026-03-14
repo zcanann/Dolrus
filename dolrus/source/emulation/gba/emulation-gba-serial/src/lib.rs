@@ -8,9 +8,9 @@ mod gba_serial_transfer;
 #[cfg(test)]
 mod gba_serial_controller_tests;
 
-pub use gba_serial_control::GbaSerialControl;
+pub(crate) use gba_serial_control::GbaSerialControl;
 pub use gba_serial_controller::GbaSerialController;
 pub use gba_serial_mode::GbaSerialMode;
-pub use gba_serial_multiplayer_baud_rate::GbaSerialMultiplayerBaudRate;
+pub(crate) use gba_serial_multiplayer_baud_rate::GbaSerialMultiplayerBaudRate;
 pub use gba_serial_port_state::GbaSerialPortState;
 pub use gba_serial_transfer::{GbaSerialTransferCompletion, GbaSerialTransferRequest};

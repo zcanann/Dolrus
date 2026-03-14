@@ -36,18 +36,6 @@ impl GbaSerialController {
         }
     }
 
-    pub fn connected_device_count(&self) -> u8 {
-        self.connected_device_count
-    }
-
-    pub fn mode(&self) -> GbaSerialMode {
-        self.current_mode
-    }
-
-    pub fn multiplayer_device_id(&self) -> u8 {
-        self.multiplayer_device_id
-    }
-
     pub fn port_state(
         &self,
         register_bank: &GbaIoRegisterBank,
@@ -103,7 +91,7 @@ impl GbaSerialController {
         false
     }
 
-    pub fn finish_multiplayer_transfer(
+    fn finish_multiplayer_transfer(
         &mut self,
         register_bank: &mut GbaIoRegisterBank,
         received_data: [u16; 4],
@@ -129,7 +117,7 @@ impl GbaSerialController {
         Ok(false)
     }
 
-    pub fn finish_normal_8_transfer(
+    fn finish_normal_8_transfer(
         &mut self,
         register_bank: &mut GbaIoRegisterBank,
         received_value: u8,
@@ -149,7 +137,7 @@ impl GbaSerialController {
         Ok(false)
     }
 
-    pub fn finish_normal_32_transfer(
+    fn finish_normal_32_transfer(
         &mut self,
         register_bank: &mut GbaIoRegisterBank,
         received_value: u32,
@@ -256,7 +244,7 @@ impl GbaSerialController {
         self.multiplayer_device_id
     }
 
-    pub fn transfer_cycle_count(
+    fn transfer_cycle_count(
         &self,
         register_bank: &GbaIoRegisterBank,
     ) -> Result<Option<u32>, DolrusError> {

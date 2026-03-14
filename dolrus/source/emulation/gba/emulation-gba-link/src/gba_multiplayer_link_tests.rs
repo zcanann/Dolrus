@@ -1,0 +1,141 @@
+use emulation_gba_machine::GbaMachine;
+use emulation_gba_serial::GbaSerialTransferRequest;
+
+use crate::GbaMultiplayerLink;
+
+#[test]
+fn synchronizes_multiplayer_topology_across_attached_machines() {
+    let link = GbaMultiplayerLink::new();
+    let mut machine_0 = GbaMachine::new().unwrap();
+    let mut machine_1 = GbaMachine::new().unwrap();
+    let mut machine_2 = GbaMachine::new().unwrap();
+
+    link.synchronize_attached_machines(&mut [&mut machine_0, &mut machine_1, &mut machine_2])
+        .unwrap();
+
+    let state_0 = machine_0.serial_port_state().unwrap();
+    let state_1 = machine_1.serial_port_state().unwrap();
+    let state_2 = machine_2.serial_port_state().unwrap();
+
+    assert_eq!(state_0.multiplayer_device_id(), 0);
+    assert_eq!(state_0.connected_device_count(), 2);
+    assert_eq!(state_1.multiplayer_device_id(), 1);
+    assert_eq!(state_1.connected_device_count(), 2);
+    assert_eq!(state_2.multiplayer_device_id(), 2);
+    assert_eq!(state_2.connected_device_count(), 2);
+}
+
+#[test]
+fn waits_until_every_attached_machine_is_ready_before_completing_a_transfer() {
+    let link = GbaMultiplayerLink::new();
+    let mut machine_0 = GbaMachine::new().unwrap();
+    let mut machine_1 = GbaMachine::new().unwrap();
+
+    link.synchronize_attached_machines(&mut [&mut machine_0, &mut machine_1])
+        .unwrap();
+    arm_multiplayer_transfer(&mut machine_0, 0x1111);
+    arm_multiplayer_transfer(&mut machine_1, 0x2222);
+
+    let total_cycle_count = active_multiplayer_cycle_count(&machine_0);
+    assert!(machine_0.advance_serial_transfer_cycles(total_cycle_count));
+    assert!(!machine_1.advance_serial_transfer_cycles(total_cycle_count - 1));
+
+    assert!(
+        !link
+            .complete_ready_transfer(&mut [&mut machine_0, &mut machine_1])
+            .unwrap()
+    );
+    assert!(
+        machine_0
+            .serial_port_state()
+            .unwrap()
+            .transfer_ready_to_finish()
+    );
+    assert!(machine_1.serial_port_state().unwrap().transfer_in_progress());
+    assert_eq!(
+        machine_0.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 1,
+            device_id: 0,
+            send_data: 0x1111,
+            remaining_cycle_count: 0,
+            total_cycle_count,
+        })
+    );
+}
+
+#[test]
+fn completes_ready_multiplayer_transfers_across_attached_machines() {
+    let link = GbaMultiplayerLink::new();
+    let mut machine_0 = GbaMachine::new().unwrap();
+    let mut machine_1 = GbaMachine::new().unwrap();
+    let mut machine_2 = GbaMachine::new().unwrap();
+
+    link.synchronize_attached_machines(&mut [&mut machine_0, &mut machine_1, &mut machine_2])
+        .unwrap();
+    arm_multiplayer_transfer(&mut machine_0, 0x1111);
+    arm_multiplayer_transfer(&mut machine_1, 0x2222);
+    arm_multiplayer_transfer(&mut machine_2, 0x3333);
+
+    let total_cycle_count = active_multiplayer_cycle_count(&machine_0);
+    assert!(machine_0.advance_serial_transfer_cycles(total_cycle_count));
+    assert!(machine_1.advance_serial_transfer_cycles(total_cycle_count));
+    assert!(machine_2.advance_serial_transfer_cycles(total_cycle_count));
+
+    assert!(
+        link.complete_ready_transfer(&mut [&mut machine_0, &mut machine_1, &mut machine_2])
+            .unwrap()
+    );
+
+    let state_0 = machine_0.serial_port_state().unwrap();
+    let state_1 = machine_1.serial_port_state().unwrap();
+    let state_2 = machine_2.serial_port_state().unwrap();
+
+    assert_eq!(state_0.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0xFFFF]);
+    assert_eq!(state_1.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0xFFFF]);
+    assert_eq!(state_2.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0xFFFF]);
+    assert_eq!(machine_0.active_serial_transfer().unwrap(), None);
+    assert_eq!(machine_1.active_serial_transfer().unwrap(), None);
+    assert_eq!(machine_2.active_serial_transfer().unwrap(), None);
+}
+
+#[test]
+fn rejects_multiplayer_transfers_with_unsynchronized_topology() {
+    let link = GbaMultiplayerLink::new();
+    let mut machine_0 = GbaMachine::new().unwrap();
+    let mut machine_1 = GbaMachine::new().unwrap();
+
+    arm_multiplayer_transfer(&mut machine_0, 0x1111);
+    arm_multiplayer_transfer(&mut machine_1, 0x2222);
+
+    let total_cycle_count = active_multiplayer_cycle_count(&machine_0);
+    assert!(machine_0.advance_serial_transfer_cycles(total_cycle_count));
+    assert!(machine_1.advance_serial_transfer_cycles(total_cycle_count));
+
+    let topology_error = link
+        .complete_ready_transfer(&mut [&mut machine_0, &mut machine_1])
+        .unwrap_err();
+
+    assert_eq!(
+        topology_error.message(),
+        "gba multiplayer link transfer expects connected device count 1 for 2 attached machines, but machine reported 0"
+    );
+}
+
+fn arm_multiplayer_transfer(
+    machine: &mut GbaMachine,
+    send_data: u16,
+) {
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_multiplayer_send_data(send_data).unwrap();
+    machine.write_serial_control(0x6082).unwrap();
+}
+
+fn active_multiplayer_cycle_count(machine: &GbaMachine) -> u32 {
+    match machine.active_serial_transfer().unwrap().unwrap() {
+        GbaSerialTransferRequest::Multiplayer { total_cycle_count, .. } => total_cycle_count,
+        GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
+            panic!("expected an active multiplayer transfer")
+        }
+    }
+}
