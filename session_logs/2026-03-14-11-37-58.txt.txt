@@ -1,0 +1,66 @@
+Session: 2026-03-14 11:37:58
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the first `emulation-gba-firmware` slice so BIOS ownership and validation no longer leak through `emulation-gba-memory` as a generic read-only region.
+
+Why this task was chosen:
+- The previous session landed the first `emulation-gba-cartridge` slice and explicitly pointed at firmware as the next likely EXECUTION task.
+- `docs/architecture/gba-porting-order.md` places `emulation-gba-firmware` immediately after cartridge and before audio, PPU, machine, loader, state, and link work.
+- Repo state still modeled the BIOS window in `emulation-gba-memory` as a generic `GbaMemoryRegion`, which was the wrong ownership boundary for firmware behavior and would have forced later BIOS/loading decisions into the memory crate.
+- This was the smallest useful firmware slice that fit the dependency guardrails: give BIOS bytes a dedicated firmware home, expose typed checksum metadata based on mGBA reference behavior, and keep machine-level boot sequencing and SWI handling out of this session.
+
+What was changed:
+- Added a new crate at `dolrus/source/emulation/gba/emulation-gba-firmware`.
+- Updated `dolrus/Cargo.toml`, `dolrus/Cargo.lock`, and `emulation-gba-memory/Cargo.toml` so the firmware crate is part of the workspace and is consumed by GBA memory.
+- Added typed BIOS image ownership in `emulation-gba-firmware`:
+  - `GbaFirmware` now owns the 16 KiB BIOS window instead of leaving BIOS bytes in a generic memory region.
+  - BIOS loading now validates the exact GBA BIOS size.
+  - Added mGBA-style BIOS checksum calculation as a wrapping sum of 32-bit little-endian words.
+  - Added checksum classification for the known mGBA BIOS identifiers:
+    - official GBA BIOS,
+    - official Nintendo DS GBA BIOS,
+    - known broken debug BIOS,
+    - unknown BIOS images.
+  - The firmware device exposes whether a BIOS is loaded, the computed checksum, and the classified image kind.
+  - BIOS reads are exposed through a dedicated read-only `BusDevice` implementation so later machine or loader code can consume firmware without treating it as generic RAM.
+- Refactored `emulation-gba-memory` to consume the new firmware seam:
+  - `GbaMemoryDevice` now has a `Firmware` variant alongside cartridge, MMIO, and generic RAM regions.
+  - `GbaMemoryMap` now maps the BIOS address window through `GbaFirmware` rather than a `GbaMemoryRegion`.
+  - Added `GbaMemoryMap::firmware()` so later GBA work can inspect BIOS metadata through the memory composition seam.
+  - `GbaMemoryMap::load_bios_bytes()` now forwards into the firmware device instead of mutating a generic memory region.
+- Removed stale generic BIOS helpers from `emulation-gba-memory` after the refactor so the changed area stays warning-free.
+- Added focused tests covering:
+  - BIOS size validation,
+  - BIOS checksum calculation,
+  - known checksum classification,
+  - unknown checksum handling,
+  - firmware read-only behavior,
+  - zero-filled unloaded BIOS contents,
+  - BIOS routing through the GBA memory map and firmware metadata visibility.
+
+Reference basis:
+- Used local mGBA sources as the reference index:
+  - `mgba/include/mgba/internal/gba/bios.h` for checksum constants.
+  - `mgba/src/gba/gba.c` for BIOS load/checksum interpretation.
+- I treated that source as behavior reference only and kept the resulting Rust APIs aligned with Dolrus crate boundaries rather than porting file structure.
+
+Deliberate scope limit:
+- I did not port SWI execution, decompression helpers, or other BIOS routine behavior yet. That belongs in later firmware work once CPU/machine integration is ready to call it coherently.
+- I did not embed or port mGBA's HLE BIOS byte blob in this session. That is a larger data-carrying slice and would have broadened this unit beyond the immediate ownership/validation unblocker.
+- I did not move skip-BIOS boot sequencing or CPU register initialization into firmware. Per the README architecture, boot sequencing still belongs in `emulation-gba-machine`.
+- I did not add an ADR because this work followed the existing GBA crate placement and dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a dedicated GBA firmware crate instead of treating the BIOS as an anonymous read-only byte region.
+- Future GBA machine, firmware, and loader work can reason about BIOS identity and loading status through a typed seam that already sits on the memory map.
+- The GBA memory crate is now narrower: it routes the BIOS window, but it no longer owns firmware policy.
+
+Next follow-up:
+- The next likely EXECUTION task is the first `emulation-gba-audio` slice per `docs/architecture/gba-porting-order.md`.
+- Firmware follow-up work should eventually add BIOS routine/SWI surfaces and optional HLE BIOS support without pulling machine boot policy into the wrong crate.

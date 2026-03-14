@@ -2,6 +2,7 @@ use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::{AddressRange, AddressTranslation, BusDeviceHandle, MappedBus};
 use emulation_gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge};
+use emulation_gba_firmware::GbaFirmware;
 use emulation_gba_io::GbaIoRegisterBank;
 
 use crate::gba_memory_device::GbaMemoryDevice;
@@ -9,7 +10,6 @@ use crate::gba_memory_region::{GbaMemoryRegion, GbaMemoryWritePolicy};
 
 const GBA_BIOS_START_ADDRESS: u32 = 0x0000_0000;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
-const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
 
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
 const GBA_EWRAM_END_ADDRESS: u32 = 0x02FF_FFFF;
@@ -32,7 +32,7 @@ const GBA_GAME_PAK_ROM2_END_ADDRESS: u32 = 0x0DFF_FFFF;
 #[derive(Debug)]
 pub struct GbaMemoryMap {
     mapped_bus: MappedBus<GbaMemoryDevice>,
-    bios_handle: BusDeviceHandle,
+    firmware_handle: BusDeviceHandle,
     cartridge_handle: BusDeviceHandle,
     io_register_bank_handle: BusDeviceHandle,
 }
@@ -40,11 +40,7 @@ pub struct GbaMemoryMap {
 impl GbaMemoryMap {
     pub fn new() -> Result<Self, DolrusError> {
         let mut mapped_bus = MappedBus::default();
-        let bios_handle = mapped_bus.insert_device(GbaMemoryDevice::MemoryRegion(GbaMemoryRegion::new(
-            "bios",
-            GBA_BIOS_BYTE_COUNT,
-            GbaMemoryWritePolicy::ReadOnly,
-        )));
+        let firmware_handle = mapped_bus.insert_device(GbaMemoryDevice::Firmware(GbaFirmware::new()));
         let cartridge_handle = mapped_bus.insert_device(GbaMemoryDevice::Cartridge(GbaCartridge::new()));
         let ewram_handle = mapped_bus.insert_device(GbaMemoryDevice::MemoryRegion(GbaMemoryRegion::new(
             "ewram",
@@ -58,7 +54,7 @@ impl GbaMemoryMap {
         )));
         let io_register_bank_handle = mapped_bus.insert_device(GbaMemoryDevice::IoRegisterBank(GbaIoRegisterBank::new()));
 
-        mapped_bus.register_mapping(bios_handle, AddressRange::new(GBA_BIOS_START_ADDRESS, GBA_BIOS_END_ADDRESS)?)?;
+        mapped_bus.register_mapping(firmware_handle, AddressRange::new(GBA_BIOS_START_ADDRESS, GBA_BIOS_END_ADDRESS)?)?;
         mapped_bus.register_mapping_with_translation(
             ewram_handle,
             AddressRange::new(GBA_EWRAM_START_ADDRESS, GBA_EWRAM_END_ADDRESS)?,
@@ -89,10 +85,17 @@ impl GbaMemoryMap {
 
         Ok(Self {
             mapped_bus,
-            bios_handle,
+            firmware_handle,
             cartridge_handle,
             io_register_bank_handle,
         })
+    }
+
+    pub fn firmware(&self) -> Result<&GbaFirmware, DolrusError> {
+        self.mapped_bus
+            .device(self.firmware_handle)
+            .and_then(GbaMemoryDevice::as_firmware)
+            .ok_or_else(|| DolrusError::new("gba firmware handle is missing from the GBA memory map"))
     }
 
     pub fn cartridge(&self) -> Result<&GbaCartridge, DolrusError> {
@@ -120,9 +123,9 @@ impl GbaMemoryMap {
         &mut self,
         bios_bytes: &[u8],
     ) -> Result<(), DolrusError> {
-        let bios_region = self.bios_region_mut()?;
+        let firmware = self.firmware_mut()?;
 
-        bios_region.replace_contents(bios_bytes)
+        firmware.load_bios_bytes(bios_bytes)
     }
 
     pub fn load_cartridge_rom_bytes(
@@ -193,11 +196,11 @@ impl GbaMemoryMap {
         self.write_u8(offset_address(aligned_address, 3)?, byte_3)
     }
 
-    fn bios_region_mut(&mut self) -> Result<&mut GbaMemoryRegion, DolrusError> {
+    fn firmware_mut(&mut self) -> Result<&mut GbaFirmware, DolrusError> {
         self.mapped_bus
-            .device_mut(self.bios_handle)
-            .and_then(GbaMemoryDevice::as_memory_region_mut)
-            .ok_or_else(|| DolrusError::new("bios region handle is missing from the GBA memory map"))
+            .device_mut(self.firmware_handle)
+            .and_then(GbaMemoryDevice::as_firmware_mut)
+            .ok_or_else(|| DolrusError::new("gba firmware handle is missing from the GBA memory map"))
     }
 
     fn cartridge_mut(&mut self) -> Result<&mut GbaCartridge, DolrusError> {
@@ -264,22 +267,26 @@ mod tests {
 
     use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
     use emulation_gba_cartridge::GbaCartridgeHeader;
+    use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM, GbaFirmwareImageKind};
 
     use super::GbaMemoryMap;
 
     #[test]
-    fn loads_bios_contents_but_rejects_runtime_writes_to_the_bios_window() {
+    fn routes_the_bios_window_through_the_gba_firmware_device() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
-        let bios_bytes: Vec<u8> = (0..0x4000).map(|bios_offset| bios_offset as u8).collect();
+        let mut bios_bytes = [0u8; GBA_FIRMWARE_BIOS_BYTE_COUNT];
+        bios_bytes[0x0000..0x0004].copy_from_slice(&GBA_OFFICIAL_BIOS_CHECKSUM.to_le_bytes());
 
         memory_map.load_bios_bytes(&bios_bytes).unwrap();
 
-        assert_eq!(memory_map.read_u8(0x0000_1234).unwrap(), 0x34);
+        assert_eq!(memory_map.read_u8(0x0000_0002).unwrap(), 0xAE);
+        assert!(memory_map.firmware().unwrap().bios_loaded());
+        assert_eq!(memory_map.firmware().unwrap().bios_image_kind(), Some(GbaFirmwareImageKind::OfficialGbaBios));
 
         let write_error = memory_map.write_u8(0x0000_0000, 0xAA).unwrap_err();
 
-        assert_eq!(write_error.message(), "bios is read-only at local address 0x00000000");
-        assert_eq!(memory_map.read_u8(0x0000_0000).unwrap(), 0x00);
+        assert_eq!(write_error.message(), "gba firmware BIOS is read-only at local address 0x00000000");
+        assert_eq!(memory_map.read_u8(0x0000_0000).unwrap(), 0x7F);
     }
 
     #[test]

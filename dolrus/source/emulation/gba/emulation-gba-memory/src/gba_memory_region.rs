@@ -27,23 +27,6 @@ impl GbaMemoryRegion {
         }
     }
 
-    pub fn replace_contents(
-        &mut self,
-        contents: &[u8],
-    ) -> Result<(), DolrusError> {
-        if contents.len() != self.bytes.len() {
-            return Err(DolrusError::new(format!(
-                "{} expects exactly {} bytes but received {}",
-                self.region_name,
-                self.bytes.len(),
-                contents.len()
-            )));
-        }
-
-        self.bytes.copy_from_slice(contents);
-        Ok(())
-    }
-
     fn read_local_u8(
         &self,
         local_address: u32,
@@ -104,15 +87,6 @@ mod tests {
     use emulation_common_bus::BusDevice;
 
     use super::{GbaMemoryRegion, GbaMemoryWritePolicy};
-
-    #[test]
-    fn replaces_contents_only_when_the_byte_count_matches() {
-        let mut region = GbaMemoryRegion::new("bios", 4, GbaMemoryWritePolicy::ReadOnly);
-
-        let replacement_error = region.replace_contents(&[0x00, 0x11]).unwrap_err();
-
-        assert_eq!(replacement_error.message(), "bios expects exactly 4 bytes but received 2");
-    }
 
     #[test]
     fn rejects_runtime_writes_to_read_only_regions() {

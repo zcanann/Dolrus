@@ -126,6 +126,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "emulation-gba-firmware"
+version = "0.1.0"
+dependencies = [
+ "common-errors",
+ "emulation-common-bus",
+]
+
+[[package]]
 name = "emulation-gba-input"
 version = "0.1.0"
 dependencies = [
@@ -160,6 +168,7 @@ dependencies = [
  "emulation-arm-arm7tdmi",
  "emulation-common-bus",
  "emulation-gba-cartridge",
+ "emulation-gba-firmware",
  "emulation-gba-io",
 ]
 
