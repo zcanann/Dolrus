@@ -1,0 +1,8 @@
+mod gba_cartridge;
+mod gba_cartridge_header;
+
+#[cfg(test)]
+mod gba_cartridge_tests;
+
+pub use gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge};
+pub use gba_cartridge_header::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GbaCartridgeHeader};

@@ -107,6 +107,14 @@ name = "emulation-common-serialization"
 version = "0.1.0"
 
 [[package]]
+name = "emulation-gba-cartridge"
+version = "0.1.0"
+dependencies = [
+ "common-errors",
+ "emulation-common-bus",
+]
+
+[[package]]
 name = "emulation-gba-dma"
 version = "0.1.0"
 dependencies = [
@@ -151,6 +159,7 @@ dependencies = [
  "common-errors",
  "emulation-arm-arm7tdmi",
  "emulation-common-bus",
+ "emulation-gba-cartridge",
  "emulation-gba-io",
 ]
 

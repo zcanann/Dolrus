@@ -1,0 +1,58 @@
+Session: 2026-03-14 11:28:15
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the current milestone guardrails, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the first `emulation-gba-cartridge` slice so Game Pak ROM/header behavior no longer blocks later GBA memory, firmware, and loader work.
+
+Why this task was chosen:
+- The previous session landed the first `emulation-gba-serial` slice and explicitly pointed at cartridge as the next likely execution task.
+- `docs/architecture/gba-porting-order.md` places `emulation-gba-cartridge` immediately after serial and before firmware, audio, PPU, machine, loader, and later state/link integration.
+- The workspace still had no cartridge crate, no typed GBA header model, and no Game Pak ROM window in `emulation-gba-memory`, which meant later GBA work would have had to keep treating cartridges as unstructured byte blobs in the wrong layer.
+- I kept the work inside deterministic emulation crates by adding a dedicated cartridge seam and wiring memory to it, while deliberately not pulling title override policy into the cartridge crate because `docs/architecture/mgba-to-dolrus-map.md` places save-type and hardware overrides under `emulation-gba-loader` rather than core cartridge ownership.
+
+What was changed:
+- Added a new crate at `dolrus/source/emulation/gba/emulation-gba-cartridge`.
+- Updated `dolrus/Cargo.toml` and `dolrus/Cargo.lock` so the cartridge crate is part of the workspace.
+- Added typed ROM header parsing in `emulation-gba-cartridge`:
+  - `GbaCartridgeHeader` parses the fixed GBA header fields from ROM bytes.
+  - The header exposes typed accessors for entry instruction, title, game code, maker code, fixed value, unit/device fields, reserved bytes, software version, and complement check.
+  - Added complement-check calculation and validation helpers so future loader or firmware work can inspect header integrity without duplicating byte math.
+- Added the first usable Game Pak ROM model in `emulation-gba-cartridge`:
+  - `GbaCartridge` owns loaded ROM bytes and parsed header state.
+  - ROM loading now validates that the image reaches the header and rejects ROMs larger than the 32 MiB Game Pak window for this first slice.
+  - Implemented mGBA-style Classic NES handling where 1 MiB ROMs are exposed as four mirrored megabytes.
+  - Reads past the visible ROM size now return the same address-derived open-bus byte pattern mGBA uses for out-of-bounds ROM reads, instead of forcing later code to special-case missing data.
+  - Runtime writes to the ROM window are rejected as read-only.
+- Extended `emulation-gba-memory` to consume the new crate:
+  - `GbaMemoryDevice` now has a cartridge variant alongside the existing MMIO and RAM devices.
+  - `GbaMemoryMap` now owns a cartridge handle and maps the three Game Pak ROM wait-state regions:
+    - `0x08000000-0x09FFFFFF`
+    - `0x0A000000-0x0BFFFFFF`
+    - `0x0C000000-0x0DFFFFFF`
+  - Added `GbaMemoryMap::load_cartridge_rom_bytes` and `GbaMemoryMap::cartridge` so later GBA work can load a ROM image and inspect the parsed header through the memory composition seam instead of side-loading cartridge data elsewhere.
+- Added focused tests covering:
+  - ROM header field parsing,
+  - valid vs invalid complement checks,
+  - Classic NES 1 MiB four-way mirroring,
+  - open-bus bytes past the visible ROM size,
+  - ROM write rejection,
+  - Game Pak memory-map routing across all three ROM windows.
+
+Deliberate scope limit:
+- I did not add save-type autodetection, hardware override databases, or Pokemon/Classics title heuristics yet. `docs/architecture/mgba-to-dolrus-map.md` points those decisions toward `emulation-gba-loader` and future compatibility metadata, not the core cartridge crate.
+- I did not add EEPROM, flash, SRAM, GPIO, RTC, tilt, rumble, e-Reader, or unlicensed multicart behavior yet. Those belong in later cartridge storage/peripheral slices.
+- I did not map the `0x0E000000` save-media window yet because storage protocol ownership is still missing and I did not want to invent a fake save seam that conflicts with the architecture docs.
+- I did not add an ADR because the work follows the existing GBA crate placement and dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a dedicated GBA cartridge crate instead of leaving Game Pak data as an implicit future concern.
+- The GBA memory map can load and expose ROM windows through a typed cartridge device, which gives future CPU, firmware, and loader work a stable place to get both ROM bytes and parsed header metadata.
+- The repository now has tested mGBA-inspired baseline behavior for header parsing, 1 MiB mirroring, ROM open-bus reads, and read-only Game Pak access.
+
+Next follow-up:
+- The next likely EXECUTION task is the first `emulation-gba-firmware` slice per `docs/architecture/gba-porting-order.md`, while future cartridge follow-up work should add save-media, GPIO, and peripheral behavior without pushing loader override policy into the wrong crate.

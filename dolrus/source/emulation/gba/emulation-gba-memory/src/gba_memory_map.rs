@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::{AddressRange, AddressTranslation, BusDeviceHandle, MappedBus};
+use emulation_gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge};
 use emulation_gba_io::GbaIoRegisterBank;
 
 use crate::gba_memory_device::GbaMemoryDevice;
@@ -21,10 +22,18 @@ const GBA_IWRAM_BYTE_COUNT: usize = 0x0000_8000;
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
 
+const GBA_GAME_PAK_ROM0_START_ADDRESS: u32 = 0x0800_0000;
+const GBA_GAME_PAK_ROM0_END_ADDRESS: u32 = 0x09FF_FFFF;
+const GBA_GAME_PAK_ROM1_START_ADDRESS: u32 = 0x0A00_0000;
+const GBA_GAME_PAK_ROM1_END_ADDRESS: u32 = 0x0BFF_FFFF;
+const GBA_GAME_PAK_ROM2_START_ADDRESS: u32 = 0x0C00_0000;
+const GBA_GAME_PAK_ROM2_END_ADDRESS: u32 = 0x0DFF_FFFF;
+
 #[derive(Debug)]
 pub struct GbaMemoryMap {
     mapped_bus: MappedBus<GbaMemoryDevice>,
     bios_handle: BusDeviceHandle,
+    cartridge_handle: BusDeviceHandle,
     io_register_bank_handle: BusDeviceHandle,
 }
 
@@ -36,6 +45,7 @@ impl GbaMemoryMap {
             GBA_BIOS_BYTE_COUNT,
             GbaMemoryWritePolicy::ReadOnly,
         )));
+        let cartridge_handle = mapped_bus.insert_device(GbaMemoryDevice::Cartridge(GbaCartridge::new()));
         let ewram_handle = mapped_bus.insert_device(GbaMemoryDevice::MemoryRegion(GbaMemoryRegion::new(
             "ewram",
             GBA_EWRAM_BYTE_COUNT,
@@ -60,12 +70,36 @@ impl GbaMemoryMap {
             AddressTranslation::new(0, GBA_IWRAM_BYTE_COUNT as u64)?,
         )?;
         mapped_bus.register_mapping(io_register_bank_handle, AddressRange::new(GBA_IO_START_ADDRESS, GBA_IO_END_ADDRESS)?)?;
+        let cartridge_translation = AddressTranslation::new(0, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u64)?;
+        mapped_bus.register_mapping_with_translation(
+            cartridge_handle,
+            AddressRange::new(GBA_GAME_PAK_ROM0_START_ADDRESS, GBA_GAME_PAK_ROM0_END_ADDRESS)?,
+            cartridge_translation,
+        )?;
+        mapped_bus.register_mapping_with_translation(
+            cartridge_handle,
+            AddressRange::new(GBA_GAME_PAK_ROM1_START_ADDRESS, GBA_GAME_PAK_ROM1_END_ADDRESS)?,
+            cartridge_translation,
+        )?;
+        mapped_bus.register_mapping_with_translation(
+            cartridge_handle,
+            AddressRange::new(GBA_GAME_PAK_ROM2_START_ADDRESS, GBA_GAME_PAK_ROM2_END_ADDRESS)?,
+            cartridge_translation,
+        )?;
 
         Ok(Self {
             mapped_bus,
             bios_handle,
+            cartridge_handle,
             io_register_bank_handle,
         })
+    }
+
+    pub fn cartridge(&self) -> Result<&GbaCartridge, DolrusError> {
+        self.mapped_bus
+            .device(self.cartridge_handle)
+            .and_then(GbaMemoryDevice::as_cartridge)
+            .ok_or_else(|| DolrusError::new("gba cartridge handle is missing from the GBA memory map"))
     }
 
     pub fn io_register_bank(&self) -> Result<&GbaIoRegisterBank, DolrusError> {
@@ -89,6 +123,15 @@ impl GbaMemoryMap {
         let bios_region = self.bios_region_mut()?;
 
         bios_region.replace_contents(bios_bytes)
+    }
+
+    pub fn load_cartridge_rom_bytes(
+        &mut self,
+        rom_bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.load_rom_bytes(rom_bytes)
     }
 
     pub fn read_u8(
@@ -156,6 +199,13 @@ impl GbaMemoryMap {
             .and_then(GbaMemoryDevice::as_memory_region_mut)
             .ok_or_else(|| DolrusError::new("bios region handle is missing from the GBA memory map"))
     }
+
+    fn cartridge_mut(&mut self) -> Result<&mut GbaCartridge, DolrusError> {
+        self.mapped_bus
+            .device_mut(self.cartridge_handle)
+            .and_then(GbaMemoryDevice::as_cartridge_mut)
+            .ok_or_else(|| DolrusError::new("gba cartridge handle is missing from the GBA memory map"))
+    }
 }
 
 impl Arm7tdmiMemory for GbaMemoryMap {
@@ -213,6 +263,7 @@ mod tests {
     use emulation_gba_io::{GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET};
 
     use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+    use emulation_gba_cartridge::GbaCartridgeHeader;
 
     use super::GbaMemoryMap;
 
@@ -328,5 +379,72 @@ mod tests {
             .unwrap();
 
         assert_eq!(memory_map.io_register_bank().unwrap().key_input(), 0x03FF);
+    }
+
+    #[test]
+    fn routes_game_pak_rom_reads_through_the_loaded_cartridge() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        rom_bytes[0x0000_0000] = 0x44;
+        rom_bytes[0x0000_0001] = 0x33;
+        rom_bytes[0x0000_1234] = 0xAB;
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+        assert_eq!(memory_map.read_u8(0x0800_0000).unwrap(), 0x44);
+        assert_eq!(memory_map.read_u8(0x0800_0001).unwrap(), 0x33);
+        assert_eq!(memory_map.read_u8(0x0A00_1234).unwrap(), 0xAB);
+        assert_eq!(memory_map.read_u8(0x0C00_1234).unwrap(), 0xAB);
+        assert_eq!(
+            memory_map
+                .cartridge()
+                .unwrap()
+                .header()
+                .unwrap()
+                .game_code_text(),
+            "ABCE"
+        );
+    }
+
+    #[test]
+    fn rejects_runtime_writes_to_the_game_pak_rom_window() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+        let write_error = memory_map.write_u8(0x0800_0000, 0x99).unwrap_err();
+
+        assert_eq!(write_error.message(), "gba cartridge ROM is read-only at local address 0x00000000");
+    }
+
+    #[test]
+    fn exposes_open_bus_pattern_when_reading_past_the_visible_cartridge_size() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+        assert_eq!(memory_map.read_u8(0x0804_3210).unwrap(), expected_open_bus_byte(0x0004_3210));
+        assert_eq!(memory_map.read_u8(0x0A04_3211).unwrap(), expected_open_bus_byte(0x0004_3211));
+    }
+
+    fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+        let mut rom_bytes = vec![0xFF; rom_byte_count];
+
+        rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
+        rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+        rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+        rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+        rom_bytes[0x00B2] = 0x96;
+        rom_bytes[0x00B3] = 0x00;
+        rom_bytes[0x00B4] = 0x00;
+        rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
+        rom_bytes[0x00BC] = 3;
+        rom_bytes[0x00BD] = GbaCartridgeHeader::compute_checksum_from_rom_bytes(&rom_bytes).unwrap();
+
+        rom_bytes
+    }
+
+    fn expected_open_bus_byte(local_address: u32) -> u8 {
+        (((local_address >> 1) >> ((local_address & 0x1) * 8)) & 0xFF) as u8
     }
 }

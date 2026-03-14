@@ -9,6 +9,7 @@ rust-version.workspace = true
 common-errors.workspace = true
 emulation-arm-arm7tdmi.workspace = true
 emulation-common-bus.workspace = true
+emulation-gba-cartridge.workspace = true
 emulation-gba-io.workspace = true
 
 [lib]
