@@ -1,0 +1,38 @@
+Session: 2026-03-13 17:37:57
+
+Task:
+- Audit the agent workflow baseline.
+- Add the minimum architecture scaffolding needed for autonomous agent work.
+- Tighten the automation loop so it follows queue-driven work instead of freeform runs.
+
+What was changed:
+- Added a real Rust workspace scaffold under `dolrus/` with foundational crates:
+  - `common-types`
+  - `common-errors`
+  - `common-logging`
+  - `emulation-common-bus`
+  - `emulation-common-scheduler`
+  - `app-headless`
+- Added `docs/architecture/dependency-rules.md`.
+- Added `docs/architecture/gba-porting-order.md`.
+- Added `docs/active-queue.md`.
+- Added `docs/decisions/README.md`.
+- Updated `AGENTS.md` so runbooks now start from the queue, read the architecture rules, and verify Rust changes with `cargo test --workspace`.
+- Updated `README.md` to document the current Dolrus verification command and the new agent-operational docs.
+- Hardened `agentic_loop.py` with:
+  - required-path validation
+  - strict schedule validation
+  - recent session log discovery
+  - queue/architecture-aware prompt construction
+  - configurable verification command
+  - stop-on-failure behavior by default
+  - optional dirty-worktree override
+
+Verification:
+- `cargo test --workspace` from `dolrus/`: passed.
+- `python -m py_compile agentic_loop.py`: passed.
+- `python agentic_loop.py --dry-run --max-runs 1`: passed.
+
+Outcome:
+- The repo is now suitable for controlled autonomous agent work on Phase 1 scaffolding tasks.
+- It is still not ready for broad subsystem porting at scale; the next priority is to expand the Phase 1 crate skeleton and lock in early ADRs.

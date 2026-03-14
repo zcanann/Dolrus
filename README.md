@@ -44,7 +44,12 @@ However, avoiding this altogether would substantially cut down on code complexit
 ### Building Dolrus
 Build dolrus with:
 
-(WIP)
+```text
+cd dolrus
+cargo test --workspace
+```
+
+This currently validates the workspace scaffold and foundational crates. It is the canonical verification command for agent work until a more specific target is documented.
 
 ### Building local Dolphin (gitignored)
 Dolphin should already be built. But, if a rebuild is needed, this can be done with:
@@ -123,6 +128,12 @@ Key differences from Dolphin:
 Note that the crate names are intentionally verbose to make understanding the repository incredibly easy at a glance.
 
 Additionally, mid/low level abstractions are deliberately omitted here. Many of these systems are incredibly complex, ie io can span a massive range of devices. However, it is expected that these will be created and properly segregated into distinct folders as development continues.
+
+Operational note:
+- `docs/active-queue.md` is the source of truth for what agents should work on next.
+- `docs/architecture/dependency-rules.md` defines layer boundaries and placement rules.
+- `docs/architecture/gba-porting-order.md` defines the default GBA bring-up sequence.
+- `docs/decisions/` stores ADRs when the queue calls for architecture decisions to be locked in.
 
 Legend:
 - `[CRATE]` = should be a standalone Cargo crate/workspace package.

@@ -1,0 +1,22 @@
+[workspace]
+members = [
+    "source/common/common-errors",
+    "source/common/common-logging",
+    "source/common/common-types",
+    "source/emulation/emulation-common/emulation-common-bus",
+    "source/emulation/emulation-common/emulation-common-scheduler",
+    "source/app/app-headless",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.85"
+
+[workspace.dependencies]
+common-errors = { path = "source/common/common-errors" }
+common-logging = { path = "source/common/common-logging" }
+common-types = { path = "source/common/common-types" }
+emulation-common-bus = { path = "source/emulation/emulation-common/emulation-common-bus" }
+emulation-common-scheduler = { path = "source/emulation/emulation-common/emulation-common-scheduler" }
