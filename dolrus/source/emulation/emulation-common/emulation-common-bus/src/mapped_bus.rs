@@ -110,6 +110,30 @@ where
         device.write_u8(local_address, value)
     }
 
+    pub fn with_detached_device_mut<ResultValue>(
+        &mut self,
+        detached_device_handle: BusDeviceHandle,
+        callback: impl FnOnce(&mut Device, &mut dyn BusDevice) -> Result<ResultValue, DolrusError>,
+    ) -> Result<ResultValue, DolrusError> {
+        let detached_device_index = detached_device_handle.index();
+        if detached_device_index >= self.devices.len() {
+            return Err(missing_device_handle_error(detached_device_handle));
+        }
+
+        let (devices_before_detached, detached_and_devices_after) = self.devices.split_at_mut(detached_device_index);
+        let (detached_device, devices_after_detached) = detached_and_devices_after
+            .split_first_mut()
+            .ok_or_else(|| missing_device_handle_error(detached_device_handle))?;
+        let mut detached_bus = DetachedMappedBusView {
+            address_map: &self.address_map,
+            detached_device_handle,
+            devices_after_detached,
+            devices_before_detached,
+        };
+
+        callback(detached_device, &mut detached_bus)
+    }
+
     fn resolve_device_handle(
         &self,
         address: u32,
@@ -143,8 +167,111 @@ where
     }
 }
 
+struct DetachedMappedBusView<'bus, Device> {
+    address_map: &'bus BusAddressMap<BusDeviceHandle>,
+    detached_device_handle: BusDeviceHandle,
+    devices_after_detached: &'bus mut [Device],
+    devices_before_detached: &'bus mut [Device],
+}
+
+impl<Device> DetachedMappedBusView<'_, Device> {
+    fn device(
+        &self,
+        device_handle: BusDeviceHandle,
+    ) -> Option<&Device> {
+        let detached_device_index = self.detached_device_handle.index();
+        let device_index = device_handle.index();
+
+        if device_index == detached_device_index {
+            return None;
+        }
+
+        if device_index < detached_device_index {
+            return self.devices_before_detached.get(device_index);
+        }
+
+        self.devices_after_detached
+            .get(device_index - detached_device_index - 1)
+    }
+
+    fn device_mut(
+        &mut self,
+        device_handle: BusDeviceHandle,
+    ) -> Option<&mut Device> {
+        let detached_device_index = self.detached_device_handle.index();
+        let device_index = device_handle.index();
+
+        if device_index == detached_device_index {
+            return None;
+        }
+
+        if device_index < detached_device_index {
+            return self.devices_before_detached.get_mut(device_index);
+        }
+
+        self.devices_after_detached
+            .get_mut(device_index - detached_device_index - 1)
+    }
+
+    fn resolve_device_handle(
+        &self,
+        address: u32,
+    ) -> Result<(BusDeviceHandle, u32), DolrusError> {
+        let resolution = self
+            .address_map
+            .resolve(address)
+            .ok_or_else(|| unmapped_address_error(address))?;
+        let device_handle = *resolution.device_handle;
+        if device_handle == self.detached_device_handle {
+            return Err(detached_device_address_error(address, device_handle));
+        }
+
+        Ok((device_handle, resolution.local_address))
+    }
+}
+
+impl<Device> BusDevice for DetachedMappedBusView<'_, Device>
+where
+    Device: BusDevice,
+{
+    fn read_u8(
+        &self,
+        address: u32,
+    ) -> Result<u8, DolrusError> {
+        let (device_handle, local_address) = self.resolve_device_handle(address)?;
+        let device = self
+            .device(device_handle)
+            .ok_or_else(|| missing_device_handle_error(device_handle))?;
+
+        device.read_u8(local_address)
+    }
+
+    fn write_u8(
+        &mut self,
+        address: u32,
+        value: u8,
+    ) -> Result<(), DolrusError> {
+        let (device_handle, local_address) = self.resolve_device_handle(address)?;
+        let device = self
+            .device_mut(device_handle)
+            .ok_or_else(|| missing_device_handle_error(device_handle))?;
+
+        device.write_u8(local_address, value)
+    }
+}
+
 fn missing_device_handle_error(device_handle: BusDeviceHandle) -> DolrusError {
     DolrusError::new(format!("bus device handle {} does not exist", device_handle.index()))
+}
+
+fn detached_device_address_error(
+    address: u32,
+    device_handle: BusDeviceHandle,
+) -> DolrusError {
+    DolrusError::new(format!(
+        "address 0x{address:08X} is routed through detached bus device {}",
+        device_handle.index()
+    ))
 }
 
 fn unmapped_address_error(address: u32) -> DolrusError {
@@ -274,5 +401,46 @@ mod tests {
         mapped_bus.write_u8(0x0200_0009, 0x7E).unwrap();
 
         assert_eq!(mapped_bus.read_u8(0x0200_0001).unwrap(), 0x7E);
+    }
+
+    #[test]
+    fn detaches_one_device_while_still_allowing_access_to_the_rest_of_the_bus() {
+        let mut mapped_bus = MappedBus::default();
+        let bios_handle = mapped_bus.insert_device(TestBusDevice::new(vec![0x11, 0x22]));
+        let io_handle = mapped_bus.insert_device(TestBusDevice::new(vec![0x33, 0x44]));
+
+        mapped_bus
+            .register_mapping(bios_handle, AddressRange::new(0x0000_0000, 0x0000_0001).unwrap())
+            .unwrap();
+        mapped_bus
+            .register_mapping(io_handle, AddressRange::new(0x0400_0000, 0x0400_0001).unwrap())
+            .unwrap();
+
+        mapped_bus
+            .with_detached_device_mut(io_handle, |detached_device, detached_bus| {
+                detached_device.write_u8(1, 0xAA)?;
+                detached_bus.write_u8(0x0000_0000, 0x55)?;
+                Ok(())
+            })
+            .unwrap();
+
+        assert_eq!(mapped_bus.read_u8(0x0000_0000).unwrap(), 0x55);
+        assert_eq!(mapped_bus.read_u8(0x0400_0001).unwrap(), 0xAA);
+    }
+
+    #[test]
+    fn rejects_detached_bus_accesses_that_resolve_back_to_the_detached_device() {
+        let mut mapped_bus = MappedBus::default();
+        let device_handle = mapped_bus.insert_device(TestBusDevice::new(vec![0x11, 0x22]));
+
+        mapped_bus
+            .register_mapping(device_handle, AddressRange::new(0x0400_0000, 0x0400_0001).unwrap())
+            .unwrap();
+
+        let detached_access_error = mapped_bus
+            .with_detached_device_mut(device_handle, |_detached_device, detached_bus| detached_bus.read_u8(0x0400_0000))
+            .unwrap_err();
+
+        assert_eq!(detached_access_error.message(), "address 0x04000000 is routed through detached bus device 0");
     }
 }

@@ -5,6 +5,7 @@ use emulation_gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge}
 use emulation_gba_firmware::GbaFirmware;
 use emulation_gba_io::GbaIoRegisterBank;
 
+use crate::gba_dma_memory_view::GbaDmaMemoryView;
 use crate::gba_memory_device::GbaMemoryDevice;
 use crate::gba_memory_region::{GbaMemoryRegion, GbaMemoryWritePolicy};
 
@@ -148,6 +149,21 @@ impl GbaMemoryMap {
             .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))?;
 
         callback(io_register_bank)
+    }
+
+    pub fn with_io_register_bank_and_non_io_memory_mut<ResultValue>(
+        &mut self,
+        callback: impl FnOnce(&mut GbaIoRegisterBank, &mut dyn Arm7tdmiMemory) -> Result<ResultValue, DolrusError>,
+    ) -> Result<ResultValue, DolrusError> {
+        self.mapped_bus
+            .with_detached_device_mut(self.io_register_bank_handle, |io_register_bank_device, detached_bus| {
+                let io_register_bank = io_register_bank_device
+                    .as_io_register_bank_mut()
+                    .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))?;
+                let mut dma_memory_view = GbaDmaMemoryView::new(detached_bus);
+
+                callback(io_register_bank, &mut dma_memory_view)
+            })
     }
 
     fn load_halfword_aligned(
@@ -409,6 +425,53 @@ mod tests {
 
         assert_eq!(memory_map.read_u8(0x0804_3210).unwrap(), expected_open_bus_byte(0x0004_3210));
         assert_eq!(memory_map.read_u8(0x0A04_3211).unwrap(), expected_open_bus_byte(0x0004_3211));
+    }
+
+    #[test]
+    fn detaches_the_io_register_bank_while_exposing_the_remaining_memory_map_for_dma() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .store(0x0200_0000, Arm7tdmiMemoryAccessWidth::Word, 0x1122_3344)
+            .unwrap();
+
+        memory_map
+            .with_io_register_bank_and_non_io_memory_mut(|register_bank, memory| {
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), 0x1234)?;
+                memory.store(0x0300_0000, Arm7tdmiMemoryAccessWidth::Word, 0x5566_7788)?;
+
+                Ok(())
+            })
+            .unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0300_0000, Arm7tdmiMemoryAccessWidth::Word)
+                .unwrap(),
+            0x5566_7788
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_IE_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x1234
+        );
+    }
+
+    #[test]
+    fn rejects_detached_io_accesses_from_the_dma_memory_view() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        let detached_io_access_error = memory_map
+            .with_io_register_bank_and_non_io_memory_mut(|_register_bank, memory| {
+                memory.load(0x0400_0000 + u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
+            })
+            .unwrap_err();
+
+        assert_eq!(
+            detached_io_access_error.message(),
+            "gba dma memory view cannot access detached IO address 0x04000130; device-aware MMIO dispatch is required"
+        );
     }
 
     fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {

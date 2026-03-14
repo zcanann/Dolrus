@@ -1,0 +1,143 @@
+use common_errors::DolrusError;
+use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_common_bus::BusDevice;
+
+const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
+const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
+
+pub(crate) struct GbaDmaMemoryView<'memory> {
+    detached_bus: &'memory mut dyn BusDevice,
+}
+
+impl<'memory> GbaDmaMemoryView<'memory> {
+    pub(crate) fn new(detached_bus: &'memory mut dyn BusDevice) -> Self {
+        Self { detached_bus }
+    }
+
+    fn read_u8(
+        &self,
+        address: u32,
+    ) -> Result<u8, DolrusError> {
+        if is_io_address(address) {
+            return Err(detached_io_access_error(address));
+        }
+
+        self.detached_bus.read_u8(address)
+    }
+
+    fn write_u8(
+        &mut self,
+        address: u32,
+        value: u8,
+    ) -> Result<(), DolrusError> {
+        if is_io_address(address) {
+            return Err(detached_io_access_error(address));
+        }
+
+        self.detached_bus.write_u8(address, value)
+    }
+
+    fn load_halfword_aligned(
+        &self,
+        aligned_address: u32,
+    ) -> Result<u16, DolrusError> {
+        let lower_byte = self.read_u8(aligned_address)?;
+        let upper_byte = self.read_u8(offset_address(aligned_address, 1)?)?;
+
+        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+    }
+
+    fn load_word_aligned(
+        &self,
+        aligned_address: u32,
+    ) -> Result<u32, DolrusError> {
+        let byte_0 = self.read_u8(aligned_address)?;
+        let byte_1 = self.read_u8(offset_address(aligned_address, 1)?)?;
+        let byte_2 = self.read_u8(offset_address(aligned_address, 2)?)?;
+        let byte_3 = self.read_u8(offset_address(aligned_address, 3)?)?;
+
+        Ok(u32::from_le_bytes([byte_0, byte_1, byte_2, byte_3]))
+    }
+
+    fn store_halfword_aligned(
+        &mut self,
+        aligned_address: u32,
+        value: u16,
+    ) -> Result<(), DolrusError> {
+        let [lower_byte, upper_byte] = value.to_le_bytes();
+        self.write_u8(aligned_address, lower_byte)?;
+        self.write_u8(offset_address(aligned_address, 1)?, upper_byte)
+    }
+
+    fn store_word_aligned(
+        &mut self,
+        aligned_address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
+        self.write_u8(aligned_address, byte_0)?;
+        self.write_u8(offset_address(aligned_address, 1)?, byte_1)?;
+        self.write_u8(offset_address(aligned_address, 2)?, byte_2)?;
+        self.write_u8(offset_address(aligned_address, 3)?, byte_3)
+    }
+}
+
+impl Arm7tdmiMemory for GbaDmaMemoryView<'_> {
+    fn load(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.read_u8(address)?)),
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                let aligned_address = access_width.aligned_address(address);
+                let loaded_value = u32::from(self.load_halfword_aligned(aligned_address)?);
+                Ok(access_width.apply_load_rotation(address, loaded_value))
+            }
+            Arm7tdmiMemoryAccessWidth::Word => {
+                let aligned_address = access_width.aligned_address(address);
+                let loaded_value = self.load_word_aligned(aligned_address)?;
+                Ok(access_width.apply_load_rotation(address, loaded_value))
+            }
+        }
+    }
+
+    fn store(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => self.write_u8(address, value as u8),
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                let aligned_address = access_width.aligned_address(address);
+                self.store_halfword_aligned(aligned_address, value as u16)
+            }
+            Arm7tdmiMemoryAccessWidth::Word => {
+                let aligned_address = access_width.aligned_address(address);
+                self.store_word_aligned(aligned_address, value)
+            }
+        }
+    }
+}
+
+fn detached_io_access_error(address: u32) -> DolrusError {
+    DolrusError::new(format!(
+        "gba dma memory view cannot access detached IO address 0x{address:08X}; device-aware MMIO dispatch is required"
+    ))
+}
+
+fn is_io_address(address: u32) -> bool {
+    (GBA_IO_START_ADDRESS..=GBA_IO_END_ADDRESS).contains(&address)
+}
+
+fn offset_address(
+    base_address: u32,
+    offset: u32,
+) -> Result<u32, DolrusError> {
+    base_address
+        .checked_add(offset)
+        .ok_or_else(|| DolrusError::new(format!("GBA memory address 0x{base_address:08X} overflowed by 0x{offset:08X}")))
+}

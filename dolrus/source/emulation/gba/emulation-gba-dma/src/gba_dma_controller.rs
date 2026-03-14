@@ -95,7 +95,7 @@ impl GbaDmaController {
         memory: &mut Memory,
     ) -> Result<Option<GbaDmaTransferStepOutcome>, DolrusError>
     where
-        Memory: Arm7tdmiMemory,
+        Memory: Arm7tdmiMemory + ?Sized,
     {
         let channel_id = match self.pending_channel() {
             Some(channel_id) => channel_id,

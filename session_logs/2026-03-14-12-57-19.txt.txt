@@ -1,0 +1,41 @@
+Session: 2026-03-14 12:57:19
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the machine-facing DMA servicing seam that was still blocked after the recent `emulation-gba-machine` cleanup and timer/audio composition work.
+
+Why this task was chosen:
+- The two most recent session logs converged on the same next blocker: `GbaMachine` could activate DMA channels, but it still could not execute pending transfers through its owned `GbaMemoryMap`.
+- Solving full FIFO-targeted MMIO dispatch would have been a larger architectural step because DMA writes into `0x0400_00A0` and `0x0400_00A4` need to reach `GbaAudioController`, not just the raw IO register bank.
+- The smaller enabling task was to make machine-level DMA servicing work for the already-supported non-IO transfer cases while keeping the single-MMIO-owner design intact.
+
+What was changed:
+- Extended `emulation-common-bus` with a detached-device callback seam:
+  - `MappedBus::with_detached_device_mut` now lends one mapped device separately while still exposing the rest of the bus through a `BusDevice` view.
+  - Added bus-level tests proving the detached device and remaining mappings can be mutated in one operation, and that the remainder view rejects accesses that route back to the detached device.
+- Added `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_dma_memory_view.rs` and kept the logic in the memory layer:
+  - `GbaMemoryMap::with_io_register_bank_and_non_io_memory_mut` now exposes the owned `GbaIoRegisterBank` plus a DMA memory view over the remaining mapped address space.
+  - The DMA memory view implements `Arm7tdmiMemory` and deliberately rejects detached IO-window accesses with an explicit error so the current scope stays honest about the unresolved MMIO/device dispatch problem.
+  - Added focused memory-map tests covering both the detached access seam and the explicit detached-IO error.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_service.rs`:
+  - `GbaMachine::service_next_dma_transfer` now services one pending DMA transfer through the machine-owned memory map instead of requiring test-only direct wiring.
+- Expanded `emulation-gba-machine` tests to prove:
+  - immediate DMA transfers now copy memory through `GbaMachine`,
+  - HBlank-triggered DMA activation from `GbaMachine::step` can be serviced through the new machine API,
+  - FIFO-targeted special DMA currently fails with an explicit detached-IO error instead of silently mutating the wrong state.
+- Relaxed `GbaDmaController::service_next_active_transfer` to accept `Arm7tdmiMemory + ?Sized` so the new trait-object-based memory seam can flow through the existing DMA controller API.
+
+Deliberate scope limit:
+- I did not implement device-aware MMIO DMA dispatch for Direct Sound FIFO writes.
+- I did not make `GbaMachine::step` automatically drain pending DMA work or assign DMA cycle costs yet.
+- I kept the prior uncommitted `emulation-gba-machine` cleanup changes from the previous session because they were architecture-safe, already logged, and directly improved the machine file boundaries needed for this DMA follow-up.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `GbaMachine` can now execute pending immediate/HBlank/VBlank DMA transfers for the non-IO cases already supported by the DMA controller and memory map.
+- The remaining blocker is now narrower and explicit: DMA transfers that target the IO window need device-aware MMIO dispatch so writes to FIFO registers are routed into `GbaAudioController` instead of only through raw register storage.
+- The next likely EXECUTION task is to add that MMIO/device dispatch seam for FIFO-targeted special DMA refills.

@@ -30,7 +30,7 @@ impl GbaMachineStepOutcome {
         &self.audio_step_outcome
     }
 
-    pub const fn hblank_dma_activation_count(self) -> u32 {
+    pub const fn hblank_dma_activation_count(&self) -> u32 {
         self.hblank_dma_activation_count
     }
 
@@ -42,7 +42,7 @@ impl GbaMachineStepOutcome {
         &self.timer_step_outcome
     }
 
-    pub const fn vblank_dma_activation_count(self) -> u32 {
+    pub const fn vblank_dma_activation_count(&self) -> u32 {
         self.vblank_dma_activation_count
     }
 

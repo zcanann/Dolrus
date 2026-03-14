@@ -1,0 +1,39 @@
+Session: 2026-03-14 12:47:02
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next cleanup task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Split the recently-added `emulation-gba-machine` implementation so future machine-level porting does not accumulate in a single monolithic file.
+
+Why this task was chosen:
+- The two most recent session logs both added new composition work directly into `emulation-gba-machine`, and the next likely follow-ups are larger machine slices such as DMA servicing or MMIO/device dispatch.
+- Repo state showed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs` already mixed type definition, lifecycle helpers, stepping, DMA timing translation, and tests in one file.
+- Under the cleanup runbook and `dependency-rules.md`, this was the highest-leverage safe cleanup because it improves module responsibility boundaries without inventing new DMA or MMIO architecture that the logs explicitly described as still unresolved.
+
+What was changed:
+- Kept `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs` focused on machine identity concerns:
+  - nested module declarations,
+  - `GbaMachine` state ownership,
+  - construction and ROM loading helpers,
+  - the pending-DMA query.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs` and moved the stepping pipeline there:
+  - timer stepping,
+  - audio sampling from timer overflows,
+  - PPU stepping,
+  - HBlank/VBlank DMA timing translation.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/tests.rs` and moved the machine integration tests out of the production file while keeping them as descendant modules so they can still validate internal coordination without widening the public API.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_step_outcome.rs` so the DMA activation count getters borrow `&self` instead of consuming the full outcome value.
+
+Deliberate scope limit:
+- I did not change machine behavior, DMA servicing behavior, or MMIO ownership.
+- I did not attempt the deeper memory/MMIO seam needed for `GbaDmaController::service_next_active_transfer` to work from `GbaMachine`.
+- I did not add new machine features such as reset orchestration, boot policy, or Direct Sound FIFO-targeted DMA dispatch.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-machine` now has clearer internal file boundaries before the next composition slice lands there.
+- The machine crate is less likely to become the generic dumping ground that the architecture docs warn against.
+- The next likely follow-up is still the machine-facing DMA/MMIO seam needed for active DMA servicing and FIFO-targeted device dispatch.
