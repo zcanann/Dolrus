@@ -1,0 +1,50 @@
+Session: 2026-03-14 07:50:53
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the remaining immediate-addressed Thumb load/store slice on the ARM7TDMI side by porting immediate-offset word/byte/halfword accesses plus SP-relative word load/store behavior.
+
+Why this task was chosen:
+- The most recent EXECUTION log at `session_logs/2026-03-14-07-34-09.txt.txt` explicitly identified immediate-offset and SP-relative Thumb load/store forms as the next continuation after PC-relative literal loads and register-offset accesses.
+- `docs/architecture/gba-porting-order.md` keeps the project in ARM/ARM7TDMI bring-up before GBA memory, IO, and machine crates, so extending Thumb execution at the ARM7TDMI seam remains inside the current milestone.
+- `docs/architecture/dependency-rules.md` places this behavior in `emulation-arm-arm7tdmi` because the opcodes depend on the ARM7TDMI memory surface and its alignment/rotation rules rather than on purely ISA-generic ALU behavior.
+- The existing `Arm7tdmiMemory` seam and default memory helpers meant this work was not blocked by missing architecture, making implementation more valuable than further preparatory cleanup.
+
+Reference work:
+- Cross-checked local mGBA Thumb decode and execution behavior in:
+  - `mgba/src/arm/decoder-thumb.c`
+  - `mgba/src/arm/isa-thumb.c`
+
+What was changed:
+- Extended `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_load_store_opcode.rs` so Thumb load/store decode now covers:
+  - immediate-offset word loads/stores
+  - immediate-offset byte loads/stores
+  - immediate-offset halfword loads/stores
+  - SP-relative word loads/stores
+- Kept the placement inside the existing ARM7TDMI Thumb load/store seam rather than inventing a new crate or module boundary, which fits the current dependency rules.
+- Folded SP-relative word accesses into the same immediate-addressed execution path by decoding them as base-plus-immediate transfers with `SP` as the base register.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_load_store_execution.rs` to execute the new forms through a shared address-based helper so literal, register-offset, immediate-offset, and SP-relative operations all reuse the same ARM7TDMI memory semantics.
+- Added test coverage for:
+  - decode of the new immediate and SP-relative opcode classes
+  - immediate-offset word loads using scaled offsets and default ARM7TDMI unaligned word rotation
+  - immediate-offset halfword stores preserving CPSR flags
+  - SP-relative word loads using the stack pointer base
+  - SP-relative word stores preserving CPSR flags
+- Updated the non-matching opcode tests now that formerly unimplemented Thumb load/store encodings are supported.
+
+Workspace note:
+- The workspace already contained uncommitted ARM interpreter cleanup from the previous session log at `session_logs/2026-03-14-07-42-56.txt.txt`.
+- I kept those changes because they match the recorded prior session intent, do not conflict with this Thumb load/store work, and still pass workspace verification together.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The ARM7TDMI crate now covers the full immediate-addressed Thumb single-transfer slice that was still missing after the previous session.
+- Thumb code can now perform immediate-offset word, byte, and halfword transfers as well as SP-relative word loads/stores using ARM7TDMI-specific memory behavior.
+- This removes a concrete bring-up gap before moving on to the next Thumb-side execution formats.
+
+Next follow-up:
+- The next likely EXECUTION task is the next Thumb CPU slice adjacent to these memory forms, especially Thumb address-generation and stack/multiple-transfer behavior (`ADD Rd, PC/SP, #imm`, `PUSH`/`POP`, `LDMIA`/`STMIA`) before shifting attention upward into GBA memory or machine composition.

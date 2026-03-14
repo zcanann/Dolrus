@@ -134,7 +134,6 @@ fn execute_arm_multiply(
     register_file.write_register(destination_register_index, result_value)?;
     Ok(ArmMultiplyExecutionOutcome::RegisterWrite {
         register_index: destination_register_index,
-        value: result_value,
     })
 }
 
@@ -166,7 +165,6 @@ fn execute_arm_multiply_accumulate(
     register_file.write_register(destination_register_index, result_value)?;
     Ok(ArmMultiplyExecutionOutcome::RegisterWrite {
         register_index: destination_register_index,
-        value: result_value,
     })
 }
 
@@ -282,9 +280,7 @@ fn finalize_arm_long_multiply_execution(
 
     Ok(ArmMultiplyExecutionOutcome::RegisterPairWrite {
         low_register_index: low_destination_register_index,
-        low_value: low_result_value,
         high_register_index: high_destination_register_index,
-        high_value: high_result_value,
     })
 }
 
@@ -354,13 +350,7 @@ mod tests {
 
         let execution_outcome = try_execute_arm_multiply_opcode(&mut register_file, 0xE011_0392).unwrap();
 
-        assert_eq!(
-            execution_outcome,
-            Some(ArmMultiplyExecutionOutcome::RegisterWrite {
-                register_index: 1,
-                value: 0x8000_0000,
-            })
-        );
+        assert_eq!(execution_outcome, Some(ArmMultiplyExecutionOutcome::RegisterWrite { register_index: 1 }));
         assert_eq!(register_file.read_register(1).unwrap(), 0x8000_0000);
         assert!(register_file.program_status_register().negative());
         assert!(!register_file.program_status_register().zero());
@@ -377,10 +367,7 @@ mod tests {
 
         let execution_outcome = try_execute_arm_multiply_opcode(&mut register_file, 0xE024_5392).unwrap();
 
-        assert_eq!(
-            execution_outcome,
-            Some(ArmMultiplyExecutionOutcome::RegisterWrite { register_index: 4, value: 1 })
-        );
+        assert_eq!(execution_outcome, Some(ArmMultiplyExecutionOutcome::RegisterWrite { register_index: 4 }));
         assert_eq!(register_file.read_register(4).unwrap(), 1);
     }
 
@@ -400,9 +387,7 @@ mod tests {
             execution_outcome,
             Some(ArmMultiplyExecutionOutcome::RegisterPairWrite {
                 low_register_index: 4,
-                low_value: 0,
-                high_register_index: 1,
-                high_value: 2,
+                high_register_index: 1
             })
         );
         assert_eq!(register_file.read_register(4).unwrap(), 0);
@@ -427,9 +412,7 @@ mod tests {
             execution_outcome,
             Some(ArmMultiplyExecutionOutcome::RegisterPairWrite {
                 low_register_index: 4,
-                low_value: 4,
-                high_register_index: 5,
-                high_value: 0,
+                high_register_index: 5
             })
         );
         assert_eq!(register_file.read_register(4).unwrap(), 4);
@@ -448,9 +431,7 @@ mod tests {
             execution_outcome,
             Some(ArmMultiplyExecutionOutcome::RegisterPairWrite {
                 low_register_index: 4,
-                low_value: 0,
-                high_register_index: 1,
-                high_value: 0xFFFF_FFFF,
+                high_register_index: 1
             })
         );
         assert_eq!(register_file.read_register(4).unwrap(), 0);
@@ -473,9 +454,7 @@ mod tests {
             execution_outcome,
             Some(ArmMultiplyExecutionOutcome::RegisterPairWrite {
                 low_register_index: 4,
-                low_value: 1,
-                high_register_index: 5,
-                high_value: 0,
+                high_register_index: 5
             })
         );
         assert_eq!(register_file.read_register(4).unwrap(), 1);
@@ -492,13 +471,7 @@ mod tests {
 
         let execution_outcome = try_execute_arm_multiply_opcode(&mut register_file, 0xE001_039F).unwrap();
 
-        assert_eq!(
-            execution_outcome,
-            Some(ArmMultiplyExecutionOutcome::RegisterWrite {
-                register_index: 1,
-                value: 0x1000_0010,
-            })
-        );
+        assert_eq!(execution_outcome, Some(ArmMultiplyExecutionOutcome::RegisterWrite { register_index: 1 }));
         assert_eq!(register_file.read_register(1).unwrap(), 0x1000_0010);
     }
 
@@ -516,9 +489,7 @@ mod tests {
             execution_outcome,
             Some(ArmMultiplyExecutionOutcome::RegisterPairWrite {
                 low_register_index: 4,
-                low_value: 0x1000_0010,
-                high_register_index: 1,
-                high_value: 0,
+                high_register_index: 1
             })
         );
         assert_eq!(register_file.read_register(4).unwrap(), 0x1000_0010);

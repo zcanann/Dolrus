@@ -32,7 +32,6 @@ pub fn try_execute_arm_branch_opcode(
             ArmBranchExecutionOutcome::BranchTaken {
                 target_instruction_address,
                 target_execution_mode: ArmExecutionMode::Arm,
-                link_register_value: None,
             }
         }
         ArmBranchOpcode::BranchWithLink { offset_bytes } => {
@@ -45,7 +44,6 @@ pub fn try_execute_arm_branch_opcode(
             ArmBranchExecutionOutcome::BranchTaken {
                 target_instruction_address,
                 target_execution_mode: ArmExecutionMode::Arm,
-                link_register_value: Some(link_register_value),
             }
         }
         ArmBranchOpcode::BranchExchange { register_index } => {
@@ -65,7 +63,6 @@ pub fn try_execute_arm_branch_opcode(
             ArmBranchExecutionOutcome::BranchTaken {
                 target_instruction_address,
                 target_execution_mode,
-                link_register_value: None,
             }
         }
     };
@@ -126,7 +123,6 @@ mod tests {
             Some(ArmBranchExecutionOutcome::BranchTaken {
                 target_instruction_address: 0x0800_000C,
                 target_execution_mode: ArmExecutionMode::Arm,
-                link_register_value: None,
             })
         );
         assert_eq!(
@@ -151,7 +147,6 @@ mod tests {
             Some(ArmBranchExecutionOutcome::BranchTaken {
                 target_instruction_address: 0x0800_0010,
                 target_execution_mode: ArmExecutionMode::Arm,
-                link_register_value: Some(0x0800_0004),
             })
         );
         assert_eq!(register_file.read_register(ARM_LINK_REGISTER_INDEX).unwrap(), 0x0800_0004);
@@ -175,7 +170,6 @@ mod tests {
             Some(ArmBranchExecutionOutcome::BranchTaken {
                 target_instruction_address: 0x0800_0100,
                 target_execution_mode: ArmExecutionMode::Thumb,
-                link_register_value: None,
             })
         );
         assert_eq!(register_file.program_status_register().execution_mode(), ArmExecutionMode::Thumb);

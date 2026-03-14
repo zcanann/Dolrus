@@ -222,7 +222,6 @@ fn commit_thumb_high_register_result(
     register_file.write_register(destination_register_index, result_value)?;
     Ok(ThumbRegisterOperationExecutionOutcome::RegisterWrite {
         register_index: destination_register_index,
-        value: result_value,
     })
 }
 
@@ -257,7 +256,6 @@ fn write_thumb_general_register_result(
     register_file.write_register(destination_register_index, result_value)?;
     Ok(ThumbRegisterOperationExecutionOutcome::RegisterWrite {
         register_index: destination_register_index,
-        value: result_value,
     })
 }
 
@@ -306,10 +304,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(ThumbRegisterOperationExecutionOutcome::RegisterWrite {
-                register_index: 1,
-                value: 0x1234_5678,
-            })
+            Some(ThumbRegisterOperationExecutionOutcome::RegisterWrite { register_index: 1 })
         );
         assert_eq!(register_file.read_register(1).unwrap(), 0x1234_5678);
         assert!(!register_file.program_status_register().negative());
@@ -331,10 +326,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(ThumbRegisterOperationExecutionOutcome::RegisterWrite {
-                register_index: 1,
-                value: 0x8000_0000,
-            })
+            Some(ThumbRegisterOperationExecutionOutcome::RegisterWrite { register_index: 1 })
         );
         assert_eq!(register_file.read_register(1).unwrap(), 0x8000_0000);
         assert!(register_file.program_status_register().negative());
@@ -356,10 +348,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(ThumbRegisterOperationExecutionOutcome::RegisterWrite {
-                register_index: 1,
-                value: 0x7FFF_FFFF,
-            })
+            Some(ThumbRegisterOperationExecutionOutcome::RegisterWrite { register_index: 1 })
         );
         assert_eq!(register_file.read_register(1).unwrap(), 0x7FFF_FFFF);
         assert!(!register_file.program_status_register().negative());
@@ -402,10 +391,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(ThumbRegisterOperationExecutionOutcome::RegisterWrite {
-                register_index: 1,
-                value: 0x8000_0000,
-            })
+            Some(ThumbRegisterOperationExecutionOutcome::RegisterWrite { register_index: 1 })
         );
         assert_eq!(register_file.read_register(1).unwrap(), 0x8000_0000);
         assert!(register_file.program_status_register().negative());
@@ -429,7 +415,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(ThumbRegisterOperationExecutionOutcome::RegisterWrite { register_index: 8, value: 3 })
+            Some(ThumbRegisterOperationExecutionOutcome::RegisterWrite { register_index: 8 })
         );
         assert_eq!(register_file.read_register(8).unwrap(), 3);
         assert!(register_file.program_status_register().negative());
