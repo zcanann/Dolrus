@@ -1,0 +1,42 @@
+Session: 2026-03-14 14:55:07
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Extend `emulation-gba-link` with a link-owned multiplayer stepping seam so cross-machine serial countdown progress and ready-transfer completion no longer have to be coordinated manually by callers.
+
+Why this task was chosen:
+- The previous two sessions built `emulation-gba-link` topology synchronization, ready-transfer completion, and master-start propagation, but callers still had to advance every attached machine's serial countdown themselves before polling the link seam.
+- That left the multiplayer serial timing owner fragmented across callers, which is the next obvious blocker before lifting this work into broader session or interconnect orchestration.
+- A narrow link-owned stepping helper stayed within the documented `emulation-gba-link` boundary, reused existing machine-owned serial APIs, and avoided inventing new runtime or session architecture.
+
+What was changed:
+- Added a new typed step outcome at `dolrus/source/emulation/gba/emulation-gba-link/src/gba_multiplayer_link_step_outcome.rs`.
+  - It reports whether a step propagated the master's start edge and whether that same step completed a transfer.
+- Re-exported the new outcome from `dolrus/source/emulation/gba/emulation-gba-link/src/lib.rs`.
+- Extended `GbaMultiplayerLink` in `dolrus/source/emulation/gba/emulation-gba-link/src/gba_multiplayer_link.rs` with `step_transfer_cycles`.
+  - It validates the attached machine count.
+  - It propagates a newly started multiplayer master transfer to secondaries through the existing machine seam.
+  - It advances serial countdown progress across the attached machines in one place.
+  - It completes the transfer through the existing typed completion path once every machine is ready.
+- Updated `emulation-gba-link` tests to cover the new stepped flow directly instead of only manual per-machine countdown advancement.
+
+Tests added or updated:
+- Added `emulation-gba-link` coverage for:
+  - stepping a master-started transfer so secondaries are activated and all remaining cycle counts advance together,
+  - completing a multiplayer transfer across multiple stepped link ticks while reporting the new outcome fields.
+- Kept the existing propagation and completion guardrail tests in place so the lower-level seams remain covered.
+
+Deliberate scope limit:
+- I did not move this link seam into `emulation-session-*` or `emulation-interconnects-*` yet.
+- I did not add support for normal 8-bit or normal 32-bit serial coordination in `emulation-gba-link`; this remains multiplayer-only.
+- I did not wire cross-machine serial stepping into `GbaMachine::step`; the link seam still owns multiplayer countdown coordination.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-link` now owns the full multiplayer transfer progression loop at the current GBA-only boundary: topology sync, master-start propagation, countdown stepping, and typed completion.
+- Future callers no longer need to manually advance each attached machine's serial countdown before asking the link seam to finish a transfer.
+- The next likely execution task is to lift this proven multiplayer stepping seam into a higher-level attachment owner once a concrete `emulation-session-*` or interconnect caller needs it, rather than pushing more coordination back into single-machine serial code.

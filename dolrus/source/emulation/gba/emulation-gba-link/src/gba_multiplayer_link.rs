@@ -2,6 +2,8 @@ use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachine;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 
+use crate::GbaMultiplayerLinkStepOutcome;
+
 const GBA_MULTIPLAYER_MAX_MACHINE_COUNT: usize = 4;
 const GBA_MULTIPLAYER_EMPTY_SLOT_VALUE: u16 = 0xFFFF;
 
@@ -42,6 +44,31 @@ impl GbaMultiplayerLink {
         }
 
         Ok(true)
+    }
+
+    pub fn step_transfer_cycles(
+        &self,
+        machines: &mut [&mut GbaMachine],
+        elapsed_cycles: u32,
+    ) -> Result<GbaMultiplayerLinkStepOutcome, DolrusError> {
+        validate_machine_count(machines.len())?;
+
+        let mut step_outcome = GbaMultiplayerLinkStepOutcome::default();
+        if self.propagate_master_transfer_start(machines)? {
+            step_outcome.record_propagated_master_transfer_start();
+        }
+
+        if elapsed_cycles != 0 {
+            for machine in machines.iter_mut() {
+                machine.advance_serial_transfer_cycles(elapsed_cycles);
+            }
+        }
+
+        if self.complete_ready_transfer(machines)? {
+            step_outcome.record_completed_transfer();
+        }
+
+        Ok(step_outcome)
     }
 
     pub fn propagate_master_transfer_start(

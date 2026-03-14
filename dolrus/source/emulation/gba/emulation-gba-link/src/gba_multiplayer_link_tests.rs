@@ -69,7 +69,7 @@ fn waits_until_every_attached_machine_is_ready_before_completing_a_transfer() {
 }
 
 #[test]
-fn completes_ready_multiplayer_transfers_across_attached_machines() {
+fn step_transfer_cycles_propagates_master_start_and_advances_all_attached_machines() {
     let link = GbaMultiplayerLink::new();
     let mut machine_0 = GbaMachine::new().unwrap();
     let mut machine_1 = GbaMachine::new().unwrap();
@@ -80,20 +80,49 @@ fn completes_ready_multiplayer_transfers_across_attached_machines() {
     configure_multiplayer_port(&mut machine_0, 0x1111, 0x2082);
     configure_multiplayer_port(&mut machine_1, 0x2222, 0x2002);
     configure_multiplayer_port(&mut machine_2, 0x3333, 0x2002);
-    assert!(
-        link.propagate_master_transfer_start(&mut [&mut machine_0, &mut machine_1, &mut machine_2])
-            .unwrap()
-    );
 
     let total_cycle_count = active_multiplayer_cycle_count(&machine_0);
-    assert!(machine_0.advance_serial_transfer_cycles(total_cycle_count));
-    assert!(machine_1.advance_serial_transfer_cycles(total_cycle_count));
-    assert!(machine_2.advance_serial_transfer_cycles(total_cycle_count));
+    let step_outcome = link
+        .step_transfer_cycles(&mut [&mut machine_0, &mut machine_1, &mut machine_2], 1)
+        .unwrap();
 
-    assert!(
-        link.complete_ready_transfer(&mut [&mut machine_0, &mut machine_1, &mut machine_2])
-            .unwrap()
-    );
+    assert!(step_outcome.propagated_master_transfer_start());
+    assert!(!step_outcome.completed_transfer());
+    assert_eq!(active_multiplayer_remaining_cycle_count(&machine_0), total_cycle_count - 1);
+    assert_eq!(active_multiplayer_remaining_cycle_count(&machine_1), total_cycle_count - 1);
+    assert_eq!(active_multiplayer_remaining_cycle_count(&machine_2), total_cycle_count - 1);
+}
+
+#[test]
+fn step_transfer_cycles_completes_ready_multiplayer_transfers_across_attached_machines() {
+    let link = GbaMultiplayerLink::new();
+    let mut machine_0 = GbaMachine::new().unwrap();
+    let mut machine_1 = GbaMachine::new().unwrap();
+    let mut machine_2 = GbaMachine::new().unwrap();
+
+    link.synchronize_attached_machines(&mut [&mut machine_0, &mut machine_1, &mut machine_2])
+        .unwrap();
+    configure_multiplayer_port(&mut machine_0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut machine_1, 0x2222, 0x2002);
+    configure_multiplayer_port(&mut machine_2, 0x3333, 0x2002);
+
+    let total_cycle_count = active_multiplayer_cycle_count(&machine_0);
+    let in_progress_step = link
+        .step_transfer_cycles(&mut [&mut machine_0, &mut machine_1, &mut machine_2], total_cycle_count - 1)
+        .unwrap();
+
+    assert!(in_progress_step.propagated_master_transfer_start());
+    assert!(!in_progress_step.completed_transfer());
+    assert_eq!(active_multiplayer_remaining_cycle_count(&machine_0), 1);
+    assert_eq!(active_multiplayer_remaining_cycle_count(&machine_1), 1);
+    assert_eq!(active_multiplayer_remaining_cycle_count(&machine_2), 1);
+
+    let completed_step = link
+        .step_transfer_cycles(&mut [&mut machine_0, &mut machine_1, &mut machine_2], 1)
+        .unwrap();
+
+    assert!(!completed_step.propagated_master_transfer_start());
+    assert!(completed_step.completed_transfer());
 
     let state_0 = machine_0.serial_port_state().unwrap();
     let state_1 = machine_1.serial_port_state().unwrap();
@@ -212,6 +241,15 @@ fn configure_multiplayer_port(
 fn active_multiplayer_cycle_count(machine: &GbaMachine) -> u32 {
     match machine.active_serial_transfer().unwrap().unwrap() {
         GbaSerialTransferRequest::Multiplayer { total_cycle_count, .. } => total_cycle_count,
+        GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
+            panic!("expected an active multiplayer transfer")
+        }
+    }
+}
+
+fn active_multiplayer_remaining_cycle_count(machine: &GbaMachine) -> u32 {
+    match machine.active_serial_transfer().unwrap().unwrap() {
+        GbaSerialTransferRequest::Multiplayer { remaining_cycle_count, .. } => remaining_cycle_count,
         GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
             panic!("expected an active multiplayer transfer")
         }
