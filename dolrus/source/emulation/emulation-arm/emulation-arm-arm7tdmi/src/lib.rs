@@ -1,3 +1,6 @@
+mod arm7tdmi_arm_block_data_transfer_execution;
+mod arm7tdmi_arm_block_data_transfer_execution_outcome;
+mod arm7tdmi_arm_block_data_transfer_opcode;
 mod arm7tdmi_arm_halfword_signed_data_transfer_execution;
 mod arm7tdmi_arm_halfword_signed_data_transfer_opcode;
 mod arm7tdmi_arm_load_store_execution_outcome;
@@ -8,6 +11,10 @@ mod arm7tdmi_default_memory_access;
 mod arm7tdmi_memory;
 mod arm7tdmi_memory_access_width;
 
+pub use arm7tdmi_arm_block_data_transfer_execution::try_execute_arm7tdmi_arm_block_data_transfer_opcode;
+pub use arm7tdmi_arm_block_data_transfer_execution_outcome::{
+    Arm7tdmiArmBlockDataTransferBaseWriteback, Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmBlockDataTransferProgramCounterLoad,
+};
 pub use arm7tdmi_arm_halfword_signed_data_transfer_execution::try_execute_arm7tdmi_arm_halfword_signed_data_transfer_opcode;
 pub use arm7tdmi_arm_load_store_execution_outcome::Arm7tdmiArmLoadStoreExecutionOutcome;
 pub use arm7tdmi_arm_single_data_transfer_execution::try_execute_arm7tdmi_arm_single_data_transfer_opcode;

@@ -1,0 +1,53 @@
+Session: 2026-03-14 06:58:15
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Continue ARM7TDMI bring-up by adding ARM block data transfer execution (`LDM` / `STM`) on top of the existing `Arm7tdmiMemory` seam.
+
+Why this task was chosen:
+- `docs/architecture/gba-porting-order.md` still places `emulation-arm-arm7tdmi` ahead of GBA memory/MMIO crates, so the next useful work remains CPU execution slices that consume the new ARM7TDMI memory contract.
+- The most recent session log explicitly identified ARM block data transfer as the next high-leverage follow-on after mode-2 and mode-3 load/store support.
+- This work broadens ARM7TDMI memory-heavy execution without forcing GBA bus/MMIO architecture decisions early, which stays aligned with `docs/architecture/dependency-rules.md`.
+- I cross-checked local mGBA source in `mgba/src/arm/isa-arm.c` and `mgba/src/gba/memory.c` for block-transfer register ordering, writeback behavior, empty-register-list handling, and `^` bank-switch semantics before porting behavior.
+
+What was changed:
+- Added ARM block data transfer decode in `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_block_data_transfer_opcode.rs`.
+- Added ARM block data transfer execution in `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_block_data_transfer_execution.rs`.
+- Added explicit block transfer execution outcomes in `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_block_data_transfer_execution_outcome.rs`.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs` exports for the new decode/execution path.
+- Supported:
+  - `LDM`
+  - `STM`
+  - increment/decrement and before/after addressing modes
+  - aligned word accesses while preserving misaligned base writeback values
+  - empty register-list behavior (`PC` transfer/store and `+64` writeback)
+  - `LDM` writeback suppression when the base register is in the register list
+  - `STM` writeback even when the base register is in the register list
+  - `PC + 4` store semantics through the existing ARM7TDMI store-value helper
+  - `^` user/System bank transfers for non-`PC` block transfers
+  - `SPSR` restore for `LDM^` program-counter transfers
+  - condition gating
+  - ARM-state-only execution checks
+
+Tests added or expanded:
+- Decode coverage for load/store block transfer encodings, including `^` forms and empty register lists.
+- Execution coverage for:
+  - condition-failed behavior
+  - increment-after loads with base-in-list writeback suppression
+  - decrement-before stores and writeback ordering
+  - aligned block-transfer addresses with misaligned-base writeback preservation
+  - empty-register-list `STM` / `LDM`
+  - System/user bank sourcing for `STM^`
+  - System/user bank loads and writeback placement for `LDM^` without `PC`
+  - `SPSR` restore and Thumb-target `PC` handling for `LDM^` with `PC`
+  - Thumb-state rejection
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The ARM7TDMI crate now covers ARM block data transfer on the same memory seam already used by the single-data and halfword/signed transfer slices.
+- The ARM7TDMI bring-up now includes the mGBA-visible block-transfer quirks that future GBA memory implementations need to satisfy, especially `^` bank switching and empty-register-list behavior.
+- The next concrete task should likely be the first Thumb execution slice in the ARM path, since `BX` and `LDM^` can already switch into Thumb state but the core still has no Thumb decode/execute coverage.
