@@ -1,4 +1,4 @@
-use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferRequest};
+use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
 use crate::GbaLinkedSession;
@@ -424,6 +424,35 @@ fn step_rejects_cleared_linked_transfers_before_the_session_owner_completes_them
         step_error.message(),
         "gba linked session observed only 1 of 2 attached machines still reporting an in-flight Normal8 transfer before the session owner completed it"
     );
+}
+
+#[test]
+fn step_rejects_unsupported_joybus_activity_before_machine_state_advances() {
+    let session_id = SessionId(35);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_transmit_data(0x1122_3344)
+        .unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+    let joybus_state = session.machine(0).unwrap().serial_port_state().unwrap();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session cannot coordinate unsupported JoyBus serial activity on machine 0"
+    );
+    assert_eq!(joybus_state.mode(), GbaSerialMode::JoyBus);
+    assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
+    assert!(joybus_state.joybus_activity_pending());
+    assert_eq!(joybus_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::JoyBus));
 }
 
 fn configure_multiplayer_port(

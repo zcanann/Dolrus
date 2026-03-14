@@ -1,8 +1,15 @@
-use crate::{GbaSerialMode, GbaSerialTransferRequest};
+use crate::{GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
+
+const GBA_JOYBUS_CONTROL_ACTIVITY_MASK: u16 = 0x0007;
+const GBA_JOYBUS_STATUS_ACTIVITY_MASK: u16 = 0x000A;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaSerialPortState {
     connected_device_count: u8,
+    joybus_control: u16,
+    joybus_receive_data: u32,
+    joybus_status: u16,
+    joybus_transmit_data: u32,
     mode: GbaSerialMode,
     multiplayer_device_id: u8,
     multiplayer_ready: bool,
@@ -17,6 +24,10 @@ pub struct GbaSerialPortState {
 impl GbaSerialPortState {
     pub(crate) const fn new(
         connected_device_count: u8,
+        joybus_control: u16,
+        joybus_receive_data: u32,
+        joybus_status: u16,
+        joybus_transmit_data: u32,
         mode: GbaSerialMode,
         multiplayer_device_id: u8,
         multiplayer_ready: bool,
@@ -29,6 +40,10 @@ impl GbaSerialPortState {
     ) -> Self {
         Self {
             connected_device_count,
+            joybus_control,
+            joybus_receive_data,
+            joybus_status,
+            joybus_transmit_data,
             mode,
             multiplayer_device_id,
             multiplayer_ready,
@@ -43,6 +58,22 @@ impl GbaSerialPortState {
 
     pub const fn connected_device_count(&self) -> u8 {
         self.connected_device_count
+    }
+
+    pub const fn joybus_control(&self) -> u16 {
+        self.joybus_control
+    }
+
+    pub const fn joybus_receive_data(&self) -> u32 {
+        self.joybus_receive_data
+    }
+
+    pub const fn joybus_status(&self) -> u16 {
+        self.joybus_status
+    }
+
+    pub const fn joybus_transmit_data(&self) -> u32 {
+        self.joybus_transmit_data
     }
 
     pub const fn mode(&self) -> GbaSerialMode {
@@ -87,6 +118,19 @@ impl GbaSerialPortState {
 
     pub const fn transfer_cycle_count(&self) -> Option<u32> {
         self.transfer_cycle_count
+    }
+
+    pub const fn joybus_activity_pending(&self) -> bool {
+        matches!(self.mode, GbaSerialMode::JoyBus)
+            && ((self.joybus_control & GBA_JOYBUS_CONTROL_ACTIVITY_MASK) != 0 || (self.joybus_status & GBA_JOYBUS_STATUS_ACTIVITY_MASK) != 0)
+    }
+
+    pub const fn unsupported_activity(&self) -> Option<GbaSerialUnsupportedActivity> {
+        if self.joybus_activity_pending() {
+            return Some(GbaSerialUnsupportedActivity::JoyBus);
+        }
+
+        None
     }
 
     pub fn active_transfer(&self) -> Option<GbaSerialTransferRequest> {

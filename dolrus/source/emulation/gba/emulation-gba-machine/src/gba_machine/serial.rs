@@ -112,6 +112,33 @@ impl GbaMachine {
             .with_io_register_bank_mut(|register_bank| serial_controller.write_serial_control(register_bank, serial_control_value))
     }
 
+    pub fn write_serial_joybus_control(
+        &mut self,
+        joybus_control_value: u16,
+    ) -> Result<u16, DolrusError> {
+        let serial_controller = &self.serial_controller;
+        self.memory_map
+            .with_io_register_bank_mut(|register_bank| serial_controller.write_joybus_control(register_bank, joybus_control_value))
+    }
+
+    pub fn write_serial_joybus_status(
+        &mut self,
+        joybus_status_value: u16,
+    ) -> Result<u16, DolrusError> {
+        let serial_controller = &self.serial_controller;
+        self.memory_map
+            .with_io_register_bank_mut(|register_bank| serial_controller.write_joybus_status(register_bank, joybus_status_value))
+    }
+
+    pub fn write_serial_joybus_transmit_data(
+        &mut self,
+        transmit_value: u32,
+    ) -> Result<u32, DolrusError> {
+        let serial_controller = &self.serial_controller;
+        self.memory_map
+            .with_io_register_bank_mut(|register_bank| serial_controller.write_joybus_transmit_data(register_bank, transmit_value))
+    }
+
     pub fn write_serial_mode_control(
         &mut self,
         mode_control_value: u16,

@@ -87,6 +87,7 @@ impl GbaLinkedSession {
     ) -> Result<GbaLinkedSessionStepOutcome, DolrusError> {
         let serial_port_states = self.collect_serial_port_states()?;
         self.validate_tracked_inflight_transfer_state(&serial_port_states)?;
+        self.validate_unsupported_serial_activity(&serial_port_states)?;
         self.synchronize_serial_mode_compatibility(&serial_port_states)?;
         let serial_step_plan = self.prepare_serial_step(&serial_port_states)?;
         let machine_step_outcomes = self
@@ -173,6 +174,24 @@ impl GbaLinkedSession {
             serial_port_states.len(),
             tracked_inflight_transfer_mode
         )))
+    }
+
+    fn validate_unsupported_serial_activity(
+        &self,
+        serial_port_states: &[GbaSerialPortState],
+    ) -> Result<(), DolrusError> {
+        for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
+            let Some(unsupported_activity) = serial_port_state.unsupported_activity() else {
+                continue;
+            };
+
+            return Err(DolrusError::new(format!(
+                "gba linked session cannot coordinate unsupported {:?} serial activity on machine {machine_index}",
+                unsupported_activity.mode()
+            )));
+        }
+
+        Ok(())
     }
 
     fn synchronize_serial_mode_compatibility(

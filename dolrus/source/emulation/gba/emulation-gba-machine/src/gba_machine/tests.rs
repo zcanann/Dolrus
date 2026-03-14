@@ -6,7 +6,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET,
     GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET,
 };
-use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest};
+use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_gba_timers::GbaTimerId;
 
 use super::GbaMachine;
@@ -144,6 +144,26 @@ fn machine_serial_control_writes_update_mode_and_transfer_timing() {
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn machine_joybus_writes_are_reported_through_serial_port_state() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0xC000).unwrap();
+    assert_eq!(machine.write_serial_joybus_control(0x0040).unwrap(), 0x0040);
+    assert_eq!(machine.write_serial_joybus_status(0x0030).unwrap(), 0x0030);
+    assert_eq!(machine.write_serial_joybus_transmit_data(0x1122_3344).unwrap(), 0x1122_3344);
+
+    let serial_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::JoyBus);
+    assert_eq!(serial_port_state.joybus_control(), 0x0040);
+    assert_eq!(serial_port_state.joybus_status(), 0x0038);
+    assert_eq!(serial_port_state.joybus_transmit_data(), 0x1122_3344);
+    assert_eq!(serial_port_state.joybus_receive_data(), 0);
+    assert!(serial_port_state.joybus_activity_pending());
+    assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::JoyBus));
 }
 
 #[test]

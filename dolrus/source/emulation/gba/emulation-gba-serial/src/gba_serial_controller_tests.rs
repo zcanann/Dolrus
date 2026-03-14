@@ -1,10 +1,14 @@
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
-    GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMLT_SEND_OFFSET,
-    GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
+    GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET,
+    GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMLT_SEND_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET,
+    GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
 };
 
-use crate::{GbaSerialControl, GbaSerialController, GbaSerialMode, GbaSerialMultiplayerBaudRate, GbaSerialTransferCompletion, GbaSerialTransferRequest};
+use crate::{
+    GbaSerialControl, GbaSerialController, GbaSerialMode, GbaSerialMultiplayerBaudRate, GbaSerialTransferCompletion, GbaSerialTransferRequest,
+    GbaSerialUnsupportedActivity,
+};
 
 #[test]
 fn decodes_serial_modes_from_siocnt_and_rcnt() {
@@ -84,6 +88,58 @@ fn writes_multiplayer_serial_control_and_updates_rcnt_lines() {
     assert!(!serial_port_state.transfer_in_progress());
     assert_eq!(serial_port_state.remaining_transfer_cycle_count(), None);
     assert_eq!(serial_port_state.transfer_cycle_count(), Some(94_884));
+}
+
+#[test]
+fn writes_joybus_registers_with_mgba_compatible_masking_rules() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0xC000)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_JOYCNT_OFFSET), 0x0047)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET), 0x003A)
+        .unwrap();
+
+    let stored_joybus_control = serial_controller
+        .write_joybus_control(&mut register_bank, 0x0003)
+        .unwrap();
+    let stored_joybus_status = serial_controller
+        .write_joybus_status(&mut register_bank, 0x0010)
+        .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(stored_joybus_control, 0x0004);
+    assert_eq!(stored_joybus_status, 0x001A);
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::JoyBus);
+    assert_eq!(serial_port_state.joybus_control(), 0x0004);
+    assert_eq!(serial_port_state.joybus_status(), 0x001A);
+}
+
+#[test]
+fn joybus_transmit_writes_mark_unsupported_activity_pending() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0xC000)
+        .unwrap();
+
+    assert_eq!(
+        serial_controller
+            .write_joybus_transmit_data(&mut register_bank, 0x1122_3344)
+            .unwrap(),
+        0x1122_3344
+    );
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::JoyBus);
+    assert_eq!(serial_port_state.joybus_transmit_data(), 0x1122_3344);
+    assert_eq!(serial_port_state.joybus_status(), 0x0008);
+    assert!(serial_port_state.joybus_activity_pending());
+    assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::JoyBus));
 }
 
 #[test]

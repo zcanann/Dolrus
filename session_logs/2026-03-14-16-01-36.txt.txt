@@ -1,0 +1,49 @@
+Session: 2026-03-14 16:01:36
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, the local mGBA reference, and current repo state.
+- Add the next lower GBA serial seam that makes unsupported attached-session JoyBus activity explicit, then use that seam for a session-layer exclusion instead of leaving the state implicit in raw IO bytes.
+
+Why this task was chosen:
+- The most recent execution log explicitly called out a blocker: attached-session exclusion for unsupported serial modes needed lower serial modeling first, otherwise the session layer would have to invent unsupported transfer architecture.
+- After checking the local mGBA reference in `mgba/src/gba/sio.c`, `mgba/src/gba/io.c`, `mgba/src/gba/sio/lockstep.c`, and `mgba/src/gba/sio/dolphin.c`, JoyBus had the clearest concrete lower seam:
+  - mGBA already exposes JoyBus-visible state through `JOYCNT`, `JOYSTAT`, and `JOY_TRANS_*`,
+  - JoyBus transmit writes mark pending activity through `JOYSTAT_TRANS`,
+  - the lockstep/session owner can then reject unsupported activity without pretending to emulate the protocol itself.
+- UART and GPIO still do not have enough modeled state in Dolrus to support the same exclusion honestly, so the smallest enabling task was JoyBus-specific rather than a broad unsupported-mode abstraction.
+
+What was changed:
+- Extended `emulation-gba-serial` with JoyBus-facing state and write helpers.
+  - `GbaSerialController` now snapshots `JOYCNT`, `JOYSTAT`, `JOY_RECV_*`, and `JOY_TRANS_*` into `GbaSerialPortState`.
+  - Added `write_joybus_control`, `write_joybus_status`, and `write_joybus_transmit_data`.
+  - These follow the mGBA write semantics for JoyBus control/status masking and set the transmit-pending status bit when JoyBus transmit data is written.
+- Added an explicit lower seam for unsupported session-owned serial activity.
+  - Added `GbaSerialUnsupportedActivity`.
+  - `GbaSerialPortState` now exposes JoyBus register getters, `joybus_activity_pending()`, and `unsupported_activity()`.
+- Surfaced the JoyBus seam through `GbaMachine`.
+  - Added `write_serial_joybus_control`, `write_serial_joybus_status`, and `write_serial_joybus_transmit_data`.
+- Tightened the attached-session owner to reject explicit unsupported JoyBus activity.
+  - `GbaLinkedSession::step` now validates `unsupported_activity()` before coordinating linked serial work.
+  - If an attached machine reports active JoyBus state, the session returns a first-class error instead of silently proceeding.
+
+Tests added or updated:
+- Added serial-controller coverage for:
+  - mGBA-compatible JoyBus control/status masking,
+  - JoyBus transmit writes surfacing unsupported activity through `GbaSerialPortState`.
+- Added a machine-level test proving JoyBus writes are visible through the machine serial seam.
+- Added a linked-session test proving the session rejects active JoyBus activity before attempting serial coordination.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Unsupported attached-session JoyBus activity is now explicit in the lower serial state instead of being hidden in raw registers.
+- The session owner can reject active JoyBus traffic honestly at the `emulation-session-orchestrator` boundary without inventing JoyBus protocol emulation.
+- I did not add an ADR. This was a concrete behavior port and seam exposure, not a new architecture decision.
+
+Next likely task:
+- Continue the same lower-to-upper path for the remaining unsupported serial modes:
+  - either add the next explicit UART/GPIO activity seam needed for session-owned exclusion,
+  - or port the next JoyBus receive/ack state transition so unsupported JoyBus activity is represented beyond transmit-pending writes alone.

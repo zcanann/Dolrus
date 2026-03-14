@@ -5,6 +5,7 @@ mod gba_serial_multiplayer_baud_rate;
 mod gba_serial_port_state;
 mod gba_serial_step_outcome;
 mod gba_serial_transfer;
+mod gba_serial_unsupported_activity;
 
 #[cfg(test)]
 mod gba_serial_controller_tests;
@@ -16,3 +17,4 @@ pub(crate) use gba_serial_multiplayer_baud_rate::GbaSerialMultiplayerBaudRate;
 pub use gba_serial_port_state::GbaSerialPortState;
 pub use gba_serial_step_outcome::GbaSerialStepOutcome;
 pub use gba_serial_transfer::{GbaSerialTransferCompletion, GbaSerialTransferRequest};
+pub use gba_serial_unsupported_activity::GbaSerialUnsupportedActivity;

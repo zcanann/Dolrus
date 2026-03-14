@@ -1,14 +1,20 @@
 use common_errors::DolrusError;
 use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
 use emulation_gba_io::{
-    GBA_IO_REGISTER_SIODATA8_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMLT_SEND_OFFSET,
-    GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
+    GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET,
+    GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_SIODATA8_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET,
+    GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMLT_SEND_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET,
+    GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
 };
 
 use crate::{GbaSerialControl, GbaSerialMode, GbaSerialPortState, GbaSerialStepOutcome, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 
 const GBA_SERIAL_CLOCK_SIGNAL_MASK: u16 = 0x0001;
 const GBA_SERIAL_INPUT_SIGNAL_MASK: u16 = 0x0004;
+const GBA_JOYBUS_CONTROL_ACTIVITY_MASK: u16 = 0x0007;
+const GBA_JOYBUS_CONTROL_IRQ_ENABLE_MASK: u16 = 0x0040;
+const GBA_JOYBUS_STATUS_TRANSFER_PENDING_MASK: u16 = 0x0008;
+const GBA_JOYBUS_STATUS_WRITABLE_MASK: u16 = 0x0030;
 const GBA_SERIAL_MAX_CONNECTED_DEVICE_COUNT: u8 = 3;
 const GBA_SERIAL_MULTIPLAYER_STATUS_PRESERVE_MASK: u16 = 0x00FC;
 
@@ -45,6 +51,10 @@ impl GbaSerialController {
         register_bank: &GbaIoRegisterBank,
     ) -> Result<GbaSerialPortState, DolrusError> {
         let serial_control = GbaSerialControl::new(register_bank.serial_control());
+        let joybus_control = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYCNT_OFFSET))?;
+        let joybus_receive_data = read_serial_word(register_bank, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_RECV_HI_OFFSET)?;
+        let joybus_status = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))?;
+        let joybus_transmit_data = read_serial_word(register_bank, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET)?;
         let multiplayer_receive_data = [
             register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI0_OFFSET))?,
             register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI1_OFFSET))?,
@@ -58,6 +68,10 @@ impl GbaSerialController {
 
         Ok(GbaSerialPortState::new(
             self.connected_device_count,
+            joybus_control,
+            joybus_receive_data,
+            joybus_status,
+            joybus_transmit_data,
             self.current_mode,
             self.multiplayer_device_id,
             serial_control.multiplayer_ready(),
@@ -289,6 +303,64 @@ impl GbaSerialController {
             GbaSerialTransferCompletion::Normal8 { received_value } => self.finish_normal_8_transfer(register_bank, received_value),
             GbaSerialTransferCompletion::Normal32 { received_value } => self.finish_normal_32_transfer(register_bank, received_value),
         }
+    }
+
+    pub fn write_joybus_control(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        value: u16,
+    ) -> Result<u16, DolrusError> {
+        if self.current_mode != GbaSerialMode::JoyBus {
+            return Err(DolrusError::new(format!(
+                "gba serial joybus control writes require JoyBus mode, but current mode is {:?}",
+                self.current_mode
+            )));
+        }
+
+        let current_joybus_control = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYCNT_OFFSET))?;
+        let next_joybus_control = (value & GBA_JOYBUS_CONTROL_IRQ_ENABLE_MASK)
+            | (current_joybus_control & !(value & GBA_JOYBUS_CONTROL_ACTIVITY_MASK) & !GBA_JOYBUS_CONTROL_IRQ_ENABLE_MASK);
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_JOYCNT_OFFSET), next_joybus_control)?;
+        register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYCNT_OFFSET))
+    }
+
+    pub fn write_joybus_status(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        value: u16,
+    ) -> Result<u16, DolrusError> {
+        if self.current_mode != GbaSerialMode::JoyBus {
+            return Err(DolrusError::new(format!(
+                "gba serial joybus status writes require JoyBus mode, but current mode is {:?}",
+                self.current_mode
+            )));
+        }
+
+        let current_joybus_status = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))?;
+        let next_joybus_status = (value & GBA_JOYBUS_STATUS_WRITABLE_MASK) | (current_joybus_status & !GBA_JOYBUS_STATUS_WRITABLE_MASK);
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET), next_joybus_status)?;
+        register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))
+    }
+
+    pub fn write_joybus_transmit_data(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        value: u32,
+    ) -> Result<u32, DolrusError> {
+        if self.current_mode != GbaSerialMode::JoyBus {
+            return Err(DolrusError::new(format!(
+                "gba serial joybus transmit writes require JoyBus mode, but current mode is {:?}",
+                self.current_mode
+            )));
+        }
+
+        let current_joybus_status = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))?;
+        register_bank.write_halfword(
+            u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET),
+            current_joybus_status | GBA_JOYBUS_STATUS_TRANSFER_PENDING_MASK,
+        )?;
+        write_serial_word(register_bank, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, value)?;
+        read_serial_word(register_bank, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET)
     }
 
     pub fn write_multiplayer_send_data(
