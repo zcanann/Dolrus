@@ -107,6 +107,16 @@ name = "emulation-common-serialization"
 version = "0.1.0"
 
 [[package]]
+name = "emulation-gba-interrupts"
+version = "0.1.0"
+dependencies = [
+ "common-errors",
+ "emulation-arm-core",
+ "emulation-arm-interpreter",
+ "emulation-gba-io",
+]
+
+[[package]]
 name = "emulation-gba-io"
 version = "0.1.0"
 dependencies = [

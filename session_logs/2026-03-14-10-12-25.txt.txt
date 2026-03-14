@@ -1,0 +1,52 @@
+Session: 2026-03-14 10:12:25
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two recent session logs.
+- Add the first `emulation-gba-interrupts` slice so the new GBA MMIO register bank can drive typed IRQ behavior and ARM7TDMI exception entry instead of leaving `IE`/`IF`/`IME` as inert storage.
+
+Why this task was chosen:
+- `docs/architecture/gba-porting-order.md` places `emulation-gba-interrupts` immediately after the newly landed `emulation-gba-io` slice.
+- The new `GbaIoRegisterBank` already exposed the core interrupt registers, so the next smallest enabling step was to turn those registers into an interrupt boundary that future timers, input, serial, DMA, and PPU code can call.
+- This stays inside the current milestone and inside the emulation layer: it does not invent machine glue or runtime tooling, and it uses the existing ARM exception entry code rather than duplicating CPU behavior in a GBA crate.
+
+What was changed:
+- Added a new crate at `dolrus/source/emulation/gba/emulation-gba-interrupts`.
+- Updated `dolrus/Cargo.toml` and `dolrus/Cargo.lock` so the new crate is part of the Rust workspace.
+- Added `GbaInterruptKind` with the canonical GBA `IE`/`IF` bit layout for:
+  - VBlank, HBlank, VCounter,
+  - Timer0-3,
+  - Serial,
+  - DMA0-3,
+  - Keypad,
+  - Game Pak.
+- Added typed interrupt helpers that operate on `GbaIoRegisterBank`:
+  - `request_interrupt` to raise a specific source into `IF`,
+  - `enabled_pending_interrupts` and `has_enabled_pending_interrupts` to compute `IE & IF`,
+  - `should_service_pending_interrupt_request` to apply `IME`, `IE`, `IF`, and CPSR IRQ-mask gating,
+  - `service_pending_interrupt_request` to enter the ARM IRQ vector through `emulation-arm-interpreter::enter_exception`.
+- Locked in focused tests for:
+  - interrupt bit mapping,
+  - IF bit raising,
+  - `IE & IF` masking,
+  - service gating through `IME` and CPSR IRQ-disable,
+  - ARM IRQ exception entry without clearing `IF`,
+  - no CPU mutation when an interrupt is pending but not serviceable.
+
+Deliberate scope limit:
+- I did not add the mGBA-style IRQ delivery delay or scheduler event plumbing yet.
+- That timing behavior belongs in a later machine/timing integration step once there is a concrete scheduler consumer instead of putting half-finished event ownership into the interrupts crate.
+- This slice focuses on the typed interrupt surface and CPU-facing exception bridge that later timed delivery can call.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a dedicated GBA interrupts crate instead of leaving `IE`/`IF`/`IME` as raw register storage.
+- Future GBA subsystems can raise typed interrupts without hard-coding bit positions or duplicating IRQ gating rules.
+- The ARM7TDMI side already has a concrete IRQ-entry hook for future machine stepping work.
+- No ADR was needed because this followed the documented GBA bring-up order and existing emulation-layer boundaries.
+
+Next follow-up:
+- The next likely EXECUTION task is the first `emulation-gba-timers` slice that models timer counters/control and raises `Timer0-3` interrupts through `emulation-gba-interrupts`.
