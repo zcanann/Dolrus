@@ -182,6 +182,7 @@ dependencies = [
  "emulation-gba-io",
  "emulation-gba-memory",
  "emulation-gba-ppu",
+ "emulation-gba-serial",
  "emulation-gba-timers",
 ]
 

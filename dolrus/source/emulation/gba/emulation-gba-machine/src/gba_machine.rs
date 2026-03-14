@@ -3,6 +3,7 @@ mod dma_destination_store;
 mod dma_registers;
 mod dma_service;
 mod keypad;
+mod serial;
 mod step;
 
 #[cfg(test)]
@@ -14,6 +15,7 @@ use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
 use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_ppu::GbaPpuController;
+use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
 #[derive(Debug)]
@@ -24,6 +26,7 @@ pub struct GbaMachine {
     input_controller: GbaInputController,
     memory_map: GbaMemoryMap,
     ppu_controller: GbaPpuController,
+    serial_controller: GbaSerialController,
     timer_controller: GbaTimerController,
 }
 
@@ -36,6 +39,7 @@ impl GbaMachine {
             input_controller: GbaInputController::new(),
             memory_map: GbaMemoryMap::new()?,
             ppu_controller: GbaPpuController::new(),
+            serial_controller: GbaSerialController::new(),
             timer_controller: GbaTimerController::new(),
         })
     }

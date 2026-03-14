@@ -2,6 +2,11 @@ use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_input::{GBA_KEY_MASK, GbaKey};
 use emulation_gba_interrupts::GbaInterruptKind;
+use emulation_gba_io::{
+    GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET,
+    GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET,
+};
+use emulation_gba_serial::GbaSerialMode;
 use emulation_gba_timers::GbaTimerId;
 
 use super::GbaMachine;
@@ -84,6 +89,92 @@ fn machine_press_key_requests_keypad_irqs_when_selected_keys_match() {
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn machine_serial_control_writes_update_mode_and_transfer_timing() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.set_serial_multiplayer_device_id(2).unwrap(), 2);
+    machine.set_serial_connected_device_count(2).unwrap();
+    assert_eq!(machine.write_serial_control(0x2000).unwrap(), 0x202C);
+
+    assert_eq!(machine.serial_mode(), GbaSerialMode::Multiplayer);
+    assert_eq!(machine.serial_multiplayer_device_id(), 2);
+    assert_eq!(machine.serial_connected_device_count(), 2);
+    assert_eq!(machine.serial_transfer_cycle_count().unwrap(), Some(94_884));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.serial_control(), 0x202C);
+            assert_eq!(register_bank.mode_control(), 0x0005);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn machine_starts_and_finishes_master_multiplayer_transfers_through_the_serial_seam() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.write_serial_control(0x6080).unwrap(), 0x608C);
+    assert_eq!(machine.serial_mode(), GbaSerialMode::Multiplayer);
+
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), 0);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOMULTI0_OFFSET), 0xFFFF);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOMULTI1_OFFSET), 0xFFFF);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOMULTI2_OFFSET), 0xFFFF);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0xFFFF);
+
+    assert!(
+        machine
+            .finish_serial_multiplayer_transfer([0x1111, 0x2222, 0x3333, 0x4444])
+            .unwrap()
+    );
+
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Serial.bit_mask());
+            assert_eq!(register_bank.serial_control(), 0x600C);
+            assert_eq!(register_bank.mode_control(), 0x0001);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOMULTI0_OFFSET), 0x1111);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOMULTI1_OFFSET), 0x2222);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOMULTI2_OFFSET), 0x3333);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0x4444);
+}
+
+#[test]
+fn machine_finishes_normal_32_serial_transfers_and_requests_serial_interrupts() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.write_serial_control(0x5082).unwrap(), 0x5086);
+    assert!(machine.finish_serial_normal_32_transfer(0x1122_3344).unwrap());
+
+    assert_eq!(machine.serial_mode(), GbaSerialMode::Normal32);
+    assert_eq!(machine.serial_transfer_cycle_count().unwrap(), Some(256));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Serial.bit_mask());
+            assert_eq!(register_bank.serial_control(), 0x5006);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIODATA32_LO_OFFSET), 0x3344);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIODATA32_HI_OFFSET), 0x1122);
 }
 
 #[test]
@@ -586,4 +677,11 @@ fn write_word(
     machine.memory_map.write_u8(address + 1, byte_1).unwrap();
     machine.memory_map.write_u8(address + 2, byte_2).unwrap();
     machine.memory_map.write_u8(address + 3, byte_3).unwrap();
+}
+
+fn read_io_halfword(
+    machine: &GbaMachine,
+    register_offset: u16,
+) -> u16 {
+    read_halfword(machine, 0x0400_0000 + u32::from(register_offset))
 }

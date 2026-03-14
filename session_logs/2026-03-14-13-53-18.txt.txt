@@ -1,0 +1,44 @@
+Session: 2026-03-14 13:53:18
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Compose the existing GBA serial controller into `emulation-gba-machine` so top-level machine users can drive SIO mode/control behavior and transfer completion through the machine seam instead of reaching into the standalone serial crate.
+
+Why this task was chosen:
+- The two most recent session logs left `emulation-gba-machine` as the active composition surface after keypad integration and explicitly called out serial as the next likely stranded subsystem to bring under machine ownership.
+- Repo state already had a dedicated `emulation-gba-serial` crate with typed SIO mode decoding, transfer timing, and interrupt-producing completion behavior, but none of it was reachable through `GbaMachine`.
+- This was the smallest architecture-safe unblocker because it stayed entirely inside the GBA emulation layer, matched the existing machine-composition pattern used for keypad and DMA/audio seams, and gives later link-facing work a machine-owned serial control surface.
+
+What was changed:
+- Added `emulation-gba-serial` as a dependency of `emulation-gba-machine`.
+- Added a `serial_controller: GbaSerialController` field to `GbaMachine`.
+- Added a dedicated `gba_machine/serial.rs` module so machine-owned serial composition stays isolated from keypad, DMA, and step logic.
+- Exposed machine-level serial APIs for:
+  - current serial mode,
+  - connected-device count,
+  - multiplayer device id,
+  - transfer cycle count,
+  - writing `RCNT`/mode control,
+  - writing `SIOCNT`/serial control,
+  - finishing multiplayer, normal-8, and normal-32 transfers,
+  - updating the machine-owned connected-device count and multiplayer device id.
+
+Tests added or updated:
+- Added a machine test proving serial mode/control writes through `GbaMachine` update the stored multiplayer state and transfer timing.
+- Added a machine test proving a master multiplayer transfer started and completed through `GbaMachine` fills the expected receive registers and requests the serial interrupt.
+- Added a machine test proving normal-32 transfer completion through `GbaMachine` updates the data registers and requests the serial interrupt.
+
+Deliberate scope limit:
+- I did not add serial scheduling or step-time transfer progression; this session only composed the existing controller behavior into the machine seam.
+- I did not add cross-console link behavior, JoyBus/Game Boy Player protocol handling, or session/interconnect integration.
+- I did not intercept raw CPU/MMIO writes to serial registers outside the machine wrapper path; this session only exposed the existing typed serial controller through machine-owned APIs.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `GbaMachine` now owns the existing serial controller as part of its top-level GBA composition instead of leaving SIO behavior stranded in a standalone crate.
+- Future link-facing work can configure serial mode/state and complete transfers through the machine seam without bypassing machine ownership.
+- The next likely EXECUTION task is another machine-level serial/link follow-up, most likely exposing the remaining machine-facing serial payload state needed by `emulation-gba-link`, or moving into a broader interrupt/CPU service seam once machine CPU ownership starts.
