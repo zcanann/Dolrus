@@ -1,0 +1,48 @@
+Session: 2026-03-14 12:32:35
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README goals, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the first `emulation-gba-machine` composition slice that consumes PPU timing and activates HBlank/VBlank DMA timing without creating a second MMIO owner.
+
+Why this task was chosen:
+- The most recent session explicitly called out either a second `emulation-gba-ppu` slice or an early machine/board seam that consumes `GbaPpuStepOutcome` for DMA timing.
+- Repo state showed the current controllers already compose around `GbaIoRegisterBank`, but `GbaMemoryMap` still owned that bank privately. That meant a machine step could be added cleanly only if memory exposed a narrow, legitimate MMIO access seam rather than duplicating register ownership.
+- This was a better enabling step than more isolated PPU register work because it starts using the new PPU timing output immediately and opens a path for later board/machine integration without inventing ad hoc callbacks across crates.
+
+What was changed:
+- Added a new crate at `dolrus/source/emulation/gba/emulation-gba-machine`.
+- Updated `dolrus/Cargo.toml` and `dolrus/Cargo.lock` so the new machine crate is part of the workspace.
+- Added the first machine-level composition types:
+  - `GbaMachine` owns `GbaMemoryMap`, `GbaPpuController`, and `GbaDmaController`.
+  - `GbaMachineStepOutcome` reports the underlying `GbaPpuStepOutcome` plus machine-level HBlank/VBlank DMA activation counts.
+- Added the first machine stepping behavior:
+  - advances the PPU for a cycle budget,
+  - consumes resulting HBlank and VBlank entry counts,
+  - translates those edges into `GbaDmaTransferTiming::HBlank` and `GbaDmaTransferTiming::VBlank` requests through `GbaDmaController`.
+- Reintroduced MMIO access inside `emulation-gba-memory`, but only as a machine-facing seam instead of a raw public escape hatch:
+  - restored an internal IO-register-bank handle in `GbaMemoryMap`,
+  - added `with_io_register_bank` and `with_io_register_bank_mut` closure APIs so higher-level composition can operate on the single owned `GbaIoRegisterBank` instance without duplicating state,
+  - added matching `GbaMemoryDevice` helpers for IO register bank access.
+- Added focused tests proving:
+  - a PPU HBlank edge activates an HBlank-timed DMA channel through `GbaMachine`,
+  - VBlank entry on scanline 160 activates a VBlank-timed DMA channel through `GbaMachine`.
+
+Deliberate scope limit:
+- I did not add DMA transfer servicing to `GbaMachine`; this session only activates timing-triggered DMA work, it does not execute the copies.
+- I did not bridge Direct Sound refill requests into DMA special timing. That path is still blocked on a proper FIFO-destination/MMIO device-dispatch seam.
+- I did not create `emulation-gba-board` or broader lifecycle/reset/boot orchestration yet. This is a first machine composition slice only.
+- I did not widen `GbaPpuStepOutcome` beyond count-based timing events, so cross-event ordering inside large multi-scanline steps is still intentionally coarse.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a real `emulation-gba-machine` crate instead of leaving early cross-device timing composition implicit.
+- The single MMIO owner remains `GbaMemoryMap`, but machine code can now legitimately coordinate device controllers against that shared register state.
+- PPU timing now has a direct consumer at the machine layer, which reduces the risk that future DMA timing glue gets scattered across unrelated crates.
+
+Next follow-up:
+- The next likely EXECUTION task is the next machine-level slice: service activated DMA transfers through `GbaMemoryMap`, or compose timers/audio into the same machine step if that proves smaller and still architecture-safe.
+- The Direct Sound special-DMA refill bridge should remain deferred until FIFO destination writes can reach `emulation-gba-audio` through a proper MMIO/device seam.

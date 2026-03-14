@@ -29,6 +29,20 @@ impl GbaMemoryDevice {
             Self::IoRegisterBank(_) | Self::Cartridge(_) | Self::MemoryRegion(_) => None,
         }
     }
+
+    pub(crate) fn as_io_register_bank(&self) -> Option<&GbaIoRegisterBank> {
+        match self {
+            Self::Firmware(_) | Self::Cartridge(_) | Self::MemoryRegion(_) => None,
+            Self::IoRegisterBank(io_register_bank) => Some(io_register_bank),
+        }
+    }
+
+    pub(crate) fn as_io_register_bank_mut(&mut self) -> Option<&mut GbaIoRegisterBank> {
+        match self {
+            Self::Firmware(_) | Self::Cartridge(_) | Self::MemoryRegion(_) => None,
+            Self::IoRegisterBank(io_register_bank) => Some(io_register_bank),
+        }
+    }
 }
 
 impl BusDevice for GbaMemoryDevice {

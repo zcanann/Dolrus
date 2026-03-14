@@ -170,6 +170,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "emulation-gba-machine"
+version = "0.1.0"
+dependencies = [
+ "common-errors",
+ "emulation-gba-dma",
+ "emulation-gba-memory",
+ "emulation-gba-ppu",
+]
+
+[[package]]
 name = "emulation-gba-memory"
 version = "0.1.0"
 dependencies = [

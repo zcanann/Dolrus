@@ -33,6 +33,7 @@ const GBA_GAME_PAK_ROM2_END_ADDRESS: u32 = 0x0DFF_FFFF;
 pub struct GbaMemoryMap {
     mapped_bus: MappedBus<GbaMemoryDevice>,
     firmware_handle: BusDeviceHandle,
+    io_register_bank_handle: BusDeviceHandle,
     cartridge_handle: BusDeviceHandle,
 }
 
@@ -85,6 +86,7 @@ impl GbaMemoryMap {
         Ok(Self {
             mapped_bus,
             firmware_handle,
+            io_register_bank_handle,
             cartridge_handle,
         })
     }
@@ -120,6 +122,32 @@ impl GbaMemoryMap {
         value: u8,
     ) -> Result<(), DolrusError> {
         self.mapped_bus.write_u8(address, value)
+    }
+
+    pub fn with_io_register_bank<ResultValue>(
+        &self,
+        callback: impl FnOnce(&GbaIoRegisterBank) -> Result<ResultValue, DolrusError>,
+    ) -> Result<ResultValue, DolrusError> {
+        let io_register_bank = self
+            .mapped_bus
+            .device(self.io_register_bank_handle)
+            .and_then(GbaMemoryDevice::as_io_register_bank)
+            .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))?;
+
+        callback(io_register_bank)
+    }
+
+    pub fn with_io_register_bank_mut<ResultValue>(
+        &mut self,
+        callback: impl FnOnce(&mut GbaIoRegisterBank) -> Result<ResultValue, DolrusError>,
+    ) -> Result<ResultValue, DolrusError> {
+        let io_register_bank = self
+            .mapped_bus
+            .device_mut(self.io_register_bank_handle)
+            .and_then(GbaMemoryDevice::as_io_register_bank_mut)
+            .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))?;
+
+        callback(io_register_bank)
     }
 
     fn load_halfword_aligned(

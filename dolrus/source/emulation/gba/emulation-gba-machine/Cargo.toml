@@ -1,0 +1,15 @@
+[package]
+name = "emulation-gba-machine"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+common-errors.workspace = true
+emulation-gba-dma.workspace = true
+emulation-gba-memory.workspace = true
+emulation-gba-ppu.workspace = true
+
+[lib]
+path = "src/lib.rs"
