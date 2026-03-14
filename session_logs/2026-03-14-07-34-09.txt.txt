@@ -1,0 +1,62 @@
+Session: 2026-03-14 07:34:09
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the first Thumb memory-access slice on the ARM7TDMI side by porting PC-relative literal loads plus register-offset Thumb load/store behavior.
+
+Why this task was chosen:
+- The two most recent session logs advanced Thumb formats 1-5 in the shared interpreter and explicitly pointed at PC-relative literal loads plus Thumb load/store forms as the next obvious continuation.
+- `docs/architecture/gba-porting-order.md` keeps the project in ARM/ARM7TDMI bring-up before GBA memory and MMIO crates, so extending Thumb execution at the CPU seam still fits the current milestone.
+- `docs/architecture/dependency-rules.md` allows this work to live in `emulation-arm-arm7tdmi` because these opcodes need the ARM7TDMI memory surface and alignment/sign-extension behavior rather than only shared register/ALU semantics.
+- The existing `Arm7tdmiMemory` seam meant this work was not blocked by missing architecture, so the highest-leverage next step was implementation rather than more preparatory refactoring.
+
+Reference work:
+- Cross-checked local mGBA Thumb decode and execution behavior in:
+  - `mgba/src/arm/decoder-thumb.c`
+  - `mgba/src/arm/isa-thumb.c`
+  - `mgba/include/mgba/internal/arm/emitter-thumb.h`
+
+What was changed:
+- Added Thumb load/store decode in `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_load_store_opcode.rs`.
+- Added Thumb load/store execution in `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_load_store_execution.rs`.
+- Added explicit Thumb load/store outcomes in `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_load_store_execution_outcome.rs`.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs` exports for the new Thumb memory path.
+- Supported Thumb memory operations:
+  - PC-relative literal `LDR`
+  - register-offset `STR`
+  - register-offset `STRB`
+  - register-offset `LDR`
+  - register-offset `LDRB`
+  - register-offset `STRH`
+  - register-offset `LDRH`
+  - register-offset `LDRSB`
+  - register-offset `LDRSH`
+- Preserved mGBA-visible ARM7TDMI behavior for:
+  - Thumb literal loads using `PC & !3` before applying the immediate word offset
+  - unaligned word loads using the existing ARM7TDMI default rotation rules through `Arm7tdmiMemory`
+  - odd-address signed-halfword loads degrading to signed-byte results
+  - Thumb load/store instructions leaving CPSR flags untouched
+  - Thumb-state-only execution gating
+
+Tests added or expanded:
+- Decode coverage for:
+  - PC-relative literal loads
+  - register-offset word, byte, halfword, and signed load/store forms
+  - rejection of non-matching immediate-offset and SP-relative opcodes that are not implemented in this slice
+- Execution coverage for:
+  - unsupported-opcode passthrough
+  - literal-load PC alignment
+  - register-offset word loads using default ARM7TDMI unaligned rotation
+  - register-offset byte stores preserving condition flags
+  - odd-address signed-halfword loads sign-extending as bytes
+  - ARM-state rejection
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The ARM7TDMI crate now has the first real Thumb memory-access path instead of only ARM-state load/store support.
+- Thumb code can now pull literals from PC-relative pools and perform register-offset loads/stores with ARM7TDMI-specific alignment and sign-extension behavior.
+- The next concrete task should likely continue the Thumb memory path in `emulation-arm-arm7tdmi`, especially immediate-offset and SP-relative Thumb load/store forms, before moving on to broader Thumb control-flow or machine-level integration.
