@@ -555,6 +555,75 @@ fn session_can_execute_game_boy_player_joybus_commands_without_exposing_raw_resp
 }
 
 #[test]
+fn session_can_execute_game_boy_player_joybus_command_packets_and_then_step_normally() {
+    let session_id = SessionId(41);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_control(0x0040)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_status(0x0030)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_transmit_data(0x1122_3344)
+        .unwrap();
+
+    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+    let (encoded_command, command_len) = request.game_boy_player_joybus_command().encode();
+    let (encoded_response, response_len) = session
+        .execute_game_boy_player_joybus_command_packet(request.console_index(), &encoded_command[..command_len])
+        .unwrap();
+    let step_outcome = session.step(0).unwrap();
+
+    assert_eq!(&encoded_response[..response_len], &[0x44, 0x33, 0x22, 0x11, 0x38]);
+    assert!(!step_outcome.blocked_on_joybus_host_work());
+    assert!(step_outcome.pending_joybus_host_command_requests().is_empty());
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 2);
+}
+
+#[test]
+fn session_rejects_invalid_game_boy_player_joybus_command_packets_without_consuming_pending_host_work() {
+    let session_id = SessionId(42);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_transmit_data(0x1122_3344)
+        .unwrap();
+
+    let packet_error = session
+        .execute_game_boy_player_joybus_command_packet(0, &[0x15, 0x44])
+        .unwrap_err();
+    let joybus_state = session.machine(0).unwrap().serial_port_state().unwrap();
+
+    assert_eq!(
+        packet_error.message(),
+        "game boy player receive packets must contain 5 bytes, but 2 were provided"
+    );
+    assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
+    assert!(joybus_state.joybus_activity_pending());
+    assert_eq!(session.pending_joybus_host_command_requests().unwrap().len(), 1);
+}
+
+#[test]
 fn step_allows_handled_joybus_commands_once_no_host_command_is_pending() {
     let session_id = SessionId(38);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();

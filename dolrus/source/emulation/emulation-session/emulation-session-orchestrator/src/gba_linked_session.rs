@@ -1,5 +1,4 @@
 use common_errors::DolrusError;
-use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
 use emulation_gba_machine::GbaMachine;
 use emulation_gba_serial::{
     GbaSerialJoybusCommand, GbaSerialJoybusCommandOutcome, GbaSerialMode, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest,
@@ -97,15 +96,6 @@ impl GbaLinkedSession {
     ) -> Result<GbaSerialJoybusCommandOutcome, DolrusError> {
         self.machine_mut(console_index)?
             .execute_serial_joybus_command(command)
-    }
-
-    pub fn execute_game_boy_player_joybus_command(
-        &mut self,
-        console_index: usize,
-        command: GbaGameBoyPlayerJoybusCommand,
-    ) -> Result<GbaGameBoyPlayerJoybusResponse, DolrusError> {
-        let command_outcome = self.execute_joybus_host_command(console_index, command.as_serial_joybus_command())?;
-        GbaGameBoyPlayerJoybusResponse::from_serial_joybus_command_outcome(command, command_outcome)
     }
 
     pub fn step(

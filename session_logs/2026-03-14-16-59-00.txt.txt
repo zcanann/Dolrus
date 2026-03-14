@@ -1,0 +1,36 @@
+Session: 2026-03-14 16:59:00
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Add the first raw Game Boy Player JoyBus packet exchange seam above the existing typed linked-session host-command seam so future host-owned or GC-side transport code can talk in packet bytes instead of only typed enums.
+
+Why this task was chosen:
+- The two most recent session logs converged on the same next step: keep moving the new JoyBus host-command seam upward until a host-facing packet exchange boundary exists.
+- `emulation-gba-link` already owns the typed Game Boy Player JoyBus packet codec, while `emulation-session-orchestrator` already owns the linked-session host-command seam. Adding a packet exchange method in the session crate uses those existing boundaries without introducing a crate cycle or inventing new architecture.
+- This is the smallest enabling follow-up that lets eventual GC/Game Boy Player interconnect code operate on raw JoyBus packets while still routing through the typed, session-owned GBA seam.
+
+What was changed:
+- Added `gba_linked_session_game_boy_player_joybus.rs` in `emulation-session-orchestrator` to hold Game Boy Player-specific linked-session helpers instead of expanding the already broad `gba_linked_session.rs` file further.
+- Moved the existing typed `execute_game_boy_player_joybus_command()` helper into that new file.
+- Added `GbaLinkedSession::execute_game_boy_player_joybus_command_packet()`:
+  - decodes incoming Game Boy Player JoyBus command bytes with `emulation-gba-link`,
+  - routes the decoded command through the existing typed linked-session JoyBus seam,
+  - encodes the typed response back into a raw response packet for the caller.
+- Left the lower machine, serial, and typed session seams unchanged; this is a host-facing adapter above them, not a change in local JoyBus behavior.
+
+Tests added or updated:
+- Added a linked-session regression proving a pending JoyBus `Transfer` request can be serviced through the new raw packet method and that stepping resumes normally afterward.
+- Added a linked-session regression proving invalid command packets fail during decode and do not consume the pending JoyBus host work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Linked GBA sessions now expose both a typed Game Boy Player JoyBus seam and a raw packet exchange seam suitable for future host-owned or GC-side transport adapters.
+- The packet codec remains in `emulation-gba-link`, while linked-session ownership remains in `emulation-session-orchestrator`, which stays aligned with `docs/architecture/dependency-rules.md`.
+- I did not add an ADR. This was an incremental seam extension within already established crate responsibilities.
+
+Next likely task:
+- Add the first GC-side or host-owned transport adapter that feeds actual incoming Game Boy Player JoyBus packets into `GbaLinkedSession::execute_game_boy_player_joybus_command_packet()` and maps the encoded response packet back onto the eventual cross-device link boundary.

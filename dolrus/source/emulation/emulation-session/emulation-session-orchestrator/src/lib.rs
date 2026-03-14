@@ -1,4 +1,5 @@
 mod gba_linked_session;
+mod gba_linked_session_game_boy_player_joybus;
 mod gba_linked_session_joybus_host_command_request;
 mod gba_linked_session_step_outcome;
 mod gba_multiplayer_link_step_outcome;
