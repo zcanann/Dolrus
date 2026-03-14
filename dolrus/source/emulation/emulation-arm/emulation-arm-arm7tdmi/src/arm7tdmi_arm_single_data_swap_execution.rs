@@ -55,9 +55,8 @@ mod tests {
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 
     use super::try_execute_arm7tdmi_arm_single_data_swap_opcode;
-    use crate::{
-        Arm7tdmiArmSingleDataSwapExecutionOutcome, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, load_arm7tdmi_default_memory, store_arm7tdmi_default_memory,
-    };
+    use crate::arm7tdmi_default_memory_access::{Arm7tdmiAlignedMemory, load_arm7tdmi_default_memory, store_arm7tdmi_default_memory};
+    use crate::{Arm7tdmiArmSingleDataSwapExecutionOutcome, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     enum RecordedMemoryAccess {
@@ -108,7 +107,7 @@ mod tests {
         last_word_store: Option<(u32, u32)>,
     }
 
-    impl crate::Arm7tdmiAlignedMemory for DefaultAccessMemory {
+    impl Arm7tdmiAlignedMemory for DefaultAccessMemory {
         fn load_byte(
             &mut self,
             _address: u32,

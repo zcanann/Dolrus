@@ -1,8 +1,11 @@
+#[cfg(test)]
 use common_errors::DolrusError;
 
+#[cfg(test)]
 use crate::Arm7tdmiMemoryAccessWidth;
 
 /// Exposes aligned memory primitives that the default ARM7TDMI access rules can build on.
+#[cfg(test)]
 pub trait Arm7tdmiAlignedMemory {
     fn load_byte(
         &mut self,
@@ -39,6 +42,7 @@ pub trait Arm7tdmiAlignedMemory {
 }
 
 /// Applies the default ARM7TDMI load behavior used by mGBA's GBA memory path.
+#[cfg(test)]
 pub fn load_arm7tdmi_default_memory(
     memory: &mut impl Arm7tdmiAlignedMemory,
     address: u32,
@@ -60,6 +64,7 @@ pub fn load_arm7tdmi_default_memory(
 }
 
 /// Applies the default ARM7TDMI store behavior used by mGBA's GBA memory path.
+#[cfg(test)]
 pub fn store_arm7tdmi_default_memory(
     memory: &mut impl Arm7tdmiAlignedMemory,
     address: u32,

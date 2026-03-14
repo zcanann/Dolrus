@@ -1,0 +1,41 @@
+Session: 2026-03-14 09:43:11
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Inspect recent ARM bring-up work, the current Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Remove ARM7TDMI crate surfaces that had become unnecessary or misleading after the new ARM7TDMI opcode dispatch APIs landed.
+
+Why this task was chosen:
+- The two most recent session logs had just added ARM7TDMI-owned opcode dispatch entry points and explicitly moved decode-precedence responsibility to the ARM7TDMI boundary.
+- Repo state still exposed the older bag of per-family ARM7TDMI executor entry points from the crate root, even though no current workspace consumer used them directly.
+- That wider API surface made it easier for future callers to bypass the intended dispatch seam and reintroduce duplicate decode-order logic, which conflicts with the architecture goal of clear ownership boundaries.
+- Inspection also showed the `arm7tdmi_default_memory_access` helper seam was only used by unit tests and was not part of the current production path, so leaving it in the public/root-facing surface was unnecessary noise.
+
+What was changed:
+- Narrowed `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs` so isolated ARM7TDMI instruction-family executor entry points are now `pub(crate)` instead of public.
+- Kept the intended public seam centered on:
+  - `Arm7tdmiMemory`
+  - `Arm7tdmiMemoryAccessWidth`
+  - `try_execute_arm7tdmi_arm_opcode`
+  - `try_execute_arm7tdmi_thumb_opcode`
+  - the outcome types those dispatch functions return
+- Removed the crate-root re-export of the default ARM7TDMI aligned-memory helper seam.
+- Scoped `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_default_memory_access.rs` to test builds with `#[cfg(test)]`, since the helpers are currently only used by unit tests.
+- Updated ARM7TDMI unit tests that validate default-memory rotation/sign-extension behavior to import those helpers from the private module path instead of the crate root:
+  - `arm7tdmi_arm_single_data_transfer_execution.rs`
+  - `arm7tdmi_arm_halfword_signed_data_transfer_execution.rs`
+  - `arm7tdmi_arm_single_data_swap_execution.rs`
+  - `arm7tdmi_thumb_load_store_execution.rs`
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The ARM7TDMI crate root no longer advertises internal instruction-family executor entry points as public API.
+- Future CPU consumers are pushed toward the ARM7TDMI-owned dispatch seam instead of accidentally reassembling decode precedence themselves.
+- The default-memory helper seam is preserved for tests that pin mGBA-aligned unaligned-access behavior, but it no longer appears as a production/root-facing API surface.
+- No ADR was needed because this was a visibility and test-scoping cleanup within the existing architecture rules rather than a new architectural decision.
+
+Next follow-up:
+- The next high-leverage task is likely the first real consumer of the ARM7TDMI dispatch seam, probably a small `emulation-gba-memory` or `emulation-gba-cpu` enabling slice that starts composing fetch/decode/execute around `try_execute_arm7tdmi_arm_opcode` and `try_execute_arm7tdmi_thumb_opcode`.

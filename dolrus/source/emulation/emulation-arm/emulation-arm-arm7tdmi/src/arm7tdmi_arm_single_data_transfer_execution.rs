@@ -130,10 +130,8 @@ mod tests {
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 
     use super::try_execute_arm7tdmi_arm_single_data_transfer_opcode;
-    use crate::{
-        Arm7tdmiAlignedMemory, Arm7tdmiArmLoadStoreExecutionOutcome, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, load_arm7tdmi_default_memory,
-        store_arm7tdmi_default_memory,
-    };
+    use crate::arm7tdmi_default_memory_access::{Arm7tdmiAlignedMemory, load_arm7tdmi_default_memory, store_arm7tdmi_default_memory};
+    use crate::{Arm7tdmiArmLoadStoreExecutionOutcome, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     enum RecordedMemoryAccess {
