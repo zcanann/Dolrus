@@ -33,8 +33,12 @@ fn waits_until_every_attached_machine_is_ready_before_completing_a_transfer() {
 
     link.synchronize_attached_machines(&mut [&mut machine_0, &mut machine_1])
         .unwrap();
-    arm_multiplayer_transfer(&mut machine_0, 0x1111);
-    arm_multiplayer_transfer(&mut machine_1, 0x2222);
+    configure_multiplayer_port(&mut machine_0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut machine_1, 0x2222, 0x2002);
+    assert!(
+        link.propagate_master_transfer_start(&mut [&mut machine_0, &mut machine_1])
+            .unwrap()
+    );
 
     let total_cycle_count = active_multiplayer_cycle_count(&machine_0);
     assert!(machine_0.advance_serial_transfer_cycles(total_cycle_count));
@@ -73,9 +77,13 @@ fn completes_ready_multiplayer_transfers_across_attached_machines() {
 
     link.synchronize_attached_machines(&mut [&mut machine_0, &mut machine_1, &mut machine_2])
         .unwrap();
-    arm_multiplayer_transfer(&mut machine_0, 0x1111);
-    arm_multiplayer_transfer(&mut machine_1, 0x2222);
-    arm_multiplayer_transfer(&mut machine_2, 0x3333);
+    configure_multiplayer_port(&mut machine_0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut machine_1, 0x2222, 0x2002);
+    configure_multiplayer_port(&mut machine_2, 0x3333, 0x2002);
+    assert!(
+        link.propagate_master_transfer_start(&mut [&mut machine_0, &mut machine_1, &mut machine_2])
+            .unwrap()
+    );
 
     let total_cycle_count = active_multiplayer_cycle_count(&machine_0);
     assert!(machine_0.advance_serial_transfer_cycles(total_cycle_count));
@@ -100,20 +108,89 @@ fn completes_ready_multiplayer_transfers_across_attached_machines() {
 }
 
 #[test]
+fn propagates_master_started_multiplayer_transfers_to_secondary_machines() {
+    let link = GbaMultiplayerLink::new();
+    let mut machine_0 = GbaMachine::new().unwrap();
+    let mut machine_1 = GbaMachine::new().unwrap();
+    let mut machine_2 = GbaMachine::new().unwrap();
+
+    link.synchronize_attached_machines(&mut [&mut machine_0, &mut machine_1, &mut machine_2])
+        .unwrap();
+    configure_multiplayer_port(&mut machine_0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut machine_1, 0x2222, 0x2002);
+    configure_multiplayer_port(&mut machine_2, 0x3333, 0x2002);
+
+    assert!(
+        link.propagate_master_transfer_start(&mut [&mut machine_0, &mut machine_1, &mut machine_2])
+            .unwrap()
+    );
+
+    assert_eq!(
+        machine_0.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 2,
+            device_id: 0,
+            send_data: 0x1111,
+            remaining_cycle_count: 16_241,
+            total_cycle_count: 16_241,
+        })
+    );
+    assert_eq!(
+        machine_1.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 2,
+            device_id: 1,
+            send_data: 0x2222,
+            remaining_cycle_count: 16_241,
+            total_cycle_count: 16_241,
+        })
+    );
+    assert_eq!(
+        machine_2.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 2,
+            device_id: 2,
+            send_data: 0x3333,
+            remaining_cycle_count: 16_241,
+            total_cycle_count: 16_241,
+        })
+    );
+}
+
+#[test]
+fn rejects_master_start_propagation_after_transfer_progress_has_advanced() {
+    let link = GbaMultiplayerLink::new();
+    let mut machine_0 = GbaMachine::new().unwrap();
+    let mut machine_1 = GbaMachine::new().unwrap();
+
+    link.synchronize_attached_machines(&mut [&mut machine_0, &mut machine_1])
+        .unwrap();
+    configure_multiplayer_port(&mut machine_0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut machine_1, 0x2222, 0x2002);
+
+    assert!(!machine_0.advance_serial_transfer_cycles(1));
+
+    let start_propagation_error = link
+        .propagate_master_transfer_start(&mut [&mut machine_0, &mut machine_1])
+        .unwrap_err();
+
+    assert_eq!(
+        start_propagation_error.message(),
+        "gba multiplayer link cannot propagate transfer start after the master transfer countdown has advanced"
+    );
+}
+
+#[test]
 fn rejects_multiplayer_transfers_with_unsynchronized_topology() {
     let link = GbaMultiplayerLink::new();
     let mut machine_0 = GbaMachine::new().unwrap();
     let mut machine_1 = GbaMachine::new().unwrap();
 
-    arm_multiplayer_transfer(&mut machine_0, 0x1111);
-    arm_multiplayer_transfer(&mut machine_1, 0x2222);
-
-    let total_cycle_count = active_multiplayer_cycle_count(&machine_0);
-    assert!(machine_0.advance_serial_transfer_cycles(total_cycle_count));
-    assert!(machine_1.advance_serial_transfer_cycles(total_cycle_count));
+    configure_multiplayer_port(&mut machine_0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut machine_1, 0x2222, 0x2002);
 
     let topology_error = link
-        .complete_ready_transfer(&mut [&mut machine_0, &mut machine_1])
+        .propagate_master_transfer_start(&mut [&mut machine_0, &mut machine_1])
         .unwrap_err();
 
     assert_eq!(
@@ -122,13 +199,14 @@ fn rejects_multiplayer_transfers_with_unsynchronized_topology() {
     );
 }
 
-fn arm_multiplayer_transfer(
+fn configure_multiplayer_port(
     machine: &mut GbaMachine,
     send_data: u16,
+    serial_control_value: u16,
 ) {
     machine.write_serial_mode_control(0x0000).unwrap();
     machine.write_serial_multiplayer_send_data(send_data).unwrap();
-    machine.write_serial_control(0x6082).unwrap();
+    machine.write_serial_control(serial_control_value).unwrap();
 }
 
 fn active_multiplayer_cycle_count(machine: &GbaMachine) -> u32 {

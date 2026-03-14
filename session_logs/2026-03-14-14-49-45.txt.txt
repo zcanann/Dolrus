@@ -1,0 +1,49 @@
+Session: 2026-03-14 14:49:45
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Extend `emulation-gba-link` with the missing multiplayer master-start propagation seam so cross-machine serial coordination no longer requires every attached GBA to manually start its own transfer.
+
+Why this task was chosen:
+- The previous session added the first `emulation-gba-link` crate with topology synchronization and ready-transfer completion, but repo state still required callers to write the busy/start bit on every machine manually before the link crate could do anything useful.
+- That was the most obvious remaining blocker in the new link seam because it forced cross-machine orchestration to bypass the hardware shape: in mGBA's lockstep SIO driver, the master start edge is propagated to secondary devices rather than being independently started on each one.
+- A narrow master-start propagation slice stayed within the documented `emulation-gba-link` and machine/serial boundaries, matched the dependency rules, and unblocked later CPU/session integration without inventing session ownership or scheduler policy yet.
+
+What was changed:
+- Added a new `GbaSerialController::activate_secondary_multiplayer_transfer` seam in `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller.rs`.
+  - It requires multiplayer mode.
+  - It rejects device 0 so the master still starts through its own `SIOCNT` write path.
+  - It marks the secondary transfer busy and initializes countdown state without requiring raw register rewrites from callers.
+- Exposed that seam through `GbaMachine::activate_secondary_multiplayer_transfer` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/serial.rs`.
+- Extended `GbaMultiplayerLink` in `dolrus/source/emulation/gba/emulation-gba-link/src/gba_multiplayer_link.rs` with `propagate_master_transfer_start`.
+  - It inspects attached machine serial state through machine-owned APIs only.
+  - It validates multiplayer mode, connected-device counts, device ids, and per-machine transfer timing before propagating anything.
+  - It requires exactly one active master transfer when propagation is needed.
+  - It rejects late propagation after the master countdown has already advanced, which keeps start ownership explicit until a broader timing owner exists.
+  - It activates the missing secondary transfers through the new machine seam.
+- Updated `emulation-gba-link` tests so the existing completion/readiness coverage now uses the real master-start propagation flow instead of manually starting secondaries.
+- Added focused serial and machine tests for the new secondary-activation seam.
+
+Tests added or updated:
+- Added `emulation-gba-serial` coverage for secondary multiplayer activation without raw `SIOCNT` rewriting.
+- Added `emulation-gba-machine` coverage for the new machine-owned secondary activation API.
+- Added `emulation-gba-link` coverage for:
+  - propagating a master-started transfer to secondary machines,
+  - rejecting propagation after the master countdown has already advanced,
+  - readiness/completion flows driven through the new start propagation path.
+
+Deliberate scope limit:
+- I did not auto-advance serial countdowns inside `GbaMachine::step`; the link/interconnect layer still owns when cross-machine serial time is advanced.
+- I did not add normal 8-bit or normal 32-bit link coordination in `emulation-gba-link`; this session stayed multiplayer-only.
+- I did not lift this seam into `emulation-session-*` or interconnect crates yet.
+- I did not invent hot-plug or detach behavior for active transfers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-link` now models the missing multiplayer start edge instead of only topology sync plus finish-time polling.
+- Future work can let one master GBA initiate a transfer and then have the link seam activate secondaries through machine-owned APIs, which is a much closer fit to later CPU-driven or session-driven integration.
+- The next likely execution task is either to add a link-owned stepping helper that advances attached multiplayer countdowns and completes ready transfers in one place, or to start lifting this proven GBA-only seam into broader multi-console attachment/interconnect flows once a caller actually needs that composition.

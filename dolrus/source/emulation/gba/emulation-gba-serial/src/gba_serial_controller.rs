@@ -91,6 +91,44 @@ impl GbaSerialController {
         false
     }
 
+    pub fn activate_secondary_multiplayer_transfer(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+    ) -> Result<(), DolrusError> {
+        if self.current_mode != GbaSerialMode::Multiplayer {
+            return Err(DolrusError::new(format!(
+                "gba serial secondary multiplayer activation requires multiplayer mode, but current mode is {:?}",
+                self.current_mode
+            )));
+        }
+        if self.multiplayer_device_id == 0 {
+            return Err(DolrusError::new(
+                "gba serial secondary multiplayer activation cannot target multiplayer device 0",
+            ));
+        }
+
+        let previous_serial_control = GbaSerialControl::new(register_bank.serial_control());
+        if previous_serial_control.multiplayer_busy() || self.remaining_transfer_cycle_count.is_some() {
+            return Err(DolrusError::new(
+                "gba serial secondary multiplayer activation requested while a transfer is already active",
+            ));
+        }
+
+        let next_serial_control = previous_serial_control
+            .with_multiplayer_busy_filled()
+            .register_value();
+        register_bank.set_serial_control_register_value(next_serial_control);
+        self.synchronize_multiplayer_state(register_bank);
+        self.refresh_transfer_progress(
+            register_bank,
+            self.current_mode,
+            previous_serial_control,
+            GbaSerialControl::new(register_bank.serial_control()),
+        )?;
+
+        Ok(())
+    }
+
     fn finish_multiplayer_transfer(
         &mut self,
         register_bank: &mut GbaIoRegisterBank,

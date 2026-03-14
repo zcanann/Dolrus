@@ -227,6 +227,37 @@ fn machine_reports_typed_active_serial_transfer_requests() {
 }
 
 #[test]
+fn machine_activates_secondary_multiplayer_transfers_through_the_serial_seam() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.set_serial_connected_device_count(2).unwrap();
+    assert_eq!(machine.set_serial_multiplayer_device_id(2).unwrap(), 2);
+    machine.write_serial_multiplayer_send_data(0xCAFE).unwrap();
+    assert_eq!(machine.write_serial_control(0x2002).unwrap(), 0x202E);
+
+    machine.activate_secondary_multiplayer_transfer().unwrap();
+
+    assert_eq!(
+        machine.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 2,
+            device_id: 2,
+            send_data: 0xCAFE,
+            remaining_cycle_count: 16_241,
+            total_cycle_count: 16_241,
+        })
+    );
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.serial_control(), 0x20AE);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn machine_finishes_normal_32_serial_transfers_and_requests_serial_interrupts() {
     let mut machine = GbaMachine::new().unwrap();
 

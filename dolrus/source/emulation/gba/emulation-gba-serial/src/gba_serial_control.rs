@@ -53,6 +53,10 @@ impl GbaSerialControl {
         Self::new(self.register_value & !GBA_SERIAL_MULTIPLAYER_BUSY_MASK)
     }
 
+    pub(crate) const fn with_multiplayer_busy_filled(self) -> Self {
+        Self::new(self.register_value | GBA_SERIAL_MULTIPLAYER_BUSY_MASK)
+    }
+
     pub(crate) const fn with_multiplayer_id(
         self,
         multiplayer_device_id: u8,
