@@ -84,6 +84,10 @@ impl GbaSerialControl {
         Self::new(self.register_value | GBA_SERIAL_NORMAL_SERIAL_IN_MASK)
     }
 
+    pub(crate) const fn with_normal_start_filled(self) -> Self {
+        Self::new(self.register_value | GBA_SERIAL_NORMAL_START_MASK)
+    }
+
     pub(crate) const fn with_normal_start_cleared(self) -> Self {
         Self::new(self.register_value & !GBA_SERIAL_NORMAL_START_MASK)
     }

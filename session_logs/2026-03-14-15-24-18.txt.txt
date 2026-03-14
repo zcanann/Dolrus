@@ -1,0 +1,55 @@
+Session: 2026-03-14 15:24:18
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, the local mGBA lockstep reference, and current repo state.
+- Extend the session-layer GBA link owner so linked sessions can coordinate `Normal8` and `Normal32` serial transfers in addition to the existing multiplayer seam, while keeping cross-machine coordination in `emulation-session-orchestrator` instead of pushing it back down into `emulation-gba-machine`.
+
+Why this task was chosen:
+- The previous session added the first session-layer owner for attached GBA machines, but it still rejected active `Normal8` and `Normal32` transfers outright.
+- `docs/architecture/dependency-rules.md` places multi-console coordination in `emulation/emulation-session/*`, so the missing next step was to make the session layer own the remaining linked serial policies instead of leaving callers to special-case them.
+- The local mGBA reference in `mgba/src/gba/sio/lockstep.c` showed that normal serial transfers are coordinated above the per-console core, including primary-start propagation and chain-style receive data, so porting that behavior into the session layer was the next smallest enabling task that fit the documented boundaries.
+
+What was changed:
+- Broadened the orchestrator crate from a multiplayer-only owner into a linked-session owner.
+  - Replaced `GbaMultiplayerSession` with `GbaLinkedSession`.
+  - Replaced `GbaMultiplayerSessionStepOutcome` with `GbaLinkedSessionStepOutcome`.
+  - Added `GbaNormalLinkStepOutcome` so the session reports normal-link start propagation and completion explicitly alongside the existing multiplayer link outcome.
+- Added session-owned normal serial coordination in `emulation-session-orchestrator`.
+  - `GbaLinkedSession::step` now prepares linked serial work before local machine stepping, which is necessary for normal-mode secondaries because local countdown ownership still lives in `GbaMachine::step`.
+  - For active `Normal8` and `Normal32` transfers, the session now:
+    - validates that every attached machine is configured for the same normal mode,
+    - rejects secondary-started or partially active linked transfers before any machine countdowns advance,
+    - propagates the primary transfer start from machine 0 to the other attached machines,
+    - completes ready transfers after machine stepping using mGBA-style chain semantics:
+      - machine 0 receives the open-bus default (`0xFF` / `0xFFFF_FFFF`),
+      - each later machine receives the previous machine's send value.
+  - Multiplayer stepping remains session-owned through `GbaMultiplayerLink`.
+- Added the lower-level seam needed to support session-owned normal start propagation without inventing ad hoc callers.
+  - Extended `GbaSerialController` with tracked active transfer cycle counts so a secondary normal transfer can inherit the primary's actual link timing instead of re-deriving timing from its own control bits.
+  - Added `activate_secondary_normal_transfer` in `emulation-gba-serial` and surfaced it through `GbaMachine`.
+  - Added a serial-controller unit test proving a secondary normal transfer can be activated with the primary cycle count.
+
+Tests added or updated:
+- Added orchestrator coverage for:
+  - coordinating linked multiplayer transfers through `GbaLinkedSession`,
+  - coordinating linked `Normal8` transfers across three attached machines with mGBA-style receive chaining,
+  - coordinating linked `Normal32` transfers across attached machines,
+  - rejecting normal-mode mismatches before machine state advances,
+  - rejecting secondary-started normal transfers before machine state advances.
+- Added serial-controller coverage for activating a secondary `Normal32` transfer with an explicit primary cycle count.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Linked GBA session ownership now covers the remaining built-in serial modes that were still blocked at the session boundary.
+- The repo now encodes the intended split more honestly:
+  - `GbaMachine::step` still owns local normal countdown stepping,
+  - `GbaMultiplayerLink` still owns multiplayer countdown coordination,
+  - `GbaLinkedSession` now owns cross-machine start propagation, validation, and completion policy for all currently supported linked serial modes.
+- The session-layer normal behavior is pinned to a concrete reference policy instead of a guess: mGBA lockstep's chain-style normal receive semantics.
+
+Next likely task:
+- Add the next session/interconnect seam for non-multiplayer serial edge cases that are still outside this owner, most likely UART/JoyBus exclusion policy or a dedicated GBA interconnect abstraction so the current linked-session behavior can later be shared with Game Boy Player and broader cross-device orchestration without making `emulation-session-orchestrator` a dumping ground.

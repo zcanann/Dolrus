@@ -443,6 +443,35 @@ fn local_serial_step_cycles_advance_normal_32_transfers_without_link_coordinatio
 }
 
 #[test]
+fn activates_secondary_normal_32_transfers_with_primary_cycle_count() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .write_normal_32_data(&mut register_bank, 0x5566_7788)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x5000)
+        .unwrap();
+
+    serial_controller
+        .activate_secondary_normal_transfer(&mut register_bank, 256)
+        .unwrap();
+
+    assert_eq!(register_bank.serial_control(), 0x5084);
+    assert_eq!(
+        serial_controller.active_transfer(&register_bank).unwrap(),
+        Some(GbaSerialTransferRequest::Normal32 {
+            send_data: 0x5566_7788,
+            remaining_cycle_count: 256,
+            total_cycle_count: 256,
+        })
+    );
+}
+
+#[test]
 fn local_serial_step_cycles_leave_multiplayer_countdown_ownership_to_the_link_layer() {
     let mut register_bank = GbaIoRegisterBank::new();
     let mut serial_controller = GbaSerialController::new();

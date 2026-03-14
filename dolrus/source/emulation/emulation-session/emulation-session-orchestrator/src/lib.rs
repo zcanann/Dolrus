@@ -1,8 +1,10 @@
-mod gba_multiplayer_session;
-mod gba_multiplayer_session_step_outcome;
+mod gba_linked_session;
+mod gba_linked_session_step_outcome;
+mod gba_normal_link_step_outcome;
 
 #[cfg(test)]
-mod gba_multiplayer_session_tests;
+mod gba_linked_session_tests;
 
-pub use gba_multiplayer_session::GbaMultiplayerSession;
-pub use gba_multiplayer_session_step_outcome::GbaMultiplayerSessionStepOutcome;
+pub use gba_linked_session::GbaLinkedSession;
+pub use gba_linked_session_step_outcome::GbaLinkedSessionStepOutcome;
+pub use gba_normal_link_step_outcome::GbaNormalLinkStepOutcome;

@@ -1,0 +1,321 @@
+use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferRequest};
+use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
+
+use crate::GbaLinkedSession;
+
+#[test]
+fn new_session_tracks_gba_handles_and_synchronizes_multiplayer_topology() {
+    let session_id = SessionId(23);
+    let session = GbaLinkedSession::new(session_id, 3).unwrap();
+    let topology_summary = session.topology_summary();
+
+    assert_eq!(topology_summary.session_id(), session_id);
+    assert_eq!(topology_summary.console_handles().len(), 3);
+    assert_eq!(
+        topology_summary.console_handles()[0],
+        ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
+    );
+    assert_eq!(
+        topology_summary.console_handles()[1],
+        ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance)
+    );
+    assert_eq!(topology_summary.console_count_by_kind(ConsoleKind::GameBoyAdvance), 3);
+
+    let machine_0_state = session.machine(0).unwrap().serial_port_state().unwrap();
+    let machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+    let machine_2_state = session.machine(2).unwrap().serial_port_state().unwrap();
+
+    assert_eq!(machine_0_state.mode(), GbaSerialMode::Gpio);
+    assert_eq!(machine_0_state.multiplayer_device_id(), 0);
+    assert_eq!(machine_0_state.connected_device_count(), 2);
+    assert_eq!(machine_1_state.multiplayer_device_id(), 1);
+    assert_eq!(machine_1_state.connected_device_count(), 2);
+    assert_eq!(machine_2_state.multiplayer_device_id(), 2);
+    assert_eq!(machine_2_state.connected_device_count(), 2);
+}
+
+#[test]
+fn step_coordinates_multiplayer_transfers_across_attached_machines() {
+    let session_id = SessionId(24);
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(session.machine_mut(2).unwrap(), 0x3333, 0x2002);
+
+    let total_cycle_count = match session
+        .machine(0)
+        .unwrap()
+        .active_serial_transfer()
+        .unwrap()
+        .unwrap()
+    {
+        GbaSerialTransferRequest::Multiplayer { total_cycle_count, .. } => total_cycle_count,
+        GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
+            panic!("expected an active multiplayer transfer")
+        }
+    };
+    let step_outcome = session.step(total_cycle_count).unwrap();
+
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 3);
+    assert!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .propagated_master_transfer_start()
+    );
+    assert!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer()
+    );
+    assert!(
+        !step_outcome
+            .machine_step_outcome(0)
+            .unwrap()
+            .serial_step_outcome()
+            .advanced_transfer()
+    );
+    assert!(
+        !step_outcome
+            .machine_step_outcome(1)
+            .unwrap()
+            .serial_step_outcome()
+            .advanced_transfer()
+    );
+    assert!(
+        !step_outcome
+            .machine_step_outcome(2)
+            .unwrap()
+            .serial_step_outcome()
+            .advanced_transfer()
+    );
+
+    let machine_0_state = session.machine(0).unwrap().serial_port_state().unwrap();
+    let machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+    let machine_2_state = session.machine(2).unwrap().serial_port_state().unwrap();
+
+    assert_eq!(machine_0_state.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0xFFFF]);
+    assert_eq!(machine_1_state.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0xFFFF]);
+    assert_eq!(machine_2_state.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0xFFFF]);
+    assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
+}
+
+#[test]
+fn step_coordinates_normal_8_transfers_across_attached_machines() {
+    let session_id = SessionId(25);
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
+
+    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
+    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+    configure_normal_8_secondary_port(session.machine_mut(2).unwrap(), 0x33, 0x4000);
+
+    let step_outcome = session.step(64).unwrap();
+
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 3);
+    assert!(
+        step_outcome
+            .normal_link_step_outcome()
+            .propagated_primary_transfer_start()
+    );
+    assert!(step_outcome.normal_link_step_outcome().completed_transfer());
+    assert_eq!(
+        step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer_mode(),
+        Some(GbaSerialMode::Normal8)
+    );
+    assert!(
+        step_outcome
+            .machine_step_outcome(0)
+            .unwrap()
+            .serial_step_outcome()
+            .advanced_transfer()
+    );
+    assert!(
+        step_outcome
+            .machine_step_outcome(1)
+            .unwrap()
+            .serial_step_outcome()
+            .advanced_transfer()
+    );
+    assert!(
+        step_outcome
+            .machine_step_outcome(2)
+            .unwrap()
+            .serial_step_outcome()
+            .advanced_transfer()
+    );
+
+    assert_eq!(
+        session
+            .machine(0)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .normal_8_data(),
+        0xFF
+    );
+    assert_eq!(
+        session
+            .machine(1)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .normal_8_data(),
+        0x11
+    );
+    assert_eq!(
+        session
+            .machine(2)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .normal_8_data(),
+        0x22
+    );
+    assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
+}
+
+#[test]
+fn step_coordinates_normal_32_transfers_across_attached_machines() {
+    let session_id = SessionId(26);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
+    configure_normal_32_secondary_port(session.machine_mut(1).unwrap(), 0x5566_7788, 0x5000);
+
+    let step_outcome = session.step(256).unwrap();
+
+    assert!(
+        step_outcome
+            .normal_link_step_outcome()
+            .propagated_primary_transfer_start()
+    );
+    assert!(step_outcome.normal_link_step_outcome().completed_transfer());
+    assert_eq!(
+        step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer_mode(),
+        Some(GbaSerialMode::Normal32)
+    );
+    assert_eq!(
+        session
+            .machine(0)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .normal_32_data(),
+        0xFFFF_FFFF
+    );
+    assert_eq!(
+        session
+            .machine(1)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .normal_32_data(),
+        0x1122_3344
+    );
+}
+
+#[test]
+fn step_rejects_normal_transfer_mode_mismatches_before_machine_state_advances() {
+    let session_id = SessionId(27);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
+    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x55, 0x4000);
+
+    let step_error = session.step(128).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session cannot coordinate an active Normal32 transfer because machine 1 is configured for Normal8"
+    );
+    assert_eq!(
+        session.machine(0).unwrap().active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Normal32 {
+            send_data: 0x1122_3344,
+            remaining_cycle_count: 256,
+            total_cycle_count: 256,
+        })
+    );
+}
+
+#[test]
+fn step_rejects_secondary_started_normal_transfers_before_machine_state_advances() {
+    let session_id = SessionId(28);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_8_secondary_port(session.machine_mut(0).unwrap(), 0x11, 0x4000);
+    configure_normal_8_primary_port(session.machine_mut(1).unwrap(), 0x22, 0x4082);
+
+    let step_error = session.step(64).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session cannot propagate a linked Normal8 transfer because machine 1 became active before machine 0"
+    );
+    assert_eq!(
+        session.machine(1).unwrap().active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Normal8 {
+            send_data: 0x22,
+            remaining_cycle_count: 64,
+            total_cycle_count: 64,
+        })
+    );
+}
+
+fn configure_multiplayer_port(
+    machine: &mut emulation_gba_machine::GbaMachine,
+    send_data: u16,
+    serial_control_value: u16,
+) {
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_multiplayer_send_data(send_data).unwrap();
+    machine.write_serial_control(serial_control_value).unwrap();
+}
+
+fn configure_normal_8_primary_port(
+    machine: &mut emulation_gba_machine::GbaMachine,
+    send_data: u8,
+    serial_control_value: u16,
+) {
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_normal_8_data(send_data).unwrap();
+    machine.write_serial_control(serial_control_value).unwrap();
+}
+
+fn configure_normal_8_secondary_port(
+    machine: &mut emulation_gba_machine::GbaMachine,
+    send_data: u8,
+    serial_control_value: u16,
+) {
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_normal_8_data(send_data).unwrap();
+    machine.write_serial_control(serial_control_value).unwrap();
+}
+
+fn configure_normal_32_primary_port(
+    machine: &mut emulation_gba_machine::GbaMachine,
+    send_data: u32,
+    serial_control_value: u16,
+) {
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_normal_32_data(send_data).unwrap();
+    machine.write_serial_control(serial_control_value).unwrap();
+}
+
+fn configure_normal_32_secondary_port(
+    machine: &mut emulation_gba_machine::GbaMachine,
+    send_data: u32,
+    serial_control_value: u16,
+) {
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_normal_32_data(send_data).unwrap();
+    machine.write_serial_control(serial_control_value).unwrap();
+}
