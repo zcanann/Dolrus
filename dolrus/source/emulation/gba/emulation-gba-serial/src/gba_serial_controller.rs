@@ -1,11 +1,11 @@
 use common_errors::DolrusError;
 use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
 use emulation_gba_io::{
-    GBA_IO_REGISTER_SIODATA8_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET,
-    GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
+    GBA_IO_REGISTER_SIODATA8_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMLT_SEND_OFFSET,
+    GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
 };
 
-use crate::{GbaSerialControl, GbaSerialMode};
+use crate::{GbaSerialControl, GbaSerialMode, GbaSerialPortState};
 
 const GBA_SERIAL_CLOCK_SIGNAL_MASK: u16 = 0x0001;
 const GBA_SERIAL_INPUT_SIGNAL_MASK: u16 = 0x0004;
@@ -44,6 +44,32 @@ impl GbaSerialController {
 
     pub fn multiplayer_device_id(&self) -> u8 {
         self.multiplayer_device_id
+    }
+
+    pub fn port_state(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaSerialPortState, DolrusError> {
+        let multiplayer_receive_data = [
+            register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI0_OFFSET))?,
+            register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI1_OFFSET))?,
+            register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI2_OFFSET))?,
+            register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI3_OFFSET))?,
+        ];
+        let multiplayer_send_data = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIOMLT_SEND_OFFSET))?;
+        let normal_8_data = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIODATA8_OFFSET))? as u8;
+        let normal_32_data = read_serial_word(register_bank, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET)?;
+
+        Ok(GbaSerialPortState::new(
+            self.connected_device_count,
+            self.current_mode,
+            self.multiplayer_device_id,
+            multiplayer_receive_data,
+            multiplayer_send_data,
+            normal_8_data,
+            normal_32_data,
+            self.transfer_cycle_count(register_bank)?,
+        ))
     }
 
     pub fn finish_multiplayer_transfer(
@@ -112,6 +138,38 @@ impl GbaSerialController {
         }
 
         Ok(false)
+    }
+
+    pub fn write_multiplayer_send_data(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        send_value: u16,
+    ) -> Result<u16, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMLT_SEND_OFFSET), send_value)?;
+        Ok(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIOMLT_SEND_OFFSET))?)
+    }
+
+    pub fn write_normal_8_data(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        send_value: u8,
+    ) -> Result<u8, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIODATA8_OFFSET), u16::from(send_value))?;
+        Ok(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIODATA8_OFFSET))? as u8)
+    }
+
+    pub fn write_normal_32_data(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        send_value: u32,
+    ) -> Result<u32, DolrusError> {
+        write_serial_word(
+            register_bank,
+            GBA_IO_REGISTER_SIODATA32_LO_OFFSET,
+            GBA_IO_REGISTER_SIODATA32_HI_OFFSET,
+            send_value,
+        )?;
+        read_serial_word(register_bank, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET)
     }
 
     pub fn set_connected_device_count(
@@ -295,4 +353,13 @@ fn write_serial_word(
 ) -> Result<(), DolrusError> {
     register_bank.write_halfword(u32::from(lower_register_offset), value as u16)?;
     register_bank.write_halfword(u32::from(upper_register_offset), (value >> 16) as u16)
+}
+
+fn read_serial_word(
+    register_bank: &GbaIoRegisterBank,
+    lower_register_offset: u16,
+    upper_register_offset: u16,
+) -> Result<u32, DolrusError> {
+    Ok(u32::from(register_bank.read_halfword(u32::from(lower_register_offset))?)
+        | (u32::from(register_bank.read_halfword(u32::from(upper_register_offset))?) << 16))
 }

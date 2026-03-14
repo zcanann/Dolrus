@@ -1,0 +1,39 @@
+Session: 2026-03-14 14:02:58
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete removal task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Remove the provisional `emulation-gba-machine` helper surface that only existed for white-box tests and direct controller bypass, including the dead DMA register wrapper module.
+
+Why this task was chosen:
+- The recent session logs moved keypad and serial ownership into `GbaMachine`, but repo state still exposed convenience getters and DMA programming helpers that were only exercised by in-crate tests.
+- No other crate currently depends on `emulation-gba-machine`, so this was the safest point to cut temporary seams before they harden into architecture.
+- The deleted DMA register wrapper module let callers program DMA and audio FIFO bindings through a fake machine API before any real CPU/MMIO ownership exists, which conflicts with the intended layering and current milestone.
+
+What was changed:
+- Removed `GbaMachine` wrapper methods for:
+  - pending DMA inspection,
+  - mirrored keypad state inspection,
+  - mirrored serial state inspection.
+- Narrowed `service_next_dma_transfer` to crate-only visibility because it is only used internally and by crate-local tests.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_registers.rs` and removed its module declaration, eliminating the provisional machine DMA register programming API.
+- Reworked `gba_machine` tests to assert through owned controllers and register banks instead of exported convenience methods.
+- Added crate-local test helpers to configure DMA registers and refresh audio FIFO DMA bindings inside tests so the machine step behavior stays covered without keeping the removed production seam.
+
+Tests added or updated:
+- Updated existing `emulation-gba-machine` tests to use direct controller/register inspection after the API trim.
+- Updated the audio FIFO DMA tests to recreate binding state through local test helpers rather than deleted production methods.
+
+Deliberate scope limit:
+- I did not remove the remaining lower-level `emulation-gba-input` or `emulation-gba-serial` controller tests in this session, even though some overlap remains with machine-level coverage.
+- I did not invent a replacement public DMA configuration seam; a real path should come later through CPU/MMIO-owned machine integration rather than another temporary helper layer.
+- I did not change the underlying keypad, serial, DMA, or audio behavior beyond removing dead or test-only machine API surface.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-machine` no longer exports convenience APIs that existed only to support white-box tests.
+- The temporary DMA register wrapper seam is gone, reducing the chance that future work builds on a non-architectural machine API.
+- The next likely follow-up is either another controlled-burn pass on overlapping controller-level coverage or a real CPU/MMIO-driven machine configuration seam when that execution work begins.

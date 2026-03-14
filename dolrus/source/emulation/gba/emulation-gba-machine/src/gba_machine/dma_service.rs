@@ -4,7 +4,7 @@ use emulation_gba_dma::GbaDmaTransferStepOutcome;
 use super::{GbaMachine, dma_destination_store::store_dma_destination};
 
 impl GbaMachine {
-    pub fn service_next_dma_transfer(&mut self) -> Result<Option<GbaDmaTransferStepOutcome>, DolrusError> {
+    pub(crate) fn service_next_dma_transfer(&mut self) -> Result<Option<GbaDmaTransferStepOutcome>, DolrusError> {
         let dma_controller = &mut self.dma_controller;
         let audio_controller = &mut self.audio_controller;
 

@@ -5,17 +5,6 @@ use emulation_gba_io::GBA_IO_REGISTER_KEYCNT_OFFSET;
 use super::GbaMachine;
 
 impl GbaMachine {
-    pub fn is_key_pressed(
-        &self,
-        gba_key: GbaKey,
-    ) -> bool {
-        self.input_controller.is_key_pressed(gba_key)
-    }
-
-    pub fn key_input_register_value(&self) -> u16 {
-        self.input_controller.key_input_register_value()
-    }
-
     pub fn press_key(
         &mut self,
         gba_key: GbaKey,
@@ -23,10 +12,6 @@ impl GbaMachine {
         let input_controller = &mut self.input_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| Ok(input_controller.press_key(register_bank, gba_key)))
-    }
-
-    pub fn pressed_keys_mask(&self) -> u16 {
-        self.input_controller.pressed_keys_mask()
     }
 
     pub fn release_key(

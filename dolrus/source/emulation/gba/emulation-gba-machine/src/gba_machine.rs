@@ -1,6 +1,5 @@
 mod audio_dma_request;
 mod dma_destination_store;
-mod dma_registers;
 mod dma_service;
 mod keypad;
 mod serial;
@@ -56,9 +55,5 @@ impl GbaMachine {
         rom_bytes: &[u8],
     ) -> Result<(), DolrusError> {
         self.memory_map.load_cartridge_rom_bytes(rom_bytes)
-    }
-
-    pub fn pending_dma_channel(&self) -> Option<GbaDmaChannelId> {
-        self.dma_controller.pending_channel()
     }
 }

@@ -1,25 +1,13 @@
 use common_errors::DolrusError;
-use emulation_gba_serial::GbaSerialMode;
+use emulation_gba_serial::GbaSerialPortState;
 
 use super::GbaMachine;
 
 impl GbaMachine {
-    pub fn serial_connected_device_count(&self) -> u8 {
-        self.serial_controller.connected_device_count()
-    }
-
-    pub fn serial_mode(&self) -> GbaSerialMode {
-        self.serial_controller.mode()
-    }
-
-    pub fn serial_multiplayer_device_id(&self) -> u8 {
-        self.serial_controller.multiplayer_device_id()
-    }
-
-    pub fn serial_transfer_cycle_count(&self) -> Result<Option<u32>, DolrusError> {
+    pub fn serial_port_state(&self) -> Result<GbaSerialPortState, DolrusError> {
         let serial_controller = &self.serial_controller;
         self.memory_map
-            .with_io_register_bank(|register_bank| serial_controller.transfer_cycle_count(register_bank))
+            .with_io_register_bank(|register_bank| serial_controller.port_state(register_bank))
     }
 
     pub fn finish_serial_multiplayer_transfer(
@@ -65,6 +53,33 @@ impl GbaMachine {
         let serial_controller = &mut self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| Ok(serial_controller.set_multiplayer_device_id(register_bank, multiplayer_device_id)))
+    }
+
+    pub fn write_serial_multiplayer_send_data(
+        &mut self,
+        send_value: u16,
+    ) -> Result<u16, DolrusError> {
+        let serial_controller = &self.serial_controller;
+        self.memory_map
+            .with_io_register_bank_mut(|register_bank| serial_controller.write_multiplayer_send_data(register_bank, send_value))
+    }
+
+    pub fn write_serial_normal_8_data(
+        &mut self,
+        send_value: u8,
+    ) -> Result<u8, DolrusError> {
+        let serial_controller = &self.serial_controller;
+        self.memory_map
+            .with_io_register_bank_mut(|register_bank| serial_controller.write_normal_8_data(register_bank, send_value))
+    }
+
+    pub fn write_serial_normal_32_data(
+        &mut self,
+        send_value: u32,
+    ) -> Result<u32, DolrusError> {
+        let serial_controller = &self.serial_controller;
+        self.memory_map
+            .with_io_register_bank_mut(|register_bank| serial_controller.write_normal_32_data(register_bank, send_value))
     }
 
     pub fn write_serial_control(

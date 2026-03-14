@@ -1,0 +1,61 @@
+Session: 2026-03-14 14:10:50
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add a real machine-facing serial payload/state seam so later `emulation-gba-link` work can inspect outbound SIO data through `emulation-gba-machine` instead of reaching into private fields or raw MMIO.
+
+Why this task was chosen:
+- The most recent execution log already composed the serial controller into `GbaMachine`, and the following controlled-burn pass removed the white-box convenience getters that tests had been relying on.
+- Repo state still lacked a real API for the remaining serial payload registers (`SIOMLT_SEND`, `SIODATA8`, `SIODATA32`), which means future link work could not read what a machine is trying to transmit without bypassing machine ownership.
+- This was the smallest architecture-safe unblocker: it stayed inside the GBA emulation layer, kept behavior in `emulation-gba-serial`, and exposed only a purpose-built machine seam rather than reintroducing test-only convenience APIs.
+
+What was changed:
+- Added `GbaSerialPortState` in `emulation-gba-serial` as a typed snapshot of machine-owned serial state:
+  - mode,
+  - connected device count,
+  - multiplayer device id,
+  - multiplayer receive registers,
+  - multiplayer send register,
+  - normal 8-bit data,
+  - normal 32-bit data,
+  - current transfer cycle count.
+- Added serial-layer helpers to:
+  - read the full serial port state snapshot,
+  - write the multiplayer send register,
+  - write the normal 8-bit data register,
+  - write the normal 32-bit data registers.
+- Exposed the new serial state/payload seam through `emulation-gba-machine` with:
+  - `serial_port_state`,
+  - `write_serial_multiplayer_send_data`,
+  - `write_serial_normal_8_data`,
+  - `write_serial_normal_32_data`.
+- Updated machine serial tests to assert through the new machine seam instead of directly inspecting the private serial controller field for mode/timing state.
+- Added test coverage for the GBA register alias between `SIOMLT_SEND` and `SIODATA8` so the machine tests now document the real hardware-visible behavior instead of assuming those payload paths are independent.
+
+Tests added or updated:
+- Updated `emulation-gba-serial` tests to cover:
+  - multiplayer send payload reporting through `GbaSerialPortState`,
+  - multiplayer receive register snapshots after transfer completion,
+  - normal 8-bit payload reporting,
+  - normal 32-bit payload reporting after transfer completion.
+- Updated `emulation-gba-machine` tests to cover:
+  - machine-level serial payload writes through the new seam,
+  - machine-level serial control/timing state through `serial_port_state`,
+  - multiplayer receive snapshots after machine-owned transfer completion,
+  - normal 32-bit receive snapshots after machine-owned transfer completion.
+
+Deliberate scope limit:
+- I did not add serial transfer scheduling or step-time progression; transfer completion is still driven explicitly through the existing finish APIs.
+- I did not create `emulation-gba-link` yet or add cross-console exchange orchestration; this session only exposed the single-console payload/state that link code will need.
+- I did not start CPU, boot, or machine interrupt-service integration, because that would have been a larger seam than the missing serial payload path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- During the first test run, one new machine test failed because it incorrectly assumed `SIOMLT_SEND` and `SIODATA8` were independent registers. I corrected the test to assert the real aliasing behavior and reran the full workspace successfully.
+
+Outcome:
+- `GbaMachine` now exposes a real serial payload/state surface suitable for future link-layer composition.
+- The new seam avoids rebuilding the removed white-box getter API while still giving later GBA link work the machine-owned state it needs.
+- The next likely EXECUTION task is to let a future `emulation-gba-link` crate consume `serial_port_state` plus the existing serial completion APIs to begin modeling cross-machine transfers without bypassing `GbaMachine`.

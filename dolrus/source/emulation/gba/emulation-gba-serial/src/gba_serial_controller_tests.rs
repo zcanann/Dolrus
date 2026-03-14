@@ -1,7 +1,7 @@
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
-    GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET,
-    GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
+    GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMLT_SEND_OFFSET,
+    GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
 };
 
 use crate::{GbaSerialControl, GbaSerialController, GbaSerialMode, GbaSerialMultiplayerBaudRate};
@@ -61,16 +61,30 @@ fn writes_multiplayer_serial_control_and_updates_rcnt_lines() {
         .write_mode_control(&mut register_bank, 0x0000)
         .unwrap();
     serial_controller.set_multiplayer_device_id(&mut register_bank, 2);
+    serial_controller
+        .set_connected_device_count(&mut register_bank, 2)
+        .unwrap();
+    assert_eq!(
+        serial_controller
+            .write_multiplayer_send_data(&mut register_bank, 0xABCD)
+            .unwrap(),
+        0xABCD
+    );
 
     let stored_serial_control = serial_controller
         .write_serial_control(&mut register_bank, 0x2000)
         .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
 
     assert_eq!(serial_controller.mode(), GbaSerialMode::Multiplayer);
     assert_eq!(stored_serial_control, 0x202C);
     assert_eq!(register_bank.serial_control(), 0x202C);
     assert_eq!(register_bank.mode_control(), 0x0005);
-    assert_eq!(serial_controller.transfer_cycle_count(&register_bank).unwrap(), Some(31_976));
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::Multiplayer);
+    assert_eq!(serial_port_state.multiplayer_device_id(), 2);
+    assert_eq!(serial_port_state.connected_device_count(), 2);
+    assert_eq!(serial_port_state.multiplayer_send_data(), 0xABCD);
+    assert_eq!(serial_port_state.transfer_cycle_count(), Some(94_884));
 }
 
 #[test]
@@ -102,21 +116,53 @@ fn finishes_multiplayer_transfers_and_requests_serial_interrupts() {
         .write_mode_control(&mut register_bank, 0x0000)
         .unwrap();
     serial_controller
+        .write_multiplayer_send_data(&mut register_bank, 0xABCD)
+        .unwrap();
+    serial_controller
         .write_serial_control(&mut register_bank, 0x6080)
         .unwrap();
 
     let interrupt_requested = serial_controller
         .finish_multiplayer_transfer(&mut register_bank, [0x1111, 0x2222, 0x3333, 0x4444])
         .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
 
     assert!(interrupt_requested);
     assert_eq!(register_bank.serial_control(), 0x600C);
     assert_eq!(register_bank.mode_control(), 0x0001);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Serial.bit_mask());
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMLT_SEND_OFFSET), 0xABCD);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI0_OFFSET), 0x1111);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI1_OFFSET), 0x2222);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI2_OFFSET), 0x3333);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0x4444);
+    assert_eq!(serial_port_state.multiplayer_send_data(), 0xABCD);
+    assert_eq!(serial_port_state.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0x4444]);
+}
+
+#[test]
+fn writes_normal_8_payloads_and_reports_them_in_port_state() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+
+    assert_eq!(
+        serial_controller
+            .write_normal_8_data(&mut register_bank, 0x7A)
+            .unwrap(),
+        0x7A
+    );
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x0000)
+        .unwrap();
+
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::Normal8);
+    assert_eq!(serial_port_state.normal_8_data(), 0x7A);
+    assert_eq!(serial_port_state.transfer_cycle_count(), Some(512));
 }
 
 #[test]
@@ -126,6 +172,12 @@ fn finishes_normal_32_transfers_and_requests_serial_interrupts() {
     serial_controller
         .write_mode_control(&mut register_bank, 0x0000)
         .unwrap();
+    assert_eq!(
+        serial_controller
+            .write_normal_32_data(&mut register_bank, 0x5566_7788)
+            .unwrap(),
+        0x5566_7788
+    );
     serial_controller
         .write_serial_control(&mut register_bank, 0x5082)
         .unwrap();
@@ -133,10 +185,12 @@ fn finishes_normal_32_transfers_and_requests_serial_interrupts() {
     let interrupt_requested = serial_controller
         .finish_normal_32_transfer(&mut register_bank, 0x1122_3344)
         .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
 
     assert!(interrupt_requested);
     assert_eq!(register_bank.serial_control(), 0x5006);
-    assert_eq!(serial_controller.transfer_cycle_count(&register_bank).unwrap(), Some(256));
+    assert_eq!(serial_port_state.transfer_cycle_count(), Some(256));
+    assert_eq!(serial_port_state.normal_32_data(), 0x1122_3344);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Serial.bit_mask());
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIODATA32_LO_OFFSET), 0x3344);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIODATA32_HI_OFFSET), 0x1122);
