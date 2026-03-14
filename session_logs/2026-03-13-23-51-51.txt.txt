@@ -1,0 +1,51 @@
+Session: 2026-03-13 23:51:51
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Continue `emulation-arm-interpreter` by adding the ARM long multiply family (`UMULL`, `UMLAL`, `SMULL`, `SMLAL`) so the remaining multiply seam lands before any load/store or memory-bus architecture is introduced.
+
+Why this task was chosen:
+- `docs/architecture/gba-porting-order.md` still keeps `emulation-arm-interpreter` ahead of later GBA memory, IO, interrupt, and machine crates, so the next unit should remain in ARM execution unless it is blocked.
+- The two most recent session logs explicitly narrowed the next seam to long multiply before moving toward load/store work.
+- The current repo state still has no `emulation-arm-arm7tdmi` crate or generic memory access contract wired into `emulation-arm-interpreter`, so starting ARM load/store now would force a new architecture seam too early.
+- Long multiply is the smallest nearby opcode family that materially broadens ARM coverage while staying fully inside the existing `emulation-arm-core` and `emulation-arm-interpreter` boundary.
+
+What was changed:
+- Expanded `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_multiply_opcode.rs` to decode:
+  - `UMULL`
+  - `UMLAL`
+  - `SMULL`
+  - `SMLAL`
+- Kept short multiply decode intact while splitting the opcode logic into explicit short-multiply and long-multiply decode helpers.
+- Expanded `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_multiply_execution.rs` to execute the full long multiply family with:
+  - ARM-state gating
+  - condition-code gating
+  - unsigned and signed 64-bit products
+  - 64-bit accumulate behavior using the existing destination register pair as the accumulator
+  - graceful suppression when either long-multiply destination register is `R15`, matching current mGBA behavior instead of inventing PC writeback semantics here
+- Expanded `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_multiply_flag_updates.rs` with a dedicated 64-bit flag helper so long multiply `S` variants update:
+  - `N` from bit 63 / the high result word
+  - `Z` from the full 64-bit result
+  - while preserving carry and overflow
+- Expanded `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_multiply_execution_outcome.rs` with `RegisterPairWrite` so long-multiply execution can report both destination writes without inventing a higher-layer memory or pipeline side-effect API.
+- Added focused unit coverage for:
+  - decode of all four long multiply families
+  - unsigned 64-bit multiply behavior
+  - unsigned 64-bit accumulate wrapping
+  - signed 64-bit multiply behavior
+  - signed accumulate behavior
+  - long-multiply flag updates
+  - direct program-counter source operand reads
+  - condition-failed behavior
+  - thumb-state rejection
+  - destination-`R15` suppression for long multiply
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-arm-interpreter` now covers both ARM short multiply (`MUL` / `MLA`) and the long multiply family (`UMULL`, `UMLAL`, `SMULL`, `SMLAL`).
+- Multiply execution now has an explicit 64-bit result/reporting seam, which should make later interpreter integration easier without pushing pair-write concerns into unrelated modules.
+- The next concrete task should likely be the smallest memory-access seam that lets ARM single-data-transfer instructions land without violating the architecture docs, preferably by introducing a minimal ARM memory interface at the `emulation-arm-arm7tdmi` or adjacent interpreter boundary before porting load/store execution.
