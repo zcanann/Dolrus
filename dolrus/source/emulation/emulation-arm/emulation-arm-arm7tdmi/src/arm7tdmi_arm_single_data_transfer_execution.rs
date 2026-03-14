@@ -252,15 +252,15 @@ mod tests {
     }
 
     #[test]
-    fn ignores_non_matching_or_translated_opcodes() {
+    fn ignores_non_matching_opcodes_and_invalid_register_shift_offsets() {
         let mut register_file = ArmRegisterFile::default();
         let mut memory = RecordingMemory::default();
 
         let non_matching_outcome = try_execute_arm7tdmi_arm_single_data_transfer_opcode(&mut register_file, &mut memory, 0xE3A0_0001).unwrap();
-        let translated_outcome = try_execute_arm7tdmi_arm_single_data_transfer_opcode(&mut register_file, &mut memory, 0xE4B2_1004).unwrap();
+        let invalid_register_shift_outcome = try_execute_arm7tdmi_arm_single_data_transfer_opcode(&mut register_file, &mut memory, 0xE792_6117).unwrap();
 
         assert_eq!(non_matching_outcome, None);
-        assert_eq!(translated_outcome, None);
+        assert_eq!(invalid_register_shift_outcome, None);
         assert_eq!(memory.access_count, 0);
     }
 
@@ -359,6 +359,65 @@ mod tests {
             })
         );
         assert_eq!(register_file.read_register(3).unwrap(), 0x02FF_FFE0);
+        assert_eq!(
+            memory.last_access,
+            Some(RecordedMemoryAccess::Store {
+                address: 0x0300_0000,
+                access_width: Arm7tdmiMemoryAccessWidth::Byte,
+                value: 0x0000_00AB,
+            })
+        );
+    }
+
+    #[test]
+    fn executes_translated_word_loads_through_the_existing_postindexed_path() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file.write_register(2, 0x0200_0000).unwrap();
+        let mut memory = RecordingMemory {
+            next_load_value: 0x1357_9BDF,
+            ..RecordingMemory::default()
+        };
+
+        let execution_outcome = try_execute_arm7tdmi_arm_single_data_transfer_opcode(&mut register_file, &mut memory, 0xE4B2_1004).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegisterWithWriteback {
+                register_index: 1,
+                value: 0x1357_9BDF,
+                base_register_index: 2,
+                base_value: 0x0200_0004,
+            })
+        );
+        assert_eq!(register_file.read_register(1).unwrap(), 0x1357_9BDF);
+        assert_eq!(register_file.read_register(2).unwrap(), 0x0200_0004);
+        assert_eq!(
+            memory.last_access,
+            Some(RecordedMemoryAccess::Load {
+                address: 0x0200_0000,
+                access_width: Arm7tdmiMemoryAccessWidth::Word,
+            })
+        );
+    }
+
+    #[test]
+    fn executes_translated_register_offset_byte_stores_through_the_existing_postindexed_path() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file.write_register(2, 0x0300_0000).unwrap();
+        register_file.write_register(1, 0x0000_00AB).unwrap();
+        register_file.write_register(3, 0x0000_0008).unwrap();
+        let mut memory = RecordingMemory::default();
+
+        let execution_outcome = try_execute_arm7tdmi_arm_single_data_transfer_opcode(&mut register_file, &mut memory, 0xE6E2_1003).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(Arm7tdmiArmLoadStoreExecutionOutcome::StoreWithWriteback {
+                base_register_index: 2,
+                value: 0x0300_0008,
+            })
+        );
+        assert_eq!(register_file.read_register(2).unwrap(), 0x0300_0008);
         assert_eq!(
             memory.last_access,
             Some(RecordedMemoryAccess::Store {

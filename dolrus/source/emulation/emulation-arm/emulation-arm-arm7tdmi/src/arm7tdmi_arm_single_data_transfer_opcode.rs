@@ -54,14 +54,10 @@ pub(crate) fn decode_arm7tdmi_arm_single_data_transfer_opcode(opcode: u32) -> Op
     let byte_access = opcode & ARM_SINGLE_DATA_TRANSFER_BYTE_ACCESS_BIT != 0;
     let writeback_bit = opcode & ARM_SINGLE_DATA_TRANSFER_WRITEBACK_BIT != 0;
     let load = opcode & ARM_SINGLE_DATA_TRANSFER_LOAD_BIT != 0;
-    let writeback = if pre_index {
-        writeback_bit
-    } else {
-        if writeback_bit {
-            return None;
-        }
-        true
-    };
+    // ARMv4T uses post-indexed `W=1` encodings for translated accesses. The
+    // current ARM7TDMI memory seam does not distinguish privileged memory
+    // translation, so both post-indexed forms share the same writeback path.
+    let writeback = if pre_index { writeback_bit } else { true };
 
     let base_register_index = ((opcode & ARM_SINGLE_DATA_TRANSFER_BASE_REGISTER_MASK) >> 16) as usize;
     let destination_register_index = ((opcode & ARM_SINGLE_DATA_TRANSFER_DESTINATION_REGISTER_MASK) >> 12) as usize;
@@ -112,7 +108,7 @@ mod tests {
     use crate::Arm7tdmiMemoryAccessWidth;
 
     #[test]
-    fn decodes_immediate_and_register_offset_word_and_byte_transfers() {
+    fn decodes_immediate_register_offset_and_translated_word_and_byte_transfers() {
         assert_eq!(
             decode_arm7tdmi_arm_single_data_transfer_opcode(0xE5B2_1034),
             Some(Arm7tdmiArmSingleDataTransferOpcode::Load {
@@ -153,12 +149,39 @@ mod tests {
                 offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(0x20),
             })
         );
+        assert_eq!(
+            decode_arm7tdmi_arm_single_data_transfer_opcode(0xE4B2_1004),
+            Some(Arm7tdmiArmSingleDataTransferOpcode::Load {
+                base_register_index: 2,
+                destination_register_index: 1,
+                access_width: Arm7tdmiMemoryAccessWidth::Word,
+                add_offset: true,
+                pre_index: false,
+                writeback: true,
+                offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(0x4),
+            })
+        );
+        assert_eq!(
+            decode_arm7tdmi_arm_single_data_transfer_opcode(0xE6E2_1003),
+            Some(Arm7tdmiArmSingleDataTransferOpcode::Store {
+                base_register_index: 2,
+                source_register_index: 1,
+                access_width: Arm7tdmiMemoryAccessWidth::Byte,
+                add_offset: true,
+                pre_index: false,
+                writeback: true,
+                offset: Arm7tdmiArmSingleDataTransferOffset::Register(ArmShiftedRegisterOperandSpec {
+                    source_register_index: 3,
+                    shift_type: ArmShiftType::LogicalLeft,
+                    shift_amount: ArmShiftAmount::Immediate(0),
+                }),
+            })
+        );
     }
 
     #[test]
-    fn rejects_non_matching_translated_and_register_shift_offset_opcodes() {
+    fn rejects_non_matching_and_register_shift_offset_opcodes_with_reserved_bits() {
         assert_eq!(decode_arm7tdmi_arm_single_data_transfer_opcode(0xE3A0_0001), None);
-        assert_eq!(decode_arm7tdmi_arm_single_data_transfer_opcode(0xE4B2_1004), None);
         assert_eq!(decode_arm7tdmi_arm_single_data_transfer_opcode(0xE792_6117), None);
     }
 }

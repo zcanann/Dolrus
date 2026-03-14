@@ -1,0 +1,39 @@
+Session: 2026-03-14 09:11:44
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two recent session logs.
+- Add ARM7TDMI translated ARM single-data-transfer support for the ARMv4T post-indexed `LDRT`/`STRT` families in `emulation-arm-arm7tdmi`.
+
+Why this task was chosen:
+- The two most recent session logs had just landed the adjacent ARM exception and PSR-transfer seams and pointed to the next remaining ARM ISA/system gaps below GBA-specific crates.
+- Repo state showed an explicit hole in `arm7tdmi_arm_single_data_transfer_*`: translated post-indexed single-data-transfer opcodes were intentionally rejected even though they are part of the ARMv4T ARM7TDMI load/store surface.
+- `docs/architecture/gba-porting-order.md` still keeps current work inside `emulation-arm-core`, `emulation-arm-interpreter`, and `emulation-arm-arm7tdmi`, so continuing ARM7TDMI load/store coverage remains on the critical path before moving upward into GBA memory, IO, or firmware crates.
+- `docs/architecture/dependency-rules.md` places deterministic CPU-variant memory instruction behavior in `emulation/*`; extending the existing ARM7TDMI single-data-transfer seam fits that boundary without inventing a premature GBA-specific abstraction.
+
+Reference work:
+- Cross-checked local mGBA ARM decode and execution behavior in:
+  - `mgba/src/arm/decoder-arm.c`
+  - `mgba/src/arm/isa-arm.c`
+
+What was changed:
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_single_data_transfer_opcode.rs` to:
+  - accept post-indexed `W=1` translated ARMv4T single-data-transfer encodings instead of rejecting them
+  - document that the current `Arm7tdmiMemory` seam does not distinguish privileged memory translation, so translated accesses share the same writeback path as existing post-indexed transfers
+  - add decode coverage for translated word-load and byte-store forms
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_single_data_transfer_execution.rs` to:
+  - treat translated single-data-transfer opcodes as valid ARM7TDMI executions through the existing post-indexed load/store path
+  - add execution coverage for translated immediate word loads and translated register-offset byte stores
+  - keep reserved register-shift offset encodings rejected
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- ARM7TDMI ARM single-data-transfer coverage now includes the ARMv4T translated post-indexed load/store encodings instead of silently leaving them unowned.
+- The implementation stays within the existing ARM7TDMI load/store seam and does not change crate layering or public outcome surfaces.
+- Tests now pin the current architectural assumption that translated accesses execute through the same memory path at this seam because `Arm7tdmiMemory` does not model privileged-vs-user memory distinctions.
+
+Next follow-up:
+- The next likely EXECUTION task is the next remaining ARM7TDMI ARM-state opcode gap below GBA-specific crates, most likely `SWP`/`SWPB` support or another adjacent ARM undefined/system-instruction ownership slice if that proves smaller.
