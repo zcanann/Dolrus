@@ -134,10 +134,10 @@ Note that the crate names are intentionally verbose to make understanding the re
 Additionally, mid/low level abstractions are deliberately omitted here. Many of these systems are incredibly complex, ie io can span a massive range of devices. However, it is expected that these will be created and properly segregated into distinct folders as development continues.
 
 Operational note:
-- `docs/active-queue.md` is the source of truth for what agents should work on next.
 - `docs/architecture/dependency-rules.md` defines layer boundaries and placement rules.
 - `docs/architecture/gba-porting-order.md` defines the default GBA bring-up sequence.
-- `docs/decisions/` stores ADRs when the queue calls for architecture decisions to be locked in.
+- `docs/decisions/` stores ADRs when architecture decisions need to be locked in.
+- `session_logs/` is the handoff surface between autonomous sessions; agents should review the two most recent logs and then determine the next concrete task themselves.
 
 Legend:
 - `[CRATE]` = should be a standalone Cargo crate/workspace package.

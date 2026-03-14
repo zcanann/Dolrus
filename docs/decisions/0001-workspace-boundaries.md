@@ -2,7 +2,7 @@
 
 ## Context
 
-Phase 1 work needs a stable workspace split before deeper Dolphin or mGBA porting starts. The repository already has an initial Rust scaffold under `dolrus/source`, and `docs/architecture/dependency-rules.md` defines the required dependency direction and placement rules. The active queue calls for locking this down so future agents stop inventing crate locations or crossing layers for convenience.
+Phase 1 work needs a stable workspace split before deeper Dolphin or mGBA porting starts. The repository already has an initial Rust scaffold under `dolrus/source`, and `docs/architecture/dependency-rules.md` defines the required dependency direction and placement rules. This ADR exists so future agents stop inventing crate locations or crossing layers for convenience.
 
 The current high-level objectives from `README.md` matter here:
 
@@ -33,23 +33,21 @@ Within this structure:
 
 For the current Phase 1 scaffold, the initial workspace members in `dolrus/Cargo.toml` are accepted as the boundary baseline:
 
-- `common/*` crates for errors, crypto, determinism, filesystem, logging, and shared types.
-- `emulation-session-types`.
-- `emulation-common-*` crates for bus, determinism, device, disc, loader, scheduler, and serialization.
-- `emulation-powerpc-*` crates for the shared PowerPC core and console-specific variants.
+- `common/*` crates for errors, logging, and shared types.
+- `emulation-common-*` crates for bus and scheduler.
 - `app-headless` as the minimal application entry point.
 
-We will prefer adding crates only when they correspond to a real architectural seam already described by the architecture docs or active queue. We will not add placeholder crates solely to mirror the aspirational tree in `README.md`.
+We will prefer adding crates only when they correspond to a real architectural seam already described by the architecture docs or already implied by active implementation work. We will not add placeholder crates solely to mirror the aspirational tree in `README.md`.
 
 ## Consequences
 
 - Agents now have a concrete ADR to cite when deciding where new Phase 1 work belongs.
 - Deterministic emulation code remains insulated from runtime, platform, and app concerns, which supports the project goals around embeddability, determinism, and robust save states.
-- The current scaffold remains intentionally small, which matches the queue guidance to avoid speculative crate expansion.
-- Future queue items that add `runtime/*`, `platform/*`, `dolrus-api/*`, or console-specific crates should do so only when the milestone work reaches those seams.
+- The current scaffold remains intentionally small to avoid speculative crate expansion.
+- Future work that adds `runtime/*`, `platform/*`, `dolrus-api/*`, or console-specific crates should do so only when the milestone work reaches those seams.
 
 ## Follow-up Work
 
 - Use this ADR together with `docs/architecture/dependency-rules.md` when adding new Phase 1 crates or moving code between layers.
 - Add follow-up ADRs only when a new architectural choice is not already implied by this decision and the dependency rules.
-- Continue Phase 1 work from `docs/active-queue.md`, which should now move to the next unblocked item.
+- Continue Phase 1 work by reviewing repo state and the most recent session logs, then choosing the next concrete enabling task.

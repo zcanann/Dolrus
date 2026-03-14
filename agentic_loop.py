@@ -8,7 +8,6 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 README_PATH = SCRIPT_DIR / "README.md"
 AGENTS_PATH = SCRIPT_DIR / "AGENTS.md"
-ACTIVE_QUEUE_PATH = SCRIPT_DIR / "docs" / "active-queue.md"
 DEPENDENCY_RULES_PATH = SCRIPT_DIR / "docs" / "architecture" / "dependency-rules.md"
 GBA_PORTING_ORDER_PATH = SCRIPT_DIR / "docs" / "architecture" / "gba-porting-order.md"
 SESSION_LOGS_DIR = SCRIPT_DIR / "session_logs"
@@ -56,7 +55,6 @@ def validate_required_paths() -> None:
     required_paths = [
         README_PATH,
         AGENTS_PATH,
-        ACTIVE_QUEUE_PATH,
         DEPENDENCY_RULES_PATH,
         GBA_PORTING_ORDER_PATH,
         WORKSPACE_CARGO_TOML_PATH,
@@ -93,13 +91,14 @@ def build_prompt(task_name: str, verification_command: str) -> str:
         else "no prior session logs exist yet"
     )
     return (
-        f"Read {AGENTS_PATH}, {README_PATH}, {ACTIVE_QUEUE_PATH}, {DEPENDENCY_RULES_PATH}, and "
-        f"{GBA_PORTING_ORDER_PATH}. Use the README as the source of high-level objectives and "
-        f"dependency-rules.md as the placement guardrail. Review up to the two most recent session logs: "
-        f"{session_log_instructions}. Follow the {runbook} in {AGENTS_PATH}. Pick the first ready item in "
-        f"{ACTIVE_QUEUE_PATH} that matches the runbook and current milestone. Stay inside the current milestone "
-        f"unless the queue explicitly says otherwise. If the task is blocked or ambiguous, update the queue and "
-        f"write a session log instead of inventing architecture. If you modify Rust code, verify from {WORKSPACE_PATH} "
+        f"Read {AGENTS_PATH}, {README_PATH}, {DEPENDENCY_RULES_PATH}, and {GBA_PORTING_ORDER_PATH}. "
+        f"Use the README as the source of high-level objectives and dependency-rules.md as the placement "
+        f"guardrail. Review up to the two most recent session logs: {session_log_instructions}. Follow the "
+        f"{runbook} in {AGENTS_PATH}. Determine the highest-leverage next concrete task yourself from repo "
+        f"state, the current milestone, the architecture docs, and the recent logs. Prefer implementation, tests, "
+        f"or decision-record work that unblocks future porting over meta-work. If the most obvious task is blocked, "
+        f"choose the next smallest enabling task instead of stopping, unless doing so would require inventing "
+        f"architecture that conflicts with the docs. If you modify Rust code, verify from {WORKSPACE_PATH} "
         f"with `{verification_command}` and report the result. Stop after one coherent unit of work and write a "
         f"session log to {SESSION_LOGS_DIR}/yyyy-mm-dd-HH-MM-SS.txt.txt."
     )

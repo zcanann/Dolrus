@@ -1,0 +1,28 @@
+Session: 2026-03-13 21:40:47
+
+Task:
+- Remove the queue-gated workflow that caused autonomous runs to stop without doing implementation work.
+- Restore self-directed task discovery from repo state, architecture docs, and recent session logs.
+
+What was changed:
+- Deleted `docs/active-queue.md`.
+- Updated `agentic_loop.py` so prompts no longer reference or require a queue file.
+- Updated `agentic_loop.py` so run prompts explicitly tell agents to choose the next concrete task themselves.
+- Updated `AGENTS.md` runbooks to require self-directed task selection rather than queue review.
+- Updated `README.md` operational notes to use `session_logs/` as the handoff surface between sessions.
+- Updated `docs/architecture/dependency-rules.md` to remove queue references and keep blockers in session logs or ADRs.
+- Updated `docs/decisions/0001-workspace-boundaries.md` to remove queue references and to match the currently implemented workspace baseline more closely.
+
+Why the rollback was needed:
+- The queue became a hard gate.
+- Later autonomous runs repeatedly concluded that there was "no implementation work" whenever the queue lacked a `ready` item.
+- That behavior conflicted with the intended workflow, where agents are supposed to find the next concrete task for themselves.
+
+Verification:
+- `python -m py_compile agentic_loop.py`: passed.
+- `cargo test --workspace` from `dolrus/`: passed.
+- `python agentic_loop.py --dry-run --max-runs 1`: passed.
+
+Outcome:
+- Autonomous runs should now resume self-directed work selection.
+- Session logs remain the handoff mechanism, but they should no longer be used to justify stopping solely because a queue entry is missing.

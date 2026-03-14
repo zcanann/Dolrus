@@ -1,6 +1,6 @@
 # Dependency Rules
 
-These rules are the minimum guardrails for autonomous work inside Dolrus. If a change does not clearly fit these rules, the agent should stop, document the uncertainty, and put a follow-up item in `docs/active-queue.md` instead of guessing.
+These rules are the minimum guardrails for autonomous work inside Dolrus. If a change does not clearly fit these rules, the agent should stop, document the uncertainty in the session log, and add an ADR only if the decision truly needs to be locked in.
 
 ## Layer direction
 
@@ -39,8 +39,9 @@ No crate may depend on a sibling purely for convenience if the dependency crosse
 
 ## Agent workflow rules
 
-- Start from `docs/active-queue.md`.
 - Read the most recent session logs that actually exist, up to two logs.
-- Keep work inside the current milestone unless the queue explicitly says otherwise.
+- Determine the next concrete task yourself from repo state, the current milestone, and the architecture docs.
+- Keep work inside the current milestone unless the README or a recorded architecture decision clearly justifies otherwise.
+- If the obvious task is blocked, choose the next smallest enabling task instead of stopping immediately.
 - Run `cargo test --workspace` from `dolrus/` when changing Rust code.
-- If verification cannot run, record the blocker in the session log and the queue.
+- If verification cannot run, record the blocker in the session log.
