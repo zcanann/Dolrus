@@ -14,6 +14,9 @@ mod arm7tdmi_memory_access_width;
 mod arm7tdmi_thumb_block_data_transfer_execution;
 mod arm7tdmi_thumb_block_data_transfer_execution_outcome;
 mod arm7tdmi_thumb_block_data_transfer_opcode;
+mod arm7tdmi_thumb_exception_execution;
+mod arm7tdmi_thumb_exception_execution_outcome;
+mod arm7tdmi_thumb_exception_opcode;
 mod arm7tdmi_thumb_load_store_execution;
 mod arm7tdmi_thumb_load_store_execution_outcome;
 mod arm7tdmi_thumb_load_store_opcode;
@@ -32,5 +35,7 @@ pub use arm7tdmi_thumb_block_data_transfer_execution::try_execute_arm7tdmi_thumb
 pub use arm7tdmi_thumb_block_data_transfer_execution_outcome::{
     Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferProgramCounterLoad,
 };
+pub use arm7tdmi_thumb_exception_execution::try_execute_arm7tdmi_thumb_exception_opcode;
+pub use arm7tdmi_thumb_exception_execution_outcome::Arm7tdmiThumbExceptionExecutionOutcome;
 pub use arm7tdmi_thumb_load_store_execution::try_execute_arm7tdmi_thumb_load_store_opcode;
 pub use arm7tdmi_thumb_load_store_execution_outcome::Arm7tdmiThumbLoadStoreExecutionOutcome;

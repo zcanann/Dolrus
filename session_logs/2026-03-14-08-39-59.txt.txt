@@ -1,0 +1,43 @@
+Session: 2026-03-14 08:39:59
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two recent session logs.
+- Add the ARM7TDMI-side Thumb exception seam for the branch-class trap opcodes the shared interpreter intentionally leaves undecoded: Thumb `SWI` and the `0xDE` undefined-instruction class.
+
+Why this task was chosen:
+- The most recent execution log explicitly identified Thumb `SWI` and related exception-trigger behavior as the next adjacent gap after the shared Thumb control-transfer work landed.
+- `docs/architecture/gba-porting-order.md` still places active work in the `emulation-arm-arm7tdmi` phase, and exception-triggering behavior is CPU-variant-specific rather than shared interpreter behavior.
+- `docs/architecture/dependency-rules.md` keeps deterministic CPU behavior inside `emulation/*`; wiring Thumb exception entry inside `emulation-arm-arm7tdmi` uses the existing shared exception helper without inventing a higher-layer GBA machine abstraction too early.
+- This slice directly unblocks later GBA firmware and BIOS/SWI bring-up by making the ARM7TDMI crate able to recognize and enter exceptions for the Thumb trap opcodes that were previously only skipped by the shared interpreter.
+
+Reference work:
+- Cross-checked local mGBA Thumb decode and execution behavior in:
+  - `mgba/src/arm/decoder-thumb.c`
+  - `mgba/src/arm/isa-thumb.c`
+
+What was changed:
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_exception_opcode.rs` to decode:
+  - Thumb software interrupts (`0xDFxx`)
+  - Thumb undefined-instruction trap class (`0xDExx`)
+  - rejection of non-exception Thumb opcode classes so decode ownership stays narrow
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_exception_execution.rs` to execute:
+  - Thumb-state gating
+  - ARM7TDMI exception vector selection for undefined-instruction and software-interrupt entry
+  - exception entry through the shared `emulation-arm-interpreter::enter_exception` helper
+  - outcome reporting that preserves the Thumb `SWI` immediate and undefined-instruction comment field for future ARM7TDMI/GBA consumers
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_exception_execution_outcome.rs` for the execution result surface.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs` with the new internal module declarations and public re-exports only; no implementation was added to `lib.rs`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-arm-arm7tdmi` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The ARM7TDMI crate now owns the Thumb exception-trigger seam that the shared interpreter deliberately left out, which keeps the architecture split aligned with the docs.
+- Thumb `SWI` and Thumb undefined-instruction class opcodes now enter the correct ARM exception mode/vector and preserve enough decoded metadata for later BIOS/HLE and debug integration work.
+- The workspace remains cleanly verified at the Phase 1 Rust bring-up target after the new ARM7TDMI slice landed.
+
+Next follow-up:
+- The next likely EXECUTION task is the ARM-state exception-trigger slice in `emulation-arm-arm7tdmi` or the first consumer that wires these new Thumb exception outcomes into later ARM7TDMI/GBA firmware handling, whichever is smaller and still aligned with the current milestone.
