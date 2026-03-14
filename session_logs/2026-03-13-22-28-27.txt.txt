@@ -1,0 +1,43 @@
+Session: 2026-03-13 22:28:27
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the first real ARM instruction-dispatch slice in `emulation-arm-interpreter` without forcing bus or machine architecture early.
+
+Why this task was chosen:
+- `gba-porting-order.md` still places `emulation-arm-interpreter` immediately after `emulation-arm-core`, and the last session ended after adding shared condition gating, sequential PC stepping, and exception entry.
+- The smallest next slice that adds actual execution behavior was ARM branch control flow (`B`, `BL`, `BX`), because mGBA keeps it isolated from memory and most ALU semantics.
+- Branch execution also exposed a missing shared abstraction: exception entry and future branch execution both need a consistent "next instruction sees this R15 value" rule, so tightening that seam now unblocks future interpreter work more cleanly than adding one-off branch code.
+
+What was changed:
+- Added shared control-transfer PC preparation in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_control_transfer_program_counter.rs`:
+  - `prepare_program_counter_for_control_transfer(...)`
+  - This now models ARM R15 as the value observed during the next instruction's execution after a control transfer, with the architectural two-instruction pipeline bias (`+8` in ARM state, `+4` in Thumb state).
+- Updated exception entry in `arm_exception_entry.rs` to use that shared helper instead of writing raw vector addresses directly.
+- Added ARM branch opcode decoding in `arm_branch_opcode.rs`:
+  - `decode_arm_branch_opcode(...)`
+  - `ArmBranchOpcode::{Branch, BranchWithLink, BranchExchange}`
+  - Covers ARM `B`, `BL`, and `BX` encodings.
+- Added typed execution outcomes in `arm_branch_execution_outcome.rs`:
+  - `ArmBranchExecutionOutcome::{ConditionFailed, BranchTaken { ... }}`
+- Added the first dispatch/execution helper in `arm_branch_execution.rs`:
+  - `try_execute_arm_branch_opcode(...)`
+  - Returns `None` for non-branch opcodes so future dispatch can chain multiple instruction slices cleanly.
+  - Enforces ARM-state execution for this ARM-only opcode family.
+  - Reuses existing condition gating for conditional branches.
+  - Ports mGBA branch semantics into Rust-native APIs:
+    - sign-extended branch immediate decode
+    - LR writeback for `BL`
+    - execution-mode switch and target alignment for `BX`
+    - shared control-transfer PC preparation for all taken branches
+- Re-exported the new public helpers/types from `emulation-arm-interpreter/src/lib.rs`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-arm-interpreter` now has its first real executable ARM opcode family instead of only support primitives.
+- Exception entry and branch control flow now share one tested PC convention, which should make future step-loop and instruction-family work less error-prone.
+- The next concrete task should likely be another isolated ARM interpreter slice with low architectural drag, such as the first ARM data-processing subset (`MOV`, `CMP`, or a minimal immediate-ALU group`) built on top of this control-flow seam.

@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 
-use crate::ArmExceptionKind;
+use crate::{ArmExceptionKind, prepare_program_counter_for_control_transfer};
 
 pub fn enter_exception(
     register_file: &mut ArmRegisterFile,
@@ -18,7 +18,6 @@ pub fn enter_exception(
         ARM_LINK_REGISTER_INDEX,
         exception_kind.return_link_register_value(current_program_counter, previous_program_status_register.execution_mode()),
     )?;
-    register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, vector_address)?;
 
     let mut exception_program_status_register = previous_program_status_register;
     exception_program_status_register.set_privilege_mode(target_privilege_mode);
@@ -26,6 +25,7 @@ pub fn enter_exception(
     exception_program_status_register.set_irq_disabled(true);
 
     register_file.apply_cpsr(exception_program_status_register)?;
+    prepare_program_counter_for_control_transfer(register_file, vector_address, ArmExecutionMode::Arm)?;
     Ok(())
 }
 
@@ -66,7 +66,7 @@ mod tests {
             register_file
                 .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
                 .unwrap(),
-            0x0000_0018
+            0x0000_0020
         );
     }
 
@@ -94,6 +94,12 @@ mod tests {
         assert_eq!(register_file.read_register(ARM_LINK_REGISTER_INDEX).unwrap(), 0x0800_0104);
         assert!(register_file.program_status_register().irq_disabled());
         assert!(register_file.program_status_register().fiq_disabled());
+        assert_eq!(
+            register_file
+                .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0000_0010
+        );
     }
 
     #[test]
@@ -122,7 +128,7 @@ mod tests {
             register_file
                 .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
                 .unwrap(),
-            0x0000_0004
+            0x0000_000C
         );
     }
 }
