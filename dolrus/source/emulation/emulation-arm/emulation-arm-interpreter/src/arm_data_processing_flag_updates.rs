@@ -1,6 +1,6 @@
 use emulation_arm_core::ArmProgramStatusRegister;
 
-fn apply_arm_negative_and_zero_flags(
+pub(crate) fn apply_arm_negative_and_zero_flags(
     program_status_register: &mut ArmProgramStatusRegister,
     result_value: u32,
 ) {

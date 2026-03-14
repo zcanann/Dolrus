@@ -1,0 +1,58 @@
+Session: 2026-03-14 07:09:00
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Continue ARM bring-up by adding the first Thumb data-processing execution slice for shared interpreter logic.
+
+Why this task was chosen:
+- The two most recent session logs left Thumb execution as the next obvious gap after ARM block data transfer landed, since `BX` and `LDM^` can already target Thumb state but there was still no Thumb decode/execute coverage.
+- `docs/architecture/gba-porting-order.md` still keeps the work inside the ARM core/interpreter stage, before GBA memory/MMIO crates.
+- `docs/architecture/dependency-rules.md` points this work at `emulation-arm-interpreter` rather than `emulation-arm-arm7tdmi`, because these ALU/shift semantics are shared ISA behavior and do not require the ARM7TDMI memory seam.
+- This is a small enabling slice that unblocks future Thumb control-flow and memory work without forcing premature GBA machine architecture.
+
+What was changed:
+- Added Thumb data-processing decode in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_data_processing_opcode.rs`.
+- Added Thumb data-processing execution in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_data_processing_execution.rs`.
+- Added explicit Thumb execution outcomes in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_data_processing_execution_outcome.rs`.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/lib.rs` exports for the new Thumb execution path.
+- Exposed the existing negative/zero flag helper at crate scope in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_data_processing_flag_updates.rs` so Thumb `MOV` can update `N`/`Z` without disturbing `C`/`V`.
+- Supported Thumb formats 1-3:
+  - `LSL`
+  - `LSR`
+  - `ASR`
+  - `ADD` register/immediate-3
+  - `SUB` register/immediate-3
+  - `MOV` immediate
+  - `CMP` immediate
+  - `ADD` immediate-8
+  - `SUB` immediate-8
+- Preserved ARMv4T/mGBA-visible flag behavior for:
+  - `LSL #0` carry preservation
+  - `LSR #0` as a 32-bit logical right shift
+  - `ASR #0` via the shared ARM shift rules
+  - Thumb `MOV` immediate updating only `N`/`Z`
+  - Thumb-state-only execution gating
+
+Tests added or expanded:
+- Decode coverage for Thumb shift-by-immediate, add/subtract, and immediate data-processing formats.
+- Decode rejection coverage for unsupported Thumb classes such as format-4 ALU and PC-relative literal loads.
+- Execution coverage for:
+  - non-matching opcode passthrough
+  - `LSL #0` carry/overflow preservation
+  - `LSR #0` 32-bit shift semantics
+  - register `ADD` arithmetic flag updates
+  - immediate-3 `SUB` arithmetic flag updates
+  - immediate `MOV` carry/overflow preservation
+  - immediate `CMP` as a status-only operation
+  - immediate `ADD` writeback and flag updates
+  - ARM-state rejection
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The shared ARM interpreter now has a first real Thumb execution path instead of only being able to enter Thumb state.
+- Basic Thumb ALU/shift opcodes can now execute with Rust-native decode and CPSR behavior, which is an important prerequisite for any real Thumb code flow during ARM7TDMI bring-up.
+- The next concrete task should likely be the next Thumb ALU/control slice in `emulation-arm-interpreter`, especially format-4 ALU operations plus high-register operations/`BX`, because those stay ISA-generic and extend Thumb control flow without needing GBA memory architecture yet.

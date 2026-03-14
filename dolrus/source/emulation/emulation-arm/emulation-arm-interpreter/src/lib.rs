@@ -20,6 +20,9 @@ mod arm_multiply_flag_updates;
 mod arm_multiply_opcode;
 mod arm_sequential_program_counter;
 mod arm_shifted_register_operand;
+mod thumb_data_processing_execution;
+mod thumb_data_processing_execution_outcome;
+mod thumb_data_processing_opcode;
 
 pub use arm_branch_execution::try_execute_arm_branch_opcode;
 pub use arm_branch_execution_outcome::ArmBranchExecutionOutcome;
@@ -37,3 +40,5 @@ pub use arm_shifted_register_operand::{
     ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperand, ArmShiftedRegisterOperandSpec, decode_arm_shifted_register_operand_spec,
     evaluate_arm_shifted_register_operand,
 };
+pub use thumb_data_processing_execution::try_execute_thumb_data_processing_opcode;
+pub use thumb_data_processing_execution_outcome::ThumbDataProcessingExecutionOutcome;
