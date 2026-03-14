@@ -1,0 +1,55 @@
+Session: 2026-03-14 08:14:48
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the Thumb stack and multiple-transfer slice on the ARM7TDMI side by porting `LDMIA`, `STMIA`, `PUSH`, and `POP`.
+
+Why this task was chosen:
+- The two most recent session logs explicitly called out Thumb stack and multiple-transfer behavior as the next adjacent Thumb gap after address-generation and immediate load/store support.
+- `docs/architecture/gba-porting-order.md` still keeps active bring-up in the ARM core/interpreter/ARM7TDMI phase before any shift upward into GBA memory, IO, or machine composition.
+- `docs/architecture/dependency-rules.md` places this work in `emulation-arm-arm7tdmi` because the instructions depend on ARM7TDMI memory semantics, alignment behavior, and control-transfer handling rather than on ISA-generic ALU logic.
+- The existing ARM block-data-transfer seam already covered similar address progression and writeback rules, so Thumb multiple transfer support was unblocked and more valuable than another preparatory refactor.
+
+Reference work:
+- Cross-checked local mGBA Thumb decode and execution behavior in:
+  - `mgba/src/arm/decoder-thumb.c`
+  - `mgba/src/arm/isa-thumb.c`
+  - `mgba/src/gba/memory.c`
+
+What was changed:
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_block_data_transfer_opcode.rs` to decode:
+  - `LDMIA Rb!, {rlist}`
+  - `STMIA Rb!, {rlist}`
+  - `PUSH {rlist}` and `PUSH {rlist, lr}`
+  - `POP {rlist}` and `POP {rlist, pc}`
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_block_data_transfer_execution.rs` to execute those instructions in Thumb state with:
+  - increment-after and decrement-before address progression
+  - low-to-high register transfer order
+  - aligned word accesses with misaligned base writeback preserved
+  - Thumb-state program-counter loads through the shared control-transfer helper
+  - mGBA-style empty register list behavior for both load and store multiple
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_block_data_transfer_execution_outcome.rs` for the execution result surface.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs` to expose the new Thumb block-transfer executor and outcome types.
+- Added unit coverage for:
+  - decode of Thumb multiple-transfer and push/pop opcode classes
+  - rejection of non-matching Thumb opcode classes
+  - `STMIA` writeback and aligned transfer ordering
+  - suppression of `LDMIA` writeback when the base register is in the load list
+  - empty-register-list `LDMIA` program-counter load and base writeback
+  - empty-register-list `STMIA` storing `PC + 2`
+  - `PUSH` with `LR`
+  - `POP` with `PC`
+  - Thumb-state enforcement
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The ARM7TDMI crate now covers the missing Thumb stack and multiple-transfer memory forms that sit directly adjacent to the recently completed Thumb address-generation and load/store work.
+- Thumb `PUSH`/`POP` and `LDMIA`/`STMIA` behavior now flows through Rust-native decode and execution seams without leaking this memory-specific logic upward into higher GBA crates.
+- This removes another concrete Thumb bring-up gap before moving on to the remaining Thumb control-transfer and exception-related instruction formats.
+
+Next follow-up:
+- The next likely EXECUTION task is the remaining Thumb control-transfer slice, especially conditional and unconditional branches plus `BL`, keeping pure control-flow semantics in `emulation-arm-interpreter` and leaving exception-triggering behavior like `SWI` at the ARM7TDMI seam where it belongs.
