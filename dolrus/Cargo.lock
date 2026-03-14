@@ -260,5 +260,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "emulation-session-orchestrator"
+version = "0.1.0"
+dependencies = [
+ "common-errors",
+ "emulation-gba-link",
+ "emulation-gba-machine",
+ "emulation-gba-serial",
+ "emulation-session-types",
+]
+
+[[package]]
 name = "emulation-session-types"
 version = "0.1.0"

@@ -1,0 +1,48 @@
+Session: 2026-03-14 15:09:31
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, the local mGBA lockstep reference, and current repo state.
+- Add the first session-layer owner that steps attached GBA machines and then applies the existing multiplayer link seam without pushing more cross-machine coordination back into `emulation-gba-machine` or `emulation-gba-link`.
+
+Why this task was chosen:
+- The previous two sessions finished the single-console serial timing split and the GBA-only multiplayer link seam, but the repo still had no higher-level caller that actually owned a linked set of GBA machines.
+- `docs/architecture/dependency-rules.md` says multi-console orchestration belongs under `emulation/emulation-session/*`, and `docs/architecture/mgba-to-dolrus-map.md` maps mGBA multi-instance coordination (`src/core/lockstep.c`, `src/core/sync.c`, `src/gba/sio/lockstep.c`) above per-console core code.
+- Adding a minimal session orchestrator crate was the next smallest enabling task that moved coordination upward into the documented layer boundary without inventing runtime/platform architecture.
+
+What was changed:
+- Added a new workspace crate at `dolrus/source/emulation/emulation-session/emulation-session-orchestrator`.
+  - Updated `dolrus/Cargo.toml` workspace members and dependencies.
+  - `cargo` also refreshed `dolrus/Cargo.lock`.
+- Added `GbaMultiplayerSession` in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_multiplayer_session.rs`.
+  - It constructs a fixed set of `GbaMachine` instances.
+  - It records `SessionTopologySummary` / `ConsoleHandle` metadata using `emulation-session-types`.
+  - It synchronizes the attached machines through `GbaMultiplayerLink` during construction so device IDs and connected-device counts are immediately coherent.
+  - Its `step` method first steps every attached `GbaMachine`, then applies the multiplayer link seam once per session tick.
+- Added `GbaMultiplayerSessionStepOutcome` in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_multiplayer_session_step_outcome.rs`.
+  - It carries the per-machine `GbaMachineStepOutcome` list plus the session-owned `GbaMultiplayerLinkStepOutcome`.
+- Added orchestrator tests in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_multiplayer_session_tests.rs`.
+
+Behavior and scope decisions:
+- This crate is intentionally a `GbaMultiplayerSession`, not a generic GBA serial session.
+- The new session owner only coordinates active multiplayer serial transfers today.
+- If an attached machine has an active `Normal8` or `Normal32` transfer, `GbaMultiplayerSession::step` now returns an explicit error before advancing any machine state.
+  - This keeps the current architecture honest: `emulation-gba-link` still only owns multiplayer coordination, and we do not silently mis-step non-multiplayer serial traffic.
+
+Tests added or updated:
+- Added coverage that:
+  - a new session records GBA console handles and synchronizes multiplayer topology across attached machines,
+  - stepping the session propagates a master-started multiplayer transfer, advances it through the link seam, and completes it across all attached machines,
+  - non-multiplayer active transfers are rejected before any machine countdowns advance.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The repo now has its first concrete session-layer owner for linked GBA machines, which is the missing caller the previous logs identified.
+- Multi-machine stepping now lives at the documented session boundary: each machine advances locally first, then the session applies cross-machine multiplayer link behavior in one place.
+- The orchestrator also makes the current architecture gap explicit for future work: non-multiplayer serial coordination across attached machines still needs its own session/interconnect policy before those modes can be stepped correctly at this layer.
+
+Next likely task:
+- Extend the session/interconnect ownership so linked GBA sessions can coordinate `Normal8` and `Normal32` serial transfers as well, using the new session-layer boundary instead of adding more ad hoc callers around `GbaMachine` or `GbaMultiplayerLink`.

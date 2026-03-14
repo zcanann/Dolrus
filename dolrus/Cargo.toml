@@ -6,6 +6,7 @@ members = [
     "source/common/common-filesystem",
     "source/common/common-logging",
     "source/common/common-types",
+    "source/emulation/emulation-session/emulation-session-orchestrator",
     "source/emulation/emulation-session/emulation-session-types",
     "source/emulation/emulation-common/emulation-common-bus",
     "source/emulation/emulation-common/emulation-common-determinism",
@@ -50,6 +51,7 @@ common-determinism = { path = "source/common/common-determinism" }
 common-filesystem = { path = "source/common/common-filesystem" }
 common-logging = { path = "source/common/common-logging" }
 common-types = { path = "source/common/common-types" }
+emulation-session-orchestrator = { path = "source/emulation/emulation-session/emulation-session-orchestrator" }
 emulation-session-types = { path = "source/emulation/emulation-session/emulation-session-types" }
 emulation-common-bus = { path = "source/emulation/emulation-common/emulation-common-bus" }
 emulation-common-determinism = { path = "source/emulation/emulation-common/emulation-common-determinism" }
