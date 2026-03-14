@@ -1,0 +1,50 @@
+Session: 2026-03-14 10:04:06
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two recent session logs.
+- Add the first real `emulation-gba-io` slice and route the GBA MMIO window through the existing `emulation-gba-memory` crate so later interrupts, timers, DMA, and input work has a concrete register surface to extend.
+
+Why this task was chosen:
+- `docs/architecture/gba-porting-order.md` places `emulation-gba-io` immediately after the already-landed `emulation-gba-memory` slice.
+- The most recent session log explicitly called out MMIO routing as the next likely execution task once the shared bus-backed memory map existed.
+- Without a real IO device on `0x0400_0000`, the next GBA bring-up tasks would either stall or start inventing ad hoc register storage inside unrelated crates, which would conflict with the placement rules in `docs/architecture/dependency-rules.md`.
+- This stays inside the current Phase 1 bring-up goal by extending deterministic emulation-layer foundations rather than jumping ahead to machine composition or runtime tooling.
+
+What was changed:
+- Added a new crate at `dolrus/source/emulation/gba/emulation-gba-io`.
+- Updated `dolrus/Cargo.toml` and `dolrus/Cargo.lock` so the new crate is part of the Rust workspace.
+- Added `GbaIoRegisterBank` as the first concrete 1 KiB GBA MMIO device with:
+  - mGBA-aligned reset-visible defaults for `DISPCNT`, `RCNT`, `KEYINPUT`, `SOUNDBIAS`, and the affine identity registers,
+  - typed helper APIs for interrupt request state, key input state, VCOUNT, waitstate control, and skip-BIOS post-boot setup,
+  - CPU-visible byte/halfword semantics for core control registers including:
+    - `IE` masked to valid IRQ bits,
+    - `IF` write-one-to-clear behavior,
+    - `WAITCNT` masked high bits,
+    - `IME` low-bit-only storage,
+    - `KEYCNT` bit masking,
+    - `KEYINPUT` and `VCOUNT` treated as CPU read-only.
+- Added a new `GbaMemoryDevice` enum in `emulation-gba-memory` so `MappedBus` can host both raw memory regions and the new IO register bank without changing the shared bus crate.
+- Extended `GbaMemoryMap` to:
+  - map `0x0400_0000..=0x0400_03FF` to the new IO device,
+  - expose `io_register_bank()` and `io_register_bank_mut()` accessors for future GBA subsystems,
+  - keep BIOS loading working through the new heterogeneous device bus.
+- Added focused tests that lock in:
+  - IO reset defaults,
+  - skip-BIOS post-boot state helpers,
+  - interrupt/keypad/waitstate/IME masking rules,
+  - `IF` write-one-to-clear behavior,
+  - read-only MMIO register handling,
+  - MMIO routing and side effects through `GbaMemoryMap`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a dedicated GBA IO crate instead of treating MMIO as an unmapped future concern.
+- The GBA memory map now includes the real `0x0400_0000` register window, so upcoming interrupt, timer, DMA, and input work can land on a shared register bank instead of inventing private storage.
+- No ADR was needed because the work followed the documented GBA bring-up order and stayed within the existing emulation-layer placement rules.
+
+Next follow-up:
+- The next likely EXECUTION task is the first `emulation-gba-interrupts` or `emulation-gba-timers` slice that consumes `GbaIoRegisterBank` rather than raw offsets alone, now that the MMIO window and the core control registers are available.

@@ -1,7 +1,9 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::{AddressRange, AddressTranslation, BusDeviceHandle, MappedBus};
+use emulation_gba_io::GbaIoRegisterBank;
 
+use crate::gba_memory_device::GbaMemoryDevice;
 use crate::gba_memory_region::{GbaMemoryRegion, GbaMemoryWritePolicy};
 
 const GBA_BIOS_START_ADDRESS: u32 = 0x0000_0000;
@@ -16,18 +18,35 @@ const GBA_IWRAM_START_ADDRESS: u32 = 0x0300_0000;
 const GBA_IWRAM_END_ADDRESS: u32 = 0x03FF_FFFF;
 const GBA_IWRAM_BYTE_COUNT: usize = 0x0000_8000;
 
+const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
+const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
+
 #[derive(Debug)]
 pub struct GbaMemoryMap {
-    mapped_bus: MappedBus<GbaMemoryRegion>,
+    mapped_bus: MappedBus<GbaMemoryDevice>,
     bios_handle: BusDeviceHandle,
+    io_register_bank_handle: BusDeviceHandle,
 }
 
 impl GbaMemoryMap {
     pub fn new() -> Result<Self, DolrusError> {
         let mut mapped_bus = MappedBus::default();
-        let bios_handle = mapped_bus.insert_device(GbaMemoryRegion::new("bios", GBA_BIOS_BYTE_COUNT, GbaMemoryWritePolicy::ReadOnly));
-        let ewram_handle = mapped_bus.insert_device(GbaMemoryRegion::new("ewram", GBA_EWRAM_BYTE_COUNT, GbaMemoryWritePolicy::Writable));
-        let iwram_handle = mapped_bus.insert_device(GbaMemoryRegion::new("iwram", GBA_IWRAM_BYTE_COUNT, GbaMemoryWritePolicy::Writable));
+        let bios_handle = mapped_bus.insert_device(GbaMemoryDevice::MemoryRegion(GbaMemoryRegion::new(
+            "bios",
+            GBA_BIOS_BYTE_COUNT,
+            GbaMemoryWritePolicy::ReadOnly,
+        )));
+        let ewram_handle = mapped_bus.insert_device(GbaMemoryDevice::MemoryRegion(GbaMemoryRegion::new(
+            "ewram",
+            GBA_EWRAM_BYTE_COUNT,
+            GbaMemoryWritePolicy::Writable,
+        )));
+        let iwram_handle = mapped_bus.insert_device(GbaMemoryDevice::MemoryRegion(GbaMemoryRegion::new(
+            "iwram",
+            GBA_IWRAM_BYTE_COUNT,
+            GbaMemoryWritePolicy::Writable,
+        )));
+        let io_register_bank_handle = mapped_bus.insert_device(GbaMemoryDevice::IoRegisterBank(GbaIoRegisterBank::new()));
 
         mapped_bus.register_mapping(bios_handle, AddressRange::new(GBA_BIOS_START_ADDRESS, GBA_BIOS_END_ADDRESS)?)?;
         mapped_bus.register_mapping_with_translation(
@@ -40,18 +59,34 @@ impl GbaMemoryMap {
             AddressRange::new(GBA_IWRAM_START_ADDRESS, GBA_IWRAM_END_ADDRESS)?,
             AddressTranslation::new(0, GBA_IWRAM_BYTE_COUNT as u64)?,
         )?;
+        mapped_bus.register_mapping(io_register_bank_handle, AddressRange::new(GBA_IO_START_ADDRESS, GBA_IO_END_ADDRESS)?)?;
 
-        Ok(Self { mapped_bus, bios_handle })
+        Ok(Self {
+            mapped_bus,
+            bios_handle,
+            io_register_bank_handle,
+        })
+    }
+
+    pub fn io_register_bank(&self) -> Result<&GbaIoRegisterBank, DolrusError> {
+        self.mapped_bus
+            .device(self.io_register_bank_handle)
+            .and_then(GbaMemoryDevice::as_io_register_bank)
+            .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))
+    }
+
+    pub fn io_register_bank_mut(&mut self) -> Result<&mut GbaIoRegisterBank, DolrusError> {
+        self.mapped_bus
+            .device_mut(self.io_register_bank_handle)
+            .and_then(GbaMemoryDevice::as_io_register_bank_mut)
+            .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))
     }
 
     pub fn load_bios_bytes(
         &mut self,
         bios_bytes: &[u8],
     ) -> Result<(), DolrusError> {
-        let bios_region = self
-            .mapped_bus
-            .device_mut(self.bios_handle)
-            .ok_or_else(|| DolrusError::new("bios region handle is missing from the GBA memory map"))?;
+        let bios_region = self.bios_region_mut()?;
 
         bios_region.replace_contents(bios_bytes)
     }
@@ -114,6 +149,13 @@ impl GbaMemoryMap {
         self.write_u8(offset_address(aligned_address, 2)?, byte_2)?;
         self.write_u8(offset_address(aligned_address, 3)?, byte_3)
     }
+
+    fn bios_region_mut(&mut self) -> Result<&mut GbaMemoryRegion, DolrusError> {
+        self.mapped_bus
+            .device_mut(self.bios_handle)
+            .and_then(GbaMemoryDevice::as_memory_region_mut)
+            .ok_or_else(|| DolrusError::new("bios region handle is missing from the GBA memory map"))
+    }
 }
 
 impl Arm7tdmiMemory for GbaMemoryMap {
@@ -168,6 +210,8 @@ fn offset_address(
 
 #[cfg(test)]
 mod tests {
+    use emulation_gba_io::{GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET};
+
     use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 
     use super::GbaMemoryMap;
@@ -231,5 +275,58 @@ mod tests {
         assert_eq!(memory_map.read_u8(0x0300_0002).unwrap(), 0x78);
         assert_eq!(memory_map.read_u8(0x0300_0003).unwrap(), 0x56);
         assert_eq!(memory_map.read_u8(0x0300_0004).unwrap(), 0x00);
+    }
+
+    #[test]
+    fn routes_the_mmio_window_through_the_gba_io_register_bank() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0080
+        );
+
+        memory_map
+            .store(0x0400_0000 + u32::from(GBA_IO_REGISTER_IE_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword, 0xFFFF)
+            .unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_IE_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x3FFF
+        );
+    }
+
+    #[test]
+    fn exposes_mmio_register_side_effects_through_memory_backed_byte_stores() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        memory_map
+            .io_register_bank_mut()
+            .unwrap()
+            .request_interrupts(0x03FF);
+
+        memory_map
+            .store(0x0400_0000 + u32::from(GBA_IO_REGISTER_IF_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword, 0x00F0)
+            .unwrap();
+
+        assert_eq!(memory_map.io_register_bank().unwrap().interrupt_request(), 0x030F);
+    }
+
+    #[test]
+    fn preserves_read_only_mmio_registers_when_accessed_through_the_memory_map() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .store(
+                0x0400_0000 + u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0000,
+            )
+            .unwrap();
+
+        assert_eq!(memory_map.io_register_bank().unwrap().key_input(), 0x03FF);
     }
 }
