@@ -1,0 +1,42 @@
+Session: 2026-03-13 22:20:50
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Start `emulation-arm-interpreter` with shared ARM control-flow behavior that later `arm7tdmi` work can build on directly.
+
+Why this task was chosen:
+- `gba-porting-order.md` puts `emulation-arm-interpreter` immediately after `emulation-arm-core`, and the repo still had no interpreter crate at all.
+- The previous two session logs established `emulation-arm-core` as the active foundation and then narrowed its public surface so future interpreter work would not bypass banking rules accidentally.
+- The smallest meaningful interpreter slice available from current repo state was not instruction bodies yet, but the shared control-flow semantics already visible in mGBA's ARM core: condition gating, sequential PC advance, and exception entry.
+
+What was changed:
+- Added `emulation-arm-interpreter` at `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/` and wired it into the workspace in `dolrus/Cargo.toml`.
+- Added shared ARM opcode condition helpers:
+  - `decode_arm_opcode_condition(...)`
+  - `should_execute_arm_opcode(...)`
+- Added shared sequential PC stepping helper:
+  - `advance_program_counter_for_sequential_execution(...)`
+- Added shared exception-entry behavior:
+  - `ArmExceptionKind`
+  - `enter_exception(...)`
+- Ported exception semantics from mGBA's ARM run loop into Rust-native APIs:
+  - IRQ/SWI/undefined exception target privilege modes.
+  - Link-register return-address formulas for ARM vs Thumb state.
+  - CPSR-to-SPSR preservation during exception entry.
+  - Forced ARM state plus IRQ masking on exception entry.
+- Kept exception vector addresses caller-supplied instead of hardcoding them into the shared interpreter crate so later ARM7TDMI and ARM926EJS work can choose their own vector-base policy without needing an ADR yet.
+- Added unit tests covering:
+  - opcode condition nibble decoding and gating behavior
+  - sequential PC advance in ARM and Thumb state, including wrapping
+  - IRQ, SWI, and undefined exception entry behavior
+- Kept the uncommitted `emulation-arm-core` cleanup from the immediately previous session because it matched the recorded session log and passed verification together with this work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The ARM path now has an actual `emulation-arm-interpreter` crate instead of a gap in the documented GBA bring-up order.
+- Future interpreter execution work can reuse tested shared control-flow and exception-entry behavior rather than re-deriving it inside `arm7tdmi`.
+- The next concrete task should likely be the first real ARM/Thumb instruction-dispatch slice in `emulation-arm-interpreter`, or the smallest missing decode/execution primitive that slice exposes immediately.

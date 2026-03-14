@@ -45,6 +45,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "emulation-arm-interpreter"
+version = "0.1.0"
+dependencies = [
+ "common-errors",
+ "emulation-arm-core",
+]
+
+[[package]]
 name = "emulation-common-bus"
 version = "0.1.0"
 dependencies = [

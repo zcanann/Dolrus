@@ -1,0 +1,39 @@
+Session: 2026-03-13 22:15:11
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Inspect the recent ARM-core bring-up work and remove unnecessary API surface that would make the next ARM interpreter slice easier to misuse.
+
+Why this task was chosen:
+- The two most recent session logs established `emulation-arm-core` as the next active foundation on the GBA porting path.
+- In that new crate, `ArmRegisterFile` still exposed raw mutable CPU state publicly, and `ArmRegisterBank` existed as a standalone type even though it only served internal bank-slot bookkeeping.
+- That surface area would let future interpreter work sidestep banking rules accidentally, which is exactly the kind of avoidable complexity the controlled-burn runbook is meant to cut away before more code accumulates on top.
+
+What was changed:
+- Removed the standalone `arm_register_bank.rs` module and stopped exporting `ArmRegisterBank` from `emulation-arm-core`.
+- Moved ARM banking details behind `ArmPrivilegeMode` internal helpers:
+  - `bank_slot_index()`
+  - `uses_fiq_banked_high_registers()`
+- Made `ArmRegisterFile` internal state private:
+  - `general_registers`
+  - `cpsr`
+  - `spsr`
+- Added the minimal typed `ArmRegisterFile` API needed for future interpreter work without exposing raw mutation:
+  - `read_register(...)`
+  - `write_register(...)`
+  - `program_status_register()`
+  - `saved_program_status_register()`
+  - `set_saved_program_status_register(...)`
+- Added explicit error paths for:
+  - invalid register indices
+  - SPSR access from User/System mode
+- Reworked the register-file tests to use the new typed API instead of reaching into raw fields.
+- Replaced the old invalid-current-CPSR test with public-surface tests that match the new encapsulated behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-arm-core` no longer exposes a redundant bank enum or raw mutable CPU state as public API.
+- The next ARM interpreter work can now build on a narrower, more architecture-appropriate seam that preserves bank-switching invariants by default.

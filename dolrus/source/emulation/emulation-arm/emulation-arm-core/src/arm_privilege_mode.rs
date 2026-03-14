@@ -1,7 +1,5 @@
 use common_errors::DolrusError;
 
-use crate::ArmRegisterBank;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ArmPrivilegeMode {
     User,
@@ -43,22 +41,25 @@ impl ArmPrivilegeMode {
         !matches!(self, Self::User | Self::System)
     }
 
-    pub const fn register_bank(self) -> ArmRegisterBank {
+    pub(crate) const fn bank_slot_index(self) -> usize {
         match self {
-            Self::User | Self::System => ArmRegisterBank::None,
-            Self::Fiq => ArmRegisterBank::Fiq,
-            Self::Irq => ArmRegisterBank::Irq,
-            Self::Supervisor => ArmRegisterBank::Supervisor,
-            Self::Abort => ArmRegisterBank::Abort,
-            Self::Undefined => ArmRegisterBank::Undefined,
+            Self::User | Self::System => 0,
+            Self::Fiq => 1,
+            Self::Irq => 2,
+            Self::Supervisor => 3,
+            Self::Abort => 4,
+            Self::Undefined => 5,
         }
+    }
+
+    pub(crate) const fn uses_fiq_banked_high_registers(self) -> bool {
+        matches!(self, Self::Fiq)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::ArmPrivilegeMode;
-    use crate::ArmRegisterBank;
 
     #[test]
     fn decodes_all_architectural_mode_bits() {
@@ -90,13 +91,24 @@ mod tests {
     }
 
     #[test]
-    fn maps_modes_to_register_banks() {
-        assert_eq!(ArmPrivilegeMode::User.register_bank(), ArmRegisterBank::None);
-        assert_eq!(ArmPrivilegeMode::Fiq.register_bank(), ArmRegisterBank::Fiq);
-        assert_eq!(ArmPrivilegeMode::Irq.register_bank(), ArmRegisterBank::Irq);
-        assert_eq!(ArmPrivilegeMode::Supervisor.register_bank(), ArmRegisterBank::Supervisor);
-        assert_eq!(ArmPrivilegeMode::Abort.register_bank(), ArmRegisterBank::Abort);
-        assert_eq!(ArmPrivilegeMode::Undefined.register_bank(), ArmRegisterBank::Undefined);
-        assert_eq!(ArmPrivilegeMode::System.register_bank(), ArmRegisterBank::None);
+    fn maps_modes_to_internal_bank_slots() {
+        assert_eq!(ArmPrivilegeMode::User.bank_slot_index(), 0);
+        assert_eq!(ArmPrivilegeMode::Fiq.bank_slot_index(), 1);
+        assert_eq!(ArmPrivilegeMode::Irq.bank_slot_index(), 2);
+        assert_eq!(ArmPrivilegeMode::Supervisor.bank_slot_index(), 3);
+        assert_eq!(ArmPrivilegeMode::Abort.bank_slot_index(), 4);
+        assert_eq!(ArmPrivilegeMode::Undefined.bank_slot_index(), 5);
+        assert_eq!(ArmPrivilegeMode::System.bank_slot_index(), 0);
+    }
+
+    #[test]
+    fn identifies_fiq_high_register_banking() {
+        assert!(!ArmPrivilegeMode::User.uses_fiq_banked_high_registers());
+        assert!(ArmPrivilegeMode::Fiq.uses_fiq_banked_high_registers());
+        assert!(!ArmPrivilegeMode::Irq.uses_fiq_banked_high_registers());
+        assert!(!ArmPrivilegeMode::Supervisor.uses_fiq_banked_high_registers());
+        assert!(!ArmPrivilegeMode::Abort.uses_fiq_banked_high_registers());
+        assert!(!ArmPrivilegeMode::Undefined.uses_fiq_banked_high_registers());
+        assert!(!ArmPrivilegeMode::System.uses_fiq_banked_high_registers());
     }
 }
