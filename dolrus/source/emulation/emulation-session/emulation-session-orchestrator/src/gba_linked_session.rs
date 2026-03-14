@@ -1,9 +1,12 @@
 use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachine;
-use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest};
+use emulation_gba_serial::{
+    GbaSerialJoybusCommand, GbaSerialJoybusCommandOutcome, GbaSerialMode, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest,
+    GbaSerialUnsupportedActivity,
+};
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId, SessionTopologySummary};
 
-use crate::{GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome};
+use crate::{GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome};
 
 const GBA_LINKED_MAX_MACHINE_COUNT: usize = 4;
 const GBA_MULTIPLAYER_EMPTY_SLOT_VALUE: u16 = 0xFFFF;
@@ -81,6 +84,20 @@ impl GbaLinkedSession {
         &self.topology_summary
     }
 
+    pub fn pending_joybus_host_command_requests(&self) -> Result<Vec<GbaLinkedSessionJoybusHostCommandRequest>, DolrusError> {
+        let serial_port_states = self.collect_serial_port_states()?;
+        Ok(self.collect_pending_joybus_host_command_requests(&serial_port_states))
+    }
+
+    pub fn execute_joybus_host_command(
+        &mut self,
+        console_index: usize,
+        command: GbaSerialJoybusCommand,
+    ) -> Result<GbaSerialJoybusCommandOutcome, DolrusError> {
+        self.machine_mut(console_index)?
+            .execute_serial_joybus_command(command)
+    }
+
     pub fn step(
         &mut self,
         elapsed_cycles: u32,
@@ -88,6 +105,15 @@ impl GbaLinkedSession {
         let serial_port_states = self.collect_serial_port_states()?;
         self.validate_tracked_inflight_transfer_state(&serial_port_states)?;
         self.validate_unsupported_serial_activity(&serial_port_states)?;
+        let pending_joybus_host_command_requests = self.collect_pending_joybus_host_command_requests(&serial_port_states);
+        if !pending_joybus_host_command_requests.is_empty() {
+            return Ok(GbaLinkedSessionStepOutcome::new(
+                Vec::new(),
+                GbaMultiplayerLinkStepOutcome::default(),
+                GbaNormalLinkStepOutcome::default(),
+                pending_joybus_host_command_requests,
+            ));
+        }
         self.synchronize_serial_mode_compatibility(&serial_port_states)?;
         let serial_step_plan = self.prepare_serial_step(&serial_port_states)?;
         let machine_step_outcomes = self
@@ -123,6 +149,7 @@ impl GbaLinkedSession {
             machine_step_outcomes,
             multiplayer_link_step_outcome,
             normal_link_step_outcome,
+            Vec::new(),
         ))
     }
 
@@ -184,6 +211,9 @@ impl GbaLinkedSession {
             let Some(unsupported_activity) = serial_port_state.unsupported_activity() else {
                 continue;
             };
+            if unsupported_activity == GbaSerialUnsupportedActivity::JoyBus {
+                continue;
+            }
 
             return Err(DolrusError::new(format!(
                 "gba linked session cannot coordinate unsupported {:?} serial activity on machine {machine_index}",
@@ -192,6 +222,21 @@ impl GbaLinkedSession {
         }
 
         Ok(())
+    }
+
+    fn collect_pending_joybus_host_command_requests(
+        &self,
+        serial_port_states: &[GbaSerialPortState],
+    ) -> Vec<GbaLinkedSessionJoybusHostCommandRequest> {
+        serial_port_states
+            .iter()
+            .enumerate()
+            .filter_map(|(machine_index, serial_port_state)| {
+                serial_port_state
+                    .pending_joybus_host_command()
+                    .map(|command| GbaLinkedSessionJoybusHostCommandRequest::new(self.topology_summary.console_handles()[machine_index], command))
+            })
+            .collect()
     }
 
     fn synchronize_serial_mode_compatibility(

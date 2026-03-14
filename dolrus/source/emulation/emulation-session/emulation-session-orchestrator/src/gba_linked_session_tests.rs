@@ -427,7 +427,7 @@ fn step_rejects_cleared_linked_transfers_before_the_session_owner_completes_them
 }
 
 #[test]
-fn step_rejects_unsupported_joybus_activity_before_machine_state_advances() {
+fn step_surfaces_pending_joybus_host_commands_without_advancing_machine_state() {
     let session_id = SessionId(35);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
@@ -442,18 +442,70 @@ fn step_rejects_unsupported_joybus_activity_before_machine_state_advances() {
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
 
-    let step_error = session.step(0).unwrap_err();
+    let pending_requests = session.pending_joybus_host_command_requests().unwrap();
+    let step_outcome = session.step(0).unwrap();
     let joybus_state = session.machine(0).unwrap().serial_port_state().unwrap();
 
+    assert_eq!(pending_requests.len(), 1);
     assert_eq!(
-        step_error.message(),
-        "gba linked session cannot coordinate unsupported JoyBus serial activity on machine 0"
+        pending_requests[0].console_handle(),
+        ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
     );
+    assert_eq!(pending_requests[0].console_index(), 0);
+    assert_eq!(pending_requests[0].command(), GbaSerialJoybusCommand::Transfer);
+    assert!(step_outcome.blocked_on_joybus_host_work());
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 0);
+    assert_eq!(step_outcome.pending_joybus_host_command_requests(), pending_requests.as_slice());
     assert_eq!(joybus_state.mode(), GbaSerialMode::JoyBus);
     assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
     assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
     assert!(joybus_state.joybus_activity_pending());
     assert_eq!(joybus_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::JoyBus));
+}
+
+#[test]
+fn session_can_execute_typed_pending_joybus_host_commands_and_then_step_normally() {
+    let session_id = SessionId(39);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_control(0x0040)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_status(0x0030)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_transmit_data(0x1122_3344)
+        .unwrap();
+
+    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+    let command_outcome = session
+        .execute_joybus_host_command(request.console_index(), request.command())
+        .unwrap();
+    let step_outcome = session.step(0).unwrap();
+    let joybus_state = session.machine(0).unwrap().serial_port_state().unwrap();
+
+    assert_eq!(command_outcome.response_len(), 5);
+    assert_eq!(command_outcome.response_bytes(), &[0x44, 0x33, 0x22, 0x11, 0x38]);
+    assert!(command_outcome.interrupt_requested());
+    assert!(!step_outcome.blocked_on_joybus_host_work());
+    assert!(step_outcome.pending_joybus_host_command_requests().is_empty());
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 2);
+    assert_eq!(joybus_state.joybus_control(), 0x0044);
+    assert_eq!(joybus_state.joybus_status(), 0x0030);
+    assert_eq!(joybus_state.pending_joybus_host_command(), None);
+    assert_eq!(session.pending_joybus_host_command_requests().unwrap(), Vec::new());
 }
 
 #[test]

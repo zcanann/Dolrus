@@ -1,0 +1,36 @@
+Session: 2026-03-14 16:45:59
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Consume the machine-level typed JoyBus host-command seam at the linked-session boundary so future host-owned or Game Boy Player-facing code can observe and service pending JoyBus work without relying on generic unsupported-activity errors.
+
+Why this task was chosen:
+- The most recent session log explicitly called out consuming `pending_serial_joybus_host_command()` from the next host-facing seam as the next honest follow-up.
+- The active GBA work is still inside `emulation-gba-serial`, `emulation-gba-machine`, and `emulation-session-orchestrator`, so adding a session-owned JoyBus request seam stays within `docs/architecture/dependency-rules.md` without inventing `emulation-gba-link` prematurely.
+- This is a smaller enabling task than modeling full Game Boy Player transport, but it removes the main blocker that forced session owners to treat JoyBus transfer requests as generic failures instead of actionable host work.
+
+What was changed:
+- Added `GbaLinkedSessionJoybusHostCommandRequest` in `emulation-session-orchestrator` to expose a typed pending JoyBus command together with the target `ConsoleHandle`.
+- Extended `GbaLinkedSessionStepOutcome` with `pending_joybus_host_command_requests()` and `blocked_on_joybus_host_work()` so `step()` can return actionable host work without advancing the linked session.
+- Added `GbaLinkedSession::pending_joybus_host_command_requests()` and `GbaLinkedSession::execute_joybus_host_command()` as the session-level JoyBus service seam above `GbaMachine`.
+- Updated `GbaLinkedSession::step()` so pending JoyBus host commands short-circuit into a typed step outcome instead of an unsupported-activity error, while unsupported UART and GPIO activity still fail fast.
+- Kept the existing lower-level machine and serial semantics intact: JoyBus still reports unsupported activity locally until some upper layer consumes the new session seam.
+
+Tests added or updated:
+- Replaced the linked-session JoyBus regression that expected a hard error with one that asserts `step()` returns a blocked outcome carrying the pending JoyBus host request and does not advance machine stepping.
+- Added a linked-session regression that executes the pending JoyBus host command through the new session seam, verifies the mgba-compatible response packet, and confirms a subsequent `step()` proceeds normally.
+- Kept the existing handled-command regression to prove already-serviced JoyBus receive state still does not block stepping.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Linked GBA sessions now surface pending JoyBus host work as typed session-owned requests instead of collapsing it into a generic unsupported-activity error.
+- Future host-facing integration can stay at the session boundary: query pending JoyBus work, service it through the session seam, then resume stepping.
+- I did not add an ADR. This was a local refinement of an already established serial/session boundary.
+
+Next likely task:
+- Add the first host-owned consumer of `GbaLinkedSessionJoybusHostCommandRequest`, likely a minimal Game Boy Player-facing adapter or session-owned helper that turns the `Transfer` response bytes into the next higher-level transport contract without exposing raw machine internals.
