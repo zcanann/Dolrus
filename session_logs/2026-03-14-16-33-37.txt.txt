@@ -1,0 +1,40 @@
+Session: 2026-03-14 16:33:37
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Extend the active GBA serial seam so linked sessions surface unsupported UART and GPIO activity early instead of silently stepping past it.
+
+Why this task was chosen:
+- The two recent session logs left GBA serial as the active bring-up seam and explicitly called out UART/GPIO unsupported activity as the next honest lower seam once JoyBus command handling was in place.
+- `emulation-session-orchestrator` already rejects unsupported JoyBus activity before stepping, but equivalent UART/GPIO activity could still happen without an explicit session-visible failure.
+- This work stays inside `emulation/gba/emulation-gba-serial`, `emulation/gba/emulation-gba-machine`, and `emulation/emulation-session/emulation-session-orchestrator`, which matches `docs/architecture/dependency-rules.md` and does not invent new cross-layer architecture.
+- I kept the uncommitted serial-controller cleanup from the immediately preceding session because it touched the same files, its session log showed passing verification, and it directly reduced the risk of extending the serial seam.
+
+What was changed:
+- Kept the split `gba_serial_controller/` layout from the prior cleanup and extended it instead of re-monolithizing the controller.
+- Added `Uart` and `Gpio` variants to `GbaSerialUnsupportedActivity`.
+- Extended `GbaSerialController` with mode-scoped pending activity tracking for:
+  - UART payload writes through `SIODATA8`,
+  - GPIO RCNT pin/control writes while in GPIO mode.
+- Extended `GbaSerialPortState` to expose `uart_activity_pending` and `gpio_activity_pending`, and to report them through `unsupported_activity()`.
+- Updated `GbaMachine`’s serial write path so UART payload writes can mark controller-owned unsupported activity without bypassing machine ownership.
+- Added controller, machine, and linked-session tests for UART/GPIO unsupported activity reporting and early session rejection.
+
+Tests added or updated:
+- Added serial-controller tests for GPIO RCNT activity and UART payload activity.
+- Added machine-level tests proving those activities appear in `serial_port_state()`.
+- Added linked-session tests proving `step()` rejects unsupported UART and GPIO activity before machine stepping advances.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Attached GBA sessions now fail fast on the next concrete unsupported serial seams beyond JoyBus instead of silently proceeding through UART/GPIO activity that Dolrus cannot yet coordinate.
+- The existing serial cleanup remained useful immediately: the new behavior fit naturally into the split mode-control, payload, and port-state files.
+- I did not add an ADR. This was behavior work inside existing architecture boundaries.
+
+Next likely task:
+- Add the next typed upper-layer seam for JoyBus / Game Boy Player integration so linked or host-owned code can consume serial-side JoyBus behavior without relying on generic unsupported-activity rejection, or
+- continue fleshing out concrete UART/GPIO behavior only if a source-backed single-console seam becomes clear enough to model without inventing transport architecture.

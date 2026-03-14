@@ -147,6 +147,35 @@ fn machine_serial_control_writes_update_mode_and_transfer_timing() {
 }
 
 #[test]
+fn machine_gpio_activity_is_reported_through_serial_port_state() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x81FF).unwrap();
+
+    let serial_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::Gpio);
+    assert!(serial_port_state.gpio_activity_pending());
+    assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::Gpio));
+}
+
+#[test]
+fn machine_uart_payload_writes_are_reported_through_serial_port_state() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_control(0x3000).unwrap();
+    assert_eq!(machine.write_serial_normal_8_data(0x7A).unwrap(), 0x7A);
+
+    let serial_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::Uart);
+    assert_eq!(serial_port_state.normal_8_data(), 0x7A);
+    assert!(serial_port_state.uart_activity_pending());
+    assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::Uart));
+}
+
+#[test]
 fn machine_joybus_writes_are_reported_through_serial_port_state() {
     let mut machine = GbaMachine::new().unwrap();
 

@@ -55,6 +55,21 @@ fn writes_rcnt_with_gpio_and_non_gpio_rules() {
 }
 
 #[test]
+fn gpio_mode_control_writes_mark_unsupported_activity_pending() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x81FF)
+        .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::Gpio);
+    assert!(serial_port_state.gpio_activity_pending());
+    assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::Gpio));
+}
+
+#[test]
 fn writes_multiplayer_serial_control_and_updates_rcnt_lines() {
     let mut register_bank = GbaIoRegisterBank::new();
     let mut serial_controller = GbaSerialController::new();
@@ -88,6 +103,28 @@ fn writes_multiplayer_serial_control_and_updates_rcnt_lines() {
     assert!(!serial_port_state.transfer_in_progress());
     assert_eq!(serial_port_state.remaining_transfer_cycle_count(), None);
     assert_eq!(serial_port_state.transfer_cycle_count(), Some(94_884));
+}
+
+#[test]
+fn uart_payload_writes_mark_unsupported_activity_pending() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x3000)
+        .unwrap();
+    serial_controller
+        .write_normal_8_data(&mut register_bank, 0x7A)
+        .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::Uart);
+    assert_eq!(serial_port_state.normal_8_data(), 0x7A);
+    assert!(serial_port_state.uart_activity_pending());
+    assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::Uart));
 }
 
 #[test]

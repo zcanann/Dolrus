@@ -6,6 +6,7 @@ const GBA_JOYBUS_STATUS_ACTIVITY_MASK: u16 = 0x000A;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaSerialPortState {
     connected_device_count: u8,
+    gpio_activity_pending: bool,
     joybus_control: u16,
     joybus_receive_data: u32,
     joybus_status: u16,
@@ -19,11 +20,13 @@ pub struct GbaSerialPortState {
     normal_32_data: u32,
     remaining_transfer_cycle_count: Option<u32>,
     transfer_cycle_count: Option<u32>,
+    uart_activity_pending: bool,
 }
 
 impl GbaSerialPortState {
     pub(crate) const fn new(
         connected_device_count: u8,
+        gpio_activity_pending: bool,
         joybus_control: u16,
         joybus_receive_data: u32,
         joybus_status: u16,
@@ -37,9 +40,11 @@ impl GbaSerialPortState {
         normal_32_data: u32,
         remaining_transfer_cycle_count: Option<u32>,
         transfer_cycle_count: Option<u32>,
+        uart_activity_pending: bool,
     ) -> Self {
         Self {
             connected_device_count,
+            gpio_activity_pending,
             joybus_control,
             joybus_receive_data,
             joybus_status,
@@ -53,11 +58,16 @@ impl GbaSerialPortState {
             normal_32_data,
             remaining_transfer_cycle_count,
             transfer_cycle_count,
+            uart_activity_pending,
         }
     }
 
     pub const fn connected_device_count(&self) -> u8 {
         self.connected_device_count
+    }
+
+    pub const fn gpio_activity_pending(&self) -> bool {
+        self.gpio_activity_pending
     }
 
     pub const fn joybus_control(&self) -> u16 {
@@ -120,12 +130,24 @@ impl GbaSerialPortState {
         self.transfer_cycle_count
     }
 
+    pub const fn uart_activity_pending(&self) -> bool {
+        self.uart_activity_pending
+    }
+
     pub const fn joybus_activity_pending(&self) -> bool {
         matches!(self.mode, GbaSerialMode::JoyBus)
             && ((self.joybus_control & GBA_JOYBUS_CONTROL_ACTIVITY_MASK) != 0 || (self.joybus_status & GBA_JOYBUS_STATUS_ACTIVITY_MASK) != 0)
     }
 
     pub const fn unsupported_activity(&self) -> Option<GbaSerialUnsupportedActivity> {
+        if matches!(self.mode, GbaSerialMode::Uart) && self.uart_activity_pending {
+            return Some(GbaSerialUnsupportedActivity::Uart);
+        }
+
+        if matches!(self.mode, GbaSerialMode::Gpio) && self.gpio_activity_pending {
+            return Some(GbaSerialUnsupportedActivity::Gpio);
+        }
+
         if self.joybus_activity_pending() {
             return Some(GbaSerialUnsupportedActivity::JoyBus);
         }

@@ -89,7 +89,7 @@ impl GbaMachine {
         &mut self,
         send_value: u8,
     ) -> Result<u8, DolrusError> {
-        let serial_controller = &self.serial_controller;
+        let serial_controller = &mut self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.write_normal_8_data(register_bank, send_value))
     }

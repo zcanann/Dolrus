@@ -1,0 +1,38 @@
+Session: 2026-03-14 16:26:22
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage cleanup task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Split the monolithic GBA serial controller implementation into behavior-focused files without changing crate boundaries or public behavior.
+
+Why this task was chosen:
+- The two recent session logs show GBA serial and JoyBus work as the current active bring-up seam.
+- `emulation-gba-serial/src/gba_serial_controller.rs` had accumulated port snapshots, mode/control writes, transfer lifecycle, payload register writes, JoyBus commands, and shared register helpers in one file.
+- Leaving that file as the integration point for every next UART, GPIO, or JoyBus change would directly work against the cleanup runbook and make future porting slower.
+- The cleanup stays inside `emulation/gba/emulation-gba-serial`, which fits `docs/architecture/dependency-rules.md` and does not invent new architecture.
+
+What was changed:
+- Reduced `emulation-gba-serial/src/gba_serial_controller.rs` to module declarations, shared constants, the controller struct, and the constructor.
+- Added `emulation-gba-serial/src/gba_serial_controller/port_state.rs` for serial port snapshots and typed active-transfer reporting.
+- Added `emulation-gba-serial/src/gba_serial_controller/payload_registers.rs` for SIOMLT/SIODATA payload write helpers.
+- Added `emulation-gba-serial/src/gba_serial_controller/mode_control.rs` for RCNT/SIOCNT mode-control writes and multiplayer topology synchronization.
+- Added `emulation-gba-serial/src/gba_serial_controller/transfer_lifecycle.rs` for transfer countdown stepping, activation, completion, and timing calculations.
+- Added `emulation-gba-serial/src/gba_serial_controller/joybus.rs` for JoyBus register writes, command execution, and IRQ behavior.
+- Added `emulation-gba-serial/src/gba_serial_controller/serial_words.rs` for shared 32-bit serial register read/write helpers.
+- Preserved the existing public API and behavior, so no caller updates or test rewrites were needed.
+
+Tests added or updated:
+- None. Existing serial, machine, and linked-session coverage already exercised the moved behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The current GBA serial seam is no longer bottlenecked on a single controller file that mixes unrelated responsibilities.
+- JoyBus behavior, transfer lifecycle, mode/control handling, and raw serial register helpers now live in files named after their behavior, which aligns better with the cleanup runbook.
+- I did not add an ADR. This was structural cleanup inside an existing architecture boundary.
+
+Next likely task:
+- Continue serial behavior work on the next honest lower seam now that the controller is easier to extend, or
+- apply the same cleanup pass to the next active GBA bring-up surface if another file starts accumulating unrelated responsibilities.
