@@ -1,5 +1,5 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Arm7tdmiArmSingleDataTransferExecutionOutcome {
+pub enum Arm7tdmiArmLoadStoreExecutionOutcome {
     ConditionFailed,
     Store,
     StoreWithWriteback {

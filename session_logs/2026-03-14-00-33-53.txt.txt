@@ -1,0 +1,62 @@
+Session: 2026-03-14 00:33:53
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Continue ARM7TDMI bring-up by adding the ARM mode-3 halfword and signed data-transfer execution slice (`LDRH`, `STRH`, `LDRSB`, `LDRSH`) on top of the new `Arm7tdmiMemory` seam.
+
+Why this task was chosen:
+- `docs/architecture/gba-porting-order.md` still places `emulation-arm-arm7tdmi` before GBA memory/MMIO crates, so the most useful work remains CPU execution slices that consume the new ARM7TDMI memory contract.
+- The two most recent session logs explicitly left mode-3 halfword and signed transfers as the next coherent follow-on after mode-2 `LDR`/`STR`.
+- This slice broadens ARM7TDMI memory execution without inventing GBA bus/MMIO architecture early, which stays aligned with `docs/architecture/dependency-rules.md`.
+- I cross-checked local mGBA source in `mgba/src/arm/isa-arm.c` and `mgba/src/gba/memory.c` for odd-address `LDRSH` and load/store ordering details before porting behavior.
+
+What was changed:
+- Added ARM7TDMI ARM mode-3 halfword and signed data-transfer decode in `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_halfword_signed_data_transfer_opcode.rs`.
+- Added ARM7TDMI ARM mode-3 execution in `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_halfword_signed_data_transfer_execution.rs`.
+- Supported:
+  - `LDRH`
+  - `STRH`
+  - `LDRSB`
+  - `LDRSH`
+  - immediate and register offsets
+  - pre-indexed and post-indexed addressing
+  - base writeback
+  - condition gating
+  - ARM-state-only execution checks
+  - `R15` store as `PC + 4`
+  - load-to-`PC` control transfer behavior
+  - mGBA-style odd-address `LDRSH` behavior by sign-extending the rotated halfword result as a byte
+- Refactored shared ARM7TDMI load/store mechanics into:
+  - `arm7tdmi_arm_load_store_execution_outcome.rs`
+  - `arm7tdmi_arm_load_store_support.rs`
+- Updated the existing mode-2 single-data-transfer execution path to reuse the shared ARM7TDMI load/store helpers instead of carrying duplicated load/store/writeback/control-transfer logic.
+- Updated `lib.rs` exports for the new shared outcome type and new mode-3 execution entry point.
+
+Tests added or expanded:
+- Decode coverage for valid immediate/register-offset mode-3 transfers.
+- Decode rejection coverage for:
+  - non-matching opcodes
+  - invalid post-index writeback encodings
+  - invalid signed-store encodings
+  - reserved register-offset high nibble usage
+  - opcodes with the wrong mode-3 operation bits
+- Execution coverage for:
+  - condition-failed mode-3 behavior
+  - pre-indexed halfword load with writeback
+  - register-offset signed-byte load
+  - post-indexed halfword store with writeback
+  - `PC + 4` halfword store semantics
+  - odd-address signed-halfword load sign extension through the default ARM7TDMI memory helpers
+  - load writeback ordering when base and destination are the same register
+  - load-to-`PC`
+  - Thumb-state rejection
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The ARM7TDMI crate now covers both ARM mode-2 word/byte transfers and ARM mode-3 halfword/signed transfers through the shared `Arm7tdmiMemory` seam.
+- Shared load/store outcome and writeback/control-transfer handling now live in one place inside the ARM7TDMI crate, which reduces duplication before additional memory instructions land.
+- The next concrete task should likely be ARM block data transfer (`LDM` / `STM`) in `emulation-arm-arm7tdmi`, since it is the next high-leverage memory-heavy execution family needed for real ARM code flow and can reuse the same memory-facing seam without forcing GBA memory architecture decisions.

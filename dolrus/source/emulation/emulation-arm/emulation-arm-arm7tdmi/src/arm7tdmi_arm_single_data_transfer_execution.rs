@@ -1,27 +1,20 @@
 use common_errors::DolrusError;
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
-use emulation_arm_interpreter::{evaluate_arm_shifted_register_operand, prepare_program_counter_for_control_transfer, should_execute_arm_opcode};
+use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
+use emulation_arm_interpreter::{evaluate_arm_shifted_register_operand, should_execute_arm_opcode};
 
-use crate::arm7tdmi_arm_single_data_transfer_execution_outcome::Arm7tdmiArmSingleDataTransferExecutionOutcome;
+use crate::arm7tdmi_arm_load_store_support::{
+    ResolvedArm7tdmiArmLoadStore, apply_arm7tdmi_arm_load_result, finish_arm7tdmi_arm_store, resolve_arm7tdmi_arm_load_store, resolve_arm7tdmi_arm_store_value,
+};
 use crate::arm7tdmi_arm_single_data_transfer_opcode::{
     Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiArmSingleDataTransferOpcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
 };
-use crate::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-
-const ARM_CONTROL_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct ResolvedArm7tdmiArmSingleDataTransfer {
-    address: u32,
-    base_register_index: usize,
-    base_writeback_value: Option<u32>,
-}
+use crate::{Arm7tdmiArmLoadStoreExecutionOutcome, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 
 pub fn try_execute_arm7tdmi_arm_single_data_transfer_opcode(
     register_file: &mut ArmRegisterFile,
     memory: &mut impl Arm7tdmiMemory,
     opcode: u32,
-) -> Result<Option<Arm7tdmiArmSingleDataTransferExecutionOutcome>, DolrusError> {
+) -> Result<Option<Arm7tdmiArmLoadStoreExecutionOutcome>, DolrusError> {
     let Some(single_data_transfer_opcode) = decode_arm7tdmi_arm_single_data_transfer_opcode(opcode) else {
         return Ok(None);
     };
@@ -31,7 +24,7 @@ pub fn try_execute_arm7tdmi_arm_single_data_transfer_opcode(
     }
 
     if !should_execute_arm_opcode(opcode, register_file.program_status_register()) {
-        return Ok(Some(Arm7tdmiArmSingleDataTransferExecutionOutcome::ConditionFailed));
+        return Ok(Some(Arm7tdmiArmLoadStoreExecutionOutcome::ConditionFailed));
     }
 
     let execution_outcome = match single_data_transfer_opcode {
@@ -88,41 +81,10 @@ fn execute_arm7tdmi_arm_load(
     pre_index: bool,
     writeback: bool,
     offset: Arm7tdmiArmSingleDataTransferOffset,
-) -> Result<Arm7tdmiArmSingleDataTransferExecutionOutcome, DolrusError> {
+) -> Result<Arm7tdmiArmLoadStoreExecutionOutcome, DolrusError> {
     let resolved_transfer = resolve_arm7tdmi_arm_single_data_transfer(register_file, base_register_index, add_offset, pre_index, writeback, offset)?;
-
-    if let Some(base_writeback_value) = resolved_transfer.base_writeback_value {
-        apply_arm7tdmi_arm_base_writeback(register_file, base_register_index, base_writeback_value)?;
-    }
-
     let loaded_value = memory.load(resolved_transfer.address, access_width)?;
-    if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
-        let target_instruction_address = loaded_value & ARM_CONTROL_TRANSFER_TARGET_MASK;
-        prepare_program_counter_for_control_transfer(register_file, target_instruction_address, ArmExecutionMode::Arm)?;
-
-        return Ok(match resolved_transfer.base_writeback_value {
-            Some(base_writeback_value) => Arm7tdmiArmSingleDataTransferExecutionOutcome::LoadProgramCounterWithWriteback {
-                target_instruction_address,
-                base_register_index: resolved_transfer.base_register_index,
-                base_value: base_writeback_value,
-            },
-            None => Arm7tdmiArmSingleDataTransferExecutionOutcome::LoadProgramCounter { target_instruction_address },
-        });
-    }
-
-    register_file.write_register(destination_register_index, loaded_value)?;
-    Ok(match resolved_transfer.base_writeback_value {
-        Some(base_writeback_value) => Arm7tdmiArmSingleDataTransferExecutionOutcome::LoadRegisterWithWriteback {
-            register_index: destination_register_index,
-            value: loaded_value,
-            base_register_index: resolved_transfer.base_register_index,
-            base_value: base_writeback_value,
-        },
-        None => Arm7tdmiArmSingleDataTransferExecutionOutcome::LoadRegister {
-            register_index: destination_register_index,
-            value: loaded_value,
-        },
-    })
+    apply_arm7tdmi_arm_load_result(register_file, destination_register_index, loaded_value, resolved_transfer)
 }
 
 fn execute_arm7tdmi_arm_store(
@@ -135,20 +97,11 @@ fn execute_arm7tdmi_arm_store(
     pre_index: bool,
     writeback: bool,
     offset: Arm7tdmiArmSingleDataTransferOffset,
-) -> Result<Arm7tdmiArmSingleDataTransferExecutionOutcome, DolrusError> {
+) -> Result<Arm7tdmiArmLoadStoreExecutionOutcome, DolrusError> {
     let resolved_transfer = resolve_arm7tdmi_arm_single_data_transfer(register_file, base_register_index, add_offset, pre_index, writeback, offset)?;
     let stored_value = resolve_arm7tdmi_arm_store_value(register_file, source_register_index)?;
     memory.store(resolved_transfer.address, access_width, stored_value)?;
-
-    if let Some(base_writeback_value) = resolved_transfer.base_writeback_value {
-        apply_arm7tdmi_arm_base_writeback(register_file, base_register_index, base_writeback_value)?;
-        return Ok(Arm7tdmiArmSingleDataTransferExecutionOutcome::StoreWithWriteback {
-            base_register_index: resolved_transfer.base_register_index,
-            value: base_writeback_value,
-        });
-    }
-
-    Ok(Arm7tdmiArmSingleDataTransferExecutionOutcome::Store)
+    finish_arm7tdmi_arm_store(register_file, resolved_transfer)
 }
 
 fn resolve_arm7tdmi_arm_single_data_transfer(
@@ -158,52 +111,13 @@ fn resolve_arm7tdmi_arm_single_data_transfer(
     pre_index: bool,
     writeback: bool,
     offset: Arm7tdmiArmSingleDataTransferOffset,
-) -> Result<ResolvedArm7tdmiArmSingleDataTransfer, DolrusError> {
-    let base_address = register_file.read_register(base_register_index)?;
+) -> Result<ResolvedArm7tdmiArmLoadStore, DolrusError> {
     let offset_value = match offset {
         Arm7tdmiArmSingleDataTransferOffset::Immediate(immediate_offset) => immediate_offset,
         Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec) => evaluate_arm_shifted_register_operand(register_file, offset_operand_spec)?.value,
     };
 
-    let indexed_address = if add_offset {
-        base_address.wrapping_add(offset_value)
-    } else {
-        base_address.wrapping_sub(offset_value)
-    };
-    let address = if pre_index { indexed_address } else { base_address };
-    let base_writeback_value = if writeback { Some(indexed_address) } else { None };
-
-    Ok(ResolvedArm7tdmiArmSingleDataTransfer {
-        address,
-        base_register_index,
-        base_writeback_value,
-    })
-}
-
-fn resolve_arm7tdmi_arm_store_value(
-    register_file: &ArmRegisterFile,
-    source_register_index: usize,
-) -> Result<u32, DolrusError> {
-    let source_value = register_file.read_register(source_register_index)?;
-    if source_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
-        return Ok(source_value.wrapping_add(ArmExecutionMode::Arm.instruction_width_bytes()));
-    }
-
-    Ok(source_value)
-}
-
-fn apply_arm7tdmi_arm_base_writeback(
-    register_file: &mut ArmRegisterFile,
-    base_register_index: usize,
-    base_writeback_value: u32,
-) -> Result<(), DolrusError> {
-    if base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
-        let target_instruction_address = base_writeback_value & ARM_CONTROL_TRANSFER_TARGET_MASK;
-        prepare_program_counter_for_control_transfer(register_file, target_instruction_address, ArmExecutionMode::Arm)?;
-        return Ok(());
-    }
-
-    register_file.write_register(base_register_index, base_writeback_value)
+    resolve_arm7tdmi_arm_load_store(register_file, base_register_index, add_offset, pre_index, writeback, offset_value)
 }
 
 fn arm7tdmi_arm_single_data_transfer_execution_mode_error() -> DolrusError {
@@ -217,7 +131,7 @@ mod tests {
 
     use super::try_execute_arm7tdmi_arm_single_data_transfer_opcode;
     use crate::{
-        Arm7tdmiAlignedMemory, Arm7tdmiArmSingleDataTransferExecutionOutcome, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, load_arm7tdmi_default_memory,
+        Arm7tdmiAlignedMemory, Arm7tdmiArmLoadStoreExecutionOutcome, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, load_arm7tdmi_default_memory,
         store_arm7tdmi_default_memory,
     };
 
@@ -362,7 +276,7 @@ mod tests {
 
         let execution_outcome = try_execute_arm7tdmi_arm_single_data_transfer_opcode(&mut register_file, &mut memory, 0x0592_1000).unwrap();
 
-        assert_eq!(execution_outcome, Some(Arm7tdmiArmSingleDataTransferExecutionOutcome::ConditionFailed));
+        assert_eq!(execution_outcome, Some(Arm7tdmiArmLoadStoreExecutionOutcome::ConditionFailed));
         assert_eq!(register_file.read_register(2).unwrap(), 0x0200_0000);
         assert_eq!(register_file.read_register(1).unwrap(), 0x1111_1111);
         assert_eq!(memory.access_count, 0);
@@ -381,7 +295,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(Arm7tdmiArmSingleDataTransferExecutionOutcome::LoadRegisterWithWriteback {
+            Some(Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegisterWithWriteback {
                 register_index: 1,
                 value: 0x1234_5678,
                 base_register_index: 2,
@@ -413,7 +327,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(Arm7tdmiArmSingleDataTransferExecutionOutcome::LoadRegister {
+            Some(Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegister {
                 register_index: 6,
                 value: 0xCAFE_BABE,
             })
@@ -439,7 +353,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(Arm7tdmiArmSingleDataTransferExecutionOutcome::StoreWithWriteback {
+            Some(Arm7tdmiArmLoadStoreExecutionOutcome::StoreWithWriteback {
                 base_register_index: 3,
                 value: 0x02FF_FFE0,
             })
@@ -466,7 +380,7 @@ mod tests {
 
         let execution_outcome = try_execute_arm7tdmi_arm_single_data_transfer_opcode(&mut register_file, &mut memory, 0xE580_F000).unwrap();
 
-        assert_eq!(execution_outcome, Some(Arm7tdmiArmSingleDataTransferExecutionOutcome::Store));
+        assert_eq!(execution_outcome, Some(Arm7tdmiArmLoadStoreExecutionOutcome::Store));
         assert_eq!(
             memory.last_access,
             Some(RecordedMemoryAccess::Store {
@@ -490,7 +404,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(Arm7tdmiArmSingleDataTransferExecutionOutcome::LoadRegister {
+            Some(Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegister {
                 register_index: 1,
                 value: 0x4411_2233,
             })
@@ -512,7 +426,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(Arm7tdmiArmSingleDataTransferExecutionOutcome::LoadRegisterWithWriteback {
+            Some(Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegisterWithWriteback {
                 register_index: 1,
                 value: 0xCAFE_BABE,
                 base_register_index: 1,
@@ -542,7 +456,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(Arm7tdmiArmSingleDataTransferExecutionOutcome::LoadProgramCounter {
+            Some(Arm7tdmiArmLoadStoreExecutionOutcome::LoadProgramCounter {
                 target_instruction_address: 0x0800_0100,
             })
         );
