@@ -7,13 +7,34 @@ const ARM_DATA_PROCESSING_DESTINATION_REGISTER_MASK: u32 = 0x0000_F000;
 const ARM_DATA_PROCESSING_ROTATE_RIGHT_MASK: u32 = 0x0000_0F00;
 const ARM_DATA_PROCESSING_IMMEDIATE_MASK: u32 = 0x0000_00FF;
 
+const ARM_DATA_PROCESSING_AND_OPERATION_CODE: u8 = 0x0;
+const ARM_DATA_PROCESSING_EXCLUSIVE_OR_OPERATION_CODE: u8 = 0x1;
 const ARM_DATA_PROCESSING_SUBTRACT_OPERATION_CODE: u8 = 0x2;
 const ARM_DATA_PROCESSING_ADD_OPERATION_CODE: u8 = 0x4;
+const ARM_DATA_PROCESSING_TEST_OPERATION_CODE: u8 = 0x8;
+const ARM_DATA_PROCESSING_TEST_EQUIVALENCE_OPERATION_CODE: u8 = 0x9;
 const ARM_DATA_PROCESSING_COMPARE_OPERATION_CODE: u8 = 0xA;
+const ARM_DATA_PROCESSING_INCLUSIVE_OR_OPERATION_CODE: u8 = 0xC;
 const ARM_DATA_PROCESSING_MOVE_OPERATION_CODE: u8 = 0xD;
+const ARM_DATA_PROCESSING_BIT_CLEAR_OPERATION_CODE: u8 = 0xE;
+const ARM_DATA_PROCESSING_MOVE_NOT_OPERATION_CODE: u8 = 0xF;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ArmDataProcessingImmediateOpcode {
+    And {
+        set_condition_flags: bool,
+        source_register_index: usize,
+        destination_register_index: usize,
+        rotate_right_bits: u8,
+        immediate_value: u8,
+    },
+    ExclusiveOr {
+        set_condition_flags: bool,
+        source_register_index: usize,
+        destination_register_index: usize,
+        rotate_right_bits: u8,
+        immediate_value: u8,
+    },
     Add {
         set_condition_flags: bool,
         source_register_index: usize,
@@ -33,7 +54,37 @@ pub(crate) enum ArmDataProcessingImmediateOpcode {
         rotate_right_bits: u8,
         immediate_value: u8,
     },
+    Test {
+        source_register_index: usize,
+        rotate_right_bits: u8,
+        immediate_value: u8,
+    },
+    TestEquivalence {
+        source_register_index: usize,
+        rotate_right_bits: u8,
+        immediate_value: u8,
+    },
+    InclusiveOr {
+        set_condition_flags: bool,
+        source_register_index: usize,
+        destination_register_index: usize,
+        rotate_right_bits: u8,
+        immediate_value: u8,
+    },
     Move {
+        set_condition_flags: bool,
+        destination_register_index: usize,
+        rotate_right_bits: u8,
+        immediate_value: u8,
+    },
+    BitClear {
+        set_condition_flags: bool,
+        source_register_index: usize,
+        destination_register_index: usize,
+        rotate_right_bits: u8,
+        immediate_value: u8,
+    },
+    MoveNot {
         set_condition_flags: bool,
         destination_register_index: usize,
         rotate_right_bits: u8,
@@ -53,6 +104,20 @@ pub(crate) fn decode_arm_data_processing_immediate_opcode(opcode: u32) -> Option
     let immediate_value = (opcode & ARM_DATA_PROCESSING_IMMEDIATE_MASK) as u8;
 
     match ((opcode & ARM_DATA_PROCESSING_OPERATION_CODE_MASK) >> 21) as u8 {
+        ARM_DATA_PROCESSING_AND_OPERATION_CODE => Some(ArmDataProcessingImmediateOpcode::And {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            rotate_right_bits,
+            immediate_value,
+        }),
+        ARM_DATA_PROCESSING_EXCLUSIVE_OR_OPERATION_CODE => Some(ArmDataProcessingImmediateOpcode::ExclusiveOr {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            rotate_right_bits,
+            immediate_value,
+        }),
         ARM_DATA_PROCESSING_ADD_OPERATION_CODE => Some(ArmDataProcessingImmediateOpcode::Add {
             set_condition_flags,
             source_register_index,
@@ -72,7 +137,37 @@ pub(crate) fn decode_arm_data_processing_immediate_opcode(opcode: u32) -> Option
             rotate_right_bits,
             immediate_value,
         }),
+        ARM_DATA_PROCESSING_TEST_OPERATION_CODE if set_condition_flags => Some(ArmDataProcessingImmediateOpcode::Test {
+            source_register_index,
+            rotate_right_bits,
+            immediate_value,
+        }),
+        ARM_DATA_PROCESSING_TEST_EQUIVALENCE_OPERATION_CODE if set_condition_flags => Some(ArmDataProcessingImmediateOpcode::TestEquivalence {
+            source_register_index,
+            rotate_right_bits,
+            immediate_value,
+        }),
+        ARM_DATA_PROCESSING_INCLUSIVE_OR_OPERATION_CODE => Some(ArmDataProcessingImmediateOpcode::InclusiveOr {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            rotate_right_bits,
+            immediate_value,
+        }),
         ARM_DATA_PROCESSING_MOVE_OPERATION_CODE => Some(ArmDataProcessingImmediateOpcode::Move {
+            set_condition_flags,
+            destination_register_index,
+            rotate_right_bits,
+            immediate_value,
+        }),
+        ARM_DATA_PROCESSING_BIT_CLEAR_OPERATION_CODE => Some(ArmDataProcessingImmediateOpcode::BitClear {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            rotate_right_bits,
+            immediate_value,
+        }),
+        ARM_DATA_PROCESSING_MOVE_NOT_OPERATION_CODE => Some(ArmDataProcessingImmediateOpcode::MoveNot {
             set_condition_flags,
             destination_register_index,
             rotate_right_bits,
@@ -88,6 +183,26 @@ mod tests {
 
     #[test]
     fn decodes_supported_immediate_data_processing_opcodes() {
+        assert_eq!(
+            decode_arm_data_processing_immediate_opcode(0xE212_1480),
+            Some(ArmDataProcessingImmediateOpcode::And {
+                set_condition_flags: true,
+                source_register_index: 2,
+                destination_register_index: 1,
+                rotate_right_bits: 8,
+                immediate_value: 0x80,
+            })
+        );
+        assert_eq!(
+            decode_arm_data_processing_immediate_opcode(0xE225_4007),
+            Some(ArmDataProcessingImmediateOpcode::ExclusiveOr {
+                set_condition_flags: false,
+                source_register_index: 5,
+                destination_register_index: 4,
+                rotate_right_bits: 0,
+                immediate_value: 7,
+            })
+        );
         assert_eq!(
             decode_arm_data_processing_immediate_opcode(0xE292_1001),
             Some(ArmDataProcessingImmediateOpcode::Add {
@@ -117,6 +232,32 @@ mod tests {
             })
         );
         assert_eq!(
+            decode_arm_data_processing_immediate_opcode(0xE313_0001),
+            Some(ArmDataProcessingImmediateOpcode::Test {
+                source_register_index: 3,
+                rotate_right_bits: 0,
+                immediate_value: 1,
+            })
+        );
+        assert_eq!(
+            decode_arm_data_processing_immediate_opcode(0xE336_0002),
+            Some(ArmDataProcessingImmediateOpcode::TestEquivalence {
+                source_register_index: 6,
+                rotate_right_bits: 0,
+                immediate_value: 2,
+            })
+        );
+        assert_eq!(
+            decode_arm_data_processing_immediate_opcode(0xE389_8020),
+            Some(ArmDataProcessingImmediateOpcode::InclusiveOr {
+                set_condition_flags: false,
+                source_register_index: 9,
+                destination_register_index: 8,
+                rotate_right_bits: 0,
+                immediate_value: 0x20,
+            })
+        );
+        assert_eq!(
             decode_arm_data_processing_immediate_opcode(0xE3B0_1480),
             Some(ArmDataProcessingImmediateOpcode::Move {
                 set_condition_flags: true,
@@ -125,12 +266,32 @@ mod tests {
                 immediate_value: 0x80,
             })
         );
+        assert_eq!(
+            decode_arm_data_processing_immediate_opcode(0xE3DA_7040),
+            Some(ArmDataProcessingImmediateOpcode::BitClear {
+                set_condition_flags: true,
+                source_register_index: 10,
+                destination_register_index: 7,
+                rotate_right_bits: 0,
+                immediate_value: 0x40,
+            })
+        );
+        assert_eq!(
+            decode_arm_data_processing_immediate_opcode(0xE3E0_10F0),
+            Some(ArmDataProcessingImmediateOpcode::MoveNot {
+                set_condition_flags: false,
+                destination_register_index: 1,
+                rotate_right_bits: 0,
+                immediate_value: 0xF0,
+            })
+        );
     }
 
     #[test]
     fn ignores_unsupported_or_non_data_processing_immediate_opcodes() {
-        assert_eq!(decode_arm_data_processing_immediate_opcode(0xE380_0001), None);
+        assert_eq!(decode_arm_data_processing_immediate_opcode(0xE2A0_0001), None);
         assert_eq!(decode_arm_data_processing_immediate_opcode(0xEA00_0001), None);
         assert_eq!(decode_arm_data_processing_immediate_opcode(0xE340_0001), None);
+        assert_eq!(decode_arm_data_processing_immediate_opcode(0xE320_0001), None);
     }
 }

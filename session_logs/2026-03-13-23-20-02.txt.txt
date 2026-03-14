@@ -1,0 +1,45 @@
+Session: 2026-03-13 23:20:02
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Continue `emulation-arm-interpreter` by adding the ARM logical/test data-processing family so more of the shared ARM `Operand2` path is usable before moving down-stack into GBA memory or MMIO crates.
+
+Why this task was chosen:
+- `docs/architecture/gba-porting-order.md` still places `emulation-arm-interpreter` ahead of GBA memory, IO, and machine work, so the next highest-leverage task remained CPU opcode coverage instead of dropping into later crates early.
+- The two most recent session logs explicitly pointed at widening the data-processing surface after the register-form `MOV`/`ADD`/`SUB`/`CMP` work, with the logical family (`AND`, `ORR`, `EOR`, `BIC`, and status-only tests) as the next obvious seam.
+- The current interpreter already had shared shifter, flag-update, and writeback helpers, so this task expanded real behavior without inventing new architecture or crossing the dependency guardrails in `docs/architecture/dependency-rules.md`.
+- Completing the logical family now also gives later ARM opcode work a broader verified base for shared `Operand2` semantics and PSR handling.
+
+What was changed:
+- Expanded immediate-form ARM data-processing decode in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_data_processing_immediate_opcode.rs` to support:
+  - `AND`
+  - `EOR`
+  - `TST`
+  - `TEQ`
+  - `ORR`
+  - `BIC`
+  - `MVN`
+- Expanded register-form ARM data-processing decode in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_data_processing_register_opcode.rs` with the same logical/test family on top of the shared shifted-register `Operand2` seam.
+- Added immediate-form execution in `arm_data_processing_immediate_execution.rs` for:
+  - logical result-producing opcodes (`AND`, `EOR`, `ORR`, `BIC`, `MVN`)
+  - status-only logical/test opcodes (`TST`, `TEQ`)
+  - all of these reuse the existing shared PSR update helper and result writeback helper instead of introducing new execution seams.
+- Added register-form execution in `arm_data_processing_register_execution.rs` for the same logical/test family, again reusing the existing shared flag/update/writeback helpers.
+- Added focused unit coverage for:
+  - immediate decode of the new logical/test opcodes
+  - register decode of the new logical/test opcodes
+  - logical flag behavior preserving the existing overflow bit
+  - immediate `TEQ` status-only behavior preserving carry when rotation is zero
+  - register `TST` status-only behavior preserving carry when the shifter amount is zero
+  - unary `MVN` immediate/register execution
+  - updated unsupported-opcode cases so the tests still exercise truly unsupported instructions now that `ORR` is implemented
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-arm-interpreter` now covers the core ARM logical/test data-processing family across both immediate and register `Operand2` forms, which materially broadens the usable ARM execution surface while staying inside the Phase 1 CPU milestone.
+- The shared logical flag path is now exercised for both result-writing and status-only instructions, including carry/overflow edge cases that will matter for later opcode families.
+- The next concrete task should likely be the remaining nearby data-processing arithmetic family that still depends on shared `Operand2` behavior, such as `ADC`, `SBC`, `RSB`, `RSC`, and `CMN`, before moving into later GBA crates.
