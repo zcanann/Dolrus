@@ -1,0 +1,53 @@
+use crate::{GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundSampleOutcome};
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GbaAudioDirectSoundStepSummary {
+    dma_refill_requested: bool,
+    last_output_sample: i8,
+    sample_count: u32,
+}
+
+impl GbaAudioDirectSoundStepSummary {
+    pub const fn dma_refill_requested(self) -> bool {
+        self.dma_refill_requested
+    }
+
+    pub const fn last_output_sample(self) -> i8 {
+        self.last_output_sample
+    }
+
+    pub const fn sample_count(self) -> u32 {
+        self.sample_count
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct GbaAudioTimerStepOutcome {
+    direct_sound_summaries: [GbaAudioDirectSoundStepSummary; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
+}
+
+impl GbaAudioTimerStepOutcome {
+    pub fn any_dma_refill_requested(&self) -> bool {
+        self.direct_sound_summaries
+            .iter()
+            .any(|summary| summary.dma_refill_requested)
+    }
+
+    pub fn direct_sound_summary(
+        &self,
+        channel_id: GbaAudioDirectSoundChannelId,
+    ) -> GbaAudioDirectSoundStepSummary {
+        self.direct_sound_summaries[channel_id.index()]
+    }
+
+    pub(crate) fn record_sample(
+        &mut self,
+        channel_id: GbaAudioDirectSoundChannelId,
+        sample_outcome: GbaAudioDirectSoundSampleOutcome,
+    ) {
+        let summary = &mut self.direct_sound_summaries[channel_id.index()];
+        summary.dma_refill_requested |= sample_outcome.dma_refill_requested();
+        summary.last_output_sample = sample_outcome.output_sample();
+        summary.sample_count += 1;
+    }
+}

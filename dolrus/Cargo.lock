@@ -107,6 +107,15 @@ name = "emulation-common-serialization"
 version = "0.1.0"
 
 [[package]]
+name = "emulation-gba-audio"
+version = "0.1.0"
+dependencies = [
+ "common-errors",
+ "emulation-gba-io",
+ "emulation-gba-timers",
+]
+
+[[package]]
 name = "emulation-gba-cartridge"
 version = "0.1.0"
 dependencies = [

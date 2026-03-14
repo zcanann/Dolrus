@@ -1,0 +1,134 @@
+use common_errors::DolrusError;
+use emulation_gba_io::{GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank};
+use emulation_gba_timers::GbaTimerStepOutcome;
+
+use crate::{
+    GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioBiasControl, GbaAudioDirectSoundChannel, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundControl,
+    GbaAudioEnableControl, GbaAudioTimerStepOutcome,
+};
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GbaAudioController {
+    direct_sound_channels: [GbaAudioDirectSoundChannel; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
+}
+
+impl Default for GbaAudioController {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl GbaAudioController {
+    pub fn new() -> Self {
+        Self {
+            direct_sound_channels: [
+                GbaAudioDirectSoundChannel::new(),
+                GbaAudioDirectSoundChannel::new(),
+            ],
+        }
+    }
+
+    pub fn direct_sound_channel(
+        &self,
+        channel_id: GbaAudioDirectSoundChannelId,
+    ) -> &GbaAudioDirectSoundChannel {
+        &self.direct_sound_channels[channel_id.index()]
+    }
+
+    pub fn read_bias_control(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaAudioBiasControl, DolrusError> {
+        let raw_bias_control = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET))?;
+        Ok(GbaAudioBiasControl::new(raw_bias_control))
+    }
+
+    pub fn read_direct_sound_control(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaAudioDirectSoundControl, DolrusError> {
+        let raw_direct_sound_control = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET))?;
+        Ok(GbaAudioDirectSoundControl::new(raw_direct_sound_control))
+    }
+
+    pub fn read_enable_control(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaAudioEnableControl, DolrusError> {
+        let raw_enable_control = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET))?;
+        Ok(GbaAudioEnableControl::new(raw_enable_control))
+    }
+
+    pub fn sample_timer_overflows(
+        &mut self,
+        register_bank: &GbaIoRegisterBank,
+        timer_step_outcome: &GbaTimerStepOutcome,
+    ) -> Result<GbaAudioTimerStepOutcome, DolrusError> {
+        if !self.read_enable_control(register_bank)?.master_enabled() {
+            return Ok(GbaAudioTimerStepOutcome::default());
+        }
+
+        let direct_sound_control = self.read_direct_sound_control(register_bank)?;
+        let mut audio_step_outcome = GbaAudioTimerStepOutcome::default();
+
+        for channel_id in GbaAudioDirectSoundChannelId::ALL {
+            let overflow_count = timer_step_outcome.overflow_count(direct_sound_control.timer_id(channel_id));
+
+            for _overflow_index in 0..overflow_count {
+                let sample_outcome = self.direct_sound_channels[channel_id.index()].consume_sample_byte();
+                audio_step_outcome.record_sample(channel_id, sample_outcome);
+            }
+        }
+
+        Ok(audio_step_outcome)
+    }
+
+    pub fn write_bias_control(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        bias_control_value: u16,
+    ) -> Result<GbaAudioBiasControl, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET), bias_control_value)?;
+        self.read_bias_control(register_bank)
+    }
+
+    pub fn write_direct_sound_control(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        direct_sound_control_value: u16,
+    ) -> Result<GbaAudioDirectSoundControl, DolrusError> {
+        let direct_sound_control = GbaAudioDirectSoundControl::new(direct_sound_control_value);
+        for channel_id in GbaAudioDirectSoundChannelId::ALL {
+            if direct_sound_control.reset_requested(channel_id) {
+                self.direct_sound_channels[channel_id.index()].reset_queue();
+            }
+        }
+
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET), direct_sound_control_value)?;
+        self.read_direct_sound_control(register_bank)
+    }
+
+    pub fn write_enable_control(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        enable_control_value: u16,
+    ) -> Result<GbaAudioEnableControl, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET), enable_control_value)?;
+        self.read_enable_control(register_bank)
+    }
+
+    pub fn write_fifo_word(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        channel_id: GbaAudioDirectSoundChannelId,
+        sample_word: u32,
+    ) -> Result<u32, DolrusError> {
+        let readback_word = self.direct_sound_channels[channel_id.index()].write_word(sample_word);
+        let (lower_register_offset, upper_register_offset) = channel_id.fifo_register_offsets();
+
+        register_bank.write_halfword(u32::from(lower_register_offset), readback_word as u16)?;
+        register_bank.write_halfword(u32::from(upper_register_offset), (readback_word >> 16) as u16)?;
+
+        Ok(readback_word)
+    }
+}

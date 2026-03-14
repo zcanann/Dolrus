@@ -1,0 +1,114 @@
+pub const GBA_AUDIO_DIRECT_SOUND_FIFO_WORD_CAPACITY: usize = 8;
+const GBA_AUDIO_DIRECT_SOUND_SAMPLES_PER_FIFO_WORD: u8 = 4;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaAudioDirectSoundSampleOutcome {
+    dma_refill_requested: bool,
+    output_sample: i8,
+}
+
+impl GbaAudioDirectSoundSampleOutcome {
+    pub const fn dma_refill_requested(self) -> bool {
+        self.dma_refill_requested
+    }
+
+    pub const fn output_sample(self) -> i8 {
+        self.output_sample
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GbaAudioDirectSoundChannel {
+    fifo_words: [u32; GBA_AUDIO_DIRECT_SOUND_FIFO_WORD_CAPACITY],
+    fifo_read_index: usize,
+    fifo_write_index: usize,
+    internal_remaining_sample_byte_count: u8,
+    internal_sample_word: u32,
+}
+
+impl Default for GbaAudioDirectSoundChannel {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl GbaAudioDirectSoundChannel {
+    pub fn new() -> Self {
+        Self {
+            fifo_words: [0; GBA_AUDIO_DIRECT_SOUND_FIFO_WORD_CAPACITY],
+            fifo_read_index: 0,
+            fifo_write_index: 0,
+            internal_remaining_sample_byte_count: 0,
+            internal_sample_word: 0,
+        }
+    }
+
+    pub fn consume_sample_byte(&mut self) -> GbaAudioDirectSoundSampleOutcome {
+        let queued_word_count = self.queued_word_count();
+        let dma_refill_requested = GBA_AUDIO_DIRECT_SOUND_FIFO_WORD_CAPACITY - queued_word_count > 4;
+
+        if self.internal_remaining_sample_byte_count == 0 && queued_word_count != 0 {
+            self.internal_sample_word = self.fifo_words[self.fifo_read_index];
+            self.internal_remaining_sample_byte_count = GBA_AUDIO_DIRECT_SOUND_SAMPLES_PER_FIFO_WORD;
+            self.fifo_read_index = next_fifo_index(self.fifo_read_index);
+        }
+
+        let output_sample = self.internal_sample_word as u8 as i8;
+        if self.internal_remaining_sample_byte_count != 0 {
+            self.internal_sample_word >>= 8;
+            self.internal_remaining_sample_byte_count -= 1;
+        }
+
+        GbaAudioDirectSoundSampleOutcome {
+            dma_refill_requested,
+            output_sample,
+        }
+    }
+
+    pub fn fifo_read_index(&self) -> usize {
+        self.fifo_read_index
+    }
+
+    pub fn fifo_write_index(&self) -> usize {
+        self.fifo_write_index
+    }
+
+    pub fn internal_remaining_sample_byte_count(&self) -> u8 {
+        self.internal_remaining_sample_byte_count
+    }
+
+    pub fn internal_sample_word(&self) -> u32 {
+        self.internal_sample_word
+    }
+
+    pub fn queued_word_count(&self) -> usize {
+        if self.fifo_write_index >= self.fifo_read_index {
+            self.fifo_write_index - self.fifo_read_index
+        } else {
+            GBA_AUDIO_DIRECT_SOUND_FIFO_WORD_CAPACITY - self.fifo_read_index + self.fifo_write_index
+        }
+    }
+
+    pub fn reset_queue(&mut self) {
+        self.fifo_read_index = 0;
+        self.fifo_write_index = 0;
+    }
+
+    pub fn write_word(
+        &mut self,
+        sample_word: u32,
+    ) -> u32 {
+        self.fifo_words[self.fifo_write_index] = sample_word;
+        self.fifo_write_index = next_fifo_index(self.fifo_write_index);
+        self.fifo_words[self.fifo_write_index]
+    }
+}
+
+fn next_fifo_index(current_index: usize) -> usize {
+    let next_index = current_index + 1;
+    if next_index == GBA_AUDIO_DIRECT_SOUND_FIFO_WORD_CAPACITY {
+        return 0;
+    }
+
+    next_index
+}

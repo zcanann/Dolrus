@@ -1,0 +1,66 @@
+Session: 2026-03-14 11:57:25
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the first `emulation-gba-audio` slice so Direct Sound FIFO/control behavior and audio MMIO masking no longer block later timer/DMA/audio integration.
+
+Why this task was chosen:
+- The two most recent session logs landed `emulation-gba-cartridge` and then `emulation-gba-firmware`, and the previous handoff explicitly pointed at audio as the next likely EXECUTION task.
+- `docs/architecture/gba-porting-order.md` places `emulation-gba-audio` immediately after firmware and before PPU, machine, loader, state, and link work.
+- Repo state still had no GBA audio crate and the IO register bank was missing most sound register offsets and write masks, which meant later audio, DMA-coupled FIFO, and MMIO dispatch work would have had to keep treating audio as anonymous register bytes in the wrong layer.
+- A Direct Sound-first slice was the smallest useful audio seam that fit the existing architecture: it reuses the existing GBA IO and timer crates, avoids inventing a mixer or machine scheduler too early, and opens a clear path for later DMA refill and audio mixing work.
+
+What was changed:
+- Added a new crate at `dolrus/source/emulation/gba/emulation-gba-audio`.
+- Updated `dolrus/Cargo.toml` and `dolrus/Cargo.lock` so the audio crate is part of the workspace.
+- Added the first typed audio control surfaces in `emulation-gba-audio`:
+  - `GbaAudioDirectSoundControl` decodes `SOUNDCNT_HI` routing, timer-select, volume, and write-only reset bits.
+  - `GbaAudioEnableControl` decodes `SOUNDCNT_X` master-enable and PSG-status bits.
+  - `GbaAudioBiasControl` decodes `SOUNDBIAS` bias and sample-interval resolution.
+- Added a Rust-native Direct Sound FIFO seam:
+  - `GbaAudioDirectSoundChannel` models the 8-word FIFO ring plus the internal 4-byte sample latch used to drain one byte per timer overflow.
+  - FIFO draining follows the mGBA-style behavior where bytes are consumed little-endian from the latched word and DMA refill becomes requestable once the queued FIFO depth drops below four words.
+- Added `GbaAudioController` as the crate-level seam:
+  - It owns Direct Sound channels A/B.
+  - It writes `SOUNDCNT_HI`, `SOUNDCNT_X`, and `SOUNDBIAS` through the existing `GbaIoRegisterBank`.
+  - It applies the `SOUNDCNT_HI` write-only reset side effects to FIFO queues before the masked register value is stored.
+  - It mirrors FIFO writes back into the MMIO register window using the same mGBA-style readback word behavior used for `FIFO_A`/`FIFO_B`.
+  - It consumes `GbaTimerStepOutcome` so later machine/board code can step Direct Sound off timer overflows without embedding FIFO logic in the timer crate.
+- Extended `emulation-gba-io` with the missing audio MMIO surface:
+  - Added sound register offsets for `SOUND1CNT_*`, `SOUND2CNT_*`, `SOUND3CNT_*`, `SOUND4CNT_*`, `SOUNDCNT_*`, wave RAM, and FIFO windows.
+  - Added mGBA-style visible write masks for the sound control registers, including preserving the readable low status nibble in `SOUNDCNT_X` and masking out the write-only reset bits in `SOUNDCNT_HI`.
+- Added focused tests covering:
+  - audio control bit decoding,
+  - write-only `SOUNDCNT_HI` reset behavior,
+  - Direct Sound FIFO draining from timer overflows,
+  - timer-1 selection for channel B,
+  - master-audio-disabled idle behavior,
+  - FIFO MMIO readback behavior,
+  - audio MMIO register masking in `emulation-gba-io`.
+
+Reference basis:
+- Used local mGBA sources as the reference basis:
+  - `mgba/src/gba/audio.c`
+  - `mgba/src/gba/io.c`
+  - `mgba/include/mgba/internal/gba/audio.h`
+  - `mgba/include/mgba/internal/gba/io.h`
+- I treated those as behavior references only and kept the resulting Rust APIs aligned with Dolrus crate boundaries rather than mGBA file structure.
+
+Deliberate scope limit:
+- I did not port PSG channel synthesis, wave RAM banking behavior, the sample mixer, stream output, or scheduler-driven audio frame production yet. Those belong in later audio slices once a broader audio timing path exists.
+- I did not wire Direct Sound refill requests into `emulation-gba-dma` yet. This session stops at a typed audio outcome seam so later machine or board integration can translate refill requests into DMA special-timing activation cleanly.
+- I did not add machine-level audio scheduling or platform audio output. Per the dependency rules and README architecture, that stays above this deterministic emulation slice.
+- I did not add an ADR because this work follows the existing GBA crate placement and dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a dedicated `emulation-gba-audio` crate instead of leaving all GBA audio behavior implicit in raw IO bytes.
+- The workspace has a tested Direct Sound FIFO/control seam that already plugs into the existing IO and timer crates.
+- The GBA IO register bank now exposes the missing sound register offsets and masks, which narrows later audio/MMIO work to real behavior instead of register bookkeeping.
+
+Next follow-up:
+- The next likely EXECUTION task is a second `emulation-gba-audio` slice that bridges Direct Sound refill requests into `emulation-gba-dma`, or begins PSG/wave-RAM behavior if that proves more immediately enabling for later machine bring-up.

@@ -4,8 +4,9 @@ use crate::{
     GBA_IO_REGISTER_BG2PA_OFFSET, GBA_IO_REGISTER_BG2PD_OFFSET, GBA_IO_REGISTER_BG3PA_OFFSET, GBA_IO_REGISTER_BG3PD_OFFSET, GBA_IO_REGISTER_DMA0CNT_HI_OFFSET,
     GBA_IO_REGISTER_DMA3CNT_HI_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET,
     GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
-    GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET,
-    GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank,
+    GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
+    GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank,
 };
 
 #[test]
@@ -99,6 +100,76 @@ fn masks_serial_control_and_mode_control_register_bits() {
 
     assert_eq!(register_bank.serial_control(), 0x7FFF);
     assert_eq!(register_bank.mode_control(), 0xC1FF);
+}
+
+#[test]
+fn masks_audio_register_bits_using_mgba_visible_values() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_X_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET), 0xFFFF)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET))
+            .unwrap(),
+        0x007F
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET))
+            .unwrap(),
+        0xFFC0
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_X_OFFSET))
+            .unwrap(),
+        0x4000
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET))
+            .unwrap(),
+        0x40FF
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET))
+            .unwrap(),
+        0x770F
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET))
+            .unwrap(),
+        0x0080
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET))
+            .unwrap(),
+        0xC3FE
+    );
 }
 
 #[test]

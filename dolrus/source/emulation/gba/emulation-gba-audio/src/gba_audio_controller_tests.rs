@@ -1,0 +1,208 @@
+use emulation_gba_io::{GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank};
+use emulation_gba_timers::{GbaTimerController, GbaTimerId};
+
+use crate::{GbaAudioBiasControl, GbaAudioController, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundControl, GbaAudioEnableControl};
+
+#[test]
+fn parses_direct_sound_control_enable_and_bias_bits() {
+    let direct_sound_control = GbaAudioDirectSoundControl::new(0x730D);
+    let enable_control = GbaAudioEnableControl::new(0x008F);
+    let bias_control = GbaAudioBiasControl::new(0x8200);
+
+    assert_eq!(direct_sound_control.psg_master_volume(), 1);
+    assert!(direct_sound_control.direct_sound_channel_full_volume(GbaAudioDirectSoundChannelId::ChannelA));
+    assert!(direct_sound_control.direct_sound_right_enabled(GbaAudioDirectSoundChannelId::ChannelA));
+    assert!(direct_sound_control.direct_sound_left_enabled(GbaAudioDirectSoundChannelId::ChannelA));
+    assert_eq!(direct_sound_control.timer_id(GbaAudioDirectSoundChannelId::ChannelA), GbaTimerId::Timer0);
+    assert_eq!(direct_sound_control.timer_id(GbaAudioDirectSoundChannelId::ChannelB), GbaTimerId::Timer1);
+    assert!(enable_control.master_enabled());
+    assert_eq!(enable_control.active_psg_channel_mask(), 0x0F);
+    assert_eq!(bias_control.bias_level(), 0x0200);
+    assert_eq!(bias_control.resolution(), 2);
+    assert_eq!(bias_control.sample_interval_cycle_count(), 0x0080);
+    assert_eq!(bias_control.frame_sample_count(), 8);
+}
+
+#[test]
+fn resets_direct_sound_fifo_queues_from_write_only_soundcnt_hi_bits() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0403_0201)
+        .unwrap();
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelB, 0x0807_0605)
+        .unwrap();
+
+    let stored_control = audio_controller
+        .write_direct_sound_control(&mut register_bank, 0x8800)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(stored_control.raw_value(), 0x0000);
+    assert_eq!(
+        audio_controller
+            .direct_sound_channel(GbaAudioDirectSoundChannelId::ChannelA)
+            .queued_word_count(),
+        0
+    );
+    assert_eq!(
+        audio_controller
+            .direct_sound_channel(GbaAudioDirectSoundChannelId::ChannelB)
+            .queued_word_count(),
+        0
+    );
+}
+
+#[test]
+fn samples_channel_a_from_timer_zero_and_requests_dma_refill_once_the_fifo_drops_below_four_words() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut timer_controller = GbaTimerController::new();
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0403_0201)
+        .unwrap();
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0807_0605)
+        .unwrap();
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0C0B_0A09)
+        .unwrap();
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x100F_0E0D)
+        .unwrap();
+
+    timer_controller.write_reload(GbaTimerId::Timer0, 0xFFFE);
+    timer_controller
+        .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+
+    let timer_step_outcome = timer_controller.step(&mut register_bank, 4).unwrap();
+    let audio_step_outcome = audio_controller
+        .sample_timer_overflows(&register_bank, &timer_step_outcome)
+        .unwrap();
+
+    let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
+
+    assert_eq!(channel_a_summary.sample_count(), 2);
+    assert_eq!(channel_a_summary.last_output_sample(), 2);
+    assert!(channel_a_summary.dma_refill_requested());
+    assert!(audio_step_outcome.any_dma_refill_requested());
+    assert_eq!(
+        audio_controller
+            .direct_sound_channel(GbaAudioDirectSoundChannelId::ChannelA)
+            .queued_word_count(),
+        3
+    );
+    assert_eq!(
+        audio_controller
+            .direct_sound_channel(GbaAudioDirectSoundChannelId::ChannelA)
+            .internal_remaining_sample_byte_count(),
+        2
+    );
+}
+
+#[test]
+fn samples_channel_b_from_timer_one_when_soundcnt_hi_selects_timer_one() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut timer_controller = GbaTimerController::new();
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_direct_sound_control(&mut register_bank, 0x4000)
+        .unwrap();
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelB, 0x847F_027E)
+        .unwrap();
+
+    timer_controller.write_reload(GbaTimerId::Timer1, 0xFFFF);
+    timer_controller
+        .write_control(&mut register_bank, GbaTimerId::Timer1, 0x0080)
+        .unwrap();
+
+    let timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
+    let audio_step_outcome = audio_controller
+        .sample_timer_overflows(&register_bank, &timer_step_outcome)
+        .unwrap();
+
+    let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
+    let channel_b_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelB);
+
+    assert_eq!(channel_a_summary.sample_count(), 0);
+    assert_eq!(channel_b_summary.sample_count(), 1);
+    assert_eq!(channel_b_summary.last_output_sample(), 126);
+}
+
+#[test]
+fn leaves_direct_sound_state_idle_while_master_audio_is_disabled() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut timer_controller = GbaTimerController::new();
+
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0403_0201)
+        .unwrap();
+    timer_controller.write_reload(GbaTimerId::Timer0, 0xFFFF);
+    timer_controller
+        .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+
+    let timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
+    let audio_step_outcome = audio_controller
+        .sample_timer_overflows(&register_bank, &timer_step_outcome)
+        .unwrap();
+
+    assert_eq!(
+        audio_step_outcome
+            .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA)
+            .sample_count(),
+        0
+    );
+    assert_eq!(
+        audio_controller
+            .direct_sound_channel(GbaAudioDirectSoundChannelId::ChannelA)
+            .queued_word_count(),
+        1
+    );
+}
+
+#[test]
+fn mirrors_fifo_writes_into_the_mmio_register_window_with_mgba_style_readback() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let first_readback = audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x1122_3344)
+        .unwrap();
+    let second_readback = audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x5566_7788)
+        .unwrap();
+
+    assert_eq!(first_readback, 0);
+    assert_eq!(second_readback, 0);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_FIFO_A_LO_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+}
