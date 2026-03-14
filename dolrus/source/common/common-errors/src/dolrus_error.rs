@@ -7,9 +7,7 @@ pub struct DolrusError {
 
 impl DolrusError {
     pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
+        Self { message: message.into() }
     }
 
     pub fn message(&self) -> &str {
@@ -18,7 +16,10 @@ impl DolrusError {
 }
 
 impl fmt::Display for DolrusError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(
+        &self,
+        formatter: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
         formatter.write_str(&self.message)
     }
 }

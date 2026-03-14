@@ -11,7 +11,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "common-crypto"
+version = "0.1.0"
+
+[[package]]
+name = "common-determinism"
+version = "0.1.0"
+dependencies = [
+ "common-types",
+]
+
+[[package]]
 name = "common-errors"
+version = "0.1.0"
+
+[[package]]
+name = "common-filesystem"
 version = "0.1.0"
 
 [[package]]
@@ -30,8 +45,64 @@ dependencies = [
 ]
 
 [[package]]
+name = "emulation-common-determinism"
+version = "0.1.0"
+dependencies = [
+ "common-determinism",
+ "common-types",
+]
+
+[[package]]
+name = "emulation-common-device"
+version = "0.1.0"
+
+[[package]]
+name = "emulation-common-disc"
+version = "0.1.0"
+dependencies = [
+ "common-crypto",
+ "common-filesystem",
+]
+
+[[package]]
+name = "emulation-common-loader"
+version = "0.1.0"
+dependencies = [
+ "common-filesystem",
+]
+
+[[package]]
 name = "emulation-common-scheduler"
 version = "0.1.0"
 dependencies = [
  "common-types",
+]
+
+[[package]]
+name = "emulation-common-serialization"
+version = "0.1.0"
+
+[[package]]
+name = "emulation-powerpc-broadway"
+version = "0.1.0"
+dependencies = [
+ "emulation-powerpc-core",
+]
+
+[[package]]
+name = "emulation-powerpc-core"
+version = "0.1.0"
+
+[[package]]
+name = "emulation-powerpc-gekko"
+version = "0.1.0"
+dependencies = [
+ "emulation-powerpc-core",
+]
+
+[[package]]
+name = "emulation-powerpc-interpreter"
+version = "0.1.0"
+dependencies = [
+ "emulation-powerpc-core",
 ]

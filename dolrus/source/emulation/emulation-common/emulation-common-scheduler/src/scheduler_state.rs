@@ -13,14 +13,19 @@ impl SchedulerState {
         self.current_ticks
     }
 
-    pub fn advance_to(&mut self, target_ticks: ClockTicks) {
+    pub fn advance_to(
+        &mut self,
+        target_ticks: ClockTicks,
+    ) {
         self.current_ticks = target_ticks;
     }
 
-    pub fn push_event(&mut self, scheduled_event: ScheduledEvent) {
+    pub fn push_event(
+        &mut self,
+        scheduled_event: ScheduledEvent,
+    ) {
         self.scheduled_events.push(scheduled_event);
-        self.scheduled_events
-            .sort_by_key(|event| event.deadline_ticks);
+        self.scheduled_events.sort_by_key(|event| event.deadline_ticks);
     }
 
     pub fn pending_events(&self) -> &[ScheduledEvent] {

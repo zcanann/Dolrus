@@ -1,0 +1,34 @@
+Session: 2026-03-13 17:58:07
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Take the first ready execute item in the current Phase 1 milestone.
+- Expand the remaining Phase 1 workspace skeleton crates under `common/`, `emulation-common/`, and `emulation-powerpc/`.
+
+What was changed:
+- Added new `common/*` scaffold crates:
+  - `common-crypto`
+  - `common-determinism`
+  - `common-filesystem`
+- Added new `emulation/emulation-common/*` scaffold crates:
+  - `emulation-common-determinism`
+  - `emulation-common-device`
+  - `emulation-common-disc`
+  - `emulation-common-loader`
+  - `emulation-common-serialization`
+- Added new `emulation/emulation-powerpc/*` scaffold crates:
+  - `emulation-powerpc-core`
+  - `emulation-powerpc-interpreter`
+  - `emulation-powerpc-gekko`
+  - `emulation-powerpc-broadway`
+- Wired all new crates into `dolrus/Cargo.toml` workspace members and workspace dependencies.
+- Gave each new crate a minimal Rust-native API surface plus a small unit test so the scaffolding is meaningful and verifies cleanly.
+- Removed the completed queue item from `docs/active-queue.md` in the same change, per queue maintenance rules.
+- Ran `cargo fmt --all`, which also reformatted some pre-existing Rust files in the workspace.
+
+Verification:
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Outcome:
+- Phase 1 now has the remaining common, emulation-common, and PowerPC scaffold crates in place, with dependency directions matching `docs/architecture/dependency-rules.md`.
+- The next ready execute item is `Define a minimal emulation-session-types crate so future GC/GBA orchestration has a stable home.`

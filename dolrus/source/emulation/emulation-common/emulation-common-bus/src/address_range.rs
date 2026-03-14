@@ -5,7 +5,10 @@ pub struct AddressRange {
 }
 
 impl AddressRange {
-    pub fn contains(self, address: u32) -> bool {
+    pub fn contains(
+        self,
+        address: u32,
+    ) -> bool {
         self.start_address <= address && address <= self.end_address_inclusive
     }
 }

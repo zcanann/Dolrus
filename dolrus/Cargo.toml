@@ -1,10 +1,22 @@
 [workspace]
 members = [
     "source/common/common-errors",
+    "source/common/common-crypto",
+    "source/common/common-determinism",
+    "source/common/common-filesystem",
     "source/common/common-logging",
     "source/common/common-types",
     "source/emulation/emulation-common/emulation-common-bus",
+    "source/emulation/emulation-common/emulation-common-determinism",
+    "source/emulation/emulation-common/emulation-common-device",
+    "source/emulation/emulation-common/emulation-common-disc",
+    "source/emulation/emulation-common/emulation-common-loader",
     "source/emulation/emulation-common/emulation-common-scheduler",
+    "source/emulation/emulation-common/emulation-common-serialization",
+    "source/emulation/emulation-powerpc/emulation-powerpc-broadway",
+    "source/emulation/emulation-powerpc/emulation-powerpc-core",
+    "source/emulation/emulation-powerpc/emulation-powerpc-gekko",
+    "source/emulation/emulation-powerpc/emulation-powerpc-interpreter",
     "source/app/app-headless",
 ]
 resolver = "2"
@@ -16,7 +28,19 @@ rust-version = "1.85"
 
 [workspace.dependencies]
 common-errors = { path = "source/common/common-errors" }
+common-crypto = { path = "source/common/common-crypto" }
+common-determinism = { path = "source/common/common-determinism" }
+common-filesystem = { path = "source/common/common-filesystem" }
 common-logging = { path = "source/common/common-logging" }
 common-types = { path = "source/common/common-types" }
 emulation-common-bus = { path = "source/emulation/emulation-common/emulation-common-bus" }
+emulation-common-determinism = { path = "source/emulation/emulation-common/emulation-common-determinism" }
+emulation-common-device = { path = "source/emulation/emulation-common/emulation-common-device" }
+emulation-common-disc = { path = "source/emulation/emulation-common/emulation-common-disc" }
+emulation-common-loader = { path = "source/emulation/emulation-common/emulation-common-loader" }
 emulation-common-scheduler = { path = "source/emulation/emulation-common/emulation-common-scheduler" }
+emulation-common-serialization = { path = "source/emulation/emulation-common/emulation-common-serialization" }
+emulation-powerpc-broadway = { path = "source/emulation/emulation-powerpc/emulation-powerpc-broadway" }
+emulation-powerpc-core = { path = "source/emulation/emulation-powerpc/emulation-powerpc-core" }
+emulation-powerpc-gekko = { path = "source/emulation/emulation-powerpc/emulation-powerpc-gekko" }
+emulation-powerpc-interpreter = { path = "source/emulation/emulation-powerpc/emulation-powerpc-interpreter" }

@@ -11,6 +11,7 @@ These are runbooks that an agent can be directed to work on for a specific run.
 - Stay inside the current milestone unless the queue explicitly says otherwise.
 - When changing Rust code, verify from `dolrus/` with `cargo test --workspace`.
 - At the end of a session, write to session_logs/yyyy-mm-dd-HH-MM-SS.txt.txt
+- Commit all workspace changes and push to master. Note: if prior changes exist from a previous iteration, consider whether you should keep them. Do not ask the user, decide for yourself.
 
 ### CONTROLLED BURN RUNBOOK
 - Start from `docs/active-queue.md` and take the first `ready` item that matches this runbook.
