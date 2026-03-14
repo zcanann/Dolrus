@@ -18,6 +18,9 @@ mod arm_multiply_execution;
 mod arm_multiply_execution_outcome;
 mod arm_multiply_flag_updates;
 mod arm_multiply_opcode;
+mod arm_program_status_transfer_execution;
+mod arm_program_status_transfer_execution_outcome;
+mod arm_program_status_transfer_opcode;
 mod arm_sequential_program_counter;
 mod arm_shifted_register_operand;
 mod thumb_address_operation_execution;
@@ -44,6 +47,8 @@ pub use arm_exception_entry::enter_exception;
 pub use arm_exception_kind::ArmExceptionKind;
 pub use arm_multiply_execution::try_execute_arm_multiply_opcode;
 pub use arm_multiply_execution_outcome::ArmMultiplyExecutionOutcome;
+pub use arm_program_status_transfer_execution::try_execute_arm_program_status_transfer_opcode;
+pub use arm_program_status_transfer_execution_outcome::ArmProgramStatusTransferExecutionOutcome;
 pub use arm_sequential_program_counter::advance_program_counter_for_sequential_execution;
 pub use arm_shifted_register_operand::{
     ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperand, ArmShiftedRegisterOperandSpec, decode_arm_shifted_register_operand_spec,

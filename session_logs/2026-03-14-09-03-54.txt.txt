@@ -1,0 +1,45 @@
+Session: 2026-03-14 09:03:54
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two recent session logs.
+- Add ARM-state program-status-register transfer support in `emulation-arm-interpreter` for `MRS` and register/immediate `MSR`.
+
+Why this task was chosen:
+- The two most recent execution logs had just landed the adjacent ARM7TDMI exception seams and explicitly pointed at ARM PSR-transfer behavior as the next likely shared-ISA gap.
+- `docs/architecture/gba-porting-order.md` still keeps active work inside `emulation-arm-core` / `emulation-arm-interpreter` / `emulation-arm-arm7tdmi`, so PSR transfer support is still on the critical path before moving upward into GBA memory, IO, or firmware crates.
+- `docs/architecture/dependency-rules.md` places ISA-level deterministic CPU behavior in `emulation/*`; `MRS`/`MSR` belongs in the shared ARM interpreter rather than a GBA-specific crate.
+- This slice directly unblocks later exception-return, firmware, and BIOS-style control flows that need explicit CPSR/SPSR movement instead of only data-processing and exception-entry helpers.
+
+Reference work:
+- Cross-checked local mGBA ARM decode and execution behavior in:
+  - `mgba/src/arm/decoder-arm.c`
+  - `mgba/src/arm/isa-arm.c`
+
+What was changed:
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_program_status_transfer_opcode.rs` to decode:
+  - `MRS` from current and saved program-status-register sources
+  - register-form `MSR`
+  - immediate-form `MSR`
+  - ARMv4T-relevant field-mask ownership for control vs flag bits
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_program_status_transfer_execution.rs` to execute:
+  - ARM-state gating
+  - ARM condition-code gating with `ConditionFailed` reporting
+  - CPSR reads/writes through the typed `ArmRegisterFile` surface
+  - SPSR reads/writes through the typed `ArmRegisterFile` surface with the existing exception-mode access rules
+  - privilege-aware writable-mask handling for `MSR`, while preserving unselected PSR bits
+  - CPSR application through the existing bank-switching path so control-field writes change execution mode / privilege state through the shared register-file seam
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_program_status_transfer_execution_outcome.rs` for the execution result surface.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/lib.rs` with internal module declarations and public re-exports only; no implementation was added to `lib.rs`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The shared ARM interpreter now owns `MRS` / `MSR` decoding and execution instead of leaving PSR-transfer behavior as an unimplemented ISA hole.
+- CPSR writes now flow through the existing typed register-file bank-switching seam, which keeps privilege/mode changes inside the architecture already established in `emulation-arm-core`.
+- SPSR access now composes with the previously-landed saved-program-status-register ownership rules, so exception-mode-only access remains explicit and test-covered.
+
+Next follow-up:
+- The next likely EXECUTION task is the next adjacent shared ARM ISA seam that still belongs below GBA-specific crates, most likely another ARM miscellaneous/system instruction slice or the first consumer that starts composing these PSR-transfer behaviors with later firmware-oriented control flow.
