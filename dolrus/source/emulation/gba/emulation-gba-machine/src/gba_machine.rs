@@ -1,4 +1,6 @@
+mod audio_dma_request;
 mod dma_destination_store;
+mod dma_registers;
 mod dma_service;
 mod step;
 
@@ -15,6 +17,7 @@ use emulation_gba_timers::GbaTimerController;
 #[derive(Debug)]
 pub struct GbaMachine {
     audio_controller: GbaAudioController,
+    audio_dma_bindings: [Option<GbaDmaChannelId>; 2],
     dma_controller: GbaDmaController,
     memory_map: GbaMemoryMap,
     ppu_controller: GbaPpuController,
@@ -25,6 +28,7 @@ impl GbaMachine {
     pub fn new() -> Result<Self, DolrusError> {
         Ok(Self {
             audio_controller: GbaAudioController::new(),
+            audio_dma_bindings: [None, None],
             dma_controller: GbaDmaController::new(),
             memory_map: GbaMemoryMap::new()?,
             ppu_controller: GbaPpuController::new(),

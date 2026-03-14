@@ -72,7 +72,16 @@ impl GbaDmaController {
         register_bank: &GbaIoRegisterBank,
         channel_id: GbaDmaChannelId,
     ) -> Result<bool, DolrusError> {
-        self.activate_channel_for_timing(register_bank, channel_id, GbaDmaTransferTiming::Special)
+        self.activate_channel_for_timing(register_bank, channel_id, GbaDmaTransferTiming::Special, None)
+    }
+
+    pub fn request_special_with_transfer_unit_count(
+        &mut self,
+        register_bank: &GbaIoRegisterBank,
+        channel_id: GbaDmaChannelId,
+        transfer_unit_count: u32,
+    ) -> Result<bool, DolrusError> {
+        self.activate_channel_for_timing(register_bank, channel_id, GbaDmaTransferTiming::Special, Some(transfer_unit_count))
     }
 
     pub fn request_timing(
@@ -83,7 +92,7 @@ impl GbaDmaController {
         let mut activated_any_channel = false;
 
         for channel_id in GbaDmaChannelId::ALL {
-            activated_any_channel |= self.activate_channel_for_timing(register_bank, channel_id, timing)?;
+            activated_any_channel |= self.activate_channel_for_timing(register_bank, channel_id, timing, None)?;
         }
 
         Ok(activated_any_channel)
@@ -241,6 +250,7 @@ impl GbaDmaController {
         register_bank: &GbaIoRegisterBank,
         channel_id: GbaDmaChannelId,
         timing: GbaDmaTransferTiming,
+        transfer_unit_count_override: Option<u32>,
     ) -> Result<bool, DolrusError> {
         if !channel_id.supports_timing(timing) {
             return Ok(false);
@@ -251,7 +261,7 @@ impl GbaDmaController {
             return Ok(false);
         }
 
-        let transfer_unit_count = self.channels[channel_id.index()].transfer_unit_count;
+        let transfer_unit_count = transfer_unit_count_override.unwrap_or(self.channels[channel_id.index()].transfer_unit_count);
         self.channels[channel_id.index()].active_remaining_transfer_unit_count = transfer_unit_count;
         Ok(true)
     }

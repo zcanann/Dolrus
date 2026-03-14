@@ -288,6 +288,62 @@ fn rejects_the_invalid_dma0_special_timing_trigger() {
     );
 }
 
+#[test]
+fn special_dma_requests_can_override_the_active_transfer_unit_count() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    for (source_address, transferred_value) in [
+        (0x0200_0300, 0x0000_1111),
+        (0x0200_0302, 0x0000_2222),
+        (0x0200_0304, 0x0000_3333),
+        (0x0200_0306, 0x0000_4444),
+    ] {
+        memory_map
+            .store(source_address, Arm7tdmiMemoryAccessWidth::Halfword, transferred_value)
+            .unwrap();
+    }
+
+    controller
+        .write_source_address(&mut register_bank, GbaDmaChannelId::Dma1, 0x0200_0300)
+        .unwrap();
+    controller
+        .write_destination_address(&mut register_bank, GbaDmaChannelId::Dma1, 0x0300_0300)
+        .unwrap();
+    controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma1, 1)
+        .unwrap();
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma1, 0xB000)
+        .unwrap();
+
+    assert!(
+        controller
+            .request_special_with_transfer_unit_count(&register_bank, GbaDmaChannelId::Dma1, 4)
+            .unwrap()
+    );
+
+    let outcomes = service_until_idle(&mut controller, &mut register_bank, &mut memory_map);
+
+    assert_eq!(outcomes.len(), 4);
+    assert_eq!(outcomes[0].remaining_transfer_unit_count(), 3);
+    assert_eq!(outcomes[3].remaining_transfer_unit_count(), 0);
+    assert!(outcomes[3].completed_channel_transfer());
+    assert_eq!(
+        memory_map
+            .load(0x0300_0300, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x1111
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0300_0306, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x4444
+    );
+}
+
 fn read_word(
     register_bank: &GbaIoRegisterBank,
     lower_register_offset: u16,

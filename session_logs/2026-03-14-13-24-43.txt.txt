@@ -1,0 +1,47 @@
+Session: 2026-03-14 13:24:43
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Bridge Direct Sound FIFO refill requests into machine-owned special DMA activation so timer-driven audio can request actual refill bursts instead of only exposing a passive refill flag.
+
+Why this task was chosen:
+- The two most recent session logs converged on the same remaining blocker after FIFO destination dispatch landed: `GbaAudioController` could report refill demand, but `GbaMachine::step` still did nothing with it.
+- This was the smallest architecture-safe follow-up because it stayed in `emulation-gba-machine`, where audio, DMA, and the shared MMIO register bank are already composed.
+- Local mGBA reference work showed that Direct Sound refill needs both a bound DMA channel and a four-word special burst, so the next useful seam was machine-level activation rather than more raw MMIO plumbing.
+
+What was changed:
+- Extended `GbaDmaController` with `request_special_with_transfer_unit_count`:
+  - special-timing activation can now override the active transfer count for one activation without changing the stored channel register value,
+  - existing immediate/HBlank/VBlank behavior stays on the previous path.
+- Added a DMA-controller test proving special activation can force a four-unit burst even when the programmed transfer count is `1`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_registers.rs`:
+  - `GbaMachine` now exposes machine-facing DMA register write helpers for source, destination, count, and control,
+  - machine-owned Direct Sound DMA bindings are refreshed from DMA destination/control writes,
+  - the binding is only established for currently supported FIFO-safe configurations: DMA1/DMA2, special timing, fixed destination, and word-width transfers targeting FIFO A/B.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/audio_dma_request.rs`:
+  - machine stepping now translates `GbaAudioTimerStepOutcome` refill requests into bound DMA special activations,
+  - each activation requests a four-word burst to match the mGBA-style FIFO refill path.
+- Extended `GbaMachineStepOutcome` with `special_dma_activation_count` so machine tests and future callers can observe audio-triggered special DMA activation separately from HBlank/VBlank triggers.
+- Expanded machine tests:
+  - kept the earlier audio refill summary test and now asserts that no special DMA activates when nothing is bound,
+  - added a new end-to-end machine test proving a timer-driven Channel A refill request activates DMA1, services four FIFO-targeted DMA words, and eventually samples the refilled FIFO data in little-endian byte order.
+
+Reference basis:
+- Used local mGBA source as the behavior reference for the refill path and binding model:
+  - `mgba/src/gba/audio.c`
+  - `mgba/src/gba/dma.c`
+
+Deliberate scope limit:
+- I did not normalize misconfigured special FIFO DMA control bits into fixed-destination/word-width behavior the way mGBA mutates its internal DMA state when scheduling FIFO DMA.
+- I only refresh Direct Sound DMA bindings through the new `GbaMachine` DMA register write helpers; code inside the machine module that mutates `dma_controller` directly would bypass that bookkeeping.
+- I did not make `GbaMachine::step` automatically drain pending DMA work or assign DMA cycle costs.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Timer-driven Direct Sound FIFO underflow now has a real machine-level path to wake the bound special DMA channel instead of stopping at a refill flag.
+- The refill burst now transfers four units per activation, which narrows future audio work to the remaining fidelity gaps rather than basic composition glue.
+- The next likely EXECUTION task is to normalize FIFO-special DMA control semantics and/or begin stepping pending DMA work automatically so audio refill can happen without manual `service_next_dma_transfer` calls.

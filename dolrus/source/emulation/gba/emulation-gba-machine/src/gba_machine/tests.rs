@@ -108,6 +108,78 @@ fn timer_overflows_drive_direct_sound_sampling_in_machine_step_outcomes() {
     assert_eq!(channel_a_summary.last_output_sample(), 2);
     assert!(channel_a_summary.dma_refill_requested());
     assert!(step_outcome.audio_step_outcome().any_dma_refill_requested());
+    assert_eq!(step_outcome.special_dma_activation_count(), 0);
+    assert_eq!(machine.pending_dma_channel(), None);
+}
+
+#[test]
+fn audio_fifo_refill_requests_activate_the_bound_special_dma_channel_in_four_word_bursts() {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, 0x0200_0100, 0x1122_3344);
+    write_word(&mut machine, 0x0200_0104, 0x5566_7788);
+    write_word(&mut machine, 0x0200_0108, 0x99AA_BBCC);
+    write_word(&mut machine, 0x0200_010C, 0xDDEE_FF00);
+
+    machine
+        .timer_controller
+        .write_reload(GbaTimerId::Timer0, 0xFFFF);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .audio_controller
+                .write_enable_control(register_bank, 0x0080)?;
+            machine
+                .audio_controller
+                .write_fifo_word(register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0403_0201)?;
+            machine
+                .timer_controller
+                .write_control(register_bank, GbaTimerId::Timer0, 0x0080)
+        })
+        .unwrap();
+    machine
+        .write_dma_source_address(GbaDmaChannelId::Dma1, 0x0200_0100)
+        .unwrap();
+    machine
+        .write_dma_destination_address(GbaDmaChannelId::Dma1, 0x0400_00A0)
+        .unwrap();
+    machine
+        .write_dma_transfer_unit_count(GbaDmaChannelId::Dma1, 1)
+        .unwrap();
+    machine
+        .write_dma_control(GbaDmaChannelId::Dma1, 0xB640)
+        .unwrap();
+
+    let refill_request_outcome = machine.step(1).unwrap();
+
+    assert!(
+        refill_request_outcome
+            .audio_step_outcome()
+            .any_dma_refill_requested()
+    );
+    assert_eq!(refill_request_outcome.special_dma_activation_count(), 1);
+    assert_eq!(machine.pending_dma_channel(), Some(GbaDmaChannelId::Dma1));
+
+    let first_dma_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let second_dma_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let third_dma_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let fourth_dma_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let post_refill_audio_step_outcome = machine.step(4).unwrap();
+    let channel_a_summary = post_refill_audio_step_outcome
+        .audio_step_outcome()
+        .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
+
+    assert_eq!(first_dma_outcome.remaining_transfer_unit_count(), 3);
+    assert_eq!(second_dma_outcome.remaining_transfer_unit_count(), 2);
+    assert_eq!(third_dma_outcome.remaining_transfer_unit_count(), 1);
+    assert_eq!(fourth_dma_outcome.remaining_transfer_unit_count(), 0);
+    assert_eq!(first_dma_outcome.transferred_value(), 0x1122_3344);
+    assert_eq!(fourth_dma_outcome.transferred_value(), 0xDDEE_FF00);
+    assert!(fourth_dma_outcome.completed_channel_transfer());
+    assert_eq!(channel_a_summary.sample_count(), 4);
+    assert_eq!(channel_a_summary.last_output_sample(), 0x44);
+    assert_eq!(post_refill_audio_step_outcome.special_dma_activation_count(), 0);
+    assert_eq!(machine.pending_dma_channel(), None);
 }
 
 #[test]

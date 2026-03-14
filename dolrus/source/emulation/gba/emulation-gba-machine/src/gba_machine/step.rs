@@ -3,6 +3,7 @@ use emulation_gba_dma::{GbaDmaController, GbaDmaTransferTiming};
 use emulation_gba_memory::GbaMemoryMap;
 
 use super::GbaMachine;
+use super::audio_dma_request::request_audio_dma_refills;
 use crate::GbaMachineStepOutcome;
 
 impl GbaMachine {
@@ -22,6 +23,12 @@ impl GbaMachine {
         let ppu_step_outcome = memory_map.with_io_register_bank_mut(|register_bank| ppu_controller.step(register_bank, elapsed_cycles))?;
 
         let mut step_outcome = GbaMachineStepOutcome::new(ppu_step_outcome, timer_step_outcome, audio_step_outcome);
+        let audio_dma_bindings = self.audio_dma_bindings;
+        let audio_dma_activation_count =
+            request_audio_dma_refills(&mut self.dma_controller, memory_map, audio_dma_bindings, step_outcome.audio_step_outcome())?;
+        for _activation_index in 0..audio_dma_activation_count {
+            step_outcome.record_special_dma_activation();
+        }
         request_dma_timing(
             &mut self.dma_controller,
             memory_map,
