@@ -408,6 +408,65 @@ fn advances_normal_32_transfer_progress_until_finish_clears_the_countdown() {
     assert!(!completed_state.transfer_ready_to_finish());
 }
 
+#[test]
+fn local_serial_step_cycles_advance_normal_32_transfers_without_link_coordination() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .write_normal_32_data(&mut register_bank, 0x5566_7788)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x5082)
+        .unwrap();
+
+    let first_step_outcome = serial_controller
+        .step_local_transfer_cycles(&register_bank, 128)
+        .unwrap();
+    let first_step_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert!(first_step_outcome.advanced_transfer());
+    assert!(!first_step_outcome.transfer_ready_to_finish());
+    assert_eq!(first_step_state.remaining_transfer_cycle_count(), Some(128));
+
+    let second_step_outcome = serial_controller
+        .step_local_transfer_cycles(&register_bank, 128)
+        .unwrap();
+    let second_step_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert!(second_step_outcome.advanced_transfer());
+    assert!(second_step_outcome.transfer_ready_to_finish());
+    assert_eq!(second_step_state.remaining_transfer_cycle_count(), Some(0));
+    assert!(second_step_state.transfer_ready_to_finish());
+}
+
+#[test]
+fn local_serial_step_cycles_leave_multiplayer_countdown_ownership_to_the_link_layer() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .set_connected_device_count(&mut register_bank, 2)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x2082)
+        .unwrap();
+
+    let step_outcome = serial_controller
+        .step_local_transfer_cycles(&register_bank, 16_241)
+        .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert!(!step_outcome.advanced_transfer());
+    assert!(!step_outcome.transfer_ready_to_finish());
+    assert_eq!(serial_port_state.remaining_transfer_cycle_count(), Some(16_241));
+    assert!(!serial_port_state.transfer_ready_to_finish());
+}
+
 fn read_halfword(
     register_bank: &GbaIoRegisterBank,
     register_offset: u16,

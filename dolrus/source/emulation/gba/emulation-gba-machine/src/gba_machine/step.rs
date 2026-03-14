@@ -22,6 +22,10 @@ impl GbaMachine {
         let ppu_controller = &mut self.ppu_controller;
         let ppu_step_outcome = memory_map.with_io_register_bank_mut(|register_bank| ppu_controller.step(register_bank, elapsed_cycles))?;
 
+        let serial_controller = &mut self.serial_controller;
+        let serial_step_outcome =
+            memory_map.with_io_register_bank(|register_bank| serial_controller.step_local_transfer_cycles(register_bank, elapsed_cycles))?;
+
         let (audio_dma_activation_count, audio_dma_transfer_count) = request_audio_dma_refills(self, &audio_step_outcome)?;
         let (hblank_dma_activation_count, hblank_dma_transfer_count) =
             request_dma_timing(self, GbaDmaTransferTiming::HBlank, ppu_step_outcome.hblank_start_count())?;
@@ -32,7 +36,7 @@ impl GbaMachine {
             .and_then(|count| count.checked_add(vblank_dma_transfer_count))
             .ok_or_else(|| DolrusError::new("gba machine step serviced DMA transfer count overflowed"))?;
 
-        let mut step_outcome = GbaMachineStepOutcome::new(ppu_step_outcome, timer_step_outcome, audio_step_outcome);
+        let mut step_outcome = GbaMachineStepOutcome::new(ppu_step_outcome, timer_step_outcome, audio_step_outcome, serial_step_outcome);
         for _activation_index in 0..audio_dma_activation_count {
             step_outcome.record_special_dma_activation();
         }

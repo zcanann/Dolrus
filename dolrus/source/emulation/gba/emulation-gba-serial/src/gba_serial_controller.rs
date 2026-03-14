@@ -5,7 +5,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
 };
 
-use crate::{GbaSerialControl, GbaSerialMode, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest};
+use crate::{GbaSerialControl, GbaSerialMode, GbaSerialPortState, GbaSerialStepOutcome, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 
 const GBA_SERIAL_CLOCK_SIGNAL_MASK: u16 = 0x0001;
 const GBA_SERIAL_INPUT_SIGNAL_MASK: u16 = 0x0004;
@@ -89,6 +89,33 @@ impl GbaSerialController {
 
         self.remaining_transfer_cycle_count = Some(remaining_transfer_cycle_count - elapsed_cycles);
         false
+    }
+
+    pub fn step_local_transfer_cycles(
+        &mut self,
+        register_bank: &GbaIoRegisterBank,
+        elapsed_cycles: u32,
+    ) -> Result<GbaSerialStepOutcome, DolrusError> {
+        let Some(active_transfer) = self.active_transfer(register_bank)? else {
+            return Ok(GbaSerialStepOutcome::default());
+        };
+
+        match active_transfer {
+            GbaSerialTransferRequest::Multiplayer { .. } => Ok(GbaSerialStepOutcome::default()),
+            GbaSerialTransferRequest::Normal8 { remaining_cycle_count, .. } | GbaSerialTransferRequest::Normal32 { remaining_cycle_count, .. } => {
+                let mut step_outcome = GbaSerialStepOutcome::default();
+                if remaining_cycle_count == 0 || elapsed_cycles == 0 {
+                    return Ok(step_outcome);
+                }
+
+                step_outcome.record_advanced_transfer();
+                if self.advance_transfer_cycles(elapsed_cycles) {
+                    step_outcome.record_transfer_ready_to_finish();
+                }
+
+                Ok(step_outcome)
+            }
+        }
     }
 
     pub fn activate_secondary_multiplayer_transfer(

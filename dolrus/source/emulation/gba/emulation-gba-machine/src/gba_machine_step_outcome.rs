@@ -1,5 +1,6 @@
 use emulation_gba_audio::GbaAudioTimerStepOutcome;
 use emulation_gba_ppu::GbaPpuStepOutcome;
+use emulation_gba_serial::GbaSerialStepOutcome;
 use emulation_gba_timers::GbaTimerStepOutcome;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -7,6 +8,7 @@ pub struct GbaMachineStepOutcome {
     audio_step_outcome: GbaAudioTimerStepOutcome,
     hblank_dma_activation_count: u32,
     ppu_step_outcome: GbaPpuStepOutcome,
+    serial_step_outcome: GbaSerialStepOutcome,
     serviced_dma_transfer_count: u32,
     special_dma_activation_count: u32,
     timer_step_outcome: GbaTimerStepOutcome,
@@ -18,11 +20,13 @@ impl GbaMachineStepOutcome {
         ppu_step_outcome: GbaPpuStepOutcome,
         timer_step_outcome: GbaTimerStepOutcome,
         audio_step_outcome: GbaAudioTimerStepOutcome,
+        serial_step_outcome: GbaSerialStepOutcome,
     ) -> Self {
         Self {
             audio_step_outcome,
             hblank_dma_activation_count: 0,
             ppu_step_outcome,
+            serial_step_outcome,
             serviced_dma_transfer_count: 0,
             special_dma_activation_count: 0,
             timer_step_outcome,
@@ -40,6 +44,10 @@ impl GbaMachineStepOutcome {
 
     pub const fn ppu_step_outcome(&self) -> &GbaPpuStepOutcome {
         &self.ppu_step_outcome
+    }
+
+    pub const fn serial_step_outcome(&self) -> &GbaSerialStepOutcome {
+        &self.serial_step_outcome
     }
 
     pub const fn serviced_dma_transfer_count(&self) -> u32 {

@@ -362,6 +362,75 @@ fn machine_serial_transfer_progress_can_be_advanced_without_bypassing_machine_ow
 }
 
 #[test]
+fn machine_step_advances_normal_serial_transfers() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.write_serial_normal_32_data(0x5566_7788).unwrap(), 0x5566_7788);
+    assert_eq!(machine.write_serial_control(0x5082).unwrap(), 0x5086);
+
+    let first_step_outcome = machine.step(128).unwrap();
+    let first_transfer = machine.active_serial_transfer().unwrap().unwrap();
+
+    assert!(first_step_outcome.serial_step_outcome().advanced_transfer());
+    assert!(
+        !first_step_outcome
+            .serial_step_outcome()
+            .transfer_ready_to_finish()
+    );
+    assert_eq!(
+        first_transfer,
+        GbaSerialTransferRequest::Normal32 {
+            send_data: 0x5566_7788,
+            remaining_cycle_count: 128,
+            total_cycle_count: 256,
+        }
+    );
+
+    let second_step_outcome = machine.step(128).unwrap();
+    let second_transfer = machine.active_serial_transfer().unwrap().unwrap();
+
+    assert!(second_step_outcome.serial_step_outcome().advanced_transfer());
+    assert!(
+        second_step_outcome
+            .serial_step_outcome()
+            .transfer_ready_to_finish()
+    );
+    assert_eq!(
+        second_transfer,
+        GbaSerialTransferRequest::Normal32 {
+            send_data: 0x5566_7788,
+            remaining_cycle_count: 0,
+            total_cycle_count: 256,
+        }
+    );
+}
+
+#[test]
+fn machine_step_leaves_multiplayer_countdown_ownership_to_the_link_layer() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.set_serial_connected_device_count(2).unwrap();
+    assert_eq!(machine.write_serial_control(0x2082).unwrap(), 0x208A);
+
+    let step_outcome = machine.step(16_241).unwrap();
+
+    assert!(!step_outcome.serial_step_outcome().advanced_transfer());
+    assert!(!step_outcome.serial_step_outcome().transfer_ready_to_finish());
+    assert_eq!(
+        machine.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 2,
+            device_id: 0,
+            send_data: 0,
+            remaining_cycle_count: 16_241,
+            total_cycle_count: 16_241,
+        })
+    );
+}
+
+#[test]
 fn vblank_entry_activates_vblank_dma_channels() {
     let mut machine = GbaMachine::new().unwrap();
     write_halfword(&mut machine, 0x0200_0000, 0x6B6B);

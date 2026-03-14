@@ -1,0 +1,45 @@
+Session: 2026-03-14 15:01:28
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Integrate machine-owned local serial countdown stepping so single-console serial transfers advance during `GbaMachine::step`, while preserving `emulation-gba-link` as the only owner of multiplayer countdown coordination across attached machines.
+
+Why this task was chosen:
+- The two previous sessions completed the `emulation-gba-link` multiplayer seam for topology sync, master-start propagation, countdown stepping, and typed completion.
+- Repo state still had a concrete local timing gap: `GbaMachine::step` advanced timers, PPU, audio, and DMA, but serial countdowns only moved if callers manually invoked the serial seam.
+- Fixing that local-machine gap was the next smallest enabling task that improved the single-console machine boundary without inventing a higher-level session/interconnect owner ahead of the architecture docs.
+- Keeping multiplayer countdown ownership in `emulation-gba-link` respected the recent link work and the documented split between single-console serial state and cross-console link behavior.
+
+What was changed:
+- Added a typed local serial step outcome at `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_step_outcome.rs`.
+  - It reports whether a step actually advanced a local serial transfer and whether that step made the transfer ready to finish.
+- Re-exported the new outcome from `dolrus/source/emulation/gba/emulation-gba-serial/src/lib.rs`.
+- Extended `GbaSerialController` in `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller.rs` with `step_local_transfer_cycles`.
+  - It inspects the active typed transfer.
+  - It advances countdown state for `Normal8` and `Normal32` transfers only.
+  - It deliberately leaves `Multiplayer` countdowns untouched so cross-machine timing ownership stays in `emulation-gba-link`.
+- Extended `GbaMachineStepOutcome` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_step_outcome.rs` with `serial_step_outcome`.
+- Wired `GbaMachine::step` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs` to call the new serial helper each step and include that outcome in the machine step result.
+
+Tests added or updated:
+- Added `emulation-gba-serial` coverage for:
+  - advancing normal 32-bit transfers through the new local step seam,
+  - proving the local step seam ignores multiplayer countdowns so link ownership stays explicit.
+- Added `emulation-gba-machine` coverage for:
+  - advancing normal serial transfers through `GbaMachine::step`,
+  - proving `GbaMachine::step` still leaves multiplayer countdown ownership to the link layer.
+
+Deliberate scope limit:
+- I did not auto-complete normal serial transfers inside `GbaMachine::step`; completion still requires typed received data through the existing serial completion seam.
+- I did not move multiplayer coordination into `GbaMachine::step`; `emulation-gba-link` remains the only place that advances attached multiplayer countdowns together.
+- I did not add a new `emulation-session-*` or interconnect caller yet because repo state still does not have a concrete higher-level owner that needs to compose multiple GBA machine steps plus link stepping.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Single-console serial timing now lives at the machine-step boundary instead of requiring callers to manually advance local serial countdowns.
+- The repo now encodes the intended ownership split in tests: `GbaMachine::step` advances local `Normal8`/`Normal32` serial timing, while `emulation-gba-link` remains responsible for multiplayer countdown coordination across attached machines.
+- The next likely execution task is to add the first higher-level multi-machine caller that steps attached GBA machines and then invokes `GbaMultiplayerLink`, or to add a concrete typed completion policy for non-multiplayer serial transfers once an actual peer/link owner exists for those modes.
