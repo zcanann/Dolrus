@@ -174,9 +174,11 @@ name = "emulation-gba-machine"
 version = "0.1.0"
 dependencies = [
  "common-errors",
+ "emulation-gba-audio",
  "emulation-gba-dma",
  "emulation-gba-memory",
  "emulation-gba-ppu",
+ "emulation-gba-timers",
 ]
 
 [[package]]

@@ -1,27 +1,45 @@
+use emulation_gba_audio::GbaAudioTimerStepOutcome;
 use emulation_gba_ppu::GbaPpuStepOutcome;
+use emulation_gba_timers::GbaTimerStepOutcome;
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaMachineStepOutcome {
+    audio_step_outcome: GbaAudioTimerStepOutcome,
     hblank_dma_activation_count: u32,
     ppu_step_outcome: GbaPpuStepOutcome,
+    timer_step_outcome: GbaTimerStepOutcome,
     vblank_dma_activation_count: u32,
 }
 
 impl GbaMachineStepOutcome {
-    pub const fn new(ppu_step_outcome: GbaPpuStepOutcome) -> Self {
+    pub fn new(
+        ppu_step_outcome: GbaPpuStepOutcome,
+        timer_step_outcome: GbaTimerStepOutcome,
+        audio_step_outcome: GbaAudioTimerStepOutcome,
+    ) -> Self {
         Self {
+            audio_step_outcome,
             hblank_dma_activation_count: 0,
             ppu_step_outcome,
+            timer_step_outcome,
             vblank_dma_activation_count: 0,
         }
+    }
+
+    pub const fn audio_step_outcome(&self) -> &GbaAudioTimerStepOutcome {
+        &self.audio_step_outcome
     }
 
     pub const fn hblank_dma_activation_count(self) -> u32 {
         self.hblank_dma_activation_count
     }
 
-    pub const fn ppu_step_outcome(self) -> GbaPpuStepOutcome {
-        self.ppu_step_outcome
+    pub const fn ppu_step_outcome(&self) -> &GbaPpuStepOutcome {
+        &self.ppu_step_outcome
+    }
+
+    pub const fn timer_step_outcome(&self) -> &GbaTimerStepOutcome {
+        &self.timer_step_outcome
     }
 
     pub const fn vblank_dma_activation_count(self) -> u32 {

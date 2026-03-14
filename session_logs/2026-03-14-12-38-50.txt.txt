@@ -1,0 +1,49 @@
+Session: 2026-03-14 12:38:50
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the next `emulation-gba-machine` composition slice by wiring timers and audio into `GbaMachine` without breaking the single-MMIO-owner design.
+
+Why this task was chosen:
+- The previous session left two realistic machine-level follow-ups: service active DMA transfers through `GbaMemoryMap`, or compose more already-built hardware blocks into `GbaMachine`.
+- I checked both paths against current ownership. DMA servicing is not blocked conceptually, but the current `GbaMemoryMap` shape makes it a larger step because `GbaDmaController::service_next_active_transfer` needs simultaneous mutable access to the single owned `GbaIoRegisterBank` and the wider memory surface. Solving that cleanly would require a deeper memory seam or device split.
+- Timers and audio were the smaller, architecture-safe slice. They already depend only on the shared IO register bank plus their own internal state, which fits the machine layer exactly as described in the docs.
+- This keeps momentum on the machine crate, starts consuming more of the already-ported GBA hardware blocks, and avoids inventing a premature MMIO/device dispatch model for Direct Sound FIFO DMA refills.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/Cargo.toml` so `emulation-gba-machine` depends on:
+  - `emulation-gba-timers`
+  - `emulation-gba-audio`
+- Extended `GbaMachine` so it now owns:
+  - `GbaTimerController`
+  - `GbaAudioController`
+  alongside the existing memory, PPU, and DMA controllers.
+- Expanded `GbaMachine::step` so one machine step now:
+  - advances timers for the provided cycle budget through the shared `GbaIoRegisterBank`,
+  - samples Direct Sound from timer overflow results through `GbaAudioController`,
+  - then advances the PPU and applies the existing HBlank/VBlank DMA activation logic.
+- Expanded `GbaMachineStepOutcome` so callers can inspect:
+  - `GbaTimerStepOutcome`
+  - `GbaAudioTimerStepOutcome`
+  - existing PPU and DMA activation data
+- Added focused machine-level tests proving:
+  - timer overflows appear in `GbaMachineStepOutcome` and still raise the shared timer IRQ bit,
+  - timer-driven Direct Sound sampling flows through `GbaMachine` and surfaces DMA-refill intent in the audio step outcome,
+  - prior HBlank/VBlank DMA activation behavior remains covered.
+
+Deliberate scope limit:
+- I did not service active DMA transfers from `GbaMachine` this session. That still wants a cleaner memory seam so DMA can mutate both the shared IO bank and non-IO memory without fighting the borrow/ownership model.
+- I did not bridge audio DMA refill requests into `GbaDmaTransferTiming::Special`. That remains blocked on a proper path for DMA writes targeting FIFO MMIO addresses to reach `GbaAudioController` rather than only mirroring bytes into the raw IO register bank.
+- I did not add `emulation-gba-board`, reset orchestration, boot policy, or CPU integration. This session stayed inside a single machine-composition unit.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-machine` now composes more of the existing GBA hardware path instead of leaving timers and audio as isolated controller tests.
+- One machine step can now report timer overflows, audio sampling, PPU timing, and HBlank/VBlank DMA activation together against the same IO register state.
+- The next likely EXECUTION task is either:
+  - add the memory seam needed for machine-level DMA transfer servicing, or
+  - add the MMIO/device dispatch required for Direct Sound FIFO-targeted DMA to become real audio refill behavior.
