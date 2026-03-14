@@ -1,0 +1,165 @@
+use emulation_common_bus::BusDevice;
+
+use crate::{
+    GBA_IO_REGISTER_BG2PA_OFFSET, GBA_IO_REGISTER_BG2PD_OFFSET, GBA_IO_REGISTER_BG3PA_OFFSET, GBA_IO_REGISTER_BG3PD_OFFSET, GBA_IO_REGISTER_IE_OFFSET,
+    GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET,
+    GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET,
+    GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank,
+};
+
+#[test]
+fn initializes_mgba_reset_visible_register_defaults() {
+    let register_bank = GbaIoRegisterBank::new();
+
+    assert_eq!(register_bank.display_control(), 0x0080);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_RCNT_OFFSET))
+            .unwrap(),
+        0x8000
+    );
+    assert_eq!(register_bank.key_input(), 0x03FF);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET))
+            .unwrap(),
+        0x0200
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_BG2PA_OFFSET))
+            .unwrap(),
+        0x0100
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_BG2PD_OFFSET))
+            .unwrap(),
+        0x0100
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_BG3PA_OFFSET))
+            .unwrap(),
+        0x0100
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_BG3PD_OFFSET))
+            .unwrap(),
+        0x0100
+    );
+}
+
+#[test]
+fn marks_skip_bios_postboot_state_without_touching_other_registers() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank.mark_skipped_bios_boot();
+
+    assert_eq!(register_bank.vertical_count(), 0x007E);
+    assert_eq!(register_bank.post_boot_flag(), 0x01);
+    assert_eq!(register_bank.display_control(), 0x0080);
+}
+
+#[test]
+fn applies_masks_to_keypad_interrupt_waitstate_and_ime_registers() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_KEYCNT_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 0xFFFF)
+        .unwrap();
+
+    assert_eq!(register_bank.key_control(), 0xC3FF);
+    assert_eq!(register_bank.interrupt_enable(), 0x3FFF);
+    assert_eq!(register_bank.waitstate_control(), 0x5FFF);
+    assert_eq!(register_bank.master_interrupt_enable(), 0x0001);
+}
+
+#[test]
+fn masks_timer_control_register_bits() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_TM0CNT_HI_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_TM3CNT_HI_OFFSET), 0xFFFF)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_TM0CNT_HI_OFFSET))
+            .unwrap(),
+        0x00C7
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_TM3CNT_HI_OFFSET))
+            .unwrap(),
+        0x00C7
+    );
+}
+
+#[test]
+fn clears_requested_interrupt_bits_when_if_is_written() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    register_bank.request_interrupts(0x03FF);
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_IF_OFFSET), 0x03FF)
+        .unwrap();
+
+    assert_eq!(register_bank.interrupt_request(), 0x0000);
+}
+
+#[test]
+fn ignores_cpu_writes_to_read_only_keyinput_and_vcount_bytes() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    register_bank.set_key_input_register_value(0x0123);
+    register_bank.set_vertical_count_value(0x0055);
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET), 0x0000)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_VCOUNT_OFFSET), 0x00AA)
+        .unwrap();
+
+    assert_eq!(register_bank.key_input(), 0x0123);
+    assert_eq!(register_bank.vertical_count(), 0x0055);
+}
+
+#[test]
+fn exposes_the_post_boot_flag_as_a_single_byte_register() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_u8(u32::from(GBA_IO_REGISTER_POSTFLG_OFFSET), 0xFF)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .read_u8(u32::from(GBA_IO_REGISTER_POSTFLG_OFFSET))
+            .unwrap(),
+        0x01
+    );
+}
+
+#[test]
+fn reports_out_of_range_accesses() {
+    let register_bank = GbaIoRegisterBank::new();
+
+    let read_error = register_bank.read_u8(0x400).unwrap_err();
+
+    assert_eq!(read_error.message(), "gba io local address 0x00000400 is out of range");
+}

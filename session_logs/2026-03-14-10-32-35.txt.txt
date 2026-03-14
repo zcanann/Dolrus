@@ -1,0 +1,61 @@
+Session: 2026-03-14 10:32:35
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the current milestone guardrails, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the first `emulation-gba-timers` slice so GBA timer behavior no longer blocks future DMA, input, audio, and machine bring-up.
+
+Why this task was chosen:
+- The recent session logs had already established the expected next step: `emulation-gba-interrupts` landed first, then `emulation-gba-io` was split into focused files to avoid turning it into a dumping ground.
+- `docs/architecture/gba-porting-order.md` places `emulation-gba-timers` immediately after interrupts, and timers are a core dependency for later DMA/audio/input work.
+- The current repository still lacked any dedicated timer state, timer stepping behavior, or typed timer MMIO/control surface beyond raw register storage.
+- I kept the prior uncommitted `emulation-gba-io` cleanup changes from the earlier session because they were directly aligned with the documented file-boundary guardrails and they made the timer work cleaner to land inside the existing IO crate seams.
+
+What was changed:
+- Added a new crate at `dolrus/source/emulation/gba/emulation-gba-timers`.
+- Updated `dolrus/Cargo.toml` and `dolrus/Cargo.lock` so the new timers crate is part of the workspace.
+- Added `GbaTimerId` for typed Timer0-3 identity, including:
+  - IO register offset mapping,
+  - IRQ kind mapping,
+  - count-up support rules,
+  - cascade successor lookup.
+- Added `GbaTimerControl` as a typed view over the `TMxCNT_HI` bits:
+  - prescaler decoding,
+  - enable/IRQ/count-up flags,
+  - Timer0 count-up suppression through an effective-behavior helper.
+- Added `GbaTimerController` with Rust-native timer behavior:
+  - per-channel reload storage separate from the visible counter register,
+  - enable-edge reload behavior,
+  - direct-cycle stepping for prescaled timers,
+  - overflow reload handling,
+  - count-up cascade propagation into later timers,
+  - IRQ requests through `emulation-gba-interrupts`,
+  - step reporting through a focused `GbaTimerStepOutcome`.
+- Extended `emulation-gba-io` with the GBA timer register offsets (`TM0CNT_LO/HI` through `TM3CNT_LO/HI`).
+- Extended `emulation-gba-io` write masking so generic writes to `TMxCNT_HI` preserve only the hardware-visible `0x00C7` control bits.
+- Added IO tests to lock in timer control masking behavior.
+- Added focused timer tests covering:
+  - reload shadowing until enable,
+  - control-bit masking,
+  - direct stepping and Timer0 IRQ requests,
+  - mid-run reload updates only affecting the next overflow,
+  - Timer0 ignoring count-up mode,
+  - direct overflow cascading into enabled count-up timers.
+
+Deliberate scope limit:
+- I did not add machine-layer scheduling or event ownership yet.
+- I did not wire timer MMIO writes through a full IO dispatch/machine integration path yet; this slice provides the timer controller and typed behavior that later machine/MMIO integration can call.
+- I did not add audio FIFO coupling, DMA trigger coupling, or timer read-latency quirks yet.
+- I did not add an ADR because this work follows the existing GBA crate placement and dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a dedicated GBA timers crate instead of leaving timer behavior as future work behind raw IO register bytes.
+- Future GBA subsystems can depend on a typed timer controller for overflow, cascade, and IRQ behavior without hard-coding timer register math.
+- The earlier IO cleanup work is now exercised by a concrete follow-on subsystem instead of remaining a structural-only refactor.
+
+Next follow-up:
+- The next likely EXECUTION task is the first `emulation-gba-dma` or timer-to-machine integration slice, depending on whether the next session wants to keep following the strict bring-up order or finish connecting timer MMIO dispatch into a higher-level GBA board/machine path first.

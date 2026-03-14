@@ -1,0 +1,77 @@
+use crate::gba_io_register_bank::GbaIoRegisterBank;
+use crate::{
+    GBA_IO_REGISTER_HALTCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET,
+    GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM1CNT_HI_OFFSET,
+    GBA_IO_REGISTER_TM2CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
+};
+
+pub(crate) const GBA_IO_INTERRUPT_MASK: u16 = 0x3FFF;
+const GBA_IO_KEYCNT_MASK: u16 = 0xC3FF;
+const GBA_IO_IME_MASK: u16 = 0x0001;
+pub(crate) const GBA_IO_POSTFLG_MASK: u8 = 0x01;
+pub(crate) const GBA_IO_KEYINPUT_MASK: u16 = 0x03FF;
+const GBA_IO_TIMER_CONTROL_MASK: u16 = 0x00C7;
+pub(crate) const GBA_IO_VCOUNT_MASK: u16 = 0x00FF;
+const GBA_IO_WAITCNT_MASK: u16 = 0x5FFF;
+
+impl GbaIoRegisterBank {
+    pub(crate) fn write_local_byte(
+        &mut self,
+        local_address: u16,
+        value: u8,
+    ) {
+        match local_address {
+            GBA_IO_REGISTER_VCOUNT_OFFSET => {}
+            local_address if local_address == GBA_IO_REGISTER_VCOUNT_OFFSET + 1 => {}
+            GBA_IO_REGISTER_KEYINPUT_OFFSET => {}
+            local_address if local_address == GBA_IO_REGISTER_KEYINPUT_OFFSET + 1 => {}
+            GBA_IO_REGISTER_KEYCNT_OFFSET => self.write_byte_unchecked(local_address, value),
+            local_address if local_address == GBA_IO_REGISTER_KEYCNT_OFFSET + 1 => {
+                self.write_byte_unchecked(local_address, value & high_byte_mask(GBA_IO_KEYCNT_MASK));
+            }
+            GBA_IO_REGISTER_IE_OFFSET => self.write_byte_unchecked(local_address, value),
+            local_address if local_address == GBA_IO_REGISTER_IE_OFFSET + 1 => {
+                self.write_byte_unchecked(local_address, value & high_byte_mask(GBA_IO_INTERRUPT_MASK));
+            }
+            GBA_IO_REGISTER_IF_OFFSET => self.clear_flag_bits(local_address, value),
+            local_address if local_address == GBA_IO_REGISTER_IF_OFFSET + 1 => {
+                self.clear_flag_bits(local_address, value & high_byte_mask(GBA_IO_INTERRUPT_MASK));
+            }
+            GBA_IO_REGISTER_WAITCNT_OFFSET => self.write_byte_unchecked(local_address, value),
+            local_address if local_address == GBA_IO_REGISTER_WAITCNT_OFFSET + 1 => {
+                self.write_byte_unchecked(local_address, value & high_byte_mask(GBA_IO_WAITCNT_MASK));
+            }
+            GBA_IO_REGISTER_TM0CNT_HI_OFFSET | GBA_IO_REGISTER_TM1CNT_HI_OFFSET | GBA_IO_REGISTER_TM2CNT_HI_OFFSET | GBA_IO_REGISTER_TM3CNT_HI_OFFSET => {
+                self.write_byte_unchecked(local_address, value & (GBA_IO_TIMER_CONTROL_MASK as u8));
+            }
+            local_address
+                if local_address == GBA_IO_REGISTER_TM0CNT_HI_OFFSET + 1
+                    || local_address == GBA_IO_REGISTER_TM1CNT_HI_OFFSET + 1
+                    || local_address == GBA_IO_REGISTER_TM2CNT_HI_OFFSET + 1
+                    || local_address == GBA_IO_REGISTER_TM3CNT_HI_OFFSET + 1 =>
+            {
+                self.write_byte_unchecked(local_address, high_byte_mask(GBA_IO_TIMER_CONTROL_MASK));
+            }
+            GBA_IO_REGISTER_IME_OFFSET => self.write_byte_unchecked(local_address, value & (GBA_IO_IME_MASK as u8)),
+            local_address if local_address == GBA_IO_REGISTER_IME_OFFSET + 1 => {
+                self.write_byte_unchecked(local_address, 0);
+            }
+            GBA_IO_REGISTER_POSTFLG_OFFSET => self.write_byte_unchecked(local_address, value & GBA_IO_POSTFLG_MASK),
+            GBA_IO_REGISTER_HALTCNT_OFFSET => self.write_byte_unchecked(local_address, value),
+            _ => self.write_byte_unchecked(local_address, value),
+        }
+    }
+
+    fn clear_flag_bits(
+        &mut self,
+        local_address: u16,
+        value: u8,
+    ) {
+        let current_value = self.read_byte_unchecked(local_address);
+        self.write_byte_unchecked(local_address, current_value & !value);
+    }
+}
+
+fn high_byte_mask(mask: u16) -> u8 {
+    (mask >> 8) as u8
+}

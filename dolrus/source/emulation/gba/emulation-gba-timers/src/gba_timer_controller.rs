@@ -1,0 +1,209 @@
+use common_errors::DolrusError;
+use emulation_gba_interrupts::request_interrupt;
+use emulation_gba_io::GbaIoRegisterBank;
+
+use crate::{GBA_TIMER_COUNT, GbaTimerControl, GbaTimerId, GbaTimerStepOutcome};
+
+const GBA_TIMER_OVERFLOW_MODULUS: u32 = 0x1_0000;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct GbaTimerController {
+    channels: [GbaTimerChannelState; GBA_TIMER_COUNT],
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct GbaTimerChannelState {
+    prescaler_cycle_remainder: u32,
+    reload_value: u16,
+}
+
+impl GbaTimerController {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn reload_value(
+        &self,
+        timer_id: GbaTimerId,
+    ) -> u16 {
+        self.channels[timer_id.index()].reload_value
+    }
+
+    pub fn write_reload(
+        &mut self,
+        timer_id: GbaTimerId,
+        reload_value: u16,
+    ) {
+        self.channels[timer_id.index()].reload_value = reload_value;
+    }
+
+    pub fn write_control(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        timer_id: GbaTimerId,
+        control_value: u16,
+    ) -> Result<(), DolrusError> {
+        let previous_control = self.read_control(register_bank, timer_id)?;
+
+        register_bank.write_halfword(u32::from(timer_id.control_register_offset()), control_value)?;
+
+        let next_control = self.read_control(register_bank, timer_id)?;
+        let should_reset_phase = previous_control.enabled() != next_control.enabled()
+            || previous_control.prescaler_divider() != next_control.prescaler_divider()
+            || previous_control.effective_count_up(timer_id) != next_control.effective_count_up(timer_id);
+        let reload_value = {
+            let channel_state = &mut self.channels[timer_id.index()];
+            if should_reset_phase {
+                channel_state.prescaler_cycle_remainder = 0;
+            }
+            channel_state.reload_value
+        };
+
+        if !previous_control.enabled() && next_control.enabled() {
+            self.write_counter(register_bank, timer_id, reload_value)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn step(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        elapsed_cycles: u32,
+    ) -> Result<GbaTimerStepOutcome, DolrusError> {
+        let mut step_outcome = GbaTimerStepOutcome::default();
+
+        if elapsed_cycles == 0 {
+            return Ok(step_outcome);
+        }
+
+        for timer_id in GbaTimerId::ALL {
+            self.step_direct_timer(register_bank, timer_id, elapsed_cycles, &mut step_outcome)?;
+        }
+
+        Ok(step_outcome)
+    }
+
+    fn step_direct_timer(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        timer_id: GbaTimerId,
+        elapsed_cycles: u32,
+        step_outcome: &mut GbaTimerStepOutcome,
+    ) -> Result<(), DolrusError> {
+        let timer_control = self.read_control(register_bank, timer_id)?;
+        if !timer_control.enabled() || timer_control.effective_count_up(timer_id) {
+            return Ok(());
+        }
+
+        let prescaler_divider = timer_control.prescaler_divider();
+        let channel_state = &mut self.channels[timer_id.index()];
+        channel_state.prescaler_cycle_remainder += elapsed_cycles;
+
+        let elapsed_timer_ticks = channel_state.prescaler_cycle_remainder / prescaler_divider;
+        channel_state.prescaler_cycle_remainder %= prescaler_divider;
+
+        if elapsed_timer_ticks == 0 {
+            return Ok(());
+        }
+
+        self.advance_timer_by_ticks(register_bank, timer_id, elapsed_timer_ticks, step_outcome)
+    }
+
+    fn advance_timer_by_ticks(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        timer_id: GbaTimerId,
+        mut elapsed_timer_ticks: u32,
+        step_outcome: &mut GbaTimerStepOutcome,
+    ) -> Result<(), DolrusError> {
+        let mut current_counter_value = self.read_counter(register_bank, timer_id)?;
+
+        while elapsed_timer_ticks > 0 {
+            let timer_ticks_until_overflow = GBA_TIMER_OVERFLOW_MODULUS - u32::from(current_counter_value);
+
+            if elapsed_timer_ticks < timer_ticks_until_overflow {
+                current_counter_value = current_counter_value.wrapping_add(elapsed_timer_ticks as u16);
+                self.write_counter(register_bank, timer_id, current_counter_value)?;
+                return Ok(());
+            }
+
+            elapsed_timer_ticks -= timer_ticks_until_overflow;
+            self.handle_overflow(register_bank, timer_id, step_outcome)?;
+            current_counter_value = self.channels[timer_id.index()].reload_value;
+        }
+
+        Ok(())
+    }
+
+    fn handle_overflow(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        timer_id: GbaTimerId,
+        step_outcome: &mut GbaTimerStepOutcome,
+    ) -> Result<(), DolrusError> {
+        let timer_control = self.read_control(register_bank, timer_id)?;
+        let reload_value = self.channels[timer_id.index()].reload_value;
+
+        self.write_counter(register_bank, timer_id, reload_value)?;
+        step_outcome.record_overflow(timer_id);
+
+        if timer_control.irq_enabled() {
+            request_interrupt(register_bank, timer_id.interrupt_kind());
+        }
+
+        if let Some(next_timer_id) = timer_id.next_timer() {
+            self.increment_count_up_timer(register_bank, next_timer_id, step_outcome)?;
+        }
+
+        Ok(())
+    }
+
+    fn increment_count_up_timer(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        timer_id: GbaTimerId,
+        step_outcome: &mut GbaTimerStepOutcome,
+    ) -> Result<(), DolrusError> {
+        let timer_control = self.read_control(register_bank, timer_id)?;
+        if !timer_control.enabled() || !timer_control.effective_count_up(timer_id) {
+            return Ok(());
+        }
+
+        let current_counter_value = self.read_counter(register_bank, timer_id)?;
+        let incremented_counter_value = current_counter_value.wrapping_add(1);
+        self.write_counter(register_bank, timer_id, incremented_counter_value)?;
+
+        if incremented_counter_value == 0 {
+            self.handle_overflow(register_bank, timer_id, step_outcome)?;
+        }
+
+        Ok(())
+    }
+
+    fn read_control(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        timer_id: GbaTimerId,
+    ) -> Result<GbaTimerControl, DolrusError> {
+        let raw_control_value = register_bank.read_halfword(u32::from(timer_id.control_register_offset()))?;
+        Ok(GbaTimerControl::new(raw_control_value))
+    }
+
+    fn read_counter(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        timer_id: GbaTimerId,
+    ) -> Result<u16, DolrusError> {
+        register_bank.read_halfword(u32::from(timer_id.counter_register_offset()))
+    }
+
+    fn write_counter(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        timer_id: GbaTimerId,
+        counter_value: u16,
+    ) -> Result<(), DolrusError> {
+        register_bank.write_halfword(u32::from(timer_id.counter_register_offset()), counter_value)
+    }
+}

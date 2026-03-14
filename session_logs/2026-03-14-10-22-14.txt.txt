@@ -1,0 +1,49 @@
+Session: 2026-03-14 10:22:14
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Review the recent GBA IO and interrupt work, then choose the highest-leverage cleanup task that improves responsibility boundaries without inventing new architecture.
+- Split the monolithic `emulation-gba-io` register-bank implementation into focused files before upcoming timer, DMA, input, and serial MMIO slices make that crate a dumping ground.
+
+Why this task was chosen:
+- The two most recent session logs added the first real `emulation-gba-io` and `emulation-gba-interrupts` slices, making `GbaIoRegisterBank` the current hotspot for GBA bring-up.
+- `docs/architecture/gba-porting-order.md` places several MMIO-heavy subsystems next (`emulation-gba-timers`, `emulation-gba-dma`, `emulation-gba-input`, `emulation-gba-serial`), so leaving the current all-in-one register-bank file in place would make future work pile into one module.
+- `docs/architecture/dependency-rules.md` explicitly calls for splitting files once they hold multiple unrelated responsibilities and keeping `lib.rs` declarative only.
+- This cleanup stays inside the same crate and does not change placement, ownership, or milestone scope. It is an enabling refactor for future porting rather than meta-work detached from the current bring-up path.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/lib.rs` so the crate now declares focused internal modules and keeps `lib.rs` as declarations plus re-exports only.
+- Reduced `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank.rs` to the register bank type and its public GBA-facing helper surface:
+  - core getters for display, interrupt, keypad, post-boot, and waitstate state,
+  - interrupt request accumulation,
+  - skip-BIOS post-boot setup,
+  - typed key input and VCOUNT state updates,
+  - construction through a dedicated reset initializer.
+- Added `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_access.rs` for:
+  - checked byte/halfword access helpers,
+  - unchecked internal storage helpers,
+  - the `BusDevice` implementation,
+  - local-address validation and out-of-range error generation.
+- Added `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_reset.rs` for reset-visible default register initialization.
+- Added `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_write_rules.rs` for CPU write semantics and masks, including:
+  - read-only handling for `KEYINPUT` and `VCOUNT`,
+  - `IF` write-one-to-clear behavior,
+  - masking for `IE`, `WAITCNT`, `IME`, and `POSTFLG`.
+- Moved the crate tests into `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_tests.rs` so the production modules stay focused and upcoming MMIO slices can add tests without bloating the implementation files.
+
+Deliberate scope limit:
+- I did not change any observable MMIO behavior, memory mapping behavior, or interrupt service behavior.
+- I did not add new timer/input/serial register models yet; this session was purely structural cleanup inside the existing `emulation-gba-io` boundary.
+- I did not add an ADR because the work follows the existing dependency and file-organization rules rather than locking in a new architecture choice.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-io` now has clearer internal seams for reset policy, storage/access mechanics, CPU write semantics, and tests.
+- The register-bank crate is better aligned with the repository cleanup guardrails around single-responsibility files and declarative `lib.rs`.
+- Future GBA MMIO bring-up can extend focused files instead of growing one catch-all register-bank module.
+
+Next follow-up:
+- The next likely cleanup-aware execution task is the first `emulation-gba-timers` slice, which can now add timer register write behavior and state updates by extending the focused IO modules instead of reopening a monolith.
