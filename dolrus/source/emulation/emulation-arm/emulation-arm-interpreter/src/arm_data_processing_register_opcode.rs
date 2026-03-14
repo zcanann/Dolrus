@@ -10,10 +10,15 @@ const ARM_DATA_PROCESSING_DESTINATION_REGISTER_MASK: u32 = 0x0000_F000;
 const ARM_DATA_PROCESSING_AND_OPERATION_CODE: u8 = 0x0;
 const ARM_DATA_PROCESSING_EXCLUSIVE_OR_OPERATION_CODE: u8 = 0x1;
 const ARM_DATA_PROCESSING_SUBTRACT_OPERATION_CODE: u8 = 0x2;
+const ARM_DATA_PROCESSING_REVERSE_SUBTRACT_OPERATION_CODE: u8 = 0x3;
 const ARM_DATA_PROCESSING_ADD_OPERATION_CODE: u8 = 0x4;
+const ARM_DATA_PROCESSING_ADD_WITH_CARRY_OPERATION_CODE: u8 = 0x5;
+const ARM_DATA_PROCESSING_SUBTRACT_WITH_CARRY_OPERATION_CODE: u8 = 0x6;
+const ARM_DATA_PROCESSING_REVERSE_SUBTRACT_WITH_CARRY_OPERATION_CODE: u8 = 0x7;
 const ARM_DATA_PROCESSING_TEST_OPERATION_CODE: u8 = 0x8;
 const ARM_DATA_PROCESSING_TEST_EQUIVALENCE_OPERATION_CODE: u8 = 0x9;
 const ARM_DATA_PROCESSING_COMPARE_OPERATION_CODE: u8 = 0xA;
+const ARM_DATA_PROCESSING_COMPARE_NEGATIVE_OPERATION_CODE: u8 = 0xB;
 const ARM_DATA_PROCESSING_INCLUSIVE_OR_OPERATION_CODE: u8 = 0xC;
 const ARM_DATA_PROCESSING_MOVE_OPERATION_CODE: u8 = 0xD;
 const ARM_DATA_PROCESSING_BIT_CLEAR_OPERATION_CODE: u8 = 0xE;
@@ -45,6 +50,30 @@ pub(crate) enum ArmDataProcessingRegisterOpcode {
         destination_register_index: usize,
         shifted_operand_spec: ArmShiftedRegisterOperandSpec,
     },
+    ReverseSubtract {
+        set_condition_flags: bool,
+        source_register_index: usize,
+        destination_register_index: usize,
+        shifted_operand_spec: ArmShiftedRegisterOperandSpec,
+    },
+    AddWithCarry {
+        set_condition_flags: bool,
+        source_register_index: usize,
+        destination_register_index: usize,
+        shifted_operand_spec: ArmShiftedRegisterOperandSpec,
+    },
+    SubtractWithCarry {
+        set_condition_flags: bool,
+        source_register_index: usize,
+        destination_register_index: usize,
+        shifted_operand_spec: ArmShiftedRegisterOperandSpec,
+    },
+    ReverseSubtractWithCarry {
+        set_condition_flags: bool,
+        source_register_index: usize,
+        destination_register_index: usize,
+        shifted_operand_spec: ArmShiftedRegisterOperandSpec,
+    },
     Compare {
         source_register_index: usize,
         shifted_operand_spec: ArmShiftedRegisterOperandSpec,
@@ -54,6 +83,10 @@ pub(crate) enum ArmDataProcessingRegisterOpcode {
         shifted_operand_spec: ArmShiftedRegisterOperandSpec,
     },
     TestEquivalence {
+        source_register_index: usize,
+        shifted_operand_spec: ArmShiftedRegisterOperandSpec,
+    },
+    CompareNegative {
         source_register_index: usize,
         shifted_operand_spec: ArmShiftedRegisterOperandSpec,
     },
@@ -116,6 +149,30 @@ pub(crate) fn decode_arm_data_processing_register_opcode(opcode: u32) -> Option<
             destination_register_index,
             shifted_operand_spec,
         }),
+        ARM_DATA_PROCESSING_REVERSE_SUBTRACT_OPERATION_CODE => Some(ArmDataProcessingRegisterOpcode::ReverseSubtract {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            shifted_operand_spec,
+        }),
+        ARM_DATA_PROCESSING_ADD_WITH_CARRY_OPERATION_CODE => Some(ArmDataProcessingRegisterOpcode::AddWithCarry {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            shifted_operand_spec,
+        }),
+        ARM_DATA_PROCESSING_SUBTRACT_WITH_CARRY_OPERATION_CODE => Some(ArmDataProcessingRegisterOpcode::SubtractWithCarry {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            shifted_operand_spec,
+        }),
+        ARM_DATA_PROCESSING_REVERSE_SUBTRACT_WITH_CARRY_OPERATION_CODE => Some(ArmDataProcessingRegisterOpcode::ReverseSubtractWithCarry {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            shifted_operand_spec,
+        }),
         ARM_DATA_PROCESSING_COMPARE_OPERATION_CODE if set_condition_flags => Some(ArmDataProcessingRegisterOpcode::Compare {
             source_register_index,
             shifted_operand_spec,
@@ -125,6 +182,10 @@ pub(crate) fn decode_arm_data_processing_register_opcode(opcode: u32) -> Option<
             shifted_operand_spec,
         }),
         ARM_DATA_PROCESSING_TEST_EQUIVALENCE_OPERATION_CODE if set_condition_flags => Some(ArmDataProcessingRegisterOpcode::TestEquivalence {
+            source_register_index,
+            shifted_operand_spec,
+        }),
+        ARM_DATA_PROCESSING_COMPARE_NEGATIVE_OPERATION_CODE if set_condition_flags => Some(ArmDataProcessingRegisterOpcode::CompareNegative {
             source_register_index,
             shifted_operand_spec,
         }),
@@ -215,6 +276,58 @@ mod tests {
             })
         );
         assert_eq!(
+            decode_arm_data_processing_register_opcode(0xE062_1083),
+            Some(ArmDataProcessingRegisterOpcode::ReverseSubtract {
+                set_condition_flags: false,
+                source_register_index: 2,
+                destination_register_index: 1,
+                shifted_operand_spec: ArmShiftedRegisterOperandSpec {
+                    source_register_index: 3,
+                    shift_type: ArmShiftType::LogicalLeft,
+                    shift_amount: ArmShiftAmount::Immediate(1),
+                },
+            })
+        );
+        assert_eq!(
+            decode_arm_data_processing_register_opcode(0xE0B2_1083),
+            Some(ArmDataProcessingRegisterOpcode::AddWithCarry {
+                set_condition_flags: true,
+                source_register_index: 2,
+                destination_register_index: 1,
+                shifted_operand_spec: ArmShiftedRegisterOperandSpec {
+                    source_register_index: 3,
+                    shift_type: ArmShiftType::LogicalLeft,
+                    shift_amount: ArmShiftAmount::Immediate(1),
+                },
+            })
+        );
+        assert_eq!(
+            decode_arm_data_processing_register_opcode(0xE0C5_40A6),
+            Some(ArmDataProcessingRegisterOpcode::SubtractWithCarry {
+                set_condition_flags: false,
+                source_register_index: 5,
+                destination_register_index: 4,
+                shifted_operand_spec: ArmShiftedRegisterOperandSpec {
+                    source_register_index: 6,
+                    shift_type: ArmShiftType::LogicalRight,
+                    shift_amount: ArmShiftAmount::Immediate(1),
+                },
+            })
+        );
+        assert_eq!(
+            decode_arm_data_processing_register_opcode(0xE0F5_40A6),
+            Some(ArmDataProcessingRegisterOpcode::ReverseSubtractWithCarry {
+                set_condition_flags: true,
+                source_register_index: 5,
+                destination_register_index: 4,
+                shifted_operand_spec: ArmShiftedRegisterOperandSpec {
+                    source_register_index: 6,
+                    shift_type: ArmShiftType::LogicalRight,
+                    shift_amount: ArmShiftAmount::Immediate(1),
+                },
+            })
+        );
+        assert_eq!(
             decode_arm_data_processing_register_opcode(0xE153_0FC4),
             Some(ArmDataProcessingRegisterOpcode::Compare {
                 source_register_index: 3,
@@ -239,6 +352,17 @@ mod tests {
         assert_eq!(
             decode_arm_data_processing_register_opcode(0xE133_0FC4),
             Some(ArmDataProcessingRegisterOpcode::TestEquivalence {
+                source_register_index: 3,
+                shifted_operand_spec: ArmShiftedRegisterOperandSpec {
+                    source_register_index: 4,
+                    shift_type: ArmShiftType::ArithmeticRight,
+                    shift_amount: ArmShiftAmount::Immediate(31),
+                },
+            })
+        );
+        assert_eq!(
+            decode_arm_data_processing_register_opcode(0xE173_0FC4),
+            Some(ArmDataProcessingRegisterOpcode::CompareNegative {
                 source_register_index: 3,
                 shifted_operand_spec: ArmShiftedRegisterOperandSpec {
                     source_register_index: 4,
@@ -302,9 +426,9 @@ mod tests {
     #[test]
     fn ignores_non_register_or_unsupported_data_processing_opcodes() {
         assert_eq!(decode_arm_data_processing_register_opcode(0xE292_1001), None);
-        assert_eq!(decode_arm_data_processing_register_opcode(0xE0A1_1002), None);
+        assert_eq!(decode_arm_data_processing_register_opcode(0xE121_1002), None);
         assert_eq!(decode_arm_data_processing_register_opcode(0xEA00_0001), None);
         assert_eq!(decode_arm_data_processing_register_opcode(0xE1A0_1092), None);
-        assert_eq!(decode_arm_data_processing_register_opcode(0xE121_1002), None);
+        assert_eq!(decode_arm_data_processing_register_opcode(0xE161_1002), None);
     }
 }

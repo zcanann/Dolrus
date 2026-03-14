@@ -90,6 +90,7 @@ pub fn try_execute_arm_data_processing_register_opcode(
                 ArmFlagUpdateAction::Addition {
                     left_operand,
                     right_operand: shifted_operand.value,
+                    carry_in: false,
                     result_value,
                 },
             )?;
@@ -114,6 +115,120 @@ pub fn try_execute_arm_data_processing_register_opcode(
                 ArmFlagUpdateAction::Subtraction {
                     left_operand,
                     right_operand: shifted_operand.value,
+                    borrow_in: false,
+                    result_value,
+                },
+            )?;
+
+            apply_data_processing_program_status_register_update(register_file, updated_program_status_register)?;
+            commit_arm_data_processing_result(register_file, destination_register_index, result_value)?
+        }
+        ArmDataProcessingRegisterOpcode::ReverseSubtract {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            shifted_operand_spec,
+        } => {
+            let left_operand = register_file.read_register(source_register_index)?;
+            let shifted_operand = evaluate_arm_shifted_register_operand(register_file, shifted_operand_spec)?;
+            let result_value = shifted_operand.value.wrapping_sub(left_operand);
+
+            let updated_program_status_register = resolve_data_processing_program_status_register_update(
+                register_file,
+                destination_register_index,
+                set_condition_flags,
+                ArmFlagUpdateAction::Subtraction {
+                    left_operand: shifted_operand.value,
+                    right_operand: left_operand,
+                    borrow_in: false,
+                    result_value,
+                },
+            )?;
+
+            apply_data_processing_program_status_register_update(register_file, updated_program_status_register)?;
+            commit_arm_data_processing_result(register_file, destination_register_index, result_value)?
+        }
+        ArmDataProcessingRegisterOpcode::AddWithCarry {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            shifted_operand_spec,
+        } => {
+            let left_operand = register_file.read_register(source_register_index)?;
+            let carry_in = register_file.program_status_register().carry();
+            let carry_in_value = if carry_in { 1_u32 } else { 0_u32 };
+            let shifted_operand = evaluate_arm_shifted_register_operand(register_file, shifted_operand_spec)?;
+            let result_value = left_operand
+                .wrapping_add(shifted_operand.value)
+                .wrapping_add(carry_in_value);
+
+            let updated_program_status_register = resolve_data_processing_program_status_register_update(
+                register_file,
+                destination_register_index,
+                set_condition_flags,
+                ArmFlagUpdateAction::Addition {
+                    left_operand,
+                    right_operand: shifted_operand.value,
+                    carry_in,
+                    result_value,
+                },
+            )?;
+
+            apply_data_processing_program_status_register_update(register_file, updated_program_status_register)?;
+            commit_arm_data_processing_result(register_file, destination_register_index, result_value)?
+        }
+        ArmDataProcessingRegisterOpcode::SubtractWithCarry {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            shifted_operand_spec,
+        } => {
+            let left_operand = register_file.read_register(source_register_index)?;
+            let borrow_in = !register_file.program_status_register().carry();
+            let borrow_in_value = if borrow_in { 1_u32 } else { 0_u32 };
+            let shifted_operand = evaluate_arm_shifted_register_operand(register_file, shifted_operand_spec)?;
+            let result_value = left_operand
+                .wrapping_sub(shifted_operand.value)
+                .wrapping_sub(borrow_in_value);
+
+            let updated_program_status_register = resolve_data_processing_program_status_register_update(
+                register_file,
+                destination_register_index,
+                set_condition_flags,
+                ArmFlagUpdateAction::Subtraction {
+                    left_operand,
+                    right_operand: shifted_operand.value,
+                    borrow_in,
+                    result_value,
+                },
+            )?;
+
+            apply_data_processing_program_status_register_update(register_file, updated_program_status_register)?;
+            commit_arm_data_processing_result(register_file, destination_register_index, result_value)?
+        }
+        ArmDataProcessingRegisterOpcode::ReverseSubtractWithCarry {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            shifted_operand_spec,
+        } => {
+            let left_operand = register_file.read_register(source_register_index)?;
+            let borrow_in = !register_file.program_status_register().carry();
+            let borrow_in_value = if borrow_in { 1_u32 } else { 0_u32 };
+            let shifted_operand = evaluate_arm_shifted_register_operand(register_file, shifted_operand_spec)?;
+            let result_value = shifted_operand
+                .value
+                .wrapping_sub(left_operand)
+                .wrapping_sub(borrow_in_value);
+
+            let updated_program_status_register = resolve_data_processing_program_status_register_update(
+                register_file,
+                destination_register_index,
+                set_condition_flags,
+                ArmFlagUpdateAction::Subtraction {
+                    left_operand: shifted_operand.value,
+                    right_operand: left_operand,
+                    borrow_in,
                     result_value,
                 },
             )?;
@@ -136,6 +251,30 @@ pub fn try_execute_arm_data_processing_register_opcode(
                 ArmFlagUpdateAction::Subtraction {
                     left_operand,
                     right_operand: shifted_operand.value,
+                    borrow_in: false,
+                    result_value,
+                },
+            )?;
+
+            apply_data_processing_program_status_register_update(register_file, updated_program_status_register)?;
+            ArmDataProcessingExecutionOutcome::StatusOnly
+        }
+        ArmDataProcessingRegisterOpcode::CompareNegative {
+            source_register_index,
+            shifted_operand_spec,
+        } => {
+            let left_operand = register_file.read_register(source_register_index)?;
+            let shifted_operand = evaluate_arm_shifted_register_operand(register_file, shifted_operand_spec)?;
+            let result_value = left_operand.wrapping_add(shifted_operand.value);
+
+            let updated_program_status_register = resolve_data_processing_program_status_register_update(
+                register_file,
+                0,
+                true,
+                ArmFlagUpdateAction::Addition {
+                    left_operand,
+                    right_operand: shifted_operand.value,
+                    carry_in: false,
                     result_value,
                 },
             )?;
@@ -294,7 +433,7 @@ mod tests {
         let mut register_file = ArmRegisterFile::default();
 
         let immediate_execution_outcome = try_execute_arm_data_processing_register_opcode(&mut register_file, 0xE3A0_0001).unwrap();
-        let unsupported_execution_outcome = try_execute_arm_data_processing_register_opcode(&mut register_file, 0xE0A1_1002).unwrap();
+        let unsupported_execution_outcome = try_execute_arm_data_processing_register_opcode(&mut register_file, 0xE121_1002).unwrap();
 
         assert_eq!(immediate_execution_outcome, None);
         assert_eq!(unsupported_execution_outcome, None);
@@ -381,6 +520,50 @@ mod tests {
     }
 
     #[test]
+    fn executes_adcs_register_and_consumes_the_carry_flag() {
+        let mut register_file = ArmRegisterFile::default();
+        let mut program_status_register = register_file.program_status_register();
+        program_status_register.set_carry(true);
+        register_file.apply_cpsr(program_status_register).unwrap();
+        register_file.write_register(2, 0xFFFF_FFFF).unwrap();
+        register_file.write_register(3, 0).unwrap();
+
+        let execution_outcome = try_execute_arm_data_processing_register_opcode(&mut register_file, 0xE0B2_1003).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(ArmDataProcessingExecutionOutcome::RegisterWrite { register_index: 1, value: 0 })
+        );
+        assert_eq!(register_file.read_register(1).unwrap(), 0);
+        assert!(!register_file.program_status_register().negative());
+        assert!(register_file.program_status_register().zero());
+        assert!(register_file.program_status_register().carry());
+        assert!(!register_file.program_status_register().overflow());
+    }
+
+    #[test]
+    fn executes_rsbs_register_and_updates_reverse_subtraction_flags() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file.write_register(2, 0x8000_0000).unwrap();
+        register_file.write_register(3, 1).unwrap();
+
+        let execution_outcome = try_execute_arm_data_processing_register_opcode(&mut register_file, 0xE072_1003).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(ArmDataProcessingExecutionOutcome::RegisterWrite {
+                register_index: 1,
+                value: 0x8000_0001,
+            })
+        );
+        assert_eq!(register_file.read_register(1).unwrap(), 0x8000_0001);
+        assert!(register_file.program_status_register().negative());
+        assert!(!register_file.program_status_register().zero());
+        assert!(!register_file.program_status_register().carry());
+        assert!(register_file.program_status_register().overflow());
+    }
+
+    #[test]
     fn executes_cmp_register_as_a_status_only_operation() {
         let mut register_file = ArmRegisterFile::default();
         register_file.write_register(3, 0).unwrap();
@@ -393,6 +576,44 @@ mod tests {
         assert!(!register_file.program_status_register().negative());
         assert!(!register_file.program_status_register().zero());
         assert!(!register_file.program_status_register().carry());
+        assert!(!register_file.program_status_register().overflow());
+    }
+
+    #[test]
+    fn executes_cmn_register_as_a_status_only_operation() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file.write_register(3, 0x7FFF_FFFF).unwrap();
+        register_file.write_register(4, 1).unwrap();
+
+        let execution_outcome = try_execute_arm_data_processing_register_opcode(&mut register_file, 0xE173_0004).unwrap();
+
+        assert_eq!(execution_outcome, Some(ArmDataProcessingExecutionOutcome::StatusOnly));
+        assert_eq!(register_file.read_register(3).unwrap(), 0x7FFF_FFFF);
+        assert!(register_file.program_status_register().negative());
+        assert!(!register_file.program_status_register().zero());
+        assert!(!register_file.program_status_register().carry());
+        assert!(register_file.program_status_register().overflow());
+    }
+
+    #[test]
+    fn executes_rscs_register_and_uses_inverted_carry_as_borrow() {
+        let mut register_file = ArmRegisterFile::default();
+        let mut program_status_register = register_file.program_status_register();
+        program_status_register.set_carry(false);
+        register_file.apply_cpsr(program_status_register).unwrap();
+        register_file.write_register(5, 3).unwrap();
+        register_file.write_register(6, 7).unwrap();
+
+        let execution_outcome = try_execute_arm_data_processing_register_opcode(&mut register_file, 0xE0F5_4006).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(ArmDataProcessingExecutionOutcome::RegisterWrite { register_index: 4, value: 3 })
+        );
+        assert_eq!(register_file.read_register(4).unwrap(), 3);
+        assert!(!register_file.program_status_register().negative());
+        assert!(!register_file.program_status_register().zero());
+        assert!(register_file.program_status_register().carry());
         assert!(!register_file.program_status_register().overflow());
     }
 

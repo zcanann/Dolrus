@@ -1,13 +1,29 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
 
-use crate::arm_data_processing_flag_updates::{apply_arm_addition_flags, apply_arm_logical_flags, apply_arm_subtraction_flags};
+use crate::arm_data_processing_flag_updates::{
+    apply_arm_addition_flags, apply_arm_addition_flags_with_carry, apply_arm_logical_flags, apply_arm_subtraction_flags,
+    apply_arm_subtraction_flags_with_borrow,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ArmFlagUpdateAction {
-    Logical { result_value: u32, shifter_carry_out: bool },
-    Addition { left_operand: u32, right_operand: u32, result_value: u32 },
-    Subtraction { left_operand: u32, right_operand: u32, result_value: u32 },
+    Logical {
+        result_value: u32,
+        shifter_carry_out: bool,
+    },
+    Addition {
+        left_operand: u32,
+        right_operand: u32,
+        carry_in: bool,
+        result_value: u32,
+    },
+    Subtraction {
+        left_operand: u32,
+        right_operand: u32,
+        borrow_in: bool,
+        result_value: u32,
+    },
 }
 
 pub(crate) fn resolve_data_processing_program_status_register_update(
@@ -57,13 +73,27 @@ fn apply_flag_update(
         ArmFlagUpdateAction::Addition {
             left_operand,
             right_operand,
+            carry_in,
             result_value,
-        } => apply_arm_addition_flags(program_status_register, left_operand, right_operand, result_value),
+        } => {
+            if carry_in {
+                apply_arm_addition_flags_with_carry(program_status_register, left_operand, right_operand, true, result_value);
+            } else {
+                apply_arm_addition_flags(program_status_register, left_operand, right_operand, result_value);
+            }
+        }
         ArmFlagUpdateAction::Subtraction {
             left_operand,
             right_operand,
+            borrow_in,
             result_value,
-        } => apply_arm_subtraction_flags(program_status_register, left_operand, right_operand, result_value),
+        } => {
+            if borrow_in {
+                apply_arm_subtraction_flags_with_borrow(program_status_register, left_operand, right_operand, true, result_value);
+            } else {
+                apply_arm_subtraction_flags(program_status_register, left_operand, right_operand, result_value);
+            }
+        }
     }
 }
 

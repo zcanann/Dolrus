@@ -10,10 +10,15 @@ const ARM_DATA_PROCESSING_IMMEDIATE_MASK: u32 = 0x0000_00FF;
 const ARM_DATA_PROCESSING_AND_OPERATION_CODE: u8 = 0x0;
 const ARM_DATA_PROCESSING_EXCLUSIVE_OR_OPERATION_CODE: u8 = 0x1;
 const ARM_DATA_PROCESSING_SUBTRACT_OPERATION_CODE: u8 = 0x2;
+const ARM_DATA_PROCESSING_REVERSE_SUBTRACT_OPERATION_CODE: u8 = 0x3;
 const ARM_DATA_PROCESSING_ADD_OPERATION_CODE: u8 = 0x4;
+const ARM_DATA_PROCESSING_ADD_WITH_CARRY_OPERATION_CODE: u8 = 0x5;
+const ARM_DATA_PROCESSING_SUBTRACT_WITH_CARRY_OPERATION_CODE: u8 = 0x6;
+const ARM_DATA_PROCESSING_REVERSE_SUBTRACT_WITH_CARRY_OPERATION_CODE: u8 = 0x7;
 const ARM_DATA_PROCESSING_TEST_OPERATION_CODE: u8 = 0x8;
 const ARM_DATA_PROCESSING_TEST_EQUIVALENCE_OPERATION_CODE: u8 = 0x9;
 const ARM_DATA_PROCESSING_COMPARE_OPERATION_CODE: u8 = 0xA;
+const ARM_DATA_PROCESSING_COMPARE_NEGATIVE_OPERATION_CODE: u8 = 0xB;
 const ARM_DATA_PROCESSING_INCLUSIVE_OR_OPERATION_CODE: u8 = 0xC;
 const ARM_DATA_PROCESSING_MOVE_OPERATION_CODE: u8 = 0xD;
 const ARM_DATA_PROCESSING_BIT_CLEAR_OPERATION_CODE: u8 = 0xE;
@@ -49,6 +54,34 @@ pub(crate) enum ArmDataProcessingImmediateOpcode {
         rotate_right_bits: u8,
         immediate_value: u8,
     },
+    ReverseSubtract {
+        set_condition_flags: bool,
+        source_register_index: usize,
+        destination_register_index: usize,
+        rotate_right_bits: u8,
+        immediate_value: u8,
+    },
+    AddWithCarry {
+        set_condition_flags: bool,
+        source_register_index: usize,
+        destination_register_index: usize,
+        rotate_right_bits: u8,
+        immediate_value: u8,
+    },
+    SubtractWithCarry {
+        set_condition_flags: bool,
+        source_register_index: usize,
+        destination_register_index: usize,
+        rotate_right_bits: u8,
+        immediate_value: u8,
+    },
+    ReverseSubtractWithCarry {
+        set_condition_flags: bool,
+        source_register_index: usize,
+        destination_register_index: usize,
+        rotate_right_bits: u8,
+        immediate_value: u8,
+    },
     Compare {
         source_register_index: usize,
         rotate_right_bits: u8,
@@ -60,6 +93,11 @@ pub(crate) enum ArmDataProcessingImmediateOpcode {
         immediate_value: u8,
     },
     TestEquivalence {
+        source_register_index: usize,
+        rotate_right_bits: u8,
+        immediate_value: u8,
+    },
+    CompareNegative {
         source_register_index: usize,
         rotate_right_bits: u8,
         immediate_value: u8,
@@ -132,6 +170,34 @@ pub(crate) fn decode_arm_data_processing_immediate_opcode(opcode: u32) -> Option
             rotate_right_bits,
             immediate_value,
         }),
+        ARM_DATA_PROCESSING_REVERSE_SUBTRACT_OPERATION_CODE => Some(ArmDataProcessingImmediateOpcode::ReverseSubtract {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            rotate_right_bits,
+            immediate_value,
+        }),
+        ARM_DATA_PROCESSING_ADD_WITH_CARRY_OPERATION_CODE => Some(ArmDataProcessingImmediateOpcode::AddWithCarry {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            rotate_right_bits,
+            immediate_value,
+        }),
+        ARM_DATA_PROCESSING_SUBTRACT_WITH_CARRY_OPERATION_CODE => Some(ArmDataProcessingImmediateOpcode::SubtractWithCarry {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            rotate_right_bits,
+            immediate_value,
+        }),
+        ARM_DATA_PROCESSING_REVERSE_SUBTRACT_WITH_CARRY_OPERATION_CODE => Some(ArmDataProcessingImmediateOpcode::ReverseSubtractWithCarry {
+            set_condition_flags,
+            source_register_index,
+            destination_register_index,
+            rotate_right_bits,
+            immediate_value,
+        }),
         ARM_DATA_PROCESSING_COMPARE_OPERATION_CODE if set_condition_flags => Some(ArmDataProcessingImmediateOpcode::Compare {
             source_register_index,
             rotate_right_bits,
@@ -143,6 +209,11 @@ pub(crate) fn decode_arm_data_processing_immediate_opcode(opcode: u32) -> Option
             immediate_value,
         }),
         ARM_DATA_PROCESSING_TEST_EQUIVALENCE_OPERATION_CODE if set_condition_flags => Some(ArmDataProcessingImmediateOpcode::TestEquivalence {
+            source_register_index,
+            rotate_right_bits,
+            immediate_value,
+        }),
+        ARM_DATA_PROCESSING_COMPARE_NEGATIVE_OPERATION_CODE if set_condition_flags => Some(ArmDataProcessingImmediateOpcode::CompareNegative {
             source_register_index,
             rotate_right_bits,
             immediate_value,
@@ -224,6 +295,46 @@ mod tests {
             })
         );
         assert_eq!(
+            decode_arm_data_processing_immediate_opcode(0xE273_2002),
+            Some(ArmDataProcessingImmediateOpcode::ReverseSubtract {
+                set_condition_flags: true,
+                source_register_index: 3,
+                destination_register_index: 2,
+                rotate_right_bits: 0,
+                immediate_value: 2,
+            })
+        );
+        assert_eq!(
+            decode_arm_data_processing_immediate_opcode(0xE2B2_1001),
+            Some(ArmDataProcessingImmediateOpcode::AddWithCarry {
+                set_condition_flags: true,
+                source_register_index: 2,
+                destination_register_index: 1,
+                rotate_right_bits: 0,
+                immediate_value: 1,
+            })
+        );
+        assert_eq!(
+            decode_arm_data_processing_immediate_opcode(0xE2C5_4007),
+            Some(ArmDataProcessingImmediateOpcode::SubtractWithCarry {
+                set_condition_flags: false,
+                source_register_index: 5,
+                destination_register_index: 4,
+                rotate_right_bits: 0,
+                immediate_value: 7,
+            })
+        );
+        assert_eq!(
+            decode_arm_data_processing_immediate_opcode(0xE2F5_4007),
+            Some(ArmDataProcessingImmediateOpcode::ReverseSubtractWithCarry {
+                set_condition_flags: true,
+                source_register_index: 5,
+                destination_register_index: 4,
+                rotate_right_bits: 0,
+                immediate_value: 7,
+            })
+        );
+        assert_eq!(
             decode_arm_data_processing_immediate_opcode(0xE353_0001),
             Some(ArmDataProcessingImmediateOpcode::Compare {
                 source_register_index: 3,
@@ -245,6 +356,14 @@ mod tests {
                 source_register_index: 6,
                 rotate_right_bits: 0,
                 immediate_value: 2,
+            })
+        );
+        assert_eq!(
+            decode_arm_data_processing_immediate_opcode(0xE373_0001),
+            Some(ArmDataProcessingImmediateOpcode::CompareNegative {
+                source_register_index: 3,
+                rotate_right_bits: 0,
+                immediate_value: 1,
             })
         );
         assert_eq!(
@@ -289,9 +408,9 @@ mod tests {
 
     #[test]
     fn ignores_unsupported_or_non_data_processing_immediate_opcodes() {
-        assert_eq!(decode_arm_data_processing_immediate_opcode(0xE2A0_0001), None);
+        assert_eq!(decode_arm_data_processing_immediate_opcode(0xE320_0001), None);
         assert_eq!(decode_arm_data_processing_immediate_opcode(0xEA00_0001), None);
         assert_eq!(decode_arm_data_processing_immediate_opcode(0xE340_0001), None);
-        assert_eq!(decode_arm_data_processing_immediate_opcode(0xE320_0001), None);
+        assert_eq!(decode_arm_data_processing_immediate_opcode(0xE360_0001), None);
     }
 }

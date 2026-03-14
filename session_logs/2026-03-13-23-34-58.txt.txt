@@ -1,0 +1,49 @@
+Session: 2026-03-13 23:34:58
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Continue `emulation-arm-interpreter` by adding the remaining nearby ARM data-processing arithmetic family so the shared `Operand2` path covers carry-in and reverse-subtract behavior before moving into later GBA crates.
+
+Why this task was chosen:
+- `docs/architecture/gba-porting-order.md` still places `emulation-arm-interpreter` ahead of GBA memory, IO, interrupts, and machine work, so the highest-leverage next unit remained ARM opcode coverage rather than dropping into later crates early.
+- The two most recent session logs explicitly left `ADC`, `SBC`, `RSB`, `RSC`, and `CMN` as the next concrete seam after the logical/test family.
+- The interpreter already had shared condition gating, `Operand2` decode/evaluation, CPSR/SPSR update handling, and result writeback, so extending this arithmetic slice broadened real CPU behavior without inventing new architecture or crossing the dependency guardrails.
+
+What was changed:
+- Expanded immediate-form ARM data-processing decode in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_data_processing_immediate_opcode.rs` to support:
+  - `RSB`
+  - `ADC`
+  - `SBC`
+  - `RSC`
+  - `CMN`
+- Expanded register-form ARM data-processing decode in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_data_processing_register_opcode.rs` with the same arithmetic family.
+- Extended the shared flag-update seam in:
+  - `arm_data_processing_flag_updates.rs`
+  - `arm_data_processing_program_status_register_update.rs`
+  - Added explicit carry-in / borrow-in arithmetic flag handling while preserving the existing logical and plain add/sub flows.
+- Added immediate-form execution in `arm_data_processing_immediate_execution.rs` for:
+  - `RSB`
+  - `ADC`
+  - `SBC`
+  - `RSC`
+  - `CMN`
+- Added register-form execution in `arm_data_processing_register_execution.rs` for the same family.
+- Added focused unit coverage for:
+  - immediate decode of the new arithmetic opcodes
+  - register decode of the new arithmetic opcodes
+  - carry-in flag behavior for `ADC`
+  - borrow semantics for `SBC` / `RSC`
+  - reverse-subtract overflow behavior for `RSB`
+  - status-only `CMN` flag updates
+  - direct helper coverage for carry-in / borrow-in flag updates
+- Updated the unsupported-opcode tests so they still exercise truly unsupported encodings now that `ADC` is implemented.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-arm-interpreter` now covers the full nearby ARM arithmetic data-processing family across both immediate and register `Operand2` forms, including carry-in and reverse-subtract semantics that many later ARM instructions rely on.
+- The shared CPSR update path now models plain arithmetic, carry-in arithmetic, and borrow-based subtraction without duplicating flag math per opcode.
+- The next concrete task should likely be whichever remaining Phase 1 ARM execution seam is closest to the now-complete data-processing family, such as multiplier or load/store address-generation work, before moving down-stack into GBA memory and MMIO crates.
