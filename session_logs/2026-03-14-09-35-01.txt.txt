@@ -1,0 +1,61 @@
+Session: 2026-03-14 09:35:01
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two recent session logs.
+- Add ARM7TDMI-owned opcode dispatch surfaces that compose the existing shared ARM/Thumb interpreter families with ARM7TDMI-specific memory and exception families.
+
+Why this task was chosen:
+- The two most recent session logs had just filled the adjacent ARM-state `LDRT`/`STRT` and `SWP`/`SWPB` instruction holes and explicitly pointed at either another small ARM ownership seam or the first enabling step toward `emulation-common-bus` / `emulation-gba-memory`.
+- Repo state showed that `emulation-arm-interpreter` and `emulation-arm-arm7tdmi` already owned many isolated instruction-family executors, but there was no ARM7TDMI dispatch surface that chose the correct family in decode-precedence order. Any future CPU consumer would have had to reimplement family ordering itself.
+- `docs/architecture/gba-porting-order.md` still keeps current work below any GBA crate, and a Rust-native dispatch API is the smallest enabling step that makes the existing ARM7TDMI instruction ownership composable before starting `emulation-gba-memory`.
+- `docs/architecture/dependency-rules.md` places deterministic CPU execution behavior inside `emulation/*`; adding the dispatch seam in `emulation-arm-arm7tdmi` fit that boundary without inventing premature GBA-specific architecture.
+
+Reference work:
+- Cross-checked local mGBA ARM and Thumb decoder grouping in:
+  - `mgba/src/arm/decoder-arm.c`
+  - `mgba/src/arm/decoder-thumb.c`
+
+What was changed:
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_opcode_execution_outcome.rs` to define a Rust-native public outcome enum that wraps the existing shared ARM interpreter outcomes plus ARM7TDMI-specific memory and exception outcomes.
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_opcode_execution.rs` to provide `try_execute_arm7tdmi_arm_opcode`, which dispatches ARM opcodes in an ARM7TDMI-owned precedence order across:
+  - shared branch execution
+  - shared PSR-transfer execution
+  - ARM7TDMI single-data-swap execution
+  - ARM7TDMI halfword/signed transfer execution
+  - shared multiply execution
+  - ARM7TDMI block-data-transfer execution
+  - ARM7TDMI single-data-transfer execution
+  - ARM7TDMI exception execution
+  - shared register/immediate data-processing execution
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_opcode_execution_outcome.rs` to define the Thumb-side dispatch outcome surface.
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_opcode_execution.rs` to provide `try_execute_arm7tdmi_thumb_opcode`, which dispatches Thumb opcodes across:
+  - shared Thumb data-processing execution
+  - shared Thumb register/high-register execution
+  - ARM7TDMI Thumb load/store execution
+  - shared Thumb address-operation execution
+  - ARM7TDMI Thumb block-data-transfer execution
+  - shared Thumb branch execution
+  - ARM7TDMI Thumb exception execution
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs` with internal module declarations and public re-exports only; no implementation was added to `lib.rs`.
+- Added focused dispatcher tests that pin:
+  - ARM branch dispatch through the shared interpreter branch family
+  - ARM `MRS` dispatch before generic data-processing
+  - ARM `SWPB` dispatch before other overlapping miscellaneous ARM families
+  - ARM `SWI` dispatch to the ARM7TDMI exception family
+  - Thumb immediate data-processing dispatch
+  - Thumb SP-adjust dispatch to shared address-operation execution
+  - Thumb `PUSH` dispatch to the ARM7TDMI block-transfer family
+  - Thumb `SWI` dispatch to the ARM7TDMI exception family
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- ARM7TDMI now exposes per-mode opcode dispatch APIs instead of only a bag of isolated instruction-family executors.
+- The decode-precedence responsibility now lives at the ARM7TDMI boundary, which prevents later GBA CPU integration from having to rediscover or duplicate miscellaneous ARM/Thumb family ordering itself.
+- The new tests lock in that overlapping opcodes such as ARM PSR-transfer and single-data-swap route through the intended family rather than falling through to generic shared decoders.
+
+Next follow-up:
+- The next likely EXECUTION task is the first consumer of these ARM7TDMI dispatch seams, most likely a small `emulation-gba-memory` or `emulation-gba-cpu` enabling slice that provides a real ARM7TDMI memory backing and begins composing instruction fetch/dispatch around the current per-family execution APIs.
