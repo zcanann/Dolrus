@@ -1,0 +1,44 @@
+Session: 2026-03-14 15:42:15
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage removal or simplification task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, recent serial-session logs, and current repo state.
+- Remove the premature `emulation-gba-link` crate boundary now that multiplayer coordination is session-owned, and keep only the boundary-appropriate coverage in `emulation-session-orchestrator`.
+
+Why this task was chosen:
+- The last two sessions moved cross-machine serial policy into `emulation-session-orchestrator`, but the repo still carried a separate `emulation-gba-link` crate that only the orchestrator consumed.
+- That crate still iterated across multiple attached `GbaMachine` instances, synchronized topology, propagated multiplayer starts, and completed transfers. Those are multi-console coordination responsibilities, and `docs/architecture/dependency-rules.md` says that multi-console orchestration belongs under `emulation/emulation-session/*`.
+- `docs/architecture/gba-porting-order.md` also places `emulation-gba-link` last, after the single-console hardware path. Keeping a dedicated link crate now was premature indirection rather than an enabling seam.
+- The controlled-burn win was to delete that redundant boundary without inventing new architecture: keep the multiplayer policy where the docs already say it belongs, and remove the extra crate and tests that were pinning the wrong ownership split.
+
+What was changed:
+- Removed the standalone `emulation-gba-link` workspace crate.
+  - Deleted its manifest, exports, multiplayer coordinator implementation, step outcome type, and crate-local tests.
+  - Removed the crate from the workspace member list and workspace dependency table.
+  - Removed the orchestrator crate's dependency on `emulation-gba-link`.
+- Folded the remaining multiplayer lockstep behavior into `emulation-session-orchestrator`.
+  - `GbaLinkedSession` now owns multiplayer topology synchronization, master-start propagation, cycle advancement, and transfer completion directly.
+  - The session keeps the same multiplayer invariants that the deleted crate enforced: topology/device-id consistency, machine-0 master ownership, shared cycle counts, and no late start propagation after countdown progress.
+  - `GbaMultiplayerLinkStepOutcome` was moved into `emulation-session-orchestrator` so the step result stays local to the session-owned policy.
+- Kept coverage at the session boundary instead of the deleted crate boundary.
+  - Added orchestrator tests proving multiplayer partial-step advancement still fans out across all attached machines.
+  - Added orchestrator coverage for topology drift causing an explicit session-layer error.
+  - Existing linked-session tests continue to cover topology setup, multiplayer readiness, multiplayer completion, and normal-mode coordination.
+
+Tests added or updated:
+- Added linked-session tests for:
+  - multiplayer partial-step advancement without premature completion,
+  - rejecting multiplayer transfers after attached-topology drift.
+- Removed the redundant crate-local multiplayer link test suite along with the deleted crate.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The repo no longer has a premature `emulation-gba-link` crate whose implementation contradicted the current ownership split.
+- Cross-machine GBA multiplayer coordination now lives entirely in `emulation-session-orchestrator`, which matches the current architecture docs and recent session direction more honestly.
+- No ADR was added. This removal did not lock in a new architecture choice; it restored the existing dependency-rule intent and leaves room for a later `emulation-gba-link` or interconnect crate once there is actual GBA-side protocol/adaptor behavior that is distinct from session orchestration.
+
+Next likely task:
+- Continue controlled burn around the linked serial seam by trimming any remaining session-independent API surface that exists only because the deleted crate used it, or by deleting/additionally tightening public seams that let callers drift multiplayer topology out of sync without going through a session owner.

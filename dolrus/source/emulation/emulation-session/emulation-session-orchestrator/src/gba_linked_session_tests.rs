@@ -165,6 +165,54 @@ fn step_coordinates_multiplayer_transfers_across_attached_machines() {
 }
 
 #[test]
+fn step_advances_multiplayer_transfers_without_completing_them_until_every_machine_is_ready() {
+    let session_id = SessionId(31);
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(session.machine_mut(2).unwrap(), 0x3333, 0x2002);
+
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+    let step_outcome = session.step(1).unwrap();
+
+    assert!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .propagated_master_transfer_start()
+    );
+    assert!(
+        !step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer()
+    );
+    assert_eq!(active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()), total_cycle_count - 1);
+    assert_eq!(active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()), total_cycle_count - 1);
+    assert_eq!(active_multiplayer_remaining_cycle_count(session.machine(2).unwrap()), total_cycle_count - 1);
+}
+
+#[test]
+fn step_rejects_multiplayer_transfers_when_attached_topology_drifted() {
+    let session_id = SessionId(32);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    session
+        .machine_mut(1)
+        .unwrap()
+        .set_serial_connected_device_count(0)
+        .unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session expected connected device count 1 for 2 attached machines before propagating a multiplayer transfer start, but machine 1 reported 0"
+    );
+}
+
+#[test]
 fn step_coordinates_normal_8_transfers_across_attached_machines() {
     let session_id = SessionId(27);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
@@ -332,6 +380,52 @@ fn step_rejects_secondary_started_normal_transfers_before_machine_state_advances
     );
 }
 
+#[test]
+fn step_rejects_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress() {
+    let session_id = SessionId(33);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    session.step(1).unwrap();
+
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed machine 1 switch serial mode from Multiplayer to JoyBus while a linked Multiplayer transfer was in progress"
+    );
+}
+
+#[test]
+fn step_rejects_cleared_linked_transfers_before_the_session_owner_completes_them() {
+    let session_id = SessionId(34);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
+    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+    session.step(1).unwrap();
+
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_control(0x4000)
+        .unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed only 1 of 2 attached machines still reporting an in-flight Normal8 transfer before the session owner completed it"
+    );
+}
+
 fn configure_multiplayer_port(
     machine: &mut emulation_gba_machine::GbaMachine,
     send_data: u16,
@@ -380,4 +474,22 @@ fn configure_normal_32_secondary_port(
     machine.write_serial_mode_control(0x0000).unwrap();
     machine.write_serial_normal_32_data(send_data).unwrap();
     machine.write_serial_control(serial_control_value).unwrap();
+}
+
+fn active_multiplayer_cycle_count(machine: &emulation_gba_machine::GbaMachine) -> u32 {
+    match machine.active_serial_transfer().unwrap().unwrap() {
+        GbaSerialTransferRequest::Multiplayer { total_cycle_count, .. } => total_cycle_count,
+        GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
+            panic!("expected an active multiplayer transfer")
+        }
+    }
+}
+
+fn active_multiplayer_remaining_cycle_count(machine: &emulation_gba_machine::GbaMachine) -> u32 {
+    match machine.active_serial_transfer().unwrap().unwrap() {
+        GbaSerialTransferRequest::Multiplayer { remaining_cycle_count, .. } => remaining_cycle_count,
+        GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
+            panic!("expected an active multiplayer transfer")
+        }
+    }
 }

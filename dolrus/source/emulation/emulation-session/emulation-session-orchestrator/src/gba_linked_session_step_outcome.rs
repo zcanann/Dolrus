@@ -1,7 +1,6 @@
-use emulation_gba_link::GbaMultiplayerLinkStepOutcome;
 use emulation_gba_machine::GbaMachineStepOutcome;
 
-use crate::GbaNormalLinkStepOutcome;
+use crate::{GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaLinkedSessionStepOutcome {

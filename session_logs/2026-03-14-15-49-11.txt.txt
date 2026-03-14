@@ -1,0 +1,41 @@
+Session: 2026-03-14 15:49:11
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, the local mGBA lockstep reference, and current repo state.
+- Tighten GBA linked-session serial ownership so out-of-band mode changes or countdown clearing during active linked transfers become explicit session-layer errors instead of generic later mismatches.
+
+Why this task was chosen:
+- The latest execution log pointed at two possible next seams: unsupported attached-session mode exclusion for `Uart`/`JoyBus`/`Gpio`, or tighter handling for mode divergence during active linked transfers.
+- After checking the current lower serial slice and the local mGBA reference in `mgba/src/gba/sio/lockstep.c`, the first option was still blocked. Dolrus does not yet model active UART/JoyBus/GPIO transfer state at the single-console serial layer, so a session-owned exclusion policy for those modes would have required inventing unsupported transfer architecture instead of porting behavior that already exists.
+- The next smallest enabling task was therefore to harden the already-supported linked modes (`Multiplayer`, `Normal8`, and `Normal32`) so the session owner can detect when callers mutate serial mode or clear an in-flight transfer underneath it between `step` calls.
+- This matches the ownership direction in `docs/architecture/dependency-rules.md`: cross-machine serial policy belongs in `emulation/emulation-session/*`, not in ad hoc external callers that happen to hold `machine_mut`.
+
+What was changed:
+- Added session-owned in-flight linked-transfer tracking in `emulation-session-orchestrator`.
+  - `GbaLinkedSession` now remembers the currently active linked transfer mode between `step` calls.
+  - `step` now snapshots serial port state once up front, validates that any previously in-flight transfer is still session-owned, then reuses that state for multiplayer readiness synchronization and transfer planning.
+- Added explicit session-layer validation for two out-of-band mutation cases:
+  - a machine switches serial mode while a linked transfer is still in progress,
+  - one or more attached machines stop reporting the in-flight transfer before the session owner completes it.
+- Added post-step tracking refresh so the session updates or clears its in-flight transfer ownership after transfer propagation/completion finishes.
+- Added orchestrator coverage for the new session-owned errors:
+  - rejecting a `Multiplayer -> JoyBus` mode switch during an active linked multiplayer transfer,
+  - rejecting a linked `Normal8` transfer whose secondary countdown is cleared outside the session owner while the transfer remains active elsewhere.
+
+Tests added or updated:
+- Added linked-session tests for:
+  - `step_rejects_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress`,
+  - `step_rejects_cleared_linked_transfers_before_the_session_owner_completes_them`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `GbaLinkedSession` now surfaces the first session-owned error when an attached caller mutates an active linked transfer underneath it, instead of only failing later through indirect count or mode mismatches.
+- This keeps currently supported linked serial behavior (`Multiplayer`, `Normal8`, `Normal32`) owned more honestly by `emulation-session-orchestrator`.
+- I did not add an ADR. The unsupported-mode question is still blocked by lower serial modeling rather than by an architecture decision that needs to be locked in.
+
+Next likely task:
+- Add the next lower serial seam needed to represent session-relevant UART/JoyBus/GPIO activity explicitly, so attached-session exclusion for those unsupported modes can be implemented without inventing transfer behavior at the session layer.

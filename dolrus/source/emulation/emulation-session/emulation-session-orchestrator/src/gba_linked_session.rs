@@ -1,12 +1,12 @@
 use common_errors::DolrusError;
-use emulation_gba_link::{GbaMultiplayerLink, GbaMultiplayerLinkStepOutcome};
 use emulation_gba_machine::GbaMachine;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId, SessionTopologySummary};
 
-use crate::{GbaLinkedSessionStepOutcome, GbaNormalLinkStepOutcome};
+use crate::{GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome};
 
 const GBA_LINKED_MAX_MACHINE_COUNT: usize = 4;
+const GBA_MULTIPLAYER_EMPTY_SLOT_VALUE: u16 = 0xFFFF;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum GbaLinkedSessionSerialStepPlan {
@@ -21,7 +21,7 @@ enum GbaLinkedSessionSerialStepPlan {
 #[derive(Debug)]
 pub struct GbaLinkedSession {
     machines: Vec<GbaMachine>,
-    multiplayer_link: GbaMultiplayerLink,
+    tracked_inflight_transfer_mode: Option<GbaSerialMode>,
     topology_summary: SessionTopologySummary,
 }
 
@@ -45,7 +45,7 @@ impl GbaLinkedSession {
 
         let mut session = Self {
             machines,
-            multiplayer_link: GbaMultiplayerLink::new(),
+            tracked_inflight_transfer_mode: None,
             topology_summary,
         };
         session.synchronize_topology()?;
@@ -85,8 +85,10 @@ impl GbaLinkedSession {
         &mut self,
         elapsed_cycles: u32,
     ) -> Result<GbaLinkedSessionStepOutcome, DolrusError> {
-        self.synchronize_serial_mode_compatibility()?;
-        let serial_step_plan = self.prepare_serial_step()?;
+        let serial_port_states = self.collect_serial_port_states()?;
+        self.validate_tracked_inflight_transfer_state(&serial_port_states)?;
+        self.synchronize_serial_mode_compatibility(&serial_port_states)?;
+        let serial_step_plan = self.prepare_serial_step(&serial_port_states)?;
         let machine_step_outcomes = self
             .machines
             .iter_mut()
@@ -114,6 +116,8 @@ impl GbaLinkedSession {
             }
         }
 
+        self.refresh_tracked_inflight_transfer_mode()?;
+
         Ok(GbaLinkedSessionStepOutcome::new(
             machine_step_outcomes,
             multiplayer_link_step_outcome,
@@ -121,12 +125,60 @@ impl GbaLinkedSession {
         ))
     }
 
-    fn synchronize_serial_mode_compatibility(&mut self) -> Result<(), DolrusError> {
-        let serial_port_states = self
-            .machines
+    fn collect_serial_port_states(&self) -> Result<Vec<GbaSerialPortState>, DolrusError> {
+        self.machines
             .iter()
             .map(GbaMachine::serial_port_state)
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()
+    }
+
+    fn validate_tracked_inflight_transfer_state(
+        &mut self,
+        serial_port_states: &[GbaSerialPortState],
+    ) -> Result<(), DolrusError> {
+        let Some(tracked_inflight_transfer_mode) = self.tracked_inflight_transfer_mode else {
+            return Ok(());
+        };
+
+        for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
+            if serial_port_state.mode() != tracked_inflight_transfer_mode {
+                self.tracked_inflight_transfer_mode = None;
+                return Err(DolrusError::new(format!(
+                    "gba linked session observed machine {machine_index} switch serial mode from {:?} to {:?} while a linked {:?} transfer was in progress",
+                    tracked_inflight_transfer_mode,
+                    serial_port_state.mode(),
+                    tracked_inflight_transfer_mode
+                )));
+            }
+        }
+
+        let active_transfer_count = serial_port_states
+            .iter()
+            .filter(|serial_port_state| serial_port_state.active_transfer().is_some())
+            .count();
+        if active_transfer_count == serial_port_states.len() {
+            return Ok(());
+        }
+
+        self.tracked_inflight_transfer_mode = None;
+        if active_transfer_count == 0 {
+            return Err(DolrusError::new(format!(
+                "gba linked session observed an in-flight {:?} transfer disappear before the session owner completed it",
+                tracked_inflight_transfer_mode
+            )));
+        }
+
+        Err(DolrusError::new(format!(
+            "gba linked session observed only {active_transfer_count} of {} attached machines still reporting an in-flight {:?} transfer before the session owner completed it",
+            serial_port_states.len(),
+            tracked_inflight_transfer_mode
+        )))
+    }
+
+    fn synchronize_serial_mode_compatibility(
+        &mut self,
+        serial_port_states: &[GbaSerialPortState],
+    ) -> Result<(), DolrusError> {
         let multiplayer_ready = serial_port_states
             .iter()
             .all(|serial_port_state| serial_port_state.mode() == GbaSerialMode::Multiplayer);
@@ -138,12 +190,10 @@ impl GbaLinkedSession {
         Ok(())
     }
 
-    fn prepare_serial_step(&mut self) -> Result<GbaLinkedSessionSerialStepPlan, DolrusError> {
-        let serial_port_states = self
-            .machines
-            .iter()
-            .map(GbaMachine::serial_port_state)
-            .collect::<Result<Vec<_>, _>>()?;
+    fn prepare_serial_step(
+        &mut self,
+        serial_port_states: &[GbaSerialPortState],
+    ) -> Result<GbaLinkedSessionSerialStepPlan, DolrusError> {
         let active_transfers = serial_port_states
             .iter()
             .enumerate()
@@ -383,16 +433,297 @@ impl GbaLinkedSession {
         &mut self,
         elapsed_cycles: u32,
     ) -> Result<GbaMultiplayerLinkStepOutcome, DolrusError> {
-        let multiplayer_link = self.multiplayer_link;
-        let mut attached_machines = self.machines.iter_mut().collect::<Vec<_>>();
+        let mut step_outcome = GbaMultiplayerLinkStepOutcome::default();
+        if self.propagate_master_multiplayer_transfer_start()? {
+            step_outcome.record_propagated_master_transfer_start();
+        }
 
-        multiplayer_link.step_transfer_cycles(attached_machines.as_mut_slice(), elapsed_cycles)
+        if elapsed_cycles != 0 {
+            for machine in &mut self.machines {
+                machine.advance_serial_transfer_cycles(elapsed_cycles);
+            }
+        }
+
+        if self.complete_ready_multiplayer_transfer()? {
+            step_outcome.record_completed_transfer();
+        }
+
+        Ok(step_outcome)
+    }
+
+    fn refresh_tracked_inflight_transfer_mode(&mut self) -> Result<(), DolrusError> {
+        let serial_port_states = self.collect_serial_port_states()?;
+        let mut active_transfer_count = 0;
+        let mut active_transfer_mode = None;
+
+        for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
+            let Some(active_transfer) = serial_port_state.active_transfer() else {
+                continue;
+            };
+
+            active_transfer_count += 1;
+            if let Some(expected_transfer_mode) = active_transfer_mode {
+                if active_transfer.mode() != expected_transfer_mode {
+                    return Err(DolrusError::new(format!(
+                        "gba linked session observed mixed active serial modes while refreshing transfer tracking: machine {machine_index} reported {:?}, but the tracked mode is {:?}",
+                        active_transfer.mode(),
+                        expected_transfer_mode
+                    )));
+                }
+            } else {
+                active_transfer_mode = Some(active_transfer.mode());
+            }
+        }
+
+        if active_transfer_count != 0 && active_transfer_count != serial_port_states.len() {
+            return Err(DolrusError::new(format!(
+                "gba linked session observed only {active_transfer_count} of {} attached machines still reporting an active linked transfer while refreshing session-owned transfer tracking",
+                serial_port_states.len()
+            )));
+        }
+
+        self.tracked_inflight_transfer_mode = active_transfer_mode;
+        Ok(())
+    }
+
+    fn propagate_master_multiplayer_transfer_start(&mut self) -> Result<bool, DolrusError> {
+        let serial_port_states = self
+            .machines
+            .iter()
+            .map(GbaMachine::serial_port_state)
+            .collect::<Result<Vec<_>, _>>()?;
+        let active_machine_count = serial_port_states
+            .iter()
+            .filter(|serial_port_state| serial_port_state.active_transfer().is_some())
+            .count();
+        if active_machine_count == 0 {
+            return Ok(false);
+        }
+
+        let machine_count = self.machines.len();
+        let expected_connected_device_count = (machine_count - 1) as u8;
+        let mut active_master_machine_index = None;
+        let mut configured_cycle_counts = Vec::with_capacity(machine_count);
+        let mut inactive_machine_indices = Vec::new();
+        let mut master_remaining_cycle_count = None;
+        let mut master_total_cycle_count = None;
+        let mut seen_device_ids = [false; GBA_LINKED_MAX_MACHINE_COUNT];
+
+        for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
+            if serial_port_state.mode() != GbaSerialMode::Multiplayer {
+                return Err(DolrusError::new(format!(
+                    "gba linked session expected machine {machine_index} to be configured for multiplayer mode before propagating a transfer start, but found {:?}",
+                    serial_port_state.mode()
+                )));
+            }
+            if serial_port_state.connected_device_count() != expected_connected_device_count {
+                return Err(DolrusError::new(format!(
+                    "gba linked session expected connected device count {expected_connected_device_count} for {machine_count} attached machines before propagating a multiplayer transfer start, but machine {machine_index} reported {}",
+                    serial_port_state.connected_device_count()
+                )));
+            }
+
+            let device_id = serial_port_state.multiplayer_device_id();
+            let device_index = usize::from(device_id);
+            if device_index >= machine_count {
+                return Err(DolrusError::new(format!(
+                    "gba linked session observed multiplayer device id {device_id} outside the {machine_count} attached machines while propagating a transfer start"
+                )));
+            }
+            if seen_device_ids[device_index] {
+                return Err(DolrusError::new(format!(
+                    "gba linked session observed duplicate multiplayer device id {device_id} while propagating a transfer start"
+                )));
+            }
+            seen_device_ids[device_index] = true;
+
+            let configured_cycle_count = serial_port_states[machine_index]
+                .transfer_cycle_count()
+                .ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "gba linked session expected machine {machine_index} to expose multiplayer transfer timing before propagating a transfer start"
+                    ))
+                })?;
+            configured_cycle_counts.push(configured_cycle_count);
+
+            match serial_port_state.active_transfer() {
+                Some(GbaSerialTransferRequest::Multiplayer {
+                    device_id,
+                    remaining_cycle_count,
+                    total_cycle_count,
+                    ..
+                }) => {
+                    if let Some(expected_master_cycle_count) = master_total_cycle_count {
+                        if total_cycle_count != expected_master_cycle_count {
+                            return Err(DolrusError::new(format!(
+                                "gba linked session expected machine {machine_index} to expose multiplayer transfer cycle count {expected_master_cycle_count}, but found {total_cycle_count}"
+                            )));
+                        }
+                    } else {
+                        master_total_cycle_count = Some(total_cycle_count);
+                    }
+
+                    if device_id == 0 {
+                        if active_master_machine_index.is_some() {
+                            return Err(DolrusError::new(
+                                "gba linked session observed more than one active multiplayer master while propagating a transfer start",
+                            ));
+                        }
+
+                        active_master_machine_index = Some(machine_index);
+                        master_remaining_cycle_count = Some(remaining_cycle_count);
+                        master_total_cycle_count = Some(total_cycle_count);
+                    }
+                }
+                Some(GbaSerialTransferRequest::Normal8 { .. }) | Some(GbaSerialTransferRequest::Normal32 { .. }) => {
+                    return Err(DolrusError::new(
+                        "gba linked session cannot propagate a multiplayer transfer start for non-multiplayer serial modes",
+                    ));
+                }
+                None => inactive_machine_indices.push(machine_index),
+            }
+        }
+
+        if !seen_device_ids[..machine_count]
+            .iter()
+            .all(|device_seen| *device_seen)
+        {
+            return Err(DolrusError::new(format!(
+                "gba linked session expected multiplayer device ids 0..={} across {machine_count} attached machines",
+                machine_count - 1
+            )));
+        }
+
+        if inactive_machine_indices.is_empty() {
+            return Ok(false);
+        }
+
+        if active_machine_count != 1 {
+            return Err(DolrusError::new(format!(
+                "gba linked session observed {active_machine_count} active multiplayer transfers across {machine_count} attached machines before start propagation; expected only machine 0 to be active"
+            )));
+        }
+        if active_master_machine_index.is_none() {
+            return Err(DolrusError::new(
+                "gba linked session cannot propagate a multiplayer transfer start because no active machine 0 transfer was found",
+            ));
+        }
+
+        let Some(master_remaining_cycle_count) = master_remaining_cycle_count else {
+            return Err(DolrusError::new(
+                "gba linked session cannot propagate a multiplayer transfer start because machine 0 did not report remaining cycle count",
+            ));
+        };
+        let Some(master_total_cycle_count) = master_total_cycle_count else {
+            return Err(DolrusError::new(
+                "gba linked session cannot propagate a multiplayer transfer start because machine 0 did not report total cycle count",
+            ));
+        };
+        for (machine_index, configured_cycle_count) in configured_cycle_counts.iter().enumerate() {
+            if *configured_cycle_count != master_total_cycle_count {
+                return Err(DolrusError::new(format!(
+                    "gba linked session expected machine {machine_index} to expose multiplayer transfer cycle count {master_total_cycle_count}, but found {configured_cycle_count}"
+                )));
+            }
+        }
+        if master_remaining_cycle_count != master_total_cycle_count {
+            return Err(DolrusError::new(
+                "gba linked session cannot propagate a multiplayer transfer start after machine 0 has already advanced its countdown",
+            ));
+        }
+
+        for inactive_machine_index in inactive_machine_indices {
+            self.machine_mut(inactive_machine_index)?
+                .activate_secondary_multiplayer_transfer()?;
+        }
+
+        Ok(true)
+    }
+
+    fn complete_ready_multiplayer_transfer(&mut self) -> Result<bool, DolrusError> {
+        let machine_count = self.machines.len();
+        let expected_connected_device_count = (machine_count - 1) as u8;
+        let mut any_transfer_active = false;
+        let mut all_transfers_active = true;
+        let mut all_transfers_ready = true;
+        let mut received_data = [GBA_MULTIPLAYER_EMPTY_SLOT_VALUE; GBA_LINKED_MAX_MACHINE_COUNT];
+        let mut seen_device_ids = [false; GBA_LINKED_MAX_MACHINE_COUNT];
+
+        for (machine_index, machine) in self.machines.iter().enumerate() {
+            let Some(active_transfer) = machine.active_serial_transfer()? else {
+                all_transfers_active = false;
+                all_transfers_ready = false;
+                continue;
+            };
+
+            any_transfer_active = true;
+            match active_transfer {
+                GbaSerialTransferRequest::Multiplayer {
+                    connected_device_count,
+                    device_id,
+                    send_data,
+                    remaining_cycle_count,
+                    total_cycle_count: _,
+                } => {
+                    if connected_device_count != expected_connected_device_count {
+                        return Err(DolrusError::new(format!(
+                            "gba linked session expected connected device count {expected_connected_device_count} for {machine_count} attached machines before completing a multiplayer transfer, but machine {machine_index} reported {connected_device_count}"
+                        )));
+                    }
+
+                    let device_index = usize::from(device_id);
+                    if device_index >= machine_count {
+                        return Err(DolrusError::new(format!(
+                            "gba linked session observed multiplayer device id {device_id} outside the {machine_count} attached machines while completing a transfer"
+                        )));
+                    }
+                    if seen_device_ids[device_index] {
+                        return Err(DolrusError::new(format!(
+                            "gba linked session observed duplicate multiplayer device id {device_id} while completing a transfer"
+                        )));
+                    }
+
+                    seen_device_ids[device_index] = true;
+                    received_data[device_index] = send_data;
+                    all_transfers_ready &= remaining_cycle_count == 0;
+                }
+                GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
+                    return Err(DolrusError::new(format!(
+                        "gba linked session cannot coordinate {:?} through the multiplayer transfer seam",
+                        active_transfer.mode()
+                    )));
+                }
+            }
+        }
+
+        if !any_transfer_active || !all_transfers_active || !all_transfers_ready {
+            return Ok(false);
+        }
+
+        if !seen_device_ids[..machine_count]
+            .iter()
+            .all(|device_seen| *device_seen)
+        {
+            return Err(DolrusError::new(format!(
+                "gba linked session expected multiplayer device ids 0..={} across {machine_count} attached machines",
+                machine_count - 1
+            )));
+        }
+
+        for machine in &mut self.machines {
+            machine.finish_serial_transfer(GbaSerialTransferCompletion::Multiplayer { received_data })?;
+        }
+
+        Ok(true)
     }
 
     fn synchronize_topology(&mut self) -> Result<(), DolrusError> {
-        let multiplayer_link = self.multiplayer_link;
-        let mut attached_machines = self.machines.iter_mut().collect::<Vec<_>>();
+        let connected_device_count = (self.machines.len() - 1) as u8;
+        for (device_index, machine) in self.machines.iter_mut().enumerate() {
+            machine.set_serial_connected_device_count(connected_device_count)?;
+            machine.set_serial_multiplayer_device_id(device_index as u8)?;
+        }
 
-        multiplayer_link.synchronize_attached_machines(attached_machines.as_mut_slice())
+        Ok(())
     }
 }
