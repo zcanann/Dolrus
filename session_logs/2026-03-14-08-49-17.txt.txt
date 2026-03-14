@@ -1,0 +1,42 @@
+Session: 2026-03-14 08:49:17
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two recent session logs.
+- Add the ARM-state ARM7TDMI exception seam for software interrupts and ARM7TDMI-specific undefined-instruction traps for coprocessor opcode classes.
+
+Why this task was chosen:
+- The two most recent session logs had just finished the adjacent Thumb exception seam and identified the ARM-state exception-trigger slice as the next likely CPU-variant gap.
+- `docs/architecture/gba-porting-order.md` still keeps active work in the `emulation-arm-core` / `emulation-arm-interpreter` / `emulation-arm-arm7tdmi` phase, so ARM-state trap ownership is still the highest-leverage place to continue before moving upward into GBA memory, IO, or firmware crates.
+- `docs/architecture/dependency-rules.md` places deterministic CPU-variant behavior in `emulation/*`; handling ARM7TDMI exception entry for ARM `SWI` and unsupported coprocessor classes in `emulation-arm-arm7tdmi` matches that split and avoids inventing a premature GBA-machine abstraction.
+- This slice directly unblocks future BIOS/SWI handling from both ARM and Thumb state while also making ARM7TDMI behavior explicit for ARM opcode classes that the shared interpreter intentionally leaves undecoded.
+
+Reference work:
+- Cross-checked local mGBA ARM decode and execution behavior in:
+  - `mgba/src/arm/decoder-arm.c`
+  - `mgba/src/arm/isa-arm.c`
+
+What was changed:
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_exception_opcode.rs` to decode:
+  - ARM `SWI` opcodes with 24-bit immediates
+  - ARM coprocessor opcode classes as ARM7TDMI undefined-instruction traps
+  - rejection of non-exception ARM opcode classes so decode ownership stays narrow
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_exception_execution.rs` to execute:
+  - ARM-state gating
+  - ARM condition-code gating with `ConditionFailed` reporting
+  - ARM7TDMI software-interrupt entry through the shared exception helper
+  - ARM7TDMI undefined-instruction entry for unsupported coprocessor opcode classes
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_exception_execution_outcome.rs` for the execution result surface.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs` with the new internal module declarations and public re-exports only; no implementation was added to `lib.rs`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The ARM7TDMI crate now owns the ARM-state trap seam that sits next to the already-landed Thumb exception work.
+- ARM `SWI` now enters the correct supervisor exception path from ARM state and preserves the immediate field for future BIOS/HLE consumers.
+- ARM7TDMI now explicitly treats unsupported ARM coprocessor opcode classes as undefined-instruction exceptions instead of leaving that behavior implicit or unowned.
+
+Next follow-up:
+- The next likely EXECUTION task is the next smallest remaining ARM ISA/system slice that still belongs below GBA-specific crates, most likely ARM PSR-transfer behavior in `emulation-arm-interpreter` or another adjacent ARM7TDMI ownership gap if that proves smaller.
