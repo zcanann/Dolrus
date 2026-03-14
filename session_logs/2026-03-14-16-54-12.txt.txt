@@ -1,0 +1,41 @@
+Session: 2026-03-14 16:54:12
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Add the first Game Boy Player-facing transport contract above the new linked-session JoyBus host-command seam so future host-owned link code can stop depending directly on raw serial response bytes.
+
+Why this task was chosen:
+- The two most recent session logs ended with the same next step: consume the pending JoyBus host-command seam from a higher host-facing layer instead of leaving it as a raw machine/session primitive.
+- `emulation-gba-link` already existed as an empty directory in the repo and is the architecture-assigned home for GBA-side link protocol adapters, so seeding it with a narrow Game Boy Player JoyBus contract fits `docs/architecture/dependency-rules.md` without inventing broader cross-device ownership.
+- This is the smallest enabling task after the recent JoyBus session work: it keeps the lower serial seam intact, but gives future Game Boy Player or GC-side code a typed protocol surface to build on.
+
+What was changed:
+- Added the new `emulation-gba-link` workspace crate and registered it in `dolrus/Cargo.toml`.
+- Implemented `GbaGameBoyPlayerJoybusCommand` with:
+  - conversion to and from `GbaSerialJoybusCommand`,
+  - mgba-compatible command-byte encoding for `Poll`, `Reset`, `Receive`, and `Transfer`,
+  - packet decoding with explicit length and unsupported-command validation.
+- Implemented `GbaGameBoyPlayerJoybusResponse` with:
+  - decoding of mgba-compatible status, receive, and transfer response packet shapes,
+  - encoding back to wire bytes for future transport adapters,
+  - conversion from `GbaSerialJoybusCommandOutcome` without exposing raw response-byte arrays to higher-level consumers.
+- Extended `GbaLinkedSessionJoybusHostCommandRequest` with `game_boy_player_joybus_command()` so linked-session callers can lift pending JoyBus work into the higher-level link contract without reinterpreting serial enums themselves.
+- Added `GbaLinkedSession::execute_game_boy_player_joybus_command()` so session owners can service pending JoyBus host work through the Game Boy Player contract and receive a typed response instead of raw serial bytes.
+
+Tests added or updated:
+- Added `emulation-gba-link` unit tests covering Game Boy Player command conversion, command packet encode/decode, response packet encode/decode, and validation failures.
+- Extended linked-session tests to assert pending JoyBus requests expose the expected Game Boy Player command and that the new session helper returns a typed `TransferData` response while unblocking subsequent stepping.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-link -p emulation-session-orchestrator` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The new JoyBus session seam now has a minimal higher-level consumer in the architecture-assigned `emulation-gba-link` crate.
+- Future Game Boy Player or GC-side integration can work with typed command/response packets instead of raw `GbaSerialJoybusCommandOutcome` byte slices.
+- I did not add an ADR. This was a local protocol-adapter addition within the existing GBA link and session boundaries.
+
+Next likely task:
+- Add the first raw packet exchange bridge that accepts Game Boy Player JoyBus command bytes at a host-facing seam, routes them through `GbaLinkedSession::execute_game_boy_player_joybus_command()`, and returns the encoded response packet for eventual GC/Game Boy Player integration.

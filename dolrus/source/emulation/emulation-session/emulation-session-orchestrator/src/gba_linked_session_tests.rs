@@ -1,3 +1,4 @@
+use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
@@ -453,6 +454,7 @@ fn step_surfaces_pending_joybus_host_commands_without_advancing_machine_state() 
     );
     assert_eq!(pending_requests[0].console_index(), 0);
     assert_eq!(pending_requests[0].command(), GbaSerialJoybusCommand::Transfer);
+    assert_eq!(pending_requests[0].game_boy_player_joybus_command(), GbaGameBoyPlayerJoybusCommand::Transfer);
     assert!(step_outcome.blocked_on_joybus_host_work());
     assert_eq!(step_outcome.machine_step_outcomes().len(), 0);
     assert_eq!(step_outcome.pending_joybus_host_command_requests(), pending_requests.as_slice());
@@ -506,6 +508,50 @@ fn session_can_execute_typed_pending_joybus_host_commands_and_then_step_normally
     assert_eq!(joybus_state.joybus_status(), 0x0030);
     assert_eq!(joybus_state.pending_joybus_host_command(), None);
     assert_eq!(session.pending_joybus_host_command_requests().unwrap(), Vec::new());
+}
+
+#[test]
+fn session_can_execute_game_boy_player_joybus_commands_without_exposing_raw_response_bytes() {
+    let session_id = SessionId(40);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_control(0x0040)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_status(0x0030)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_transmit_data(0x1122_3344)
+        .unwrap();
+
+    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+    let response = session
+        .execute_game_boy_player_joybus_command(request.console_index(), request.game_boy_player_joybus_command())
+        .unwrap();
+    let step_outcome = session.step(0).unwrap();
+
+    assert_eq!(
+        response,
+        GbaGameBoyPlayerJoybusResponse::TransferData {
+            transmit_data: 0x1122_3344,
+            status: 0x38,
+        }
+    );
+    assert!(!step_outcome.blocked_on_joybus_host_work());
+    assert!(step_outcome.pending_joybus_host_command_requests().is_empty());
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 2);
 }
 
 #[test]

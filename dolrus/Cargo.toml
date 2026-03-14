@@ -23,6 +23,7 @@ members = [
     "source/emulation/gba/emulation-gba-dma",
     "source/emulation/gba/emulation-gba-input",
     "source/emulation/gba/emulation-gba-serial",
+    "source/emulation/gba/emulation-gba-link",
     "source/emulation/gba/emulation-gba-cartridge",
     "source/emulation/gba/emulation-gba-firmware",
     "source/emulation/gba/emulation-gba-audio",
@@ -67,6 +68,7 @@ emulation-gba-interrupts = { path = "source/emulation/gba/emulation-gba-interrup
 emulation-gba-dma = { path = "source/emulation/gba/emulation-gba-dma" }
 emulation-gba-input = { path = "source/emulation/gba/emulation-gba-input" }
 emulation-gba-serial = { path = "source/emulation/gba/emulation-gba-serial" }
+emulation-gba-link = { path = "source/emulation/gba/emulation-gba-link" }
 emulation-gba-cartridge = { path = "source/emulation/gba/emulation-gba-cartridge" }
 emulation-gba-firmware = { path = "source/emulation/gba/emulation-gba-firmware" }
 emulation-gba-audio = { path = "source/emulation/gba/emulation-gba-audio" }
