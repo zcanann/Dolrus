@@ -1,0 +1,30 @@
+Session: 2026-03-13 20:57:40
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Take the first ready controlled-burn item in the current Phase 1 milestone.
+
+What was reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/active-queue.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-03-13-20-56-18.txt.txt`
+- `session_logs/2026-03-13-20-55-15.txt.txt`
+
+What was found:
+- The current milestone remains `Phase 1: Foundations and CPU core`.
+- `docs/active-queue.md` contains no `ready` `controlled burn` item for the current milestone.
+- The first queue entry matching the CONTROLLED BURN RUNBOOK remains explicitly `blocked`, so deletion work in this session would require inventing a removal target instead of following the queue, README objectives, and dependency placement guardrails.
+
+What was changed:
+- Updated `docs/active-queue.md` to extend the blocked controlled-burn confirmation through `2026-03-13-20-57-40`.
+- Added this session log documenting why no code or test removal was performed.
+
+Verification:
+- No Rust code changed in this session, so `cargo test --workspace` from `dolrus/` was not required for this unit of work.
+
+Outcome:
+- No implementation work was performed because there is still no concrete ready Phase 1 controlled-burn task in the queue.
+- The next controlled-burn session should continue to stop at queue review unless the blocked item is replaced by a concrete ready task.
