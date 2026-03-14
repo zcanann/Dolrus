@@ -14,6 +14,10 @@ mod arm_data_processing_result_writeback;
 mod arm_exception_entry;
 mod arm_exception_kind;
 mod arm_immediate_operand;
+mod arm_multiply_execution;
+mod arm_multiply_execution_outcome;
+mod arm_multiply_flag_updates;
+mod arm_multiply_opcode;
 mod arm_sequential_program_counter;
 mod arm_shifted_register_operand;
 
@@ -24,4 +28,6 @@ pub use arm_data_processing_immediate_execution::try_execute_arm_data_processing
 pub use arm_data_processing_register_execution::try_execute_arm_data_processing_register_opcode;
 pub use arm_exception_entry::enter_exception;
 pub use arm_exception_kind::ArmExceptionKind;
+pub use arm_multiply_execution::try_execute_arm_multiply_opcode;
+pub use arm_multiply_execution_outcome::ArmMultiplyExecutionOutcome;
 pub use arm_sequential_program_counter::advance_program_counter_for_sequential_execution;
