@@ -1,0 +1,59 @@
+Session: 2026-03-14 11:16:39
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the current milestone guardrails, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the first `emulation-gba-serial` slice so GBA SIO behavior no longer blocks later cartridge, firmware, link, and machine bring-up work.
+
+Why this task was chosen:
+- The previous session landed the first `emulation-gba-input` slice and explicitly pointed at serial as the next likely execution task.
+- `docs/architecture/gba-porting-order.md` places `emulation-gba-serial` immediately after input and before cartridge, firmware, and later single-console GBA composition work.
+- The repository still had no dedicated GBA serial crate, no typed SIO mode decoding, and only the `RCNT` reset register visible in `emulation-gba-io`, which would have forced later link or machine work to hard-code serial register math in the wrong layer.
+- I kept the work inside deterministic emulation crates by extending `emulation-gba-io` only for register storage/masking and putting serial behavior inside a new `emulation-gba-serial` crate.
+
+What was changed:
+- Added a new crate at `dolrus/source/emulation/gba/emulation-gba-serial`.
+- Updated `dolrus/Cargo.toml` and `dolrus/Cargo.lock` so the serial crate is part of the workspace.
+- Extended `emulation-gba-io` with the missing GBA serial and JoyBus register offsets:
+  - `SIODATA32`, `SIOMULTI0-3`, `SIOCNT`, `SIOMLT_SEND` / `SIODATA8`,
+  - `JOYCNT`, `JOY_RECV_LO/HI`, `JOY_TRANS_LO/HI`, and `JOYSTAT`.
+- Extended `emulation-gba-io` with serial-specific register helpers and masks:
+  - raw `SIOCNT` writes now preserve only hardware-visible bits (`0x7FFF`),
+  - raw `RCNT` writes now preserve only hardware-visible bits (`0xC1FF`),
+  - `GbaIoRegisterBank` now exposes typed `serial_control()` / `mode_control()` getters and internal setters for serial-side hardware updates.
+- Added typed serial modeling:
+  - `GbaSerialMode` for `Normal8`, `Normal32`, `Multiplayer`, `Uart`, `Gpio`, and `JoyBus` mode decoding from `SIOCNT` + `RCNT`.
+  - `GbaSerialMultiplayerBaudRate` for multiplayer baud decoding and mGBA-derived transfer cycle counts.
+  - `GbaSerialControl` as a typed view over `SIOCNT`, including normal-mode start/clock bits, multiplayer status bits, IRQ enable, and small register rewrite helpers.
+- Added `GbaSerialController` with the first usable single-console SIO behavior slice:
+  - `write_mode_control()` reproduces the local mGBA `RCNT` write rules for GPIO vs non-GPIO modes,
+  - `write_serial_control()` decodes mode transitions, applies dummy normal/multiplayer line-fill behavior, updates the serial link lines reflected in `RCNT`, and starts master multiplayer transfers,
+  - `transfer_cycle_count()` reports the current normal or multiplayer transfer timing,
+  - `finish_multiplayer_transfer()`, `finish_normal_8_transfer()`, and `finish_normal_32_transfer()` update the exposed IO registers and raise the serial interrupt when enabled.
+- Added focused tests covering:
+  - mode decoding,
+  - multiplayer control decoding and baud timing,
+  - GPIO vs non-GPIO `RCNT` write behavior,
+  - multiplayer `SIOCNT` writes updating `RCNT` line state,
+  - multiplayer start behavior,
+  - multiplayer finish IRQ behavior,
+  - normal 32-bit finish IRQ behavior.
+- Added IO tests covering the new `SIOCNT` and `RCNT` write masks.
+
+Deliberate scope limit:
+- I did not add a cross-console link driver, serial scheduler events, or Game Boy Player / JoyBus protocol handling yet; those belong in later `emulation-gba-link` and interconnect/session work.
+- I did not wire CPU MMIO dispatch or a GBA machine around the controller yet; future board/machine integration should call the controller on `SIOCNT` / `RCNT` writes and on transfer completion events.
+- I did not add cartridge, firmware, or loader ownership yet.
+- I did not add an ADR because this work follows the existing GBA crate placement and dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a dedicated GBA serial crate instead of leaving SIO behavior implicit behind raw IO bytes.
+- Future GBA work can reason about typed serial modes, local transfer timing, and serial interrupt completion behavior without pushing single-console SIO logic into machine or link crates.
+- The IO crate now exposes the serial register surface needed for later MMIO and link integration while keeping actual serial behavior out of `emulation-gba-io`.
+
+Next follow-up:
+- The next likely EXECUTION task is the first `emulation-gba-cartridge` slice, while future GBA machine/MMIO work should also wire `GbaSerialController` into the eventual `SIOCNT` / `RCNT` write path and transfer-completion scheduling.

@@ -3,8 +3,9 @@ use emulation_common_bus::BusDevice;
 use crate::{
     GBA_IO_REGISTER_BG2PA_OFFSET, GBA_IO_REGISTER_BG2PD_OFFSET, GBA_IO_REGISTER_BG3PA_OFFSET, GBA_IO_REGISTER_BG3PD_OFFSET, GBA_IO_REGISTER_DMA0CNT_HI_OFFSET,
     GBA_IO_REGISTER_DMA3CNT_HI_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET,
-    GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET,
-    GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank,
+    GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
+    GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET,
+    GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank,
 };
 
 #[test]
@@ -83,6 +84,21 @@ fn applies_masks_to_keypad_interrupt_waitstate_and_ime_registers() {
     assert_eq!(register_bank.interrupt_enable(), 0x3FFF);
     assert_eq!(register_bank.waitstate_control(), 0x5FFF);
     assert_eq!(register_bank.master_interrupt_enable(), 0x0001);
+}
+
+#[test]
+fn masks_serial_control_and_mode_control_register_bits() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SIOCNT_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_RCNT_OFFSET), 0xFFFF)
+        .unwrap();
+
+    assert_eq!(register_bank.serial_control(), 0x7FFF);
+    assert_eq!(register_bank.mode_control(), 0xC1FF);
 }
 
 #[test]

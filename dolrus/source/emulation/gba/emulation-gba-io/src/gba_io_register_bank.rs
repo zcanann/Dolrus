@@ -1,8 +1,10 @@
-use crate::gba_io_register_bank_write_rules::{GBA_IO_INTERRUPT_MASK, GBA_IO_KEYINPUT_MASK, GBA_IO_POSTFLG_MASK, GBA_IO_VCOUNT_MASK};
+use crate::gba_io_register_bank_write_rules::{
+    GBA_IO_INTERRUPT_MASK, GBA_IO_KEYINPUT_MASK, GBA_IO_POSTFLG_MASK, GBA_IO_RCNT_MASK, GBA_IO_SERIAL_CONTROL_MASK, GBA_IO_VCOUNT_MASK,
+};
 use crate::{
     GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET,
-    GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
-    GBA_IO_REGISTER_WINDOW_BYTE_COUNT,
+    GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET,
+    GBA_IO_REGISTER_WAITCNT_OFFSET, GBA_IO_REGISTER_WINDOW_BYTE_COUNT,
 };
 
 const GBA_IO_SKIP_BIOS_VCOUNT_VALUE: u16 = 0x007E;
@@ -48,6 +50,10 @@ impl GbaIoRegisterBank {
         self.read_halfword_unchecked(GBA_IO_REGISTER_KEYINPUT_OFFSET)
     }
 
+    pub fn mode_control(&self) -> u16 {
+        self.read_halfword_unchecked(GBA_IO_REGISTER_RCNT_OFFSET)
+    }
+
     pub fn master_interrupt_enable(&self) -> u16 {
         self.read_halfword_unchecked(GBA_IO_REGISTER_IME_OFFSET)
     }
@@ -64,6 +70,10 @@ impl GbaIoRegisterBank {
         self.write_halfword_unchecked(GBA_IO_REGISTER_IF_OFFSET, requested_interrupts);
     }
 
+    pub fn serial_control(&self) -> u16 {
+        self.read_halfword_unchecked(GBA_IO_REGISTER_SIOCNT_OFFSET)
+    }
+
     pub fn mark_skipped_bios_boot(&mut self) {
         self.set_vertical_count_value(GBA_IO_SKIP_BIOS_VCOUNT_VALUE);
         self.write_byte_unchecked(GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_POSTFLG_MASK);
@@ -74,6 +84,20 @@ impl GbaIoRegisterBank {
         key_input_register_value: u16,
     ) {
         self.write_halfword_unchecked(GBA_IO_REGISTER_KEYINPUT_OFFSET, key_input_register_value & GBA_IO_KEYINPUT_MASK);
+    }
+
+    pub fn set_mode_control_register_value(
+        &mut self,
+        mode_control_register_value: u16,
+    ) {
+        self.write_halfword_unchecked(GBA_IO_REGISTER_RCNT_OFFSET, mode_control_register_value & GBA_IO_RCNT_MASK);
+    }
+
+    pub fn set_serial_control_register_value(
+        &mut self,
+        serial_control_register_value: u16,
+    ) {
+        self.write_halfword_unchecked(GBA_IO_REGISTER_SIOCNT_OFFSET, serial_control_register_value & GBA_IO_SERIAL_CONTROL_MASK);
     }
 
     pub fn set_vertical_count_value(
