@@ -1,0 +1,41 @@
+Session: 2026-03-14 09:20:48
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two recent session logs.
+- Add ARM7TDMI ARM single-data-swap support for `SWP` and `SWPB` in `emulation-arm-arm7tdmi`.
+
+Why this task was chosen:
+- The two most recent session logs had just landed adjacent ARM-state PSR-transfer, exception, and single-data-transfer seams and pointed to the next remaining ARM ISA/system gaps below any GBA-specific crate.
+- `docs/architecture/gba-porting-order.md` still keeps active work inside `emulation-arm-core`, `emulation-arm-interpreter`, and `emulation-arm-arm7tdmi`, so filling another ARM7TDMI instruction hole remained higher leverage than jumping into `emulation-gba-memory` or `emulation-gba-io`.
+- Repo state showed no existing Rust ownership for ARM-state single-data-swap instructions even though mGBA still implements them in the same ARM bring-up surface.
+- `docs/architecture/dependency-rules.md` places deterministic CPU-variant memory instruction behavior in `emulation/*`; putting `SWP` / `SWPB` beside the existing ARM7TDMI load/store seams fit that boundary without inventing any GBA-specific abstraction.
+
+Reference work:
+- Cross-checked local mGBA ARM decode and execution behavior in:
+  - `mgba/src/arm/decoder-arm.c`
+  - `mgba/src/arm/isa-arm.c`
+
+What was changed:
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_single_data_swap_opcode.rs` to decode ARM-state `SWP` / `SWPB` encodings into a Rust-native opcode surface with explicit base/source/destination registers and access width.
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_single_data_swap_execution.rs` to execute ARM7TDMI single-data swaps through the existing `Arm7tdmiMemory` seam with:
+  - ARM-state gating
+  - ARM condition-code gating with `ConditionFailed` reporting
+  - word and byte swap execution
+  - read-before-write ordering when source and destination registers are the same
+  - the current mGBA-aligned source-register assumption that `Rm == PC` uses the raw program-counter register value rather than the STR-style `PC + 4` path
+  - default ARM7TDMI unaligned word-load rotation behavior through the existing default-memory helpers
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_single_data_swap_execution_outcome.rs` for the execution result surface.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs` with internal module declarations and public re-exports only; no implementation was added to `lib.rs`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- ARM7TDMI now owns `SWP` / `SWPB` decoding and execution instead of leaving ARM single-data-swap as an uncovered ISA hole.
+- The implementation stays within the established ARM7TDMI memory-instruction seam and composes with the existing default ARM7TDMI byte/word access helpers.
+- Tests now pin the current source-operand assumption that swap stores use the raw source register value, including `PC`, to match the local mGBA reference behavior already used for this bring-up phase.
+
+Next follow-up:
+- The next likely EXECUTION task is the next remaining ARM-state opcode/trap seam below GBA-specific crates, most likely another ARMv4T miscellaneous/system ownership slice if one is still missing, otherwise the first enabling step in `emulation-common-bus` / `emulation-gba-memory` once the ARM opcode surface no longer has obvious adjacent gaps.
