@@ -1,0 +1,21 @@
+Session: 2026-03-13 18:08:09
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Take the first ready controlled-burn item in the current Phase 1 milestone.
+
+What was changed:
+- Reviewed `AGENTS.md`, `README.md`, `docs/active-queue.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Confirmed the current milestone is `Phase 1: Foundations and CPU core`.
+- Took the first matching `ready` `controlled-burn` item: remove or rewrite README language that implies finished build support while the repo is still scaffold-only.
+- Updated `README.md` to describe Dolrus as an in-progress Rust emulator project, added an explicit current-status note, and reframed the build section around workspace verification instead of implying a playable emulator build.
+- Clarified that the Dolphin and mGBA build sections are for local reference work only and do not build Dolrus itself.
+- Removed the completed `controlled-burn` item from `docs/active-queue.md` in the same change.
+
+Verification:
+- No Rust code changed, so `cargo test --workspace` from `dolrus/` was not required for this unit of work.
+- Reviewed the documentation diff to confirm the README no longer implies finished build support for the current scaffold state.
+
+Outcome:
+- The README now matches the current Phase 1 reality more closely and avoids overstating build completeness.
+- The controlled-burn queue item is complete and has been removed from the active queue.

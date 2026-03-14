@@ -9,8 +9,7 @@ This is the single source of truth for what autonomous agents should work on nex
 ## Queue
 
 - `ready` `code-cleanup` Keep the new Rust scaffold small and focused; do not add placeholder crates with no near-term purpose.
-- `ready` `controlled-burn` Remove or rewrite README language that implies finished build support where the repo is still scaffold-only.
-- `blocked` `execute` Add the next explicit Phase 1 execute task; after the crate skeleton, dependency rules, and workspace-boundary ADR, there is still no ready subsystem seam to port without inventing architecture. Do not start Phase 1 execute work again until this queue item is replaced by a concrete ready task.
+- `blocked` `execute` Add the next explicit Phase 1 execute task; after the crate skeleton, dependency rules, and workspace-boundary ADR, there is still no ready subsystem seam to port without inventing architecture. Execution-runbook agents should stop after logging this blocker until this item is replaced by a concrete ready task.
 
 ## Queue maintenance rules
 

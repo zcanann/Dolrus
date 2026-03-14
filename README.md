@@ -1,5 +1,7 @@
 # Dolrus
-Dolrus is a GameCube/Wii emulator written entirely in Rust for maximum performance, safety, and stability, with first-class support for GBAs, TASing, Wiimotes, robust save states etc.
+Dolrus is a Rust emulator project targeting GameCube, Wii, and tightly integrated GBA support, with automation-first goals around TASing, save states, and embeddable library APIs.
+
+Current status: the repository is still in early scaffold and architecture bring-up. The README sections below describe the intended direction, not features that are already complete today.
 
 ## Aims and Ambitions
 
@@ -41,26 +43,28 @@ However, avoiding this altogether would substantially cut down on code complexit
 
 ## Building
 
-### Building Dolrus
-Build dolrus with:
+At the current Phase 1 milestone, the Rust workspace is scaffold-only. The documented Rust verification target confirms the workspace layout and foundational crates, not a playable emulator.
+
+### Verifying the Rust workspace
+Validate the current Rust workspace with:
 
 ```text
 cd dolrus
 cargo test --workspace
 ```
 
-This currently validates the workspace scaffold and foundational crates. It is the canonical verification command for agent work until a more specific target is documented.
+This is the canonical verification command for agent work until the project grows a more specific target.
 
-### Building local Dolphin (gitignored)
-Dolphin should already be built. But, if a rebuild is needed, this can be done with:
+### Rebuilding local Dolphin for reference work (gitignored)
+Use this only for local reference comparisons against Dolphin. It does not build Dolrus itself.
 
 cmake -S . -B Build\vs2022-x64-rel -G "Visual Studio 17 2022" -A x64 -DMZ_FETCH_LIBS=OFF -DMZ_BZIP2=OFF -DMZ_LZMA=OFF -DMZ_ZSTD=OFF
 cmake --build Build\vs2022-x64-rel --config Release -- /m
 
-Testing should be done on Binary\x64\Release\DolphinNoGUI.exe
+Reference testing should use `Binary\x64\Release\DolphinNoGUI.exe`.
 
-### Building local mgba (gitignored)
-mgba should already be built. If a rebuild is needed, this can be done with:
+### Rebuilding local mGBA for reference work (gitignored)
+Use this only for local reference comparisons against mGBA. It does not build Dolrus itself.
 
 Prerequisite: install Visual Studio 2022 Build Tools (or Visual Studio 2022) with the C++ toolchain.
 
