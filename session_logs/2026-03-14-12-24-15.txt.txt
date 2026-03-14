@@ -1,0 +1,61 @@
+Session: 2026-03-14 12:24:15
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the first `emulation-gba-ppu` timing/status slice, plus the missing `DISPSTAT` MMIO support in `emulation-gba-io`.
+
+Why this task was chosen:
+- The obvious follow-up from the previous audio session was a Direct Sound DMA refill bridge, but repo state showed that path is still blocked by missing MMIO/device dispatch for FIFO destination writes: DMA can target FIFO addresses, but the current memory/MMIO path has no way to push those writes into `GbaAudioController`'s internal FIFO queue.
+- Forcing that bridge now would have meant inventing cross-crate wiring in `emulation-gba-dma`, `emulation-gba-memory`, or `emulation-gba-io` that does not fit the current architecture docs.
+- `docs/architecture/gba-porting-order.md` places `emulation-gba-ppu` immediately after audio, and a first PPU timing/status slice is an enabling task rather than a dead-end feature: later machine/board work needs scanline timing, `VCOUNT`/`DISPSTAT` ownership, HBlank/VBlank IRQ edges, and HBlank/VBlank event production before it can wire DMA triggers or frame production cleanly.
+
+What was changed:
+- Added a new crate at `dolrus/source/emulation/gba/emulation-gba-ppu`.
+- Updated `dolrus/Cargo.toml` and `dolrus/Cargo.lock` so the new PPU crate is part of the workspace.
+- Added the first typed PPU status/control seam:
+  - `GbaPpuDisplayStatus` decodes `DISPSTAT` status bits, IRQ-enable bits, and `VCOUNT` compare target.
+  - `GbaPpuStepOutcome` records the timing edges that higher-level composition will care about first: HBlank starts, VBlank entry/exit, `VCOUNT` match, and frame start.
+- Added `GbaPpuController` as the crate-level timing seam:
+  - models alternating HDraw/HBlank phases using the mGBA reference timing constants,
+  - advances `VCOUNT` through all 228 scanlines,
+  - updates `DISPSTAT` HBlank/VBlank/VCounter status bits as scanline timing advances,
+  - raises HBlank, VBlank, and VCounter IRQ requests through `emulation-gba-interrupts`,
+  - handles `DISPSTAT` CPU writes in a PPU-aware way so immediate VCounter IRQ edge behavior matches the current scanline state.
+- Extended `emulation-gba-io` with the missing `DISPSTAT` surface:
+  - added `GBA_IO_REGISTER_DISPSTAT_OFFSET`,
+  - added `display_status()` and `set_display_status_value()` helpers on `GbaIoRegisterBank`,
+  - added MMIO write masking that preserves read-only status bits while accepting writable IRQ-enable and `VCOUNT` compare bits.
+- Added focused tests covering:
+  - `DISPSTAT` masking and status-bit preservation in `emulation-gba-io`,
+  - HBlank entry after one visible HDraw interval,
+  - scanline advance into a VCounter match,
+  - VBlank entry on scanline 160 and exit on scanline 227,
+  - frame-start detection on wrap back to scanline 0,
+  - immediate VCounter IRQ behavior when writing `DISPSTAT` on a matching scanline.
+
+Reference basis:
+- Used local mGBA sources as the behavior reference:
+  - `mgba/src/gba/video.c`
+  - `mgba/include/mgba/internal/gba/video.h`
+  - `mgba/src/gba/io.c`
+- I kept the resulting Rust APIs aligned with Dolrus crate boundaries instead of mirroring mGBA file layout.
+
+Deliberate scope limit:
+- I did not add rendering, VRAM/OAM/PRAM ownership, background/object register decoding, scanline drawing, or a renderer hook. This session is timing/status only.
+- I did not wire HBlank/VBlank outcomes into DMA yet; that belongs in later board/machine composition once those crates exist and can legitimately coordinate multiple hardware blocks.
+- I did not attempt the audio FIFO DMA bridge because the current memory/MMIO architecture still lacks the correct seam for FIFO destination writes to reach `emulation-gba-audio`.
+- I kept the pre-existing uncommitted cleanup changes from the prior CONTROLLED BURN session. They remained coherent with this work and the full workspace still passed verification with them included.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a dedicated `emulation-gba-ppu` crate instead of leaving video timing implicit in raw IO bytes.
+- `DISPSTAT` and `VCOUNT` now have a real owner and tested behavior, which gives later machine/board work a clean place to source video IRQ edges and scanline timing.
+- The repo is in a better position for the next enabling step: wiring PPU timing outcomes into later DMA/machine composition, or expanding the PPU crate into more video register/control behavior without stuffing timing logic into unrelated crates.
+
+Next follow-up:
+- The next likely EXECUTION task is a second `emulation-gba-ppu` slice or an early machine/board composition seam that consumes `GbaPpuStepOutcome` to trigger HBlank/VBlank DMA timing without inventing ad hoc cross-crate callbacks.
+- Separately, the Direct Sound DMA refill bridge should stay deferred until MMIO/device dispatch can route FIFO destination writes into `emulation-gba-audio` through an architecture-appropriate seam.

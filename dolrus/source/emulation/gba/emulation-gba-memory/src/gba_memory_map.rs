@@ -34,7 +34,6 @@ pub struct GbaMemoryMap {
     mapped_bus: MappedBus<GbaMemoryDevice>,
     firmware_handle: BusDeviceHandle,
     cartridge_handle: BusDeviceHandle,
-    io_register_bank_handle: BusDeviceHandle,
 }
 
 impl GbaMemoryMap {
@@ -87,36 +86,7 @@ impl GbaMemoryMap {
             mapped_bus,
             firmware_handle,
             cartridge_handle,
-            io_register_bank_handle,
         })
-    }
-
-    pub fn firmware(&self) -> Result<&GbaFirmware, DolrusError> {
-        self.mapped_bus
-            .device(self.firmware_handle)
-            .and_then(GbaMemoryDevice::as_firmware)
-            .ok_or_else(|| DolrusError::new("gba firmware handle is missing from the GBA memory map"))
-    }
-
-    pub fn cartridge(&self) -> Result<&GbaCartridge, DolrusError> {
-        self.mapped_bus
-            .device(self.cartridge_handle)
-            .and_then(GbaMemoryDevice::as_cartridge)
-            .ok_or_else(|| DolrusError::new("gba cartridge handle is missing from the GBA memory map"))
-    }
-
-    pub fn io_register_bank(&self) -> Result<&GbaIoRegisterBank, DolrusError> {
-        self.mapped_bus
-            .device(self.io_register_bank_handle)
-            .and_then(GbaMemoryDevice::as_io_register_bank)
-            .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))
-    }
-
-    pub fn io_register_bank_mut(&mut self) -> Result<&mut GbaIoRegisterBank, DolrusError> {
-        self.mapped_bus
-            .device_mut(self.io_register_bank_handle)
-            .and_then(GbaMemoryDevice::as_io_register_bank_mut)
-            .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))
     }
 
     pub fn load_bios_bytes(
@@ -263,11 +233,11 @@ fn offset_address(
 
 #[cfg(test)]
 mod tests {
-    use emulation_gba_io::{GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET};
+    use emulation_gba_io::{GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET};
 
     use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
     use emulation_gba_cartridge::GbaCartridgeHeader;
-    use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM, GbaFirmwareImageKind};
+    use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM};
 
     use super::GbaMemoryMap;
 
@@ -280,8 +250,6 @@ mod tests {
         memory_map.load_bios_bytes(&bios_bytes).unwrap();
 
         assert_eq!(memory_map.read_u8(0x0000_0002).unwrap(), 0xAE);
-        assert!(memory_map.firmware().unwrap().bios_loaded());
-        assert_eq!(memory_map.firmware().unwrap().bios_image_kind(), Some(GbaFirmwareImageKind::OfficialGbaBios));
 
         let write_error = memory_map.write_u8(0x0000_0000, 0xAA).unwrap_err();
 
@@ -359,21 +327,6 @@ mod tests {
     }
 
     #[test]
-    fn exposes_mmio_register_side_effects_through_memory_backed_byte_stores() {
-        let mut memory_map = GbaMemoryMap::new().unwrap();
-        memory_map
-            .io_register_bank_mut()
-            .unwrap()
-            .request_interrupts(0x03FF);
-
-        memory_map
-            .store(0x0400_0000 + u32::from(GBA_IO_REGISTER_IF_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword, 0x00F0)
-            .unwrap();
-
-        assert_eq!(memory_map.io_register_bank().unwrap().interrupt_request(), 0x030F);
-    }
-
-    #[test]
     fn preserves_read_only_mmio_registers_when_accessed_through_the_memory_map() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
 
@@ -385,7 +338,12 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(memory_map.io_register_bank().unwrap().key_input(), 0x03FF);
+        assert_eq!(
+            memory_map
+                .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x03FF
+        );
     }
 
     #[test]
@@ -402,15 +360,6 @@ mod tests {
         assert_eq!(memory_map.read_u8(0x0800_0001).unwrap(), 0x33);
         assert_eq!(memory_map.read_u8(0x0A00_1234).unwrap(), 0xAB);
         assert_eq!(memory_map.read_u8(0x0C00_1234).unwrap(), 0xAB);
-        assert_eq!(
-            memory_map
-                .cartridge()
-                .unwrap()
-                .header()
-                .unwrap()
-                .game_code_text(),
-            "ABCE"
-        );
     }
 
     #[test]

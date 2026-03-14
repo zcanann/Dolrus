@@ -1,0 +1,49 @@
+Session: 2026-03-14 12:08:51
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete removal task from repo state, the README goals, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Remove recent GBA test-only inspection APIs that were overexposing private device state and pinning future machine/board integration to the wrong seams.
+
+Why this task was chosen:
+- The most recent sessions added new GBA audio, firmware, and earlier DMA/memory seams. Reviewing those touched areas showed that several crates now exposed private FIFO, DMA latch, and subdevice accessors only so their own tests could peek through implementation details.
+- That extra surface area directly conflicts with the repo’s architecture direction: deterministic emulation crates should expose behavior seams, not convenience hooks into device-private state that later higher-layer code could start depending on accidentally.
+- This was a better CONTROLLED BURN candidate than deleting whole crates or behaviors because it removes architecture-hostile coupling now, before later GBA machine/board work grows around it.
+
+What was changed:
+- Narrowed `emulation-gba-audio` to its behavior-facing seam:
+  - Removed the public `direct_sound_channel()` inspection hook from `GbaAudioController`.
+  - Removed unused Direct Sound channel inspection getters (`fifo_read_index`, `fifo_write_index`, `internal_sample_word`) outright.
+  - Made Direct Sound channel/sample internals crate-private instead of part of the public crate surface.
+  - Stopped publicly re-exporting internal Direct Sound channel types and constants from the crate root.
+- Reworked audio tests to assert observable behavior instead of private queue internals:
+  - reset behavior now proves the FIFOs were cleared by checking post-reset sampled output,
+  - disabled-master-audio behavior now proves the FIFO stayed intact by enabling audio later and observing the queued sample drain,
+  - continued timer stepping now proves byte-order/latch progression without checking internal counters.
+- Narrowed `emulation-gba-dma` to its real public behavior:
+  - Removed public getters for latched DMA source/destination/transfer-count state that were only used by tests.
+  - Stopped publicly re-exporting the internal DMA channel-count constant.
+  - Updated DMA tests to rely on returned values, register contents, and copied memory instead of controller-private bookkeeping.
+- Burned down redundant internal reach-through in `emulation-gba-memory`:
+  - Removed unused test-only accessors from `GbaMemoryMap` for firmware/cartridge/MMIO subdevices.
+  - Removed the now-unneeded `io_register_bank_handle` field.
+  - Removed the corresponding unused `GbaMemoryDevice` helper accessors.
+  - Simplified memory-map tests to assert routing through public memory behavior instead of drilling into subdevices.
+  - Deleted one redundant memory-map IF side-effect test that existed only to justify a private MMIO escape hatch already covered in `emulation-gba-io`.
+
+Deliberate scope limit:
+- I did not remove public behavior seams that look likely to matter for upcoming machine/board integration, such as DMA stepping outcomes or audio timer-step outcomes.
+- I did not add an ADR because this is not a new architectural decision; it is cleanup to better match the existing dependency and placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The recent GBA crates now expose less implementation detail and are less likely to accrete higher-layer dependencies on private FIFO or DMA bookkeeping.
+- The changed area is smaller and cleaner: 195 lines deleted, 58 added.
+- The first pass briefly introduced dead-code warnings in `emulation-gba-memory`; I followed up in the same session by deleting the leftover test-only accessors so the final workspace is warning-free again under `cargo test --workspace`.
+
+Next follow-up:
+- The next likely CONTROLLED BURN task is another pass over recent GBA crates for crate-root re-exports or test helpers that still expose more than the current architecture needs, especially in serial/input/timer seams.
+- If the repo switches back to EXECUTION work next, the architecture is now a little safer for wiring later GBA machine/board composition without inheriting these internal escape hatches.

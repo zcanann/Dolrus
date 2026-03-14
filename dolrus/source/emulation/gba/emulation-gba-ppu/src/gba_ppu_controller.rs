@@ -1,0 +1,166 @@
+use common_errors::DolrusError;
+use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
+use emulation_gba_io::{GBA_IO_REGISTER_DISPSTAT_OFFSET, GbaIoRegisterBank};
+
+use crate::{GbaPpuDisplayStatus, GbaPpuStepOutcome};
+
+const GBA_PPU_HDRAW_CYCLE_COUNT: u32 = 1008;
+const GBA_PPU_HBLANK_CYCLE_COUNT: u32 = 224;
+const GBA_PPU_VISIBLE_SCANLINE_COUNT: u16 = 160;
+const GBA_PPU_TOTAL_SCANLINE_COUNT: u16 = 228;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum GbaPpuHorizontalPhase {
+    HBlank,
+    HDraw,
+}
+
+impl GbaPpuHorizontalPhase {
+    const fn cycle_count(self) -> u32 {
+        match self {
+            Self::HBlank => GBA_PPU_HBLANK_CYCLE_COUNT,
+            Self::HDraw => GBA_PPU_HDRAW_CYCLE_COUNT,
+        }
+    }
+
+    const fn next(self) -> Self {
+        match self {
+            Self::HBlank => Self::HDraw,
+            Self::HDraw => Self::HBlank,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GbaPpuController {
+    remaining_phase_cycle_count: u32,
+    phase: GbaPpuHorizontalPhase,
+}
+
+impl Default for GbaPpuController {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl GbaPpuController {
+    pub fn new() -> Self {
+        Self {
+            remaining_phase_cycle_count: GbaPpuHorizontalPhase::HDraw.cycle_count(),
+            phase: GbaPpuHorizontalPhase::HDraw,
+        }
+    }
+
+    pub fn read_display_status(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaPpuDisplayStatus, DolrusError> {
+        let raw_display_status = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_DISPSTAT_OFFSET))?;
+        Ok(GbaPpuDisplayStatus::new(raw_display_status))
+    }
+
+    pub fn step(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        mut elapsed_cycles: u32,
+    ) -> Result<GbaPpuStepOutcome, DolrusError> {
+        let mut step_outcome = GbaPpuStepOutcome::default();
+
+        while elapsed_cycles != 0 {
+            let consumed_cycle_count = elapsed_cycles.min(self.remaining_phase_cycle_count);
+            self.remaining_phase_cycle_count -= consumed_cycle_count;
+            elapsed_cycles -= consumed_cycle_count;
+
+            if self.remaining_phase_cycle_count != 0 {
+                continue;
+            }
+
+            match self.phase {
+                GbaPpuHorizontalPhase::HBlank => self.enter_hdraw(register_bank, &mut step_outcome)?,
+                GbaPpuHorizontalPhase::HDraw => self.enter_hblank(register_bank, &mut step_outcome)?,
+            }
+
+            self.phase = self.phase.next();
+            self.remaining_phase_cycle_count = self.phase.cycle_count();
+        }
+
+        Ok(step_outcome)
+    }
+
+    pub fn write_display_status(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        display_status_value: u16,
+    ) -> Result<GbaPpuDisplayStatus, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_DISPSTAT_OFFSET), display_status_value)?;
+
+        let previous_display_status = self.read_display_status(register_bank)?;
+        let display_status = self.apply_current_vcounter_match(register_bank, previous_display_status);
+        if display_status.vcounter_irq_enabled() && !previous_display_status.vcounter_matched() && display_status.vcounter_matched() {
+            request_interrupt(register_bank, GbaInterruptKind::VCounter);
+        }
+
+        register_bank.set_display_status_value(display_status.raw_value());
+        Ok(display_status)
+    }
+
+    fn apply_current_vcounter_match(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        display_status: GbaPpuDisplayStatus,
+    ) -> GbaPpuDisplayStatus {
+        display_status.with_vcounter_matched(register_bank.vertical_count() == display_status.vcount_setting())
+    }
+
+    fn enter_hblank(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        step_outcome: &mut GbaPpuStepOutcome,
+    ) -> Result<(), DolrusError> {
+        let display_status = self.read_display_status(register_bank)?.with_in_hblank(true);
+        register_bank.set_display_status_value(display_status.raw_value());
+        step_outcome.record_hblank_start();
+
+        if register_bank.vertical_count() < GBA_PPU_VISIBLE_SCANLINE_COUNT && display_status.hblank_irq_enabled() {
+            request_interrupt(register_bank, GbaInterruptKind::HBlank);
+        }
+
+        Ok(())
+    }
+
+    fn enter_hdraw(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        step_outcome: &mut GbaPpuStepOutcome,
+    ) -> Result<(), DolrusError> {
+        let next_vertical_count = (register_bank.vertical_count() + 1) % GBA_PPU_TOTAL_SCANLINE_COUNT;
+        register_bank.set_vertical_count_value(next_vertical_count);
+
+        let mut display_status = self.read_display_status(register_bank)?.with_in_hblank(false);
+        let vcounter_previously_matched = display_status.vcounter_matched();
+        display_status = self.apply_current_vcounter_match(register_bank, display_status);
+
+        if display_status.vcounter_matched() && !vcounter_previously_matched {
+            step_outcome.record_vcounter_match();
+            if display_status.vcounter_irq_enabled() {
+                request_interrupt(register_bank, GbaInterruptKind::VCounter);
+            }
+        }
+
+        if next_vertical_count == GBA_PPU_VISIBLE_SCANLINE_COUNT {
+            display_status = display_status.with_in_vblank(true);
+            step_outcome.record_vblank_entry();
+            if display_status.vblank_irq_enabled() {
+                request_interrupt(register_bank, GbaInterruptKind::VBlank);
+            }
+        } else if next_vertical_count == GBA_PPU_TOTAL_SCANLINE_COUNT - 1 {
+            display_status = display_status.with_in_vblank(false);
+            step_outcome.record_vblank_exit();
+        } else if next_vertical_count == 0 {
+            step_outcome.record_frame_start();
+        }
+
+        register_bank.set_display_status_value(display_status.raw_value());
+        Ok(())
+    }
+}

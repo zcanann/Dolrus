@@ -15,7 +15,7 @@ pub enum GbaMemoryDevice {
 }
 
 impl GbaMemoryDevice {
-    pub fn as_cartridge(&self) -> Option<&GbaCartridge> {
+    pub(crate) fn as_cartridge_mut(&mut self) -> Option<&mut GbaCartridge> {
         match self {
             Self::Firmware(_) | Self::IoRegisterBank(_) => None,
             Self::Cartridge(cartridge) => Some(cartridge),
@@ -23,41 +23,10 @@ impl GbaMemoryDevice {
         }
     }
 
-    pub fn as_cartridge_mut(&mut self) -> Option<&mut GbaCartridge> {
-        match self {
-            Self::Firmware(_) | Self::IoRegisterBank(_) => None,
-            Self::Cartridge(cartridge) => Some(cartridge),
-            Self::MemoryRegion(_) => None,
-        }
-    }
-
-    pub fn as_firmware(&self) -> Option<&GbaFirmware> {
+    pub(crate) fn as_firmware_mut(&mut self) -> Option<&mut GbaFirmware> {
         match self {
             Self::Firmware(firmware) => Some(firmware),
             Self::IoRegisterBank(_) | Self::Cartridge(_) | Self::MemoryRegion(_) => None,
-        }
-    }
-
-    pub fn as_firmware_mut(&mut self) -> Option<&mut GbaFirmware> {
-        match self {
-            Self::Firmware(firmware) => Some(firmware),
-            Self::IoRegisterBank(_) | Self::Cartridge(_) | Self::MemoryRegion(_) => None,
-        }
-    }
-
-    pub fn as_io_register_bank(&self) -> Option<&GbaIoRegisterBank> {
-        match self {
-            Self::Firmware(_) | Self::Cartridge(_) => None,
-            Self::IoRegisterBank(io_register_bank) => Some(io_register_bank),
-            Self::MemoryRegion(_) => None,
-        }
-    }
-
-    pub fn as_io_register_bank_mut(&mut self) -> Option<&mut GbaIoRegisterBank> {
-        match self {
-            Self::Firmware(_) | Self::Cartridge(_) => None,
-            Self::IoRegisterBank(io_register_bank) => Some(io_register_bank),
-            Self::MemoryRegion(_) => None,
         }
     }
 }

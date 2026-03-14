@@ -28,13 +28,6 @@ impl GbaAudioController {
         }
     }
 
-    pub fn direct_sound_channel(
-        &self,
-        channel_id: GbaAudioDirectSoundChannelId,
-    ) -> &GbaAudioDirectSoundChannel {
-        &self.direct_sound_channels[channel_id.index()]
-    }
-
     pub fn read_bias_control(
         &self,
         register_bank: &GbaIoRegisterBank,

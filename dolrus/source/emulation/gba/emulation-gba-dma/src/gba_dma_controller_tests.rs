@@ -21,8 +21,6 @@ fn masks_dma_source_and_destination_addresses_by_channel() {
 
     assert_eq!(dma0_source_address, 0x00FF_FFFE);
     assert_eq!(dma3_destination_address, 0x0FFF_FFFE);
-    assert_eq!(controller.source_address(GbaDmaChannelId::Dma0), 0x00FF_FFFE);
-    assert_eq!(controller.destination_address(GbaDmaChannelId::Dma3), 0x0FFF_FFFE);
     assert_eq!(
         read_word(&register_bank, GBA_IO_REGISTER_DMA0SAD_LO_OFFSET, GBA_IO_REGISTER_DMA0SAD_HI_OFFSET),
         0x00FF_FFFE
@@ -47,8 +45,6 @@ fn expands_zero_transfer_counts_to_channel_defaults() {
 
     assert_eq!(dma0_transfer_unit_count, 0x4000);
     assert_eq!(dma3_transfer_unit_count, 0x1_0000);
-    assert_eq!(controller.transfer_unit_count(GbaDmaChannelId::Dma0), 0x4000);
-    assert_eq!(controller.transfer_unit_count(GbaDmaChannelId::Dma3), 0x1_0000);
 }
 
 #[test]
@@ -155,8 +151,6 @@ fn repeated_hblank_dma_reloads_the_destination_between_triggers() {
             .unwrap(),
         0x2222
     );
-    assert_eq!(controller.active_source_address(GbaDmaChannelId::Dma1), 0x0200_0004);
-    assert_eq!(controller.active_destination_address(GbaDmaChannelId::Dma1), 0x0300_0000);
     assert_eq!(
         register_bank
             .read_halfword(u32::from(GBA_IO_REGISTER_DMA1CNT_HI_OFFSET))

@@ -53,32 +53,11 @@ impl GbaDmaController {
         Self::default()
     }
 
-    pub fn active_destination_address(
-        &self,
-        channel_id: GbaDmaChannelId,
-    ) -> u32 {
-        self.channels[channel_id.index()].active_destination_address
-    }
-
-    pub fn active_source_address(
-        &self,
-        channel_id: GbaDmaChannelId,
-    ) -> u32 {
-        self.channels[channel_id.index()].active_source_address
-    }
-
-    pub fn active_transfer_unit_count(
+    fn active_transfer_unit_count(
         &self,
         channel_id: GbaDmaChannelId,
     ) -> u32 {
         self.channels[channel_id.index()].active_remaining_transfer_unit_count
-    }
-
-    pub fn destination_address(
-        &self,
-        channel_id: GbaDmaChannelId,
-    ) -> u32 {
-        self.channels[channel_id.index()].destination_address
     }
 
     pub fn pending_channel(&self) -> Option<GbaDmaChannelId> {
@@ -154,20 +133,6 @@ impl GbaDmaController {
             remaining_transfer_unit_count,
             completed_channel_transfer,
         )))
-    }
-
-    pub fn source_address(
-        &self,
-        channel_id: GbaDmaChannelId,
-    ) -> u32 {
-        self.channels[channel_id.index()].source_address
-    }
-
-    pub fn transfer_unit_count(
-        &self,
-        channel_id: GbaDmaChannelId,
-    ) -> u32 {
-        self.channels[channel_id.index()].transfer_unit_count
     }
 
     pub fn write_control(

@@ -27,6 +27,7 @@ fn parses_direct_sound_control_enable_and_bias_bits() {
 fn resets_direct_sound_fifo_queues_from_write_only_soundcnt_hi_bits() {
     let mut audio_controller = GbaAudioController::new();
     let mut register_bank = GbaIoRegisterBank::new();
+    let mut timer_controller = GbaTimerController::new();
 
     audio_controller
         .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0403_0201)
@@ -38,6 +39,20 @@ fn resets_direct_sound_fifo_queues_from_write_only_soundcnt_hi_bits() {
     let stored_control = audio_controller
         .write_direct_sound_control(&mut register_bank, 0x8800)
         .unwrap();
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    timer_controller.write_reload(GbaTimerId::Timer0, 0xFFFF);
+    timer_controller
+        .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+
+    let timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
+    let audio_step_outcome = audio_controller
+        .sample_timer_overflows(&register_bank, &timer_step_outcome)
+        .unwrap();
+    let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
+    let channel_b_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelB);
 
     assert_eq!(
         register_bank
@@ -46,18 +61,8 @@ fn resets_direct_sound_fifo_queues_from_write_only_soundcnt_hi_bits() {
         0x0000
     );
     assert_eq!(stored_control.raw_value(), 0x0000);
-    assert_eq!(
-        audio_controller
-            .direct_sound_channel(GbaAudioDirectSoundChannelId::ChannelA)
-            .queued_word_count(),
-        0
-    );
-    assert_eq!(
-        audio_controller
-            .direct_sound_channel(GbaAudioDirectSoundChannelId::ChannelB)
-            .queued_word_count(),
-        0
-    );
+    assert_eq!(channel_a_summary.last_output_sample(), 0);
+    assert_eq!(channel_b_summary.last_output_sample(), 0);
 }
 
 #[test]
@@ -91,25 +96,20 @@ fn samples_channel_a_from_timer_zero_and_requests_dma_refill_once_the_fifo_drops
     let audio_step_outcome = audio_controller
         .sample_timer_overflows(&register_bank, &timer_step_outcome)
         .unwrap();
+    let continued_timer_step_outcome = timer_controller.step(&mut register_bank, 2).unwrap();
+    let continued_audio_step_outcome = audio_controller
+        .sample_timer_overflows(&register_bank, &continued_timer_step_outcome)
+        .unwrap();
 
     let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
+    let continued_channel_a_summary = continued_audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
 
     assert_eq!(channel_a_summary.sample_count(), 2);
     assert_eq!(channel_a_summary.last_output_sample(), 2);
     assert!(channel_a_summary.dma_refill_requested());
     assert!(audio_step_outcome.any_dma_refill_requested());
-    assert_eq!(
-        audio_controller
-            .direct_sound_channel(GbaAudioDirectSoundChannelId::ChannelA)
-            .queued_word_count(),
-        3
-    );
-    assert_eq!(
-        audio_controller
-            .direct_sound_channel(GbaAudioDirectSoundChannelId::ChannelA)
-            .internal_remaining_sample_byte_count(),
-        2
-    );
+    assert_eq!(continued_channel_a_summary.sample_count(), 1);
+    assert_eq!(continued_channel_a_summary.last_output_sample(), 3);
 }
 
 #[test]
@@ -164,6 +164,13 @@ fn leaves_direct_sound_state_idle_while_master_audio_is_disabled() {
     let audio_step_outcome = audio_controller
         .sample_timer_overflows(&register_bank, &timer_step_outcome)
         .unwrap();
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    let enabled_timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
+    let enabled_audio_step_outcome = audio_controller
+        .sample_timer_overflows(&register_bank, &enabled_timer_step_outcome)
+        .unwrap();
 
     assert_eq!(
         audio_step_outcome
@@ -172,9 +179,9 @@ fn leaves_direct_sound_state_idle_while_master_audio_is_disabled() {
         0
     );
     assert_eq!(
-        audio_controller
-            .direct_sound_channel(GbaAudioDirectSoundChannelId::ChannelA)
-            .queued_word_count(),
+        enabled_audio_step_outcome
+            .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA)
+            .last_output_sample(),
         1
     );
 }

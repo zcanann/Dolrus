@@ -1,0 +1,106 @@
+use emulation_gba_interrupts::GbaInterruptKind;
+use emulation_gba_io::{GBA_IO_REGISTER_IF_OFFSET, GbaIoRegisterBank};
+
+use crate::{GbaPpuController, GbaPpuDisplayStatus};
+
+const GBA_PPU_SCANLINE_CYCLE_COUNT: u32 = 1232;
+
+#[test]
+fn enters_hblank_after_one_visible_hdraw_interval() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    ppu_controller
+        .write_display_status(&mut register_bank, 0x0010)
+        .unwrap();
+
+    let step_outcome = ppu_controller.step(&mut register_bank, 1008).unwrap();
+    let display_status = ppu_controller.read_display_status(&register_bank).unwrap();
+
+    assert_eq!(step_outcome.hblank_start_count(), 1);
+    assert!(display_status.in_hblank());
+    assert!(!display_status.in_vblank());
+    assert_eq!(register_bank.vertical_count(), 0);
+    assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::HBlank.bit_mask());
+}
+
+#[test]
+fn advances_to_the_next_scanline_and_matches_vcounter_on_hdraw_entry() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    ppu_controller
+        .write_display_status(&mut register_bank, 0x0120)
+        .unwrap();
+    ppu_controller.step(&mut register_bank, 1008).unwrap();
+
+    let step_outcome = ppu_controller.step(&mut register_bank, 224).unwrap();
+    let display_status = ppu_controller.read_display_status(&register_bank).unwrap();
+
+    assert_eq!(register_bank.vertical_count(), 1);
+    assert_eq!(step_outcome.vcounter_match_count(), 1);
+    assert!(!display_status.in_hblank());
+    assert!(display_status.vcounter_matched());
+    assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::VCounter.bit_mask());
+}
+
+#[test]
+fn enters_and_exits_vblank_at_the_expected_scanlines() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    ppu_controller
+        .write_display_status(&mut register_bank, 0x0008)
+        .unwrap();
+
+    let vblank_entry_outcome = ppu_controller
+        .step(&mut register_bank, GBA_PPU_SCANLINE_CYCLE_COUNT * 160)
+        .unwrap();
+    let vblank_entry_status = ppu_controller.read_display_status(&register_bank).unwrap();
+
+    assert_eq!(register_bank.vertical_count(), 160);
+    assert_eq!(vblank_entry_outcome.vblank_entry_count(), 1);
+    assert!(vblank_entry_status.in_vblank());
+    assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::VBlank.bit_mask());
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::VBlank.bit_mask())
+        .unwrap();
+
+    let vblank_exit_outcome = ppu_controller
+        .step(&mut register_bank, GBA_PPU_SCANLINE_CYCLE_COUNT * 67)
+        .unwrap();
+    let vblank_exit_status = ppu_controller.read_display_status(&register_bank).unwrap();
+
+    assert_eq!(register_bank.vertical_count(), 227);
+    assert_eq!(vblank_exit_outcome.vblank_exit_count(), 1);
+    assert!(!vblank_exit_status.in_vblank());
+}
+
+#[test]
+fn records_frame_start_when_the_scanline_counter_wraps() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let step_outcome = ppu_controller
+        .step(&mut register_bank, GBA_PPU_SCANLINE_CYCLE_COUNT * 228)
+        .unwrap();
+
+    assert_eq!(register_bank.vertical_count(), 0);
+    assert_eq!(step_outcome.frame_start_count(), 1);
+}
+
+#[test]
+fn writing_dispstat_preserves_status_bits_and_raises_immediate_vcounter_irq_on_match() {
+    let ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    register_bank.set_vertical_count_value(7);
+    register_bank.set_display_status_value(0x0003);
+
+    let display_status = ppu_controller
+        .write_display_status(&mut register_bank, 0x0720)
+        .unwrap();
+
+    assert_eq!(display_status, GbaPpuDisplayStatus::new(0x0727));
+    assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::VCounter.bit_mask());
+}

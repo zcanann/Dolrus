@@ -1,8 +1,8 @@
-pub const GBA_AUDIO_DIRECT_SOUND_FIFO_WORD_CAPACITY: usize = 8;
+const GBA_AUDIO_DIRECT_SOUND_FIFO_WORD_CAPACITY: usize = 8;
 const GBA_AUDIO_DIRECT_SOUND_SAMPLES_PER_FIFO_WORD: u8 = 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct GbaAudioDirectSoundSampleOutcome {
+pub(crate) struct GbaAudioDirectSoundSampleOutcome {
     dma_refill_requested: bool,
     output_sample: i8,
 }
@@ -18,7 +18,7 @@ impl GbaAudioDirectSoundSampleOutcome {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GbaAudioDirectSoundChannel {
+pub(crate) struct GbaAudioDirectSoundChannel {
     fifo_words: [u32; GBA_AUDIO_DIRECT_SOUND_FIFO_WORD_CAPACITY],
     fifo_read_index: usize,
     fifo_write_index: usize,
@@ -33,7 +33,7 @@ impl Default for GbaAudioDirectSoundChannel {
 }
 
 impl GbaAudioDirectSoundChannel {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             fifo_words: [0; GBA_AUDIO_DIRECT_SOUND_FIFO_WORD_CAPACITY],
             fifo_read_index: 0,
@@ -43,7 +43,7 @@ impl GbaAudioDirectSoundChannel {
         }
     }
 
-    pub fn consume_sample_byte(&mut self) -> GbaAudioDirectSoundSampleOutcome {
+    pub(crate) fn consume_sample_byte(&mut self) -> GbaAudioDirectSoundSampleOutcome {
         let queued_word_count = self.queued_word_count();
         let dma_refill_requested = GBA_AUDIO_DIRECT_SOUND_FIFO_WORD_CAPACITY - queued_word_count > 4;
 
@@ -65,23 +65,7 @@ impl GbaAudioDirectSoundChannel {
         }
     }
 
-    pub fn fifo_read_index(&self) -> usize {
-        self.fifo_read_index
-    }
-
-    pub fn fifo_write_index(&self) -> usize {
-        self.fifo_write_index
-    }
-
-    pub fn internal_remaining_sample_byte_count(&self) -> u8 {
-        self.internal_remaining_sample_byte_count
-    }
-
-    pub fn internal_sample_word(&self) -> u32 {
-        self.internal_sample_word
-    }
-
-    pub fn queued_word_count(&self) -> usize {
+    fn queued_word_count(&self) -> usize {
         if self.fifo_write_index >= self.fifo_read_index {
             self.fifo_write_index - self.fifo_read_index
         } else {
@@ -89,12 +73,12 @@ impl GbaAudioDirectSoundChannel {
         }
     }
 
-    pub fn reset_queue(&mut self) {
+    pub(crate) fn reset_queue(&mut self) {
         self.fifo_read_index = 0;
         self.fifo_write_index = 0;
     }
 
-    pub fn write_word(
+    pub(crate) fn write_word(
         &mut self,
         sample_word: u32,
     ) -> u32 {
