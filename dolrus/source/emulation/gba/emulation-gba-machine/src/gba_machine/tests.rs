@@ -191,6 +191,8 @@ fn machine_joybus_writes_are_reported_through_serial_port_state() {
     assert_eq!(serial_port_state.joybus_status(), 0x0038);
     assert_eq!(serial_port_state.joybus_transmit_data(), 0x1122_3344);
     assert_eq!(serial_port_state.joybus_receive_data(), 0);
+    assert_eq!(machine.pending_serial_joybus_host_command().unwrap(), Some(GbaSerialJoybusCommand::Transfer));
+    assert_eq!(serial_port_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
     assert!(serial_port_state.joybus_activity_pending());
     assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::JoyBus));
 }
@@ -214,8 +216,10 @@ fn machine_executes_joybus_commands_through_the_serial_seam() {
     assert_eq!(serial_port_state.joybus_control(), 0x0042);
     assert_eq!(serial_port_state.joybus_status(), 0x0002);
     assert_eq!(serial_port_state.joybus_receive_data(), 0x1122_3344);
-    assert!(serial_port_state.joybus_activity_pending());
-    assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::JoyBus));
+    assert_eq!(machine.pending_serial_joybus_host_command().unwrap(), None);
+    assert_eq!(serial_port_state.pending_joybus_host_command(), None);
+    assert!(!serial_port_state.joybus_activity_pending());
+    assert_eq!(serial_port_state.unsupported_activity(), None);
 }
 
 #[test]

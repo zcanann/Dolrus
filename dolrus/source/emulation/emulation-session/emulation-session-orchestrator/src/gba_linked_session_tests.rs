@@ -1,4 +1,4 @@
-use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
+use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
 use crate::GbaLinkedSession;
@@ -451,8 +451,43 @@ fn step_rejects_unsupported_joybus_activity_before_machine_state_advances() {
     );
     assert_eq!(joybus_state.mode(), GbaSerialMode::JoyBus);
     assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
+    assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
     assert!(joybus_state.joybus_activity_pending());
     assert_eq!(joybus_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::JoyBus));
+}
+
+#[test]
+fn step_allows_handled_joybus_commands_once_no_host_command_is_pending() {
+    let session_id = SessionId(38);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_control(0x0040)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .execute_serial_joybus_command(GbaSerialJoybusCommand::Receive { received_data: 0x1122_3344 })
+        .unwrap();
+
+    let step_outcome = session.step(0).unwrap();
+    let joybus_state = session.machine(0).unwrap().serial_port_state().unwrap();
+
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 2);
+    assert_eq!(joybus_state.mode(), GbaSerialMode::JoyBus);
+    assert_eq!(joybus_state.joybus_control(), 0x0042);
+    assert_eq!(joybus_state.joybus_status(), 0x0002);
+    assert_eq!(joybus_state.joybus_receive_data(), 0x1122_3344);
+    assert_eq!(joybus_state.pending_joybus_host_command(), None);
+    assert!(!joybus_state.joybus_activity_pending());
+    assert_eq!(joybus_state.unsupported_activity(), None);
 }
 
 #[test]

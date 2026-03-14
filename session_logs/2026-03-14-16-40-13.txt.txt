@@ -1,0 +1,36 @@
+Session: 2026-03-14 16:40:13
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Add the next typed upper-layer JoyBus seam so host-owned or future Game Boy Player integration can tell when a GBA is actually waiting for host service instead of treating every latched JoyBus bit as generic unsupported activity.
+
+Why this task was chosen:
+- The most recent execution log explicitly called out a typed JoyBus / Game Boy Player seam as the next honest follow-up after broad unsupported-activity rejection for UART, GPIO, and JoyBus.
+- Local mGBA reference behavior shows that a GBA-originated JoyBus request is the `JOYSTAT_TRANS` pending bit created by `JOY_TRANS_*` writes, while `JOYCNT` reset/receive/transfer bits and `JOYSTAT_RECV` are latched results of host commands rather than fresh host work.
+- This stays inside `emulation/gba/emulation-gba-serial`, `emulation/gba/emulation-gba-machine`, and the existing session orchestrator tests, which fits `docs/architecture/dependency-rules.md` and avoids inventing the full `emulation-gba-link` or GC-side transport architecture too early.
+
+What was changed:
+- Narrowed `GbaSerialPortState::joybus_activity_pending()` to report only true pending host work: a JoyBus `Transfer` command implied by the `JOYSTAT` transfer-pending bit.
+- Added `GbaSerialPortState::pending_joybus_host_command() -> Option<GbaSerialJoybusCommand>` so upper layers can query the exact host-side JoyBus command currently required.
+- Updated `GbaSerialPortState::unsupported_activity()` so JoyBus is only considered unsupported when that typed pending host command exists, instead of for every latched JoyBus status bit.
+- Added `GbaMachine::pending_serial_joybus_host_command()` as the machine-level upper seam for future host-owned or Game Boy Player-facing code.
+- Updated serial-controller and machine tests to distinguish pending outbound JoyBus transfer requests from already-handled JoyBus command side effects.
+- Added a linked-session regression test proving a handled JoyBus receive command no longer blocks `step()` once no host command remains pending, while the existing transfer-pending rejection still fires for true unhandled JoyBus work.
+
+Tests added or updated:
+- Extended serial-controller tests to assert `pending_joybus_host_command()` behavior for transmit, poll/reset, receive, and transfer paths.
+- Extended machine tests to assert the new machine-level JoyBus host-command query seam.
+- Added a linked-session test proving handled JoyBus command state can coexist with session stepping when no pending host command remains.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- JoyBus now has a typed “host command needed” seam instead of forcing future integrations to reverse-engineer raw status bits or rely on generic unsupported-activity rejection.
+- Linked GBA sessions still fail fast on genuine unhandled JoyBus transfer requests, but no longer reject already-handled JoyBus receive/reset state just because mgba-compatible latch bits remain visible.
+- I did not add an ADR. This was behavior refinement inside existing crate and layer boundaries.
+
+Next likely task:
+- Consume `pending_serial_joybus_host_command()` from the next host-facing seam, likely the future `emulation-gba-link/gameboy-player` path or an equivalent session-owned adapter, so a Game Boy Player flow can actually service pending JoyBus transfers instead of only surfacing them.

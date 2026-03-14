@@ -1,7 +1,6 @@
-use crate::{GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
+use crate::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 
-const GBA_JOYBUS_CONTROL_ACTIVITY_MASK: u16 = 0x0007;
-const GBA_JOYBUS_STATUS_ACTIVITY_MASK: u16 = 0x000A;
+const GBA_JOYBUS_STATUS_TRANSFER_PENDING_MASK: u16 = 0x0008;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaSerialPortState {
@@ -134,9 +133,16 @@ impl GbaSerialPortState {
         self.uart_activity_pending
     }
 
+    pub const fn pending_joybus_host_command(&self) -> Option<GbaSerialJoybusCommand> {
+        if matches!(self.mode, GbaSerialMode::JoyBus) && (self.joybus_status & GBA_JOYBUS_STATUS_TRANSFER_PENDING_MASK) != 0 {
+            return Some(GbaSerialJoybusCommand::Transfer);
+        }
+
+        None
+    }
+
     pub const fn joybus_activity_pending(&self) -> bool {
-        matches!(self.mode, GbaSerialMode::JoyBus)
-            && ((self.joybus_control & GBA_JOYBUS_CONTROL_ACTIVITY_MASK) != 0 || (self.joybus_status & GBA_JOYBUS_STATUS_ACTIVITY_MASK) != 0)
+        self.pending_joybus_host_command().is_some()
     }
 
     pub const fn unsupported_activity(&self) -> Option<GbaSerialUnsupportedActivity> {
@@ -148,7 +154,7 @@ impl GbaSerialPortState {
             return Some(GbaSerialUnsupportedActivity::Gpio);
         }
 
-        if self.joybus_activity_pending() {
+        if self.pending_joybus_host_command().is_some() {
             return Some(GbaSerialUnsupportedActivity::JoyBus);
         }
 

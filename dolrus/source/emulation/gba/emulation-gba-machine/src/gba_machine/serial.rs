@@ -148,6 +148,10 @@ impl GbaMachine {
             .with_io_register_bank_mut(|register_bank| serial_controller.execute_joybus_command(register_bank, joybus_command))
     }
 
+    pub fn pending_serial_joybus_host_command(&self) -> Result<Option<GbaSerialJoybusCommand>, DolrusError> {
+        Ok(self.serial_port_state()?.pending_joybus_host_command())
+    }
+
     pub fn write_serial_mode_control(
         &mut self,
         mode_control_value: u16,

@@ -175,6 +175,7 @@ fn joybus_transmit_writes_mark_unsupported_activity_pending() {
     assert_eq!(serial_port_state.mode(), GbaSerialMode::JoyBus);
     assert_eq!(serial_port_state.joybus_transmit_data(), 0x1122_3344);
     assert_eq!(serial_port_state.joybus_status(), 0x0008);
+    assert_eq!(serial_port_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
     assert!(serial_port_state.joybus_activity_pending());
     assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::JoyBus));
 }
@@ -209,7 +210,9 @@ fn joybus_poll_and_reset_commands_return_mgba_compatible_status_packets() {
     assert!(reset_outcome.interrupt_requested());
     assert_eq!(serial_port_state.joybus_control(), 0x0041);
     assert_eq!(serial_port_state.joybus_status(), 0x0030);
-    assert!(serial_port_state.joybus_activity_pending());
+    assert_eq!(serial_port_state.pending_joybus_host_command(), None);
+    assert!(!serial_port_state.joybus_activity_pending());
+    assert_eq!(serial_port_state.unsupported_activity(), None);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Serial.bit_mask());
 }
 
@@ -235,7 +238,9 @@ fn joybus_receive_commands_store_data_and_raise_the_receive_status_bits() {
     assert_eq!(serial_port_state.joybus_control(), 0x0042);
     assert_eq!(serial_port_state.joybus_status(), 0x0002);
     assert_eq!(serial_port_state.joybus_receive_data(), 0x1122_3344);
-    assert!(serial_port_state.joybus_activity_pending());
+    assert_eq!(serial_port_state.pending_joybus_host_command(), None);
+    assert!(!serial_port_state.joybus_activity_pending());
+    assert_eq!(serial_port_state.unsupported_activity(), None);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Serial.bit_mask());
 }
 
@@ -267,7 +272,9 @@ fn joybus_transfer_commands_return_the_pending_payload_and_clear_the_transmit_st
     assert_eq!(serial_port_state.joybus_control(), 0x0044);
     assert_eq!(serial_port_state.joybus_status(), 0x0030);
     assert_eq!(serial_port_state.joybus_transmit_data(), 0x1122_3344);
-    assert!(serial_port_state.joybus_activity_pending());
+    assert_eq!(serial_port_state.pending_joybus_host_command(), None);
+    assert!(!serial_port_state.joybus_activity_pending());
+    assert_eq!(serial_port_state.unsupported_activity(), None);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Serial.bit_mask());
 }
 
