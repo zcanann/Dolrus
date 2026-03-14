@@ -1,0 +1,82 @@
+Session: 2026-03-14 07:22:54
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Continue shared Thumb ISA bring-up by adding the next register-only execution slice after formats 1-3.
+
+Why this task was chosen:
+- The two most recent session logs left Thumb execution as the next clear gap after the initial format-1-to-3 data-processing slice landed.
+- `docs/architecture/gba-porting-order.md` still keeps the work inside `emulation-arm-interpreter`, ahead of GBA memory/MMIO crates.
+- `docs/architecture/dependency-rules.md` points this behavior at the shared ARM interpreter layer because these Thumb ALU/high-register semantics are ISA-generic rather than ARM7TDMI memory wiring.
+- This is a small enabling task that broadens real Thumb control/data flow without forcing early GBA bus architecture.
+
+Reference work:
+- Cross-checked local mGBA Thumb decode and execution behavior in:
+  - `mgba/src/arm/decoder-thumb.c`
+  - `mgba/src/arm/isa-thumb.c`
+  - `mgba/include/mgba/internal/arm/emitter-thumb.h`
+  - `mgba/include/mgba/internal/arm/isa-inlines.h`
+
+What was changed:
+- Added Thumb register-operation decode in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_register_operation_opcode.rs`.
+- Added Thumb register-operation execution in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_register_operation_execution.rs`.
+- Added explicit Thumb register-operation outcomes in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_register_operation_execution_outcome.rs`.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/lib.rs` exports for the new Thumb execution path.
+- Supported Thumb format-4 ALU operations:
+  - `AND`
+  - `EOR`
+  - `LSL` register
+  - `LSR` register
+  - `ASR` register
+  - `ADC`
+  - `SBC`
+  - `ROR`
+  - `TST`
+  - `NEG`
+  - `CMP`
+  - `CMN`
+  - `ORR`
+  - `MUL`
+  - `BIC`
+  - `MVN`
+- Supported Thumb format-5 high-register operations:
+  - `ADD`
+  - `CMP`
+  - `MOV`
+  - `BX`
+- Reused the shared ARM barrel-shifter and control-transfer helpers so Thumb register shifts, PC writes, and execution-mode switches stay aligned with the current interpreter architecture.
+- Preserved mGBA-visible behavior for:
+  - register-shift zero preserving carry
+  - register `ROR`/shift semantics inherited from the shared ARM shifter
+  - `TST`, `MUL`, and other logical ops updating only `N`/`Z`
+  - high-register `ADD` / `MOV` writing `PC` through Thumb-state control transfer
+  - `BX` rejecting the invalid high-destination encoding and switching between Thumb and ARM execution modes
+
+Tests added or expanded:
+- Decode coverage for:
+  - representative format-4 ALU opcodes
+  - high-register `ADD` / `CMP` / `MOV`
+  - `BX`
+  - rejection of invalid/non-matching encodings
+- Execution coverage for:
+  - unsupported-opcode passthrough
+  - register `LSL` with zero shift preserving carry and overflow
+  - `ADC` arithmetic flag updates
+  - `SBC` borrow semantics from inverted carry
+  - `TST` status-only behavior preserving `C`/`V`
+  - `MUL` updating only `N`/`Z`
+  - high-register `ADD` leaving flags untouched
+  - high-register `CMP` as a status-only operation
+  - high-register `MOV` to `PC`
+  - `BX` switching from Thumb to ARM
+  - ARM-state rejection
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The shared ARM interpreter now covers the next substantial Thumb register-only execution slice beyond formats 1-3.
+- Thumb code can now perform register ALU work, high-register moves/adds/comparisons, and `BX` control transfers with Rust-native decode and CPSR/program-counter behavior.
+- The next concrete task should likely stay in `emulation-arm-interpreter` and move into the next Thumb control/memory slice, with PC-relative literal loads and Thumb load/store register/immediate forms as the most obvious continuation.
