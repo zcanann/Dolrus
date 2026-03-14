@@ -1,0 +1,51 @@
+Session: 2026-03-14 11:00:14
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the current milestone guardrails, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the first `emulation-gba-input` slice so GBA keypad behavior no longer blocks later serial, audio, PPU, and machine bring-up work.
+
+Why this task was chosen:
+- The previous session landed the first dedicated `emulation-gba-dma` slice and explicitly called out GBA input as the next likely execution task.
+- `docs/architecture/gba-porting-order.md` places `emulation-gba-input` immediately after DMA and before serial/cartridge work.
+- The repository still had only raw `KEYINPUT` and `KEYCNT` register storage in `emulation-gba-io`; there was no typed keypad model, no place for keypad IRQ behavior, and no GBA-local input seam for future platform/runtime adapters to target.
+- I kept the work inside deterministic emulation crates and used the existing `emulation-gba-io` and `emulation-gba-interrupts` seams instead of inventing machine ownership that conflicts with the current architecture docs.
+
+What was changed:
+- Added a new crate at `dolrus/source/emulation/gba/emulation-gba-input`.
+- Updated `dolrus/Cargo.toml` and `dolrus/Cargo.lock` so the input crate is part of the workspace.
+- Added typed keypad modeling:
+  - `GbaKey` for the ten GBA keypad bits in mGBA/hardware order.
+  - `GbaKeyInterruptCondition` for `KEYCNT` any-selected vs all-selected IRQ modes.
+  - `GbaKeyControl` as a typed view over the `KEYCNT` register, including selected-key masks and IRQ enable state.
+- Added `GbaInputController` with the first usable keypad behavior slice:
+  - stores pressed-key state as an active-high mask,
+  - mirrors that state into the active-low `KEYINPUT` register through the existing IO helper,
+  - supports press, release, bulk set, and current-state queries,
+  - reevaluates keypad IRQ conditions through `emulation-gba-interrupts`,
+  - tracks `KEYCNT` reconfiguration so all-keys IRQ latching behaves like the local mGBA reference instead of spuriously retriggering on selection changes.
+- Added focused tests covering:
+  - `KEYCNT` decoding,
+  - active-low `KEYINPUT` mirroring,
+  - disabled keypad IRQ behavior,
+  - any-selected IRQ mode,
+  - all-selected IRQ mode transition behavior,
+  - reevaluation after `KEYCNT` changes while keys are already pressed.
+
+Deliberate scope limit:
+- I did not add platform input mapping, opposing-direction policy, or TAS binding surfaces yet; those belong in later runtime/platform work that feeds this hardware-facing keypad controller.
+- I did not wire keypad updates into a GBA machine or central MMIO dispatch path yet; future board/machine work should call the controller after input changes and after `KEYCNT` writes.
+- I did not add serial, cartridge, audio, or machine-level ownership yet.
+- I did not add an ADR because this work follows the existing GBA crate placement and dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a dedicated GBA input crate instead of leaving keypad behavior behind raw IO bytes.
+- Future GBA work can update typed keypad state, mirror it into `KEYINPUT`, and trigger keypad IRQ behavior without hard-coding register math in unrelated crates.
+- The existing IO crate remains focused on register storage/masking while keypad behavior now lives in the correct GBA-specific emulation seam.
+
+Next follow-up:
+- The next likely EXECUTION task is the first `emulation-gba-serial` slice, while future GBA board/MMIO integration should also wire `GbaInputController::refresh_keypad_interrupt` into the eventual `KEYCNT` write path.

@@ -118,6 +118,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "emulation-gba-input"
+version = "0.1.0"
+dependencies = [
+ "emulation-common-bus",
+ "emulation-gba-interrupts",
+ "emulation-gba-io",
+]
+
+[[package]]
 name = "emulation-gba-interrupts"
 version = "0.1.0"
 dependencies = [
