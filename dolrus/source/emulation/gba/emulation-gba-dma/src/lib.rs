@@ -1,3 +1,4 @@
+mod gba_dma_activation_options;
 mod gba_dma_address_control;
 mod gba_dma_channel_id;
 mod gba_dma_control;
@@ -9,6 +10,7 @@ mod gba_dma_transfer_width;
 #[cfg(test)]
 mod gba_dma_controller_tests;
 
+pub use gba_dma_activation_options::GbaDmaActivationOptions;
 pub use gba_dma_address_control::GbaDmaAddressControl;
 pub(crate) use gba_dma_channel_id::GBA_DMA_CHANNEL_COUNT;
 pub use gba_dma_channel_id::GbaDmaChannelId;

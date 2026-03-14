@@ -1,0 +1,46 @@
+Session: 2026-03-14 13:41:11
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Normalize Direct Sound FIFO special-DMA activation so audio refill works even when software programs non-FIFO control bits, while keeping the raw MMIO control image intact.
+
+Why this task was chosen:
+- The two most recent session logs narrowed the remaining composition gap to FIFO-special DMA semantics after machine stepping started auto-servicing trigger-driven DMA.
+- Current repo state still only bound Direct Sound refill DMA when the programmed control bits were already word-width and fixed-destination, which left a real mGBA behavior gap in the active GBA audio seam.
+- This was the smallest architecture-safe next step because it stayed inside `emulation-gba-dma` and `emulation-gba-machine`, matching the dependency rules and current GBA bring-up work.
+
+Reference basis:
+- Used local mGBA source as the behavior reference for FIFO DMA normalization:
+  - `mgba/src/gba/audio.c`
+  - `mgba/src/gba/dma.c`
+
+What was changed:
+- Added `GbaDmaActivationOptions` in `emulation-gba-dma` so special-timing activations can override the active transfer count, width, and destination stepping without mutating the underlying MMIO register image.
+- Extended `GbaDmaController` channel state to track the active transfer width and active destination address control separately from the stored register value.
+- Updated special-timing activation so machine-owned audio refill can normalize the active DMA behavior to:
+  - four transfer units,
+  - word width,
+  - fixed destination.
+- Updated `GbaMachine` audio refill requests to use the new activation options instead of assuming the programmed control bits were already FIFO-safe.
+- Relaxed machine-side Direct Sound DMA binding detection so DMA1 and DMA2 bind based on special timing plus FIFO A/B destination, even if the programmed control bits are not yet normalized.
+- Restricted Direct Sound FIFO binding to DMA1 and DMA2 only, so DMA3 display-start special timing is not treated as an audio FIFO DMA source.
+
+Tests added or updated:
+- Added a DMA-controller test proving special activation overrides can force word-width, fixed-destination behavior on a misconfigured special DMA channel.
+- Added a machine test proving Direct Sound refill still activates and services a DMA1 FIFO refill when the programmed control bits are halfword-width and incrementing.
+- Added a machine test proving DMA3 special timing is ignored for Direct Sound FIFO refill even if it targets FIFO A.
+
+Deliberate scope limit:
+- I did not add DMA cycle accounting or CPU stall modeling.
+- I did not introduce more general display-start special DMA behavior for DMA3.
+- I did not expand detached IO DMA writes beyond the existing Direct Sound FIFO word-store path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Direct Sound refill no longer depends on already-normalized DMA control bits; the machine now applies mGBA-style FIFO DMA normalization at activation time.
+- The raw DMA control register image remains as programmed, while the active transfer uses FIFO-safe semantics.
+- The next likely EXECUTION task is to continue filling machine-level GBA composition gaps adjacent to this seam, most likely by expanding DMA timing fidelity or moving into the next GBA subsystem that now depends on a stable audio/DMA interaction path.

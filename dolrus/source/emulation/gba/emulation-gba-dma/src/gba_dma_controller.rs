@@ -4,7 +4,8 @@ use emulation_gba_interrupts::request_interrupt;
 use emulation_gba_io::GbaIoRegisterBank;
 
 use crate::{
-    GBA_DMA_CHANNEL_COUNT, GbaDmaAddressControl, GbaDmaChannelId, GbaDmaControl, GbaDmaTransferStepOutcome, GbaDmaTransferTiming, GbaDmaTransferWidth,
+    GBA_DMA_CHANNEL_COUNT, GbaDmaActivationOptions, GbaDmaAddressControl, GbaDmaChannelId, GbaDmaControl, GbaDmaTransferStepOutcome, GbaDmaTransferTiming,
+    GbaDmaTransferWidth,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -15,8 +16,10 @@ pub struct GbaDmaController {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaDmaChannelState {
     active_destination_address: u32,
+    active_destination_address_control: GbaDmaAddressControl,
     active_remaining_transfer_unit_count: u32,
     active_source_address: u32,
+    active_transfer_width: GbaDmaTransferWidth,
     destination_address: u32,
     source_address: u32,
     transfer_unit_count: u32,
@@ -26,8 +29,10 @@ impl GbaDmaChannelState {
     const fn new(default_transfer_unit_count: u32) -> Self {
         Self {
             active_destination_address: 0,
+            active_destination_address_control: GbaDmaAddressControl::Increment,
             active_remaining_transfer_unit_count: 0,
             active_source_address: 0,
+            active_transfer_width: GbaDmaTransferWidth::Halfword,
             destination_address: 0,
             source_address: 0,
             transfer_unit_count: default_transfer_unit_count,
@@ -72,7 +77,7 @@ impl GbaDmaController {
         register_bank: &GbaIoRegisterBank,
         channel_id: GbaDmaChannelId,
     ) -> Result<bool, DolrusError> {
-        self.activate_channel_for_timing(register_bank, channel_id, GbaDmaTransferTiming::Special, None)
+        self.activate_channel_for_timing(register_bank, channel_id, GbaDmaTransferTiming::Special, GbaDmaActivationOptions::default())
     }
 
     pub fn request_special_with_transfer_unit_count(
@@ -81,7 +86,20 @@ impl GbaDmaController {
         channel_id: GbaDmaChannelId,
         transfer_unit_count: u32,
     ) -> Result<bool, DolrusError> {
-        self.activate_channel_for_timing(register_bank, channel_id, GbaDmaTransferTiming::Special, Some(transfer_unit_count))
+        self.request_special_with_options(
+            register_bank,
+            channel_id,
+            GbaDmaActivationOptions::new().with_transfer_unit_count_override(transfer_unit_count),
+        )
+    }
+
+    pub fn request_special_with_options(
+        &mut self,
+        register_bank: &GbaIoRegisterBank,
+        channel_id: GbaDmaChannelId,
+        activation_options: GbaDmaActivationOptions,
+    ) -> Result<bool, DolrusError> {
+        self.activate_channel_for_timing(register_bank, channel_id, GbaDmaTransferTiming::Special, activation_options)
     }
 
     pub fn request_timing(
@@ -92,7 +110,7 @@ impl GbaDmaController {
         let mut activated_any_channel = false;
 
         for channel_id in GbaDmaChannelId::ALL {
-            activated_any_channel |= self.activate_channel_for_timing(register_bank, channel_id, timing, None)?;
+            activated_any_channel |= self.activate_channel_for_timing(register_bank, channel_id, timing, GbaDmaActivationOptions::default())?;
         }
 
         Ok(activated_any_channel)
@@ -126,10 +144,14 @@ impl GbaDmaController {
             None => return Ok(None),
         };
         let control = self.read_control(register_bank, channel_id)?;
-        let transfer_width = control.transfer_width();
-        let (source_address, destination_address) = {
+        let (source_address, destination_address, destination_address_control, transfer_width) = {
             let channel_state = &self.channels[channel_id.index()];
-            (channel_state.active_source_address, channel_state.active_destination_address)
+            (
+                channel_state.active_source_address,
+                channel_state.active_destination_address,
+                channel_state.active_destination_address_control,
+                channel_state.active_transfer_width,
+            )
         };
         let transferred_value = memory.load(source_address, transfer_width.access_width())?;
         destination_store(register_bank, memory, destination_address, transfer_width.access_width(), transferred_value)?;
@@ -137,7 +159,8 @@ impl GbaDmaController {
         {
             let channel_state = &mut self.channels[channel_id.index()];
             channel_state.active_source_address = advance_source_address(channel_id, source_address, control, transfer_width)?;
-            channel_state.active_destination_address = advance_destination_address(channel_id, destination_address, control, transfer_width)?;
+            channel_state.active_destination_address =
+                advance_destination_address(channel_id, destination_address, destination_address_control, transfer_width)?;
             channel_state.active_remaining_transfer_unit_count -= 1;
         }
 
@@ -176,7 +199,7 @@ impl GbaDmaController {
         }
 
         if !previous_control.enabled() && next_control.enabled() {
-            self.latch_channel_on_enable(channel_id, next_control.transfer_width());
+            self.latch_channel_on_enable(channel_id, next_control);
             if next_control.timing() == GbaDmaTransferTiming::Immediate {
                 let transfer_unit_count = self.channels[channel_id.index()].transfer_unit_count;
                 self.channels[channel_id.index()].active_remaining_transfer_unit_count = transfer_unit_count;
@@ -250,7 +273,7 @@ impl GbaDmaController {
         register_bank: &GbaIoRegisterBank,
         channel_id: GbaDmaChannelId,
         timing: GbaDmaTransferTiming,
-        transfer_unit_count_override: Option<u32>,
+        activation_options: GbaDmaActivationOptions,
     ) -> Result<bool, DolrusError> {
         if !channel_id.supports_timing(timing) {
             return Ok(false);
@@ -261,8 +284,17 @@ impl GbaDmaController {
             return Ok(false);
         }
 
-        let transfer_unit_count = transfer_unit_count_override.unwrap_or(self.channels[channel_id.index()].transfer_unit_count);
-        self.channels[channel_id.index()].active_remaining_transfer_unit_count = transfer_unit_count;
+        let transfer_unit_count = activation_options
+            .transfer_unit_count_override()
+            .unwrap_or(self.channels[channel_id.index()].transfer_unit_count);
+        let channel_state = &mut self.channels[channel_id.index()];
+        channel_state.active_destination_address_control = activation_options
+            .destination_address_control_override()
+            .unwrap_or(control.destination_address_control());
+        channel_state.active_transfer_width = activation_options
+            .transfer_width_override()
+            .unwrap_or(control.transfer_width());
+        channel_state.active_remaining_transfer_unit_count = transfer_unit_count;
         Ok(true)
     }
 
@@ -293,12 +325,15 @@ impl GbaDmaController {
     fn latch_channel_on_enable(
         &mut self,
         channel_id: GbaDmaChannelId,
-        transfer_width: GbaDmaTransferWidth,
+        control: GbaDmaControl,
     ) {
         let channel_state = &mut self.channels[channel_id.index()];
+        let transfer_width = control.transfer_width();
         channel_state.active_source_address = transfer_width.align_address(channel_state.source_address);
         channel_state.active_destination_address = transfer_width.align_address(channel_state.destination_address);
+        channel_state.active_destination_address_control = control.destination_address_control();
         channel_state.active_remaining_transfer_unit_count = 0;
+        channel_state.active_transfer_width = transfer_width;
     }
 
     fn read_control(
@@ -314,15 +349,12 @@ impl GbaDmaController {
 fn advance_destination_address(
     channel_id: GbaDmaChannelId,
     current_address: u32,
-    control: GbaDmaControl,
+    destination_address_control: GbaDmaAddressControl,
     transfer_width: GbaDmaTransferWidth,
 ) -> Result<u32, DolrusError> {
     advance_address(
         current_address,
-        control
-            .destination_address_control()
-            .destination_step_multiplier()
-            * transfer_width.byte_count() as i32,
+        destination_address_control.destination_step_multiplier() * transfer_width.byte_count() as i32,
         channel_id,
         "destination",
     )

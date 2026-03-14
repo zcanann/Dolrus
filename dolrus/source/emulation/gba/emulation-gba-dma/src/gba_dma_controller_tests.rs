@@ -5,7 +5,7 @@ use emulation_gba_io::{
 };
 use emulation_gba_memory::GbaMemoryMap;
 
-use crate::{GbaDmaChannelId, GbaDmaController, GbaDmaTransferTiming, GbaDmaTransferWidth};
+use crate::{GbaDmaActivationOptions, GbaDmaAddressControl, GbaDmaChannelId, GbaDmaController, GbaDmaTransferTiming, GbaDmaTransferWidth};
 
 #[test]
 fn masks_dma_source_and_destination_addresses_by_channel() {
@@ -341,6 +341,69 @@ fn special_dma_requests_can_override_the_active_transfer_unit_count() {
             .load(0x0300_0306, Arm7tdmiMemoryAccessWidth::Halfword)
             .unwrap(),
         0x4444
+    );
+}
+
+#[test]
+fn special_dma_requests_can_override_the_active_transfer_width_and_destination_control() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    for (source_address, transferred_value) in [
+        (0x0200_0400, 0x1111_2222),
+        (0x0200_0404, 0x3333_4444),
+        (0x0200_0408, 0x5555_6666),
+        (0x0200_040C, 0x7777_8888),
+    ] {
+        memory_map
+            .store(source_address, Arm7tdmiMemoryAccessWidth::Word, transferred_value)
+            .unwrap();
+    }
+
+    controller
+        .write_source_address(&mut register_bank, GbaDmaChannelId::Dma1, 0x0200_0400)
+        .unwrap();
+    controller
+        .write_destination_address(&mut register_bank, GbaDmaChannelId::Dma1, 0x0300_0400)
+        .unwrap();
+    controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma1, 1)
+        .unwrap();
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma1, 0xB200)
+        .unwrap();
+
+    assert!(
+        controller
+            .request_special_with_options(
+                &register_bank,
+                GbaDmaChannelId::Dma1,
+                GbaDmaActivationOptions::new()
+                    .with_destination_address_control_override(GbaDmaAddressControl::Fixed)
+                    .with_transfer_unit_count_override(4)
+                    .with_transfer_width_override(GbaDmaTransferWidth::Word),
+            )
+            .unwrap()
+    );
+
+    let outcomes = service_until_idle(&mut controller, &mut register_bank, &mut memory_map);
+
+    assert_eq!(outcomes.len(), 4);
+    assert_eq!(outcomes[0].transfer_width(), GbaDmaTransferWidth::Word);
+    assert!(
+        outcomes
+            .iter()
+            .all(|outcome| outcome.destination_address() == 0x0300_0400)
+    );
+    assert_eq!(outcomes[0].source_address(), 0x0200_0400);
+    assert_eq!(outcomes[3].source_address(), 0x0200_040C);
+    assert_eq!(outcomes[3].transferred_value(), 0x7777_8888);
+    assert_eq!(
+        memory_map
+            .load(0x0300_0400, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x7777_8888
     );
 }
 

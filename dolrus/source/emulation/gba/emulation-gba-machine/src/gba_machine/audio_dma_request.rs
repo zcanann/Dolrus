@@ -1,10 +1,13 @@
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_audio::GbaAudioTimerStepOutcome;
-use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
+use emulation_gba_dma::{GbaDmaActivationOptions, GbaDmaAddressControl, GbaDmaChannelId, GbaDmaController, GbaDmaTransferWidth};
 use emulation_gba_memory::GbaMemoryMap;
 
-const GBA_AUDIO_FIFO_DMA_TRANSFER_UNIT_COUNT: u32 = 4;
+const GBA_AUDIO_FIFO_DMA_ACTIVATION_OPTIONS: GbaDmaActivationOptions = GbaDmaActivationOptions::new()
+    .with_destination_address_control_override(GbaDmaAddressControl::Fixed)
+    .with_transfer_unit_count_override(4)
+    .with_transfer_width_override(GbaDmaTransferWidth::Word);
 
 pub(super) fn request_audio_dma_refills(
     dma_controller: &mut GbaDmaController,
@@ -31,7 +34,7 @@ pub(super) fn request_audio_dma_refills(
                 continue;
             };
 
-            if dma_controller.request_special_with_transfer_unit_count(register_bank, bound_dma_channel_id, GBA_AUDIO_FIFO_DMA_TRANSFER_UNIT_COUNT)? {
+            if dma_controller.request_special_with_options(register_bank, bound_dma_channel_id, GBA_AUDIO_FIFO_DMA_ACTIVATION_OPTIONS)? {
                 activation_count += 1;
             }
         }

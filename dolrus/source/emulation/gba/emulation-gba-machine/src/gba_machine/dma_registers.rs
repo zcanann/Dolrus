@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
-use emulation_gba_dma::{GbaDmaAddressControl, GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming, GbaDmaTransferWidth};
+use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 use emulation_gba_io::GbaIoRegisterBank;
 
 use super::GbaMachine;
@@ -76,25 +76,22 @@ fn read_audio_dma_target(
     machine: &GbaMachine,
     channel_id: GbaDmaChannelId,
 ) -> Result<Option<GbaAudioDirectSoundChannelId>, DolrusError> {
-    if !channel_id.supports_timing(GbaDmaTransferTiming::Special) {
+    if !supports_audio_fifo_dma(channel_id) {
         return Ok(None);
     }
 
     machine.memory_map.with_io_register_bank(|register_bank| {
         let control = read_dma_control(register_bank, channel_id)?;
-        if !control.enabled()
-            || control.timing() != GbaDmaTransferTiming::Special
-            || control.destination_address_control() != GbaDmaAddressControl::Fixed
-            || control.transfer_width() != GbaDmaTransferWidth::Word
-        {
+        if !control.enabled() || control.timing() != GbaDmaTransferTiming::Special {
             return Ok(None);
         }
 
-        let aligned_destination_address = control
-            .transfer_width()
-            .align_address(read_dma_destination_address(register_bank, channel_id)?);
-        Ok(audio_fifo_channel_id(aligned_destination_address))
+        Ok(audio_fifo_channel_id(read_dma_destination_address(register_bank, channel_id)?))
     })
+}
+
+fn supports_audio_fifo_dma(channel_id: GbaDmaChannelId) -> bool {
+    matches!(channel_id, GbaDmaChannelId::Dma1 | GbaDmaChannelId::Dma2)
 }
 
 fn audio_fifo_channel_id(destination_address: u32) -> Option<GbaAudioDirectSoundChannelId> {
