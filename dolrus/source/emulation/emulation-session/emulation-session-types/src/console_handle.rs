@@ -1,4 +1,4 @@
-use crate::{console_kind::ConsoleKind, session_id::SessionId};
+use crate::{ConsoleKind, SessionId};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ConsoleHandle {
@@ -23,7 +23,7 @@ impl ConsoleHandle {
 
 #[cfg(test)]
 mod tests {
-    use crate::{console_kind::ConsoleKind, session_id::SessionId};
+    use crate::{ConsoleKind, SessionId};
 
     use super::ConsoleHandle;
 

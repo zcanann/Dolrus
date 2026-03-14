@@ -1,5 +1,5 @@
-use common_logging::logging_runtime::initialize_logging;
-use emulation_common_scheduler::scheduler_state::SchedulerState;
+use common_logging::initialize_logging;
+use emulation_common_scheduler::SchedulerState;
 
 fn main() {
     let _logging_was_initialized = initialize_logging();

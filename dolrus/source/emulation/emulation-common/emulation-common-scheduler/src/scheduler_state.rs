@@ -1,6 +1,6 @@
-use common_types::clock_ticks::ClockTicks;
+use common_types::ClockTicks;
 
-use crate::scheduled_event::ScheduledEvent;
+use crate::ScheduledEvent;
 
 #[derive(Debug, Default)]
 pub struct SchedulerState {

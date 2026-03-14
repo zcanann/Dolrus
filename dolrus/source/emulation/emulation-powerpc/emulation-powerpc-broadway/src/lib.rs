@@ -1,1 +1,3 @@
-pub mod broadway_model;
+mod broadway_model;
+
+pub use broadway_model::BroadwayModel;

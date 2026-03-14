@@ -1,7 +1,7 @@
-pub mod console_handle;
-pub mod console_kind;
-pub mod session_id;
-pub mod session_topology_summary;
+mod console_handle;
+mod console_kind;
+mod session_id;
+mod session_topology_summary;
 
 pub use console_handle::ConsoleHandle;
 pub use console_kind::ConsoleKind;

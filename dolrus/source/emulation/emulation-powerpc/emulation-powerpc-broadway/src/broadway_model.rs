@@ -1,4 +1,4 @@
-use emulation_powerpc_core::machine_state_register::{MachineStateRegister, PowerPcPrivilegeLevel};
+use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BroadwayModel {
@@ -23,7 +23,7 @@ impl Default for BroadwayModel {
 
 #[cfg(test)]
 mod tests {
-    use emulation_powerpc_core::machine_state_register::PowerPcPrivilegeLevel;
+    use emulation_powerpc_core::PowerPcPrivilegeLevel;
 
     use super::BroadwayModel;
 

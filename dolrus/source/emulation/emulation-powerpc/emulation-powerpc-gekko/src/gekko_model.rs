@@ -1,4 +1,4 @@
-use emulation_powerpc_core::machine_state_register::{MachineStateRegister, PowerPcPrivilegeLevel};
+use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GekkoModel {
@@ -23,7 +23,7 @@ impl Default for GekkoModel {
 
 #[cfg(test)]
 mod tests {
-    use emulation_powerpc_core::machine_state_register::PowerPcPrivilegeLevel;
+    use emulation_powerpc_core::PowerPcPrivilegeLevel;
 
     use super::GekkoModel;
 

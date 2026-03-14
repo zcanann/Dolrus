@@ -1,4 +1,4 @@
-use common_types::{clock_ticks::ClockTicks, frame_index::FrameIndex};
+use common_types::{ClockTicks, FrameIndex};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DeterministicExecutionMode {
@@ -23,7 +23,7 @@ impl DeterministicStep {
 
 #[cfg(test)]
 mod tests {
-    use common_types::{clock_ticks::ClockTicks, frame_index::FrameIndex};
+    use common_types::{ClockTicks, FrameIndex};
 
     use super::DeterministicStep;
 

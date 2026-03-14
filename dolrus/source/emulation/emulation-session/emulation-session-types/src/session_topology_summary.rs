@@ -1,4 +1,4 @@
-use crate::{console_handle::ConsoleHandle, console_kind::ConsoleKind, session_id::SessionId};
+use crate::{ConsoleHandle, ConsoleKind, SessionId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SessionTopologySummary {
@@ -42,7 +42,7 @@ impl SessionTopologySummary {
 
 #[cfg(test)]
 mod tests {
-    use crate::{console_handle::ConsoleHandle, console_kind::ConsoleKind, session_id::SessionId};
+    use crate::{ConsoleHandle, ConsoleKind, SessionId};
 
     use super::SessionTopologySummary;
 

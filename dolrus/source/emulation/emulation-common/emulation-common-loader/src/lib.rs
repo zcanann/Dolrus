@@ -1,1 +1,3 @@
-pub mod boot_image;
+mod boot_image;
+
+pub use boot_image::{BootImage, LoadTarget};

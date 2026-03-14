@@ -1,1 +1,3 @@
-pub mod virtual_path;
+mod virtual_path;
+
+pub use virtual_path::VirtualPath;

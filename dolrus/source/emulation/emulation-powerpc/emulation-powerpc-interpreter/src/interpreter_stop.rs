@@ -1,4 +1,4 @@
-use emulation_powerpc_core::machine_state_register::PowerPcPrivilegeLevel;
+use emulation_powerpc_core::PowerPcPrivilegeLevel;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InterpreterStepBudget(u64);
@@ -21,7 +21,7 @@ pub enum InterpreterStopReason {
 
 #[cfg(test)]
 mod tests {
-    use emulation_powerpc_core::machine_state_register::PowerPcPrivilegeLevel;
+    use emulation_powerpc_core::PowerPcPrivilegeLevel;
 
     use super::{InterpreterStepBudget, InterpreterStopReason};
 

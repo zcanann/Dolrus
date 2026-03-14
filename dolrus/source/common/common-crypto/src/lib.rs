@@ -1,1 +1,3 @@
-pub mod digest_descriptor;
+mod digest_descriptor;
+
+pub use digest_descriptor::{DigestAlgorithm, DigestDescriptor};

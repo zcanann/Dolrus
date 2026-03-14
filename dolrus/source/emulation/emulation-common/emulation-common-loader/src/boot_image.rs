@@ -1,4 +1,4 @@
-use common_filesystem::virtual_path::VirtualPath;
+use common_filesystem::VirtualPath;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LoadTarget {
@@ -24,7 +24,7 @@ impl BootImage {
 
 #[cfg(test)]
 mod tests {
-    use common_filesystem::virtual_path::VirtualPath;
+    use common_filesystem::VirtualPath;
 
     use super::{BootImage, LoadTarget};
 

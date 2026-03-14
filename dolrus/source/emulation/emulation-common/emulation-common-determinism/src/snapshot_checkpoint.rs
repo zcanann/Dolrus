@@ -1,5 +1,5 @@
-use common_determinism::deterministic_step::DeterministicStep;
-use common_types::clock_ticks::ClockTicks;
+use common_determinism::DeterministicStep;
+use common_types::ClockTicks;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SnapshotCheckpoint {
@@ -21,8 +21,8 @@ impl SnapshotCheckpoint {
 
 #[cfg(test)]
 mod tests {
-    use common_determinism::deterministic_step::DeterministicStep;
-    use common_types::{clock_ticks::ClockTicks, frame_index::FrameIndex};
+    use common_determinism::DeterministicStep;
+    use common_types::{ClockTicks, FrameIndex};
 
     use super::SnapshotCheckpoint;
 

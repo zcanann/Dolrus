@@ -1,5 +1,5 @@
-use common_crypto::digest_descriptor::DigestDescriptor;
-use common_filesystem::virtual_path::VirtualPath;
+use common_crypto::DigestDescriptor;
+use common_filesystem::VirtualPath;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DiscFormat {
@@ -26,8 +26,8 @@ impl DiscLayout {
 
 #[cfg(test)]
 mod tests {
-    use common_crypto::digest_descriptor::{DigestAlgorithm, DigestDescriptor};
-    use common_filesystem::virtual_path::VirtualPath;
+    use common_crypto::{DigestAlgorithm, DigestDescriptor};
+    use common_filesystem::VirtualPath;
 
     use super::{DiscFormat, DiscLayout};
 

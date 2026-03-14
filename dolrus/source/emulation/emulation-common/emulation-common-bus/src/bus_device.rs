@@ -1,4 +1,4 @@
-use common_errors::dolrus_error::DolrusError;
+use common_errors::DolrusError;
 
 pub trait BusDevice {
     fn read_u8(

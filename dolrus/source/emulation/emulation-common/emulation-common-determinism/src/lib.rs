@@ -1,1 +1,3 @@
-pub mod snapshot_checkpoint;
+mod snapshot_checkpoint;
+
+pub use snapshot_checkpoint::SnapshotCheckpoint;

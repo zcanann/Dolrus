@@ -1,4 +1,4 @@
-use common_types::clock_ticks::ClockTicks;
+use common_types::ClockTicks;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ScheduledEvent {

@@ -1,1 +1,3 @@
-pub mod device_state;
+mod device_state;
+
+pub use device_state::{DevicePowerState, DevicePresence, DeviceState};

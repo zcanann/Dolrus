@@ -1,0 +1,34 @@
+Session: 2026-03-13 18:15:18
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Take the first ready code-cleanup item in the current Phase 1 milestone.
+
+What was reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/active-queue.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-03-13-18-11-49.txt.txt`
+- `session_logs/2026-03-13-18-10-15.txt.txt`
+
+What was found:
+- The current milestone remains `Phase 1: Foundations and CPU core`.
+- The first matching ready queue item was `code-cleanup`: keep the new Rust scaffold small and focused without adding placeholder crates with no near-term purpose.
+- The active workspace did not contain empty member crates, but many library crates exposed their internal module filenames through `pub mod` even though each crate already had a small intended public API.
+- Tightening crate-root re-exports fit the queue item and the dependency/file placement guardrails without inventing new architecture.
+
+What was changed:
+- Converted library `lib.rs` files across the current scaffold to private `mod` declarations plus explicit `pub use` re-exports for the intended public items.
+- Updated cross-crate and internal imports to consume crate-root APIs instead of reaching through internal module filenames.
+- Updated `app-headless` to use the crate-root re-exports.
+- Removed the completed ready `code-cleanup` item from `docs/active-queue.md` per queue maintenance rules.
+
+Verification:
+- Ran `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`.
+- Result: passed.
+
+Outcome:
+- Completed one coherent cleanup unit that keeps the Phase 1 scaffold smaller and more focused by reducing unnecessary public module exposure.
+- No new follow-up queue item was required for this unit of work.

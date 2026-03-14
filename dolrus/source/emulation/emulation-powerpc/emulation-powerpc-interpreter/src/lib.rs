@@ -1,1 +1,3 @@
-pub mod interpreter_stop;
+mod interpreter_stop;
+
+pub use interpreter_stop::{InterpreterStepBudget, InterpreterStopReason};

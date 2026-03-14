@@ -1,1 +1,3 @@
-pub mod dolrus_error;
+mod dolrus_error;
+
+pub use dolrus_error::DolrusError;
