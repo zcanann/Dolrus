@@ -10,25 +10,48 @@ const GBA_PPU_SCANLINE_CYCLE_COUNT: u32 = 1232;
 #[test]
 fn hblank_ppu_edges_activate_hblank_dma_channels() {
     let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, 0x0200_0000, 0x5A5A);
     configure_dma_channel(&mut machine, GbaDmaChannelId::Dma1, 0xA000);
 
     let step_outcome = machine.step(GBA_PPU_HDRAW_CYCLE_COUNT).unwrap();
 
     assert_eq!(step_outcome.ppu_step_outcome().hblank_start_count(), 1);
     assert_eq!(step_outcome.hblank_dma_activation_count(), 1);
-    assert_eq!(machine.pending_dma_channel(), Some(GbaDmaChannelId::Dma1));
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
+    assert_eq!(read_halfword(&machine, 0x0300_0000), 0x5A5A);
+    assert_eq!(machine.pending_dma_channel(), None);
 }
 
 #[test]
 fn vblank_entry_activates_vblank_dma_channels() {
     let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, 0x0200_0000, 0x6B6B);
     configure_dma_channel(&mut machine, GbaDmaChannelId::Dma0, 0x9000);
 
     let step_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 160).unwrap();
 
     assert_eq!(step_outcome.ppu_step_outcome().vblank_entry_count(), 1);
     assert_eq!(step_outcome.vblank_dma_activation_count(), 1);
-    assert_eq!(machine.pending_dma_channel(), Some(GbaDmaChannelId::Dma0));
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
+    assert_eq!(read_halfword(&machine, 0x0300_0000), 0x6B6B);
+    assert_eq!(machine.pending_dma_channel(), None);
+}
+
+#[test]
+fn repeated_hblank_dma_is_serviced_for_each_hblank_edge_within_one_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, 0x0200_0000, 0x1111);
+    write_halfword(&mut machine, 0x0200_0002, 0x2222);
+    configure_dma_channel(&mut machine, GbaDmaChannelId::Dma1, 0xA200);
+
+    let step_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 2).unwrap();
+
+    assert_eq!(step_outcome.ppu_step_outcome().hblank_start_count(), 2);
+    assert_eq!(step_outcome.hblank_dma_activation_count(), 2);
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 2);
+    assert_eq!(read_halfword(&machine, 0x0300_0000), 0x1111);
+    assert_eq!(read_halfword(&machine, 0x0300_0002), 0x2222);
+    assert_eq!(machine.pending_dma_channel(), None);
 }
 
 #[test]
@@ -109,6 +132,7 @@ fn timer_overflows_drive_direct_sound_sampling_in_machine_step_outcomes() {
     assert!(channel_a_summary.dma_refill_requested());
     assert!(step_outcome.audio_step_outcome().any_dma_refill_requested());
     assert_eq!(step_outcome.special_dma_activation_count(), 0);
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 0);
     assert_eq!(machine.pending_dma_channel(), None);
 }
 
@@ -158,27 +182,18 @@ fn audio_fifo_refill_requests_activate_the_bound_special_dma_channel_in_four_wor
             .any_dma_refill_requested()
     );
     assert_eq!(refill_request_outcome.special_dma_activation_count(), 1);
-    assert_eq!(machine.pending_dma_channel(), Some(GbaDmaChannelId::Dma1));
+    assert_eq!(refill_request_outcome.serviced_dma_transfer_count(), 4);
+    assert_eq!(machine.pending_dma_channel(), None);
 
-    let first_dma_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
-    let second_dma_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
-    let third_dma_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
-    let fourth_dma_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
     let post_refill_audio_step_outcome = machine.step(4).unwrap();
     let channel_a_summary = post_refill_audio_step_outcome
         .audio_step_outcome()
         .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
 
-    assert_eq!(first_dma_outcome.remaining_transfer_unit_count(), 3);
-    assert_eq!(second_dma_outcome.remaining_transfer_unit_count(), 2);
-    assert_eq!(third_dma_outcome.remaining_transfer_unit_count(), 1);
-    assert_eq!(fourth_dma_outcome.remaining_transfer_unit_count(), 0);
-    assert_eq!(first_dma_outcome.transferred_value(), 0x1122_3344);
-    assert_eq!(fourth_dma_outcome.transferred_value(), 0xDDEE_FF00);
-    assert!(fourth_dma_outcome.completed_channel_transfer());
     assert_eq!(channel_a_summary.sample_count(), 4);
     assert_eq!(channel_a_summary.last_output_sample(), 0x44);
     assert_eq!(post_refill_audio_step_outcome.special_dma_activation_count(), 0);
+    assert_eq!(post_refill_audio_step_outcome.serviced_dma_transfer_count(), 0);
     assert_eq!(machine.pending_dma_channel(), None);
 }
 
@@ -240,11 +255,9 @@ fn services_hblank_activated_dma_transfers_through_the_machine_memory_map() {
         .unwrap();
 
     let step_outcome = machine.step(GBA_PPU_HDRAW_CYCLE_COUNT).unwrap();
-    let dma_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
 
     assert_eq!(step_outcome.hblank_dma_activation_count(), 1);
-    assert_eq!(dma_transfer_outcome.channel_id(), GbaDmaChannelId::Dma1);
-    assert!(dma_transfer_outcome.completed_channel_transfer());
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
     assert_eq!(read_halfword(&machine, 0x0300_0040), 0x7B7B);
     assert_eq!(machine.pending_dma_channel(), None);
 }

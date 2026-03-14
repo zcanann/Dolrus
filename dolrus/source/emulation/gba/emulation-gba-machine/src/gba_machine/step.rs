@@ -1,9 +1,9 @@
 use common_errors::DolrusError;
-use emulation_gba_dma::{GbaDmaController, GbaDmaTransferTiming};
-use emulation_gba_memory::GbaMemoryMap;
+use emulation_gba_audio::GbaAudioTimerStepOutcome;
+use emulation_gba_dma::GbaDmaTransferTiming;
 
 use super::GbaMachine;
-use super::audio_dma_request::request_audio_dma_refills;
+use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
 use crate::GbaMachineStepOutcome;
 
 impl GbaMachine {
@@ -22,56 +22,78 @@ impl GbaMachine {
         let ppu_controller = &mut self.ppu_controller;
         let ppu_step_outcome = memory_map.with_io_register_bank_mut(|register_bank| ppu_controller.step(register_bank, elapsed_cycles))?;
 
+        let (audio_dma_activation_count, audio_dma_transfer_count) = request_audio_dma_refills(self, &audio_step_outcome)?;
+        let (hblank_dma_activation_count, hblank_dma_transfer_count) =
+            request_dma_timing(self, GbaDmaTransferTiming::HBlank, ppu_step_outcome.hblank_start_count())?;
+        let (vblank_dma_activation_count, vblank_dma_transfer_count) =
+            request_dma_timing(self, GbaDmaTransferTiming::VBlank, ppu_step_outcome.vblank_entry_count())?;
+        let serviced_dma_transfer_count = audio_dma_transfer_count
+            .checked_add(hblank_dma_transfer_count)
+            .and_then(|count| count.checked_add(vblank_dma_transfer_count))
+            .ok_or_else(|| DolrusError::new("gba machine step serviced DMA transfer count overflowed"))?;
+
         let mut step_outcome = GbaMachineStepOutcome::new(ppu_step_outcome, timer_step_outcome, audio_step_outcome);
-        let audio_dma_bindings = self.audio_dma_bindings;
-        let audio_dma_activation_count =
-            request_audio_dma_refills(&mut self.dma_controller, memory_map, audio_dma_bindings, step_outcome.audio_step_outcome())?;
         for _activation_index in 0..audio_dma_activation_count {
             step_outcome.record_special_dma_activation();
         }
-        request_dma_timing(
-            &mut self.dma_controller,
-            memory_map,
-            GbaDmaTransferTiming::HBlank,
-            ppu_step_outcome.hblank_start_count(),
-            &mut step_outcome,
-        )?;
-        request_dma_timing(
-            &mut self.dma_controller,
-            memory_map,
-            GbaDmaTransferTiming::VBlank,
-            ppu_step_outcome.vblank_entry_count(),
-            &mut step_outcome,
-        )?;
+        for _activation_index in 0..hblank_dma_activation_count {
+            step_outcome.record_hblank_dma_activation();
+        }
+        for _activation_index in 0..vblank_dma_activation_count {
+            step_outcome.record_vblank_dma_activation();
+        }
+        step_outcome.record_serviced_dma_transfers(serviced_dma_transfer_count);
 
         Ok(step_outcome)
     }
 }
 
+fn request_audio_dma_refills(
+    machine: &mut GbaMachine,
+    audio_step_outcome: &GbaAudioTimerStepOutcome,
+) -> Result<(u32, u32), DolrusError> {
+    let audio_dma_bindings = machine.audio_dma_bindings;
+    let audio_dma_activation_count = {
+        let dma_controller = &mut machine.dma_controller;
+        let memory_map = &machine.memory_map;
+        request_special_audio_dma_refills(dma_controller, memory_map, audio_dma_bindings, audio_step_outcome)?
+    };
+
+    let serviced_dma_transfer_count = if audio_dma_activation_count == 0 {
+        0
+    } else {
+        machine.service_all_pending_dma_transfers()?
+    };
+
+    Ok((audio_dma_activation_count, serviced_dma_transfer_count))
+}
+
 fn request_dma_timing(
-    dma_controller: &mut GbaDmaController,
-    memory_map: &GbaMemoryMap,
+    machine: &mut GbaMachine,
     timing: GbaDmaTransferTiming,
     trigger_count: u32,
-    step_outcome: &mut GbaMachineStepOutcome,
-) -> Result<(), DolrusError> {
+) -> Result<(u32, u32), DolrusError> {
     if trigger_count == 0 {
-        return Ok(());
+        return Ok((0, 0));
     }
 
-    memory_map.with_io_register_bank(|register_bank| {
-        for _trigger_index in 0..trigger_count {
-            if !dma_controller.request_timing(register_bank, timing)? {
-                continue;
-            }
+    let mut activation_count = 0;
+    let mut serviced_dma_transfer_count = 0;
 
-            match timing {
-                GbaDmaTransferTiming::HBlank => step_outcome.record_hblank_dma_activation(),
-                GbaDmaTransferTiming::VBlank => step_outcome.record_vblank_dma_activation(),
-                GbaDmaTransferTiming::Immediate | GbaDmaTransferTiming::Special => {}
-            }
+    for _trigger_index in 0..trigger_count {
+        let activated_any_channel = {
+            let dma_controller = &mut machine.dma_controller;
+            let memory_map = &machine.memory_map;
+            memory_map.with_io_register_bank(|register_bank| dma_controller.request_timing(register_bank, timing))?
+        };
+
+        if !activated_any_channel {
+            continue;
         }
 
-        Ok(())
-    })
+        activation_count += 1;
+        serviced_dma_transfer_count += machine.service_all_pending_dma_transfers()?;
+    }
+
+    Ok((activation_count, serviced_dma_transfer_count))
 }

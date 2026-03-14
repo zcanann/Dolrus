@@ -7,6 +7,7 @@ pub struct GbaMachineStepOutcome {
     audio_step_outcome: GbaAudioTimerStepOutcome,
     hblank_dma_activation_count: u32,
     ppu_step_outcome: GbaPpuStepOutcome,
+    serviced_dma_transfer_count: u32,
     special_dma_activation_count: u32,
     timer_step_outcome: GbaTimerStepOutcome,
     vblank_dma_activation_count: u32,
@@ -22,6 +23,7 @@ impl GbaMachineStepOutcome {
             audio_step_outcome,
             hblank_dma_activation_count: 0,
             ppu_step_outcome,
+            serviced_dma_transfer_count: 0,
             special_dma_activation_count: 0,
             timer_step_outcome,
             vblank_dma_activation_count: 0,
@@ -40,6 +42,10 @@ impl GbaMachineStepOutcome {
         &self.ppu_step_outcome
     }
 
+    pub const fn serviced_dma_transfer_count(&self) -> u32 {
+        self.serviced_dma_transfer_count
+    }
+
     pub const fn special_dma_activation_count(&self) -> u32 {
         self.special_dma_activation_count
     }
@@ -54,6 +60,13 @@ impl GbaMachineStepOutcome {
 
     pub(crate) fn record_hblank_dma_activation(&mut self) {
         self.hblank_dma_activation_count += 1;
+    }
+
+    pub(crate) fn record_serviced_dma_transfers(
+        &mut self,
+        serviced_dma_transfer_count: u32,
+    ) {
+        self.serviced_dma_transfer_count += serviced_dma_transfer_count;
     }
 
     pub(crate) fn record_special_dma_activation(&mut self) {

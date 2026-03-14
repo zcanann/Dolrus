@@ -1,0 +1,39 @@
+Session: 2026-03-14 13:32:04
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Make `GbaMachine::step` service triggered DMA work automatically so audio refills and timing-triggered DMA transfers complete during machine stepping instead of requiring manual `service_next_dma_transfer` calls.
+
+Why this task was chosen:
+- The two most recent session logs narrowed the remaining composition-level gap to two items: normalize FIFO-special DMA control semantics or teach the machine to actually service pending DMA work after trigger requests.
+- Auto-servicing DMA during `GbaMachine::step` was the higher-leverage follow-up because it removes the manual intervention still required after Direct Sound refill requests and after HBlank/VBlank DMA triggers.
+- This stayed architecture-safe inside `emulation-gba-machine`, which already owns the composed audio controller, DMA controller, and shared memory map.
+
+What was changed:
+- Extended `GbaMachine` DMA servicing with a machine-local `service_all_pending_dma_transfers` helper:
+  - `step` can now drain every pending DMA transfer after a successful trigger without duplicating the destination-dispatch logic.
+- Reworked `GbaMachine::step` so it now:
+  - requests Direct Sound special DMA refills,
+  - requests HBlank and VBlank DMA per trigger,
+  - drains pending DMA work immediately after each successful activation,
+  - reports how many DMA transfers were serviced during the step.
+- Extended `GbaMachineStepOutcome` with `serviced_dma_transfer_count` so tests and future callers can observe that machine stepping actually executed DMA work instead of only marking a channel pending.
+- Updated machine tests to reflect the new behavior:
+  - HBlank and VBlank trigger tests now assert copied memory and zero pending DMA after `step`,
+  - the Direct Sound refill test now asserts the four-word refill burst is serviced automatically during the refill-triggering step,
+  - added coverage for repeated HBlank DMA within a single large `step` so later triggers in the same step are not dropped.
+
+Deliberate scope limit:
+- I did not add DMA cycle accounting or CPU stall modeling; machine stepping still treats DMA servicing as instantaneous composition glue.
+- I did not normalize misconfigured FIFO-special DMA channels into mGBA-style fixed-destination/word-width semantics.
+- Immediate DMA still uses the existing explicit service path outside of `step`; this session only changed trigger-driven machine stepping.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Trigger-driven DMA is now executed during machine stepping instead of being left pending for a separate manual call.
+- Direct Sound refill requests now both activate and service their four-word DMA bursts in the same machine step, which removes a major composition gap in the current audio path.
+- The next likely EXECUTION task is to normalize FIFO-special DMA control semantics so FIFO-bound audio DMA behaves correctly even when software programs non-FIFO control bits.

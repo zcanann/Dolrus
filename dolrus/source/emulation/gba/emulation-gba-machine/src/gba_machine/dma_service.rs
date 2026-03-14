@@ -19,4 +19,14 @@ impl GbaMachine {
                 )
             })
     }
+
+    pub(super) fn service_all_pending_dma_transfers(&mut self) -> Result<u32, DolrusError> {
+        let mut serviced_dma_transfer_count = 0;
+
+        while self.service_next_dma_transfer()?.is_some() {
+            serviced_dma_transfer_count += 1;
+        }
+
+        Ok(serviced_dma_transfer_count)
+    }
 }
