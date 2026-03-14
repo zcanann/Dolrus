@@ -1,0 +1,49 @@
+Session: 2026-03-14 07:59:17
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the next ISA-generic Thumb address-generation slice by porting `ADD Rd, PC, #imm`, `ADD Rd, SP, #imm`, and `ADD/SUB SP, #imm`.
+
+Why this task was chosen:
+- The most recent EXECUTION log at `session_logs/2026-03-14-07-50-53.txt.txt` identified Thumb address-generation and stack/multiple-transfer behavior as the next adjacent Thumb work after immediate-addressed load/store support.
+- `docs/architecture/gba-porting-order.md` still keeps active bring-up in the ARM core/interpreter/ARM7TDMI area before moving upward into GBA memory, IO, or machine composition.
+- `docs/architecture/dependency-rules.md` places ISA-generic Thumb arithmetic in `emulation-arm-interpreter`, while Thumb stack/multiple-transfer needs ARM7TDMI memory behavior and is therefore a better follow-up for `emulation-arm-arm7tdmi`.
+- This was the smallest unblocked execution slice that continued Thumb coverage without inventing architecture or forcing generic Thumb behavior into the ARM7TDMI memory seam.
+
+Reference work:
+- Cross-checked local mGBA Thumb decode and execution behavior in:
+  - `mgba/src/arm/decoder-thumb.c`
+  - `mgba/src/arm/isa-thumb.c`
+
+What was changed:
+- Added a new Thumb address-operation seam in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_address_operation_opcode.rs` to decode:
+  - `ADD Rd, PC, #imm`
+  - `ADD Rd, SP, #imm`
+  - `ADD SP, #imm`
+  - `SUB SP, #imm`
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_address_operation_execution.rs` to execute those instructions in Thumb state, with:
+  - word-aligned PC-relative base calculation
+  - SP-relative address calculation
+  - stack-pointer add/subtract writeback with wrapping arithmetic
+  - no unintended CPSR flag mutation
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_address_operation_execution_outcome.rs` for the execution result surface.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/lib.rs` to expose the new decoder/executor surface.
+- Added unit coverage for:
+  - decode of PC-relative, SP-relative, and SP-adjust opcode classes
+  - rejection of non-matching Thumb classes like literal load and push/pop
+  - execution of PC-relative address generation with word alignment
+  - execution of SP-relative address generation
+  - execution of stack-pointer add/subtract immediates
+  - mode error when executed outside Thumb state
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The shared ARM interpreter now covers the Thumb address-generation group immediately adjacent to the recently completed Thumb load/store work.
+- PC-relative and SP-relative Thumb address calculation now behave in the interpreter without disturbing flags, which removes another concrete gap before memory-backed Thumb stack/multiple-transfer work.
+
+Next follow-up:
+- The next likely EXECUTION task is Thumb stack/multiple-transfer behavior on the ARM7TDMI side (`LDMIA`, `STMIA`, `PUSH`, `POP`), reusing the existing ARM7TDMI block-transfer and control-transfer semantics where that matches mGBA behavior.
