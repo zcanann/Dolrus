@@ -1,0 +1,45 @@
+Session: 2026-03-14 08:32:21
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the remaining non-exception Thumb control-transfer slice in the shared ARM interpreter by porting conditional branches, unconditional `B`, and split `BL`.
+
+Why this task was chosen:
+- The recent execution log explicitly called out the remaining Thumb control-transfer slice as the next adjacent gap after the Thumb load/store and block-data-transfer work.
+- `docs/architecture/gba-porting-order.md` still keeps active bring-up in the ARM core/interpreter/ARM7TDMI phase, so pure Thumb branch semantics belong in `emulation-arm-interpreter` before moving upward into GBA memory, IO, or machine crates.
+- `docs/architecture/dependency-rules.md` places ISA-level deterministic control-flow behavior in `emulation/*` and keeps exception-triggering console behavior out of the shared interpreter seam.
+- The interpreter crate already had reusable condition gating and control-transfer helpers, so this branch slice was unblocked and higher leverage than inventing a new architecture seam.
+- The workspace already contained adjacent uncommitted ARM7TDMI block-data-transfer cleanup from the prior session; I kept it because it remains aligned with the current milestone and verified cleanly alongside this work.
+
+Reference work:
+- Cross-checked local mGBA Thumb decode and execution behavior in:
+  - `mgba/src/arm/decoder-thumb.c`
+  - `mgba/src/arm/isa-thumb.c`
+
+What was changed:
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_branch_opcode.rs` to decode:
+  - conditional Thumb branches (`B<cond>`)
+  - unconditional Thumb `B`
+  - `BL` prefix and suffix halfwords
+  - rejection of unsupported `0xDE` and `SWI` condition-class opcodes so exception behavior can stay at the ARM7TDMI seam
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_branch_execution.rs` to execute:
+  - CPSR-based condition gating
+  - pipeline-biased branch targets through the shared control-transfer helper
+  - first-half `BL` link-register staging
+  - second-half `BL` branch target resolution and Thumb return-address writeback
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/thumb_branch_execution_outcome.rs` for the execution result surface.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/lib.rs` with the new internal module declarations and public re-exports only; no implementation was added to `lib.rs`.
+
+Verification:
+- `cargo test -p emulation-arm-interpreter` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The shared ARM interpreter now covers the remaining non-exception Thumb control-flow forms that sit directly adjacent to the recent Thumb bring-up work.
+- Thumb branch semantics stay in `emulation-arm-interpreter`, while `SWI` and other exception-triggering behavior remain available for later ARM7TDMI-specific work, which matches the architecture docs.
+- The previously uncommitted ARM7TDMI block-data-transfer cleanup remains in the verified workspace state and is ready to be kept with the next commit.
+
+Next follow-up:
+- The next likely EXECUTION task is the Thumb `SWI` and related exception-trigger seam at the ARM7TDMI boundary, now that the pure control-flow Thumb branch forms are in place.

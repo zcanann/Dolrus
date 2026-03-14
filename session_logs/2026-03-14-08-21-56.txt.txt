@@ -1,0 +1,35 @@
+Session: 2026-03-14 08:21:56
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage cleanup task from repo state, the current Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Extract duplicated ARM7TDMI block-data-transfer mechanics from the recent ARM and Thumb executors into a dedicated internal support module.
+
+Why this task was chosen:
+- The two most recent session logs added adjacent Thumb execution slices in the ARM interpreter and ARM7TDMI crates, with the most recent work specifically landing Thumb block-data-transfer support.
+- The hottest cleanup target in recent touched areas was the duplicated ARM7TDMI block-data-transfer logic split across `arm7tdmi_arm_block_data_transfer_execution.rs` and `arm7tdmi_thumb_block_data_transfer_execution.rs`.
+- `docs/architecture/dependency-rules.md` keeps this work inside `emulation/*`; extracting an internal support file in `emulation-arm-arm7tdmi` improves responsibility boundaries without crossing crate or layer lines.
+- This cleanup directly supports continued ARM7TDMI bring-up in the current `gba-porting-order.md` phase by reducing duplication around aligned word transfers, empty-register-list handling, and writeback math before more memory/control-flow slices land nearby.
+
+What was changed:
+- Added `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_block_data_transfer_support.rs` to centralize shared ARM7TDMI block-data-transfer mechanics:
+  - aligned word-address resolution
+  - transferred-byte and start-address calculation
+  - base writeback value calculation
+  - register-list word load/store transfer loops, including empty-register-list behavior
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_block_data_transfer_execution.rs` to consume the shared support helpers and keep the file focused on ARM-specific condition gating, bank switching, CPSR restoration, and outcome shaping.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_block_data_transfer_execution.rs` to consume the shared support helpers and keep the file focused on Thumb-specific control-transfer and store-value behavior.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs` with the internal module declaration only; no implementation was added to `lib.rs`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- ARM and Thumb block-data-transfer execution now share one internal ARM7TDMI support seam for address progression, alignment, and transfer-loop behavior.
+- The two recent execution files are materially smaller and more single-purpose, which matches the cleanup runbook and the dependency-rules guidance on descriptive file responsibilities.
+- No ADR was needed because this was a local responsibility split inside an existing crate, not a new architectural decision.
+
+Next follow-up:
+- Cleanup follow-up: tighten the `emulation-arm-interpreter` crate surface to the small set of cross-crate seams currently consumed by `emulation-arm-arm7tdmi`, so crate-internal helpers stop leaking through `lib.rs`.
+- Execution follow-up: resume the remaining Thumb control-transfer slice after this cleanup, especially conditional/unconditional branches and `BL`.

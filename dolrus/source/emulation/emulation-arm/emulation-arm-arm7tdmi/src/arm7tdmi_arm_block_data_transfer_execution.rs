@@ -2,18 +2,16 @@ use common_errors::DolrusError;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmRegisterFile};
 use emulation_arm_interpreter::{prepare_program_counter_for_control_transfer, should_execute_arm_opcode};
 
+use crate::Arm7tdmiMemory;
 use crate::arm7tdmi_arm_block_data_transfer_execution_outcome::{
     Arm7tdmiArmBlockDataTransferBaseWriteback, Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmBlockDataTransferProgramCounterLoad,
 };
 use crate::arm7tdmi_arm_block_data_transfer_opcode::{Arm7tdmiArmBlockDataTransferOpcode, decode_arm7tdmi_arm_block_data_transfer_opcode};
 use crate::arm7tdmi_arm_load_store_support::resolve_arm7tdmi_arm_store_value;
-use crate::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-
-const ARM_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT: u16 = 1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX;
-const ARM_BLOCK_DATA_TRANSFER_WORD_BYTES: u32 = 4;
-const ARM_BLOCK_DATA_TRANSFER_EMPTY_REGISTER_LIST_BYTES: u32 = 16 * ARM_BLOCK_DATA_TRANSFER_WORD_BYTES;
-const ARM_BLOCK_DATA_TRANSFER_ALIGNMENT_MASK: u32 = !0b11;
-const ARM_BLOCK_DATA_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
+use crate::arm7tdmi_block_data_transfer_support::{
+    ARM7TDMI_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT, ARM7TDMI_BLOCK_DATA_TRANSFER_TARGET_MASK, execute_arm7tdmi_block_data_transfer_load_words,
+    execute_arm7tdmi_block_data_transfer_store_words, resolve_arm7tdmi_block_data_transfer_start_address, resolve_arm7tdmi_block_data_transfer_writeback_value,
+};
 
 pub fn try_execute_arm7tdmi_arm_block_data_transfer_opcode(
     register_file: &mut ArmRegisterFile,
@@ -84,15 +82,15 @@ fn execute_arm7tdmi_arm_block_data_transfer_load(
 ) -> Result<Arm7tdmiArmBlockDataTransferExecutionOutcome, DolrusError> {
     let current_privilege_mode = register_file.program_status_register().try_privilege_mode()?;
     let base_address = register_file.read_register(base_register_index)?;
-    let used_user_register_bank = special_register_bank && register_list != 0 && register_list & ARM_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT == 0;
+    let used_user_register_bank = special_register_bank && register_list != 0 && register_list & ARM7TDMI_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT == 0;
     let should_restore_program_status_register =
         special_register_bank && !used_user_register_bank && current_privilege_mode.has_saved_program_status_register();
     let previous_privilege_mode = switch_to_user_register_bank_if_needed(register_file, current_privilege_mode, used_user_register_bank)?;
     let base_writeback =
         resolve_arm7tdmi_arm_block_data_transfer_base_writeback(base_register_index, base_address, register_list, increment_address, writeback, true);
-    let start_address = resolve_arm7tdmi_arm_block_data_transfer_start_address(base_address, register_list, increment_address, pre_index);
+    let start_address = resolve_arm7tdmi_block_data_transfer_start_address(base_address, register_list, increment_address, pre_index);
 
-    execute_arm7tdmi_arm_block_data_transfer_load_words(register_file, memory, register_list, start_address)?;
+    execute_arm7tdmi_block_data_transfer_load_words(register_file, memory, register_list, start_address)?;
 
     if let Some(base_writeback) = base_writeback {
         register_file.write_register(base_writeback.register_index, base_writeback.value)?;
@@ -108,9 +106,9 @@ fn execute_arm7tdmi_arm_block_data_transfer_load(
         None
     };
 
-    let loaded_program_counter = if register_list == 0 || register_list & ARM_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT != 0 {
+    let loaded_program_counter = if register_list == 0 || register_list & ARM7TDMI_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT != 0 {
         let target_execution_mode = register_file.program_status_register().execution_mode();
-        let target_instruction_address = register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? & ARM_BLOCK_DATA_TRANSFER_TARGET_MASK;
+        let target_instruction_address = register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? & ARM7TDMI_BLOCK_DATA_TRANSFER_TARGET_MASK;
         prepare_program_counter_for_control_transfer(register_file, target_instruction_address, target_execution_mode)?;
 
         Some(Arm7tdmiArmBlockDataTransferProgramCounterLoad {
@@ -145,9 +143,9 @@ fn execute_arm7tdmi_arm_block_data_transfer_store(
     let previous_privilege_mode = switch_to_user_register_bank_if_needed(register_file, current_privilege_mode, special_register_bank)?;
     let base_writeback =
         resolve_arm7tdmi_arm_block_data_transfer_base_writeback(base_register_index, base_address, register_list, increment_address, writeback, false);
-    let start_address = resolve_arm7tdmi_arm_block_data_transfer_start_address(base_address, register_list, increment_address, pre_index);
+    let start_address = resolve_arm7tdmi_block_data_transfer_start_address(base_address, register_list, increment_address, pre_index);
 
-    execute_arm7tdmi_arm_block_data_transfer_store_words(register_file, memory, register_list, start_address)?;
+    execute_arm7tdmi_block_data_transfer_store_words(register_file, memory, register_list, start_address, resolve_arm7tdmi_arm_store_value)?;
 
     if let Some(base_writeback) = base_writeback {
         register_file.write_register(base_writeback.register_index, base_writeback.value)?;
@@ -160,74 +158,6 @@ fn execute_arm7tdmi_arm_block_data_transfer_store(
         base_writeback,
         used_user_register_bank: special_register_bank,
     })
-}
-
-fn execute_arm7tdmi_arm_block_data_transfer_load_words(
-    register_file: &mut ArmRegisterFile,
-    memory: &mut impl Arm7tdmiMemory,
-    register_list: u16,
-    start_address: u32,
-) -> Result<(), DolrusError> {
-    if register_list == 0 {
-        let loaded_value = memory.load(
-            resolve_arm7tdmi_arm_block_data_transfer_word_address(start_address),
-            Arm7tdmiMemoryAccessWidth::Word,
-        )?;
-        register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, loaded_value)?;
-        return Ok(());
-    }
-
-    let mut transfer_index = 0_u32;
-    for register_index in 0..16 {
-        if register_list & (1 << register_index) == 0 {
-            continue;
-        }
-
-        let transfer_address = start_address.wrapping_add(transfer_index.wrapping_mul(ARM_BLOCK_DATA_TRANSFER_WORD_BYTES));
-        let loaded_value = memory.load(
-            resolve_arm7tdmi_arm_block_data_transfer_word_address(transfer_address),
-            Arm7tdmiMemoryAccessWidth::Word,
-        )?;
-        register_file.write_register(register_index, loaded_value)?;
-        transfer_index += 1;
-    }
-
-    Ok(())
-}
-
-fn execute_arm7tdmi_arm_block_data_transfer_store_words(
-    register_file: &mut ArmRegisterFile,
-    memory: &mut impl Arm7tdmiMemory,
-    register_list: u16,
-    start_address: u32,
-) -> Result<(), DolrusError> {
-    if register_list == 0 {
-        let stored_value = resolve_arm7tdmi_arm_store_value(register_file, ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-        memory.store(
-            resolve_arm7tdmi_arm_block_data_transfer_word_address(start_address),
-            Arm7tdmiMemoryAccessWidth::Word,
-            stored_value,
-        )?;
-        return Ok(());
-    }
-
-    let mut transfer_index = 0_u32;
-    for register_index in 0..16 {
-        if register_list & (1 << register_index) == 0 {
-            continue;
-        }
-
-        let transfer_address = start_address.wrapping_add(transfer_index.wrapping_mul(ARM_BLOCK_DATA_TRANSFER_WORD_BYTES));
-        let stored_value = resolve_arm7tdmi_arm_store_value(register_file, register_index)?;
-        memory.store(
-            resolve_arm7tdmi_arm_block_data_transfer_word_address(transfer_address),
-            Arm7tdmiMemoryAccessWidth::Word,
-            stored_value,
-        )?;
-        transfer_index += 1;
-    }
-
-    Ok(())
 }
 
 fn resolve_arm7tdmi_arm_block_data_transfer_base_writeback(
@@ -246,54 +176,10 @@ fn resolve_arm7tdmi_arm_block_data_transfer_base_writeback(
         return None;
     }
 
-    let transferred_bytes = if register_list == 0 {
-        ARM_BLOCK_DATA_TRANSFER_EMPTY_REGISTER_LIST_BYTES
-    } else {
-        register_list
-            .count_ones()
-            .wrapping_mul(ARM_BLOCK_DATA_TRANSFER_WORD_BYTES)
-    };
-
-    let value = if increment_address {
-        base_address.wrapping_add(transferred_bytes)
-    } else {
-        base_address.wrapping_sub(transferred_bytes)
-    };
-
     Some(Arm7tdmiArmBlockDataTransferBaseWriteback {
         register_index: base_register_index,
-        value,
+        value: resolve_arm7tdmi_block_data_transfer_writeback_value(base_address, register_list, increment_address),
     })
-}
-
-fn resolve_arm7tdmi_arm_block_data_transfer_start_address(
-    base_address: u32,
-    register_list: u16,
-    increment_address: bool,
-    pre_index: bool,
-) -> u32 {
-    if increment_address {
-        if pre_index {
-            base_address.wrapping_add(ARM_BLOCK_DATA_TRANSFER_WORD_BYTES)
-        } else {
-            base_address
-        }
-    } else {
-        let register_count = register_list
-            .count_ones()
-            .wrapping_mul(ARM_BLOCK_DATA_TRANSFER_WORD_BYTES);
-        if pre_index {
-            base_address.wrapping_sub(register_count)
-        } else {
-            base_address
-                .wrapping_sub(register_count)
-                .wrapping_add(ARM_BLOCK_DATA_TRANSFER_WORD_BYTES)
-        }
-    }
-}
-
-fn resolve_arm7tdmi_arm_block_data_transfer_word_address(address: u32) -> u32 {
-    address & ARM_BLOCK_DATA_TRANSFER_ALIGNMENT_MASK
 }
 
 fn switch_to_user_register_bank_if_needed(

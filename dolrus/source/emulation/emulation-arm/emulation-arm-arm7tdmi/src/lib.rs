@@ -7,6 +7,7 @@ mod arm7tdmi_arm_load_store_execution_outcome;
 mod arm7tdmi_arm_load_store_support;
 mod arm7tdmi_arm_single_data_transfer_execution;
 mod arm7tdmi_arm_single_data_transfer_opcode;
+mod arm7tdmi_block_data_transfer_support;
 mod arm7tdmi_default_memory_access;
 mod arm7tdmi_memory;
 mod arm7tdmi_memory_access_width;
