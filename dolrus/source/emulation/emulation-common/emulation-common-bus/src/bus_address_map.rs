@@ -1,10 +1,11 @@
 use common_errors::DolrusError;
 
-use crate::AddressRange;
+use crate::{AddressRange, AddressTranslation};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AddressMapping<DeviceHandle> {
     pub address_range: AddressRange,
+    pub address_translation: AddressTranslation,
     pub device_handle: DeviceHandle,
 }
 
@@ -13,13 +14,30 @@ impl<DeviceHandle> AddressMapping<DeviceHandle> {
         device_handle: DeviceHandle,
         address_range: AddressRange,
     ) -> Self {
-        Self { address_range, device_handle }
+        Self {
+            address_range,
+            address_translation: AddressTranslation::identity_for_range(address_range),
+            device_handle,
+        }
+    }
+
+    pub fn new_with_translation(
+        device_handle: DeviceHandle,
+        address_range: AddressRange,
+        address_translation: AddressTranslation,
+    ) -> Self {
+        Self {
+            address_range,
+            address_translation,
+            device_handle,
+        }
     }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AddressResolution<'bus, DeviceHandle> {
     pub address_range: AddressRange,
+    pub address_translation: AddressTranslation,
     pub device_handle: &'bus DeviceHandle,
     pub local_address: u32,
 }
@@ -72,8 +90,10 @@ impl<DeviceHandle> BusAddressMap<DeviceHandle> {
             mapping
                 .address_range
                 .translate_address(address)
+                .map(|range_offset| mapping.address_translation.translate_offset(range_offset))
                 .map(|local_address| AddressResolution {
                     address_range: mapping.address_range,
+                    address_translation: mapping.address_translation,
                     device_handle: &mapping.device_handle,
                     local_address,
                 })
@@ -84,7 +104,7 @@ impl<DeviceHandle> BusAddressMap<DeviceHandle> {
 #[cfg(test)]
 mod tests {
     use super::{AddressMapping, AddressResolution, BusAddressMap};
-    use crate::AddressRange;
+    use crate::{AddressRange, AddressTranslation};
 
     #[test]
     fn keeps_registered_mappings_sorted_by_start_address() {
@@ -119,8 +139,57 @@ mod tests {
             resolution,
             Some(AddressResolution {
                 address_range: AddressRange::new(0x0200_0000, 0x0203_FFFF).unwrap(),
+                address_translation: AddressTranslation::identity_for_range(AddressRange::new(0x0200_0000, 0x0203_FFFF).unwrap(),),
                 device_handle: &"ewram",
                 local_address: 0x0123,
+            })
+        );
+    }
+
+    #[test]
+    fn resolves_addresses_with_non_zero_local_base_offsets() {
+        let mut bus_address_map = BusAddressMap::default();
+        bus_address_map
+            .register_mapping(AddressMapping::new_with_translation(
+                "mmio",
+                AddressRange::new(0x0400_0000, 0x0400_00FF).unwrap(),
+                AddressTranslation::new(0x0000_8000, 0x100).unwrap(),
+            ))
+            .unwrap();
+
+        let resolution = bus_address_map.resolve(0x0400_0042);
+
+        assert_eq!(
+            resolution,
+            Some(AddressResolution {
+                address_range: AddressRange::new(0x0400_0000, 0x0400_00FF).unwrap(),
+                address_translation: AddressTranslation::new(0x0000_8000, 0x100).unwrap(),
+                device_handle: &"mmio",
+                local_address: 0x0000_8042,
+            })
+        );
+    }
+
+    #[test]
+    fn resolves_addresses_with_mirrored_local_windows() {
+        let mut bus_address_map = BusAddressMap::default();
+        bus_address_map
+            .register_mapping(AddressMapping::new_with_translation(
+                "ewram",
+                AddressRange::new(0x0200_0000, 0x02FF_FFFF).unwrap(),
+                AddressTranslation::new(0x0000_0000, 0x0004_0000).unwrap(),
+            ))
+            .unwrap();
+
+        let resolution = bus_address_map.resolve(0x0204_1234);
+
+        assert_eq!(
+            resolution,
+            Some(AddressResolution {
+                address_range: AddressRange::new(0x0200_0000, 0x02FF_FFFF).unwrap(),
+                address_translation: AddressTranslation::new(0x0000_0000, 0x0004_0000).unwrap(),
+                device_handle: &"ewram",
+                local_address: 0x0000_1234,
             })
         );
     }

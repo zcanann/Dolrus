@@ -1,0 +1,37 @@
+Session: 2026-03-13 21:59:27
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next Phase 1 task from repo state, the architecture docs, `gba-porting-order.md`, and the two most recent session logs.
+- Extend `emulation-common-bus` so shared address routing can express mirrored windows and non-zero local base offsets before the first real console memory crate consumes it.
+
+Why this task was chosen:
+- Phase 1 is still focused on common and `emulation-common-*` foundations.
+- The previous two sessions completed basic address-range registration and mapped-bus read/write dispatch, but the shared bus layer still only supported straight `global_start -> local_zero` translations.
+- Real console memory maps will immediately need mirrored regions and local base offsets. Adding that in the shared bus crate is the smallest enabling task that avoids forcing the first GameCube or GBA memory crate to invent its own translation rules.
+
+What was changed:
+- Added `address_translation.rs` to `emulation-common-bus` with a reusable `AddressTranslation` type that:
+  - validates non-zero local window sizes
+  - rejects local windows that exceed the `u32` address space
+  - translates range-local offsets through optional local bases and mirrored windows
+- Added `AddressRange::len()` so direct identity mappings can derive their inclusive window size cleanly.
+- Extended `AddressMapping` and `AddressResolution` to carry `AddressTranslation`.
+- Added `AddressMapping::new_with_translation(...)` for explicit translated mappings while keeping `AddressMapping::new(...)` as the simple identity path.
+- Updated `BusAddressMap::resolve(...)` to apply translation after range-local offset resolution.
+- Added `MappedBus::register_mapping_with_translation(...)` while preserving `register_mapping(...)` as the simple identity helper.
+- Re-exported `AddressTranslation` from the crate root.
+- Added unit tests covering:
+  - translation validation failures
+  - wrapped/mirrored local offsets
+  - non-zero local base offsets
+  - mirrored routing through `BusAddressMap`
+  - mirrored read/write routing through `MappedBus`
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-common-bus` now supports the address translation patterns needed by real console memory maps without pushing that logic into a console-local crate too early.
+- The next concrete task should likely be to start the first console memory crate that consumes `MappedBus` and translated mappings, with GBA memory being a strong candidate because `gba-porting-order.md` places memory immediately after the shared bus and scheduler layers.

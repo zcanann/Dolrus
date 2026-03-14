@@ -30,6 +30,10 @@ impl AddressRange {
         self.start_address <= address && address <= self.end_address_inclusive
     }
 
+    pub fn len(self) -> u64 {
+        u64::from(self.end_address_inclusive) - u64::from(self.start_address) + 1
+    }
+
     pub fn overlaps(
         self,
         other: Self,
@@ -73,5 +77,14 @@ mod tests {
         assert_eq!(address_range.translate_address(0x0800), Some(0));
         assert_eq!(address_range.translate_address(0x0834), Some(0x34));
         assert_eq!(address_range.translate_address(0x0900), None);
+    }
+
+    #[test]
+    fn reports_range_lengths_inclusive_of_both_endpoints() {
+        let small_range = AddressRange::new(0x0800, 0x08FF).unwrap();
+        let full_range = AddressRange::new(0x0000_0000, 0xFFFF_FFFF).unwrap();
+
+        assert_eq!(small_range.len(), 0x100);
+        assert_eq!(full_range.len(), 0x1_0000_0000);
     }
 }

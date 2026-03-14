@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 
-use crate::{AddressMapping, AddressRange, BusAddressMap, BusDevice};
+use crate::{AddressMapping, AddressRange, AddressTranslation, BusAddressMap, BusDevice};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct BusDeviceHandle(usize);
@@ -45,12 +45,21 @@ impl<Device> MappedBus<Device> {
         device_handle: BusDeviceHandle,
         address_range: AddressRange,
     ) -> Result<(), DolrusError> {
+        self.register_mapping_with_translation(device_handle, address_range, AddressTranslation::identity_for_range(address_range))
+    }
+
+    pub fn register_mapping_with_translation(
+        &mut self,
+        device_handle: BusDeviceHandle,
+        address_range: AddressRange,
+        address_translation: AddressTranslation,
+    ) -> Result<(), DolrusError> {
         if self.device(device_handle).is_none() {
             return Err(missing_device_handle_error(device_handle));
         }
 
         self.address_map
-            .register_mapping(AddressMapping::new(device_handle, address_range))
+            .register_mapping(AddressMapping::new_with_translation(device_handle, address_range, address_translation))
     }
 
     pub fn address_map(&self) -> &BusAddressMap<BusDeviceHandle> {
@@ -147,7 +156,7 @@ mod tests {
     use common_errors::DolrusError;
 
     use super::{BusDeviceHandle, MappedBus};
-    use crate::{AddressRange, BusDevice};
+    use crate::{AddressRange, AddressTranslation, BusDevice};
 
     #[derive(Clone, Debug, Eq, PartialEq)]
     struct TestBusDevice {
@@ -246,5 +255,24 @@ mod tests {
         mapped_bus.write_u8(0x3001, 0x5A).unwrap();
 
         assert_eq!(mapped_bus.read_u8(0x2001).unwrap(), 0x5A);
+    }
+
+    #[test]
+    fn routes_mirrored_mappings_to_wrapped_local_offsets() {
+        let mut mapped_bus = MappedBus::default();
+        let device_handle = mapped_bus.insert_device(TestBusDevice::new(vec![0x10, 0x20, 0x30, 0x40]));
+        mapped_bus
+            .register_mapping_with_translation(
+                device_handle,
+                AddressRange::new(0x0200_0000, 0x0200_000B).unwrap(),
+                AddressTranslation::new(0x0000_0000, 4).unwrap(),
+            )
+            .unwrap();
+
+        assert_eq!(mapped_bus.read_u8(0x0200_0006).unwrap(), 0x30);
+
+        mapped_bus.write_u8(0x0200_0009, 0x7E).unwrap();
+
+        assert_eq!(mapped_bus.read_u8(0x0200_0001).unwrap(), 0x7E);
     }
 }
