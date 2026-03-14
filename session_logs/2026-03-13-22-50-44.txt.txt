@@ -1,0 +1,44 @@
+Session: 2026-03-13 22:50:44
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete cleanup task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Clean up the recent `emulation-arm-interpreter` ARM data-processing slice so upcoming ARM opcode work can extend shared helpers instead of growing a single executor file or relying on over-exposed crate internals.
+
+Why this task was chosen:
+- The two most recent session logs both advanced `emulation-arm-interpreter`, so the recent touched area for cleanup was clearly the new ARM execution surface.
+- `arm_data_processing_immediate_execution.rs` had become the first real monolithic pressure point in the crate by mixing opcode execution, CPSR/SPSR update policy, and destination writeback/control-transfer behavior in one file.
+- The crate was also re-exporting decode helpers, opcode enums, and condition/control-transfer helpers that nothing outside the crate currently consumes, which conflicts with the CODE CLEANUP RUNBOOK requirement to avoid exposing more information than necessary.
+- Splitting those responsibilities now is a small enabling cleanup that directly supports the next likely porting step from `gba-porting-order.md`: widening ARM data-processing execution toward register-shifted `Operand2` without inventing new layer boundaries.
+
+What was changed:
+- Renamed the data-processing outcome surface to a non-immediate-specific type in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_data_processing_execution_outcome.rs`:
+  - `ArmDataProcessingExecutionOutcome`
+  - This keeps the current immediate executor working while making the result type reusable for upcoming register-form data-processing opcodes.
+- Extracted shared CPSR/SPSR update policy into `arm_data_processing_program_status_register_update.rs`:
+  - `ArmFlagUpdateAction`
+  - `resolve_data_processing_program_status_register_update(...)`
+  - `apply_data_processing_program_status_register_update(...)`
+  - This now owns the `...S` flag-update path and privileged `R15`/`SPSR` restore rule instead of leaving it buried inside the immediate executor.
+- Extracted shared destination writeback/control-transfer behavior into `arm_data_processing_result_writeback.rs`:
+  - `commit_arm_data_processing_result(...)`
+  - This isolates general-register writes from `R15` writes and keeps the current execution mode driven by the already-applied CPSR state.
+- Simplified `arm_data_processing_immediate_execution.rs` to immediate-operand execution only:
+  - It now computes operands/results and delegates PSR updates and writeback to the new shared helpers.
+  - Existing behavior stayed the same, but the file is no longer the only place future data-processing families can borrow these rules from.
+- Tightened `emulation-arm-interpreter` visibility and crate exports:
+  - `lib.rs` now re-exports only the externally meaningful entry points and public outcome types currently needed for interpreter stepping and exception entry.
+  - `ArmBranchOpcode`, `decode_arm_branch_opcode(...)`, `ArmDataProcessingImmediateOpcode`, `decode_arm_data_processing_immediate_opcode(...)`, `should_execute_arm_opcode(...)`, and `prepare_program_counter_for_control_transfer(...)` were reduced to internal crate visibility.
+  - Internal modules now import helpers by their defining module paths instead of going back through crate-level public re-exports.
+- Added focused unit coverage for the new shared helpers:
+  - PSR update helper tests now cover skipping updates, privileged `SPSR` restore on flagged `R15` writes, and CPSR logical-flag application.
+  - Writeback helper tests now cover general-register writes and `R15` writeback using the current execution mode.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-arm-interpreter` has cleaner internal boundaries around ARM data-processing execution without changing layer placement or widening architecture beyond the current milestone.
+- The crate API is narrower and better aligned with the CODE CLEANUP RUNBOOK expectation that libraries should not expose unnecessary internals.
+- The next concrete task should likely be the shared register-shifted `Operand2` path, then widening data-processing execution to register-form `MOV`/`ADD`/`SUB`/`CMP` on top of the shared PSR/writeback helpers added here.

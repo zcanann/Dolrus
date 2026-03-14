@@ -7,13 +7,13 @@ const ARM_BRANCH_EXCHANGE_BITS: u32 = 0x012F_FF10;
 const ARM_BRANCH_EXCHANGE_REGISTER_MASK: u32 = 0x0000_000F;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ArmBranchOpcode {
+pub(crate) enum ArmBranchOpcode {
     Branch { offset_bytes: i32 },
     BranchWithLink { offset_bytes: i32 },
     BranchExchange { register_index: usize },
 }
 
-pub fn decode_arm_branch_opcode(opcode: u32) -> Option<ArmBranchOpcode> {
+pub(crate) fn decode_arm_branch_opcode(opcode: u32) -> Option<ArmBranchOpcode> {
     if opcode & ARM_BRANCH_EXCHANGE_MASK == ARM_BRANCH_EXCHANGE_BITS {
         return Some(ArmBranchOpcode::BranchExchange {
             register_index: (opcode & ARM_BRANCH_EXCHANGE_REGISTER_MASK) as usize,

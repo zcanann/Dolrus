@@ -13,7 +13,7 @@ const ARM_DATA_PROCESSING_COMPARE_OPERATION_CODE: u8 = 0xA;
 const ARM_DATA_PROCESSING_MOVE_OPERATION_CODE: u8 = 0xD;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ArmDataProcessingImmediateOpcode {
+pub(crate) enum ArmDataProcessingImmediateOpcode {
     Add {
         set_condition_flags: bool,
         source_register_index: usize,
@@ -41,7 +41,7 @@ pub enum ArmDataProcessingImmediateOpcode {
     },
 }
 
-pub fn decode_arm_data_processing_immediate_opcode(opcode: u32) -> Option<ArmDataProcessingImmediateOpcode> {
+pub(crate) fn decode_arm_data_processing_immediate_opcode(opcode: u32) -> Option<ArmDataProcessingImmediateOpcode> {
     if opcode & ARM_DATA_PROCESSING_IMMEDIATE_CLASS_MASK != ARM_DATA_PROCESSING_IMMEDIATE_CLASS_BITS {
         return None;
     }

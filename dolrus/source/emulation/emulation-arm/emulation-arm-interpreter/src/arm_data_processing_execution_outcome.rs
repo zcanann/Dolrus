@@ -1,7 +1,7 @@
 use emulation_arm_core::ArmExecutionMode;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ArmDataProcessingImmediateExecutionOutcome {
+pub enum ArmDataProcessingExecutionOutcome {
     ConditionFailed,
     RegisterWrite {
         register_index: usize,

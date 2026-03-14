@@ -1,19 +1,19 @@
 use common_errors::DolrusError;
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmProgramStatusRegister, ArmRegisterFile};
+use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
 
-use crate::arm_data_processing_flag_updates::{apply_arm_addition_flags, apply_arm_logical_flags, apply_arm_subtraction_flags};
-use crate::arm_immediate_operand::decode_arm_immediate_operand;
-use crate::{
-    ArmDataProcessingImmediateExecutionOutcome, ArmDataProcessingImmediateOpcode, decode_arm_data_processing_immediate_opcode,
-    prepare_program_counter_for_control_transfer, should_execute_arm_opcode,
+use crate::arm_condition_gate::should_execute_arm_opcode;
+use crate::arm_data_processing_execution_outcome::ArmDataProcessingExecutionOutcome;
+use crate::arm_data_processing_immediate_opcode::{ArmDataProcessingImmediateOpcode, decode_arm_data_processing_immediate_opcode};
+use crate::arm_data_processing_program_status_register_update::{
+    ArmFlagUpdateAction, apply_data_processing_program_status_register_update, resolve_data_processing_program_status_register_update,
 };
-
-const ARM_CONTROL_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
+use crate::arm_data_processing_result_writeback::commit_arm_data_processing_result;
+use crate::arm_immediate_operand::decode_arm_immediate_operand;
 
 pub fn try_execute_arm_data_processing_immediate_opcode(
     register_file: &mut ArmRegisterFile,
     opcode: u32,
-) -> Result<Option<ArmDataProcessingImmediateExecutionOutcome>, DolrusError> {
+) -> Result<Option<ArmDataProcessingExecutionOutcome>, DolrusError> {
     let Some(data_processing_opcode) = decode_arm_data_processing_immediate_opcode(opcode) else {
         return Ok(None);
     };
@@ -23,7 +23,7 @@ pub fn try_execute_arm_data_processing_immediate_opcode(
     }
 
     if !should_execute_arm_opcode(opcode, register_file.program_status_register()) {
-        return Ok(Some(ArmDataProcessingImmediateExecutionOutcome::ConditionFailed));
+        return Ok(Some(ArmDataProcessingExecutionOutcome::ConditionFailed));
     }
 
     let execution_outcome = match data_processing_opcode {
@@ -38,7 +38,7 @@ pub fn try_execute_arm_data_processing_immediate_opcode(
             let immediate_operand = decode_arm_immediate_operand(rotate_right_bits, immediate_value, register_file.program_status_register());
             let result_value = left_operand.wrapping_add(immediate_operand.value);
 
-            let updated_program_status_register = resolve_program_status_register_update(
+            let updated_program_status_register = resolve_data_processing_program_status_register_update(
                 register_file,
                 destination_register_index,
                 set_condition_flags,
@@ -49,7 +49,8 @@ pub fn try_execute_arm_data_processing_immediate_opcode(
                 },
             )?;
 
-            commit_data_processing_result(register_file, destination_register_index, result_value, updated_program_status_register)?
+            apply_data_processing_program_status_register_update(register_file, updated_program_status_register)?;
+            commit_arm_data_processing_result(register_file, destination_register_index, result_value)?
         }
         ArmDataProcessingImmediateOpcode::Subtract {
             set_condition_flags,
@@ -62,7 +63,7 @@ pub fn try_execute_arm_data_processing_immediate_opcode(
             let immediate_operand = decode_arm_immediate_operand(rotate_right_bits, immediate_value, register_file.program_status_register());
             let result_value = left_operand.wrapping_sub(immediate_operand.value);
 
-            let updated_program_status_register = resolve_program_status_register_update(
+            let updated_program_status_register = resolve_data_processing_program_status_register_update(
                 register_file,
                 destination_register_index,
                 set_condition_flags,
@@ -73,7 +74,8 @@ pub fn try_execute_arm_data_processing_immediate_opcode(
                 },
             )?;
 
-            commit_data_processing_result(register_file, destination_register_index, result_value, updated_program_status_register)?
+            apply_data_processing_program_status_register_update(register_file, updated_program_status_register)?;
+            commit_arm_data_processing_result(register_file, destination_register_index, result_value)?
         }
         ArmDataProcessingImmediateOpcode::Compare {
             source_register_index,
@@ -84,7 +86,7 @@ pub fn try_execute_arm_data_processing_immediate_opcode(
             let immediate_operand = decode_arm_immediate_operand(rotate_right_bits, immediate_value, register_file.program_status_register());
             let result_value = left_operand.wrapping_sub(immediate_operand.value);
 
-            let updated_program_status_register = resolve_program_status_register_update(
+            let updated_program_status_register = resolve_data_processing_program_status_register_update(
                 register_file,
                 0,
                 true,
@@ -95,8 +97,8 @@ pub fn try_execute_arm_data_processing_immediate_opcode(
                 },
             )?;
 
-            apply_program_status_register_update(register_file, updated_program_status_register)?;
-            ArmDataProcessingImmediateExecutionOutcome::StatusOnly
+            apply_data_processing_program_status_register_update(register_file, updated_program_status_register)?;
+            ArmDataProcessingExecutionOutcome::StatusOnly
         }
         ArmDataProcessingImmediateOpcode::Move {
             set_condition_flags,
@@ -107,7 +109,7 @@ pub fn try_execute_arm_data_processing_immediate_opcode(
             let immediate_operand = decode_arm_immediate_operand(rotate_right_bits, immediate_value, register_file.program_status_register());
             let result_value = immediate_operand.value;
 
-            let updated_program_status_register = resolve_program_status_register_update(
+            let updated_program_status_register = resolve_data_processing_program_status_register_update(
                 register_file,
                 destination_register_index,
                 set_condition_flags,
@@ -117,101 +119,12 @@ pub fn try_execute_arm_data_processing_immediate_opcode(
                 },
             )?;
 
-            commit_data_processing_result(register_file, destination_register_index, result_value, updated_program_status_register)?
+            apply_data_processing_program_status_register_update(register_file, updated_program_status_register)?;
+            commit_arm_data_processing_result(register_file, destination_register_index, result_value)?
         }
     };
 
     Ok(Some(execution_outcome))
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ArmFlagUpdateAction {
-    Logical { result_value: u32, shifter_carry_out: bool },
-    Addition { left_operand: u32, right_operand: u32, result_value: u32 },
-    Subtraction { left_operand: u32, right_operand: u32, result_value: u32 },
-}
-
-fn resolve_program_status_register_update(
-    register_file: &ArmRegisterFile,
-    destination_register_index: usize,
-    set_condition_flags: bool,
-    flag_update_action: ArmFlagUpdateAction,
-) -> Result<Option<ArmProgramStatusRegister>, DolrusError> {
-    if !set_condition_flags {
-        return Ok(None);
-    }
-
-    let current_program_status_register = register_file.program_status_register();
-    if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
-        && current_program_status_register
-            .try_privilege_mode()?
-            .has_saved_program_status_register()
-    {
-        return Ok(Some(register_file.saved_program_status_register()?));
-    }
-
-    let mut updated_program_status_register = current_program_status_register;
-    apply_flag_update(&mut updated_program_status_register, flag_update_action);
-    Ok(Some(updated_program_status_register))
-}
-
-fn apply_flag_update(
-    program_status_register: &mut ArmProgramStatusRegister,
-    flag_update_action: ArmFlagUpdateAction,
-) {
-    match flag_update_action {
-        ArmFlagUpdateAction::Logical {
-            result_value,
-            shifter_carry_out,
-        } => apply_arm_logical_flags(program_status_register, result_value, shifter_carry_out),
-        ArmFlagUpdateAction::Addition {
-            left_operand,
-            right_operand,
-            result_value,
-        } => apply_arm_addition_flags(program_status_register, left_operand, right_operand, result_value),
-        ArmFlagUpdateAction::Subtraction {
-            left_operand,
-            right_operand,
-            result_value,
-        } => apply_arm_subtraction_flags(program_status_register, left_operand, right_operand, result_value),
-    }
-}
-
-fn apply_program_status_register_update(
-    register_file: &mut ArmRegisterFile,
-    updated_program_status_register: Option<ArmProgramStatusRegister>,
-) -> Result<(), DolrusError> {
-    if let Some(program_status_register) = updated_program_status_register {
-        register_file.apply_cpsr(program_status_register)?;
-    }
-
-    Ok(())
-}
-
-fn commit_data_processing_result(
-    register_file: &mut ArmRegisterFile,
-    destination_register_index: usize,
-    result_value: u32,
-    updated_program_status_register: Option<ArmProgramStatusRegister>,
-) -> Result<ArmDataProcessingImmediateExecutionOutcome, DolrusError> {
-    apply_program_status_register_update(register_file, updated_program_status_register)?;
-
-    if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
-        let target_execution_mode = register_file.program_status_register().execution_mode();
-        let target_instruction_address = result_value & ARM_CONTROL_TRANSFER_TARGET_MASK;
-        prepare_program_counter_for_control_transfer(register_file, target_instruction_address, target_execution_mode)?;
-
-        return Ok(ArmDataProcessingImmediateExecutionOutcome::ProgramCounterWrite {
-            target_instruction_address,
-            target_execution_mode,
-        });
-    }
-
-    register_file.write_register(destination_register_index, result_value)?;
-    Ok(ArmDataProcessingImmediateExecutionOutcome::RegisterWrite {
-        register_index: destination_register_index,
-        value: result_value,
-    })
 }
 
 fn arm_data_processing_immediate_execution_mode_error() -> DolrusError {
@@ -223,7 +136,7 @@ mod tests {
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
 
     use super::try_execute_arm_data_processing_immediate_opcode;
-    use crate::ArmDataProcessingImmediateExecutionOutcome;
+    use crate::ArmDataProcessingExecutionOutcome;
 
     #[test]
     fn ignores_non_matching_or_unsupported_opcodes() {
@@ -246,7 +159,7 @@ mod tests {
 
         let execution_outcome = try_execute_arm_data_processing_immediate_opcode(&mut register_file, 0x03A0_1001).unwrap();
 
-        assert_eq!(execution_outcome, Some(ArmDataProcessingImmediateExecutionOutcome::ConditionFailed));
+        assert_eq!(execution_outcome, Some(ArmDataProcessingExecutionOutcome::ConditionFailed));
         assert_eq!(register_file.read_register(1).unwrap(), 0x1234_5678);
     }
 
@@ -258,7 +171,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(ArmDataProcessingImmediateExecutionOutcome::RegisterWrite {
+            Some(ArmDataProcessingExecutionOutcome::RegisterWrite {
                 register_index: 1,
                 value: 0x8000_0000,
             })
@@ -278,7 +191,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(ArmDataProcessingImmediateExecutionOutcome::RegisterWrite {
+            Some(ArmDataProcessingExecutionOutcome::RegisterWrite {
                 register_index: 1,
                 value: 0x8000_0000,
             })
@@ -297,7 +210,7 @@ mod tests {
 
         let execution_outcome = try_execute_arm_data_processing_immediate_opcode(&mut register_file, 0xE353_0001).unwrap();
 
-        assert_eq!(execution_outcome, Some(ArmDataProcessingImmediateExecutionOutcome::StatusOnly));
+        assert_eq!(execution_outcome, Some(ArmDataProcessingExecutionOutcome::StatusOnly));
         assert_eq!(register_file.read_register(3).unwrap(), 0);
         assert!(register_file.program_status_register().negative());
         assert!(!register_file.program_status_register().zero());
@@ -313,7 +226,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(ArmDataProcessingImmediateExecutionOutcome::ProgramCounterWrite {
+            Some(ArmDataProcessingExecutionOutcome::ProgramCounterWrite {
                 target_instruction_address: 0x20,
                 target_execution_mode: ArmExecutionMode::Arm,
             })
@@ -345,7 +258,7 @@ mod tests {
 
         assert_eq!(
             execution_outcome,
-            Some(ArmDataProcessingImmediateExecutionOutcome::ProgramCounterWrite {
+            Some(ArmDataProcessingExecutionOutcome::ProgramCounterWrite {
                 target_instruction_address: 0,
                 target_execution_mode: ArmExecutionMode::Thumb,
             })

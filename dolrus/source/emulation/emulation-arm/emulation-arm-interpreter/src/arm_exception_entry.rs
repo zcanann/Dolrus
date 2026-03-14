@@ -1,7 +1,8 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 
-use crate::{ArmExceptionKind, prepare_program_counter_for_control_transfer};
+use crate::arm_control_transfer_program_counter::prepare_program_counter_for_control_transfer;
+use crate::arm_exception_kind::ArmExceptionKind;
 
 pub fn enter_exception(
     register_file: &mut ArmRegisterFile,
@@ -34,7 +35,7 @@ mod tests {
     use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmRegisterFile};
 
     use super::enter_exception;
-    use crate::ArmExceptionKind;
+    use crate::arm_exception_kind::ArmExceptionKind;
 
     #[test]
     fn enters_irq_mode_and_preserves_the_previous_program_status_register() {

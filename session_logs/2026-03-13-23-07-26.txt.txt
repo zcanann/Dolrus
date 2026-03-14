@@ -1,0 +1,57 @@
+Session: 2026-03-13 23:07:26
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Continue `emulation-arm-interpreter` with the shared register-form ARM data-processing path so upcoming ARM opcode work can reuse a proper shifted-`Operand2` seam instead of embedding barrel-shifter behavior into each opcode handler.
+
+Why this task was chosen:
+- `gba-porting-order.md` still puts `emulation-arm-interpreter` ahead of GBA memory, MMIO, and machine work, so the highest-leverage next task remained another CPU execution slice rather than moving down-stack early.
+- The two most recent session logs explicitly pointed at register-form ARM data-processing as the next step after immediate `Operand2` execution and the PSR/writeback cleanup.
+- The current worktree already contained the uncommitted cleanup from `2026-03-13-22-50-44.txt.txt`; it matched the logged changes exactly, so I kept that as the baseline instead of reverting it and extended the same interpreter seam.
+- A shared shifted-register `Operand2` path unblocks both register-form ALU opcodes now and later load/store addressing-mode work without inventing new architecture outside `emulation-arm-interpreter`.
+
+What was changed:
+- Added shared shifted-register `Operand2` support in `dolrus/source/emulation/emulation-arm/emulation-arm-interpreter/src/arm_shifted_register_operand.rs`:
+  - `ArmShiftedRegisterOperand`
+  - `ArmShiftedRegisterOperandSpec`
+  - `ArmShiftAmount`
+  - `ArmShiftType`
+  - `decode_arm_shifted_register_operand_spec(...)`
+  - `evaluate_arm_shifted_register_operand(...)`
+  - This models the mGBA/addressing-mode-1 shift semantics needed for ARM register-form data-processing:
+    - immediate LSL/LSR/ASR/ROR variants
+    - `ROR #0` as `RRX`
+    - register-specified shifts using the low byte of `Rs`
+    - `Rm == R15` picking up the extra `+4` bias only for register-specified shifts
+    - the edge cases for shift amounts `0`, `32`, `>32`, and rotate multiples of `32`
+- Added register-form opcode decode in `arm_data_processing_register_opcode.rs`:
+  - `decode_arm_data_processing_register_opcode(...)`
+  - `ArmDataProcessingRegisterOpcode::{Add, Subtract, Compare, Move}`
+  - Keeps the supported set aligned with the existing immediate slice so behavior expands one instruction family at a time.
+- Added register-form execution in `arm_data_processing_register_execution.rs`:
+  - `try_execute_arm_data_processing_register_opcode(...)`
+  - Reuses the shared condition gate, flag-update helper, PSR/SPSR restore helper, and result writeback helper from the earlier cleanup.
+  - Executes ARM register-form `MOV`, `ADD`, `SUB`, and `CMP`.
+  - Preserves the existing privileged `...S` write-to-`R15` behavior by flowing through `resolve_data_processing_program_status_register_update(...)` and `commit_arm_data_processing_result(...)`.
+- Updated `emulation-arm-interpreter/src/lib.rs` to wire in:
+  - `arm_shifted_register_operand`
+  - `arm_data_processing_register_opcode`
+  - `arm_data_processing_register_execution`
+  - and to re-export `try_execute_arm_data_processing_register_opcode(...)`.
+- Added focused unit coverage for:
+  - shifted-register operand decode
+  - `RRX`, sign-fill ASR, register-shift rotate semantics, and `R15` register-shift bias
+  - register-form opcode decode
+  - conditional failure handling
+  - register-form `MOV`/`ADD`/`CMP`
+  - `R15` writeback and privileged `MOVS PC, Rm` SPSR restore
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-arm-interpreter` now handles both immediate and register-form ARM data-processing for the first useful ALU subset without crossing the dependency rules or inventing GBA-machine architecture early.
+- The crate now has a reusable shifted-register `Operand2` seam that later ARM instruction families can build on instead of duplicating shift-edge-case logic.
+- The next concrete task should likely be widening this same register/immediate data-processing surface to nearby logical/arithmetic opcodes such as `AND`, `ORR`, `EOR`, `BIC`, and possibly `TST`, while continuing to reuse the shared PSR/writeback helpers.
