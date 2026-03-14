@@ -18,6 +18,7 @@ pub struct GbaSerialController {
     connected_device_count: u8,
     current_mode: GbaSerialMode,
     multiplayer_device_id: u8,
+    multiplayer_ready: bool,
     remaining_transfer_cycle_count: Option<u32>,
 }
 
@@ -34,6 +35,7 @@ impl GbaSerialController {
             connected_device_count: 0,
             current_mode: GbaSerialMode::Gpio,
             multiplayer_device_id: 0,
+            multiplayer_ready: true,
             remaining_transfer_cycle_count: None,
         }
     }
@@ -42,6 +44,7 @@ impl GbaSerialController {
         &self,
         register_bank: &GbaIoRegisterBank,
     ) -> Result<GbaSerialPortState, DolrusError> {
+        let serial_control = GbaSerialControl::new(register_bank.serial_control());
         let multiplayer_receive_data = [
             register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI0_OFFSET))?,
             register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI1_OFFSET))?,
@@ -57,6 +60,7 @@ impl GbaSerialController {
             self.connected_device_count,
             self.current_mode,
             self.multiplayer_device_id,
+            serial_control.multiplayer_ready(),
             multiplayer_receive_data,
             multiplayer_send_data,
             normal_8_data,
@@ -335,6 +339,15 @@ impl GbaSerialController {
         Ok(())
     }
 
+    pub fn set_multiplayer_ready(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        multiplayer_ready: bool,
+    ) {
+        self.multiplayer_ready = multiplayer_ready;
+        self.synchronize_multiplayer_state(register_bank);
+    }
+
     pub fn set_multiplayer_device_id(
         &mut self,
         register_bank: &mut GbaIoRegisterBank,
@@ -436,7 +449,7 @@ impl GbaSerialController {
                 .with_normal_serial_in_filled()
                 .register_value(),
             GbaSerialMode::Multiplayer => GbaSerialControl::new(next_serial_control)
-                .with_multiplayer_ready_filled()
+                .with_multiplayer_ready(self.multiplayer_ready)
                 .register_value(),
             GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => next_serial_control,
         };
@@ -499,6 +512,7 @@ impl GbaSerialController {
         let next_serial_control = GbaSerialControl::new(register_bank.serial_control())
             .with_multiplayer_slave(self.multiplayer_device_id != 0 || self.connected_device_count == 0)
             .with_multiplayer_id(self.multiplayer_device_id)
+            .with_multiplayer_ready(self.multiplayer_ready)
             .register_value();
         register_bank.set_serial_control_register_value(next_serial_control);
         self.set_mode_control_signal(register_bank, GBA_SERIAL_INPUT_SIGNAL_MASK, self.multiplayer_device_id != 0);

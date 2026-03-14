@@ -35,8 +35,70 @@ fn new_session_tracks_gba_handles_and_synchronizes_multiplayer_topology() {
 }
 
 #[test]
-fn step_coordinates_multiplayer_transfers_across_attached_machines() {
+fn step_clears_multiplayer_readiness_when_attached_modes_diverge() {
     let session_id = SessionId(24);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_mode_control(0x0000)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_control(0x2000)
+        .unwrap();
+
+    let step_outcome = session.step(0).unwrap();
+    let multiplayer_state = session.machine(0).unwrap().serial_port_state().unwrap();
+    let gpio_state = session.machine(1).unwrap().serial_port_state().unwrap();
+
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 2);
+    assert_eq!(multiplayer_state.mode(), GbaSerialMode::Multiplayer);
+    assert!(!multiplayer_state.multiplayer_ready());
+    assert_eq!(gpio_state.mode(), GbaSerialMode::Gpio);
+}
+
+#[test]
+fn step_restores_multiplayer_readiness_when_all_attached_machines_match() {
+    let session_id = SessionId(25);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_mode_control(0x0000)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_control(0x2000)
+        .unwrap();
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_mode_control(0x0000)
+        .unwrap();
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_control(0x2000)
+        .unwrap();
+
+    session.step(0).unwrap();
+    let machine_0_state = session.machine(0).unwrap().serial_port_state().unwrap();
+    let machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+
+    assert_eq!(machine_0_state.mode(), GbaSerialMode::Multiplayer);
+    assert!(machine_0_state.multiplayer_ready());
+    assert_eq!(machine_1_state.mode(), GbaSerialMode::Multiplayer);
+    assert!(machine_1_state.multiplayer_ready());
+}
+
+#[test]
+fn step_coordinates_multiplayer_transfers_across_attached_machines() {
+    let session_id = SessionId(26);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
     configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
@@ -104,7 +166,7 @@ fn step_coordinates_multiplayer_transfers_across_attached_machines() {
 
 #[test]
 fn step_coordinates_normal_8_transfers_across_attached_machines() {
-    let session_id = SessionId(25);
+    let session_id = SessionId(27);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
     configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
@@ -182,7 +244,7 @@ fn step_coordinates_normal_8_transfers_across_attached_machines() {
 
 #[test]
 fn step_coordinates_normal_32_transfers_across_attached_machines() {
-    let session_id = SessionId(26);
+    let session_id = SessionId(28);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
     configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
@@ -224,7 +286,7 @@ fn step_coordinates_normal_32_transfers_across_attached_machines() {
 
 #[test]
 fn step_rejects_normal_transfer_mode_mismatches_before_machine_state_advances() {
-    let session_id = SessionId(27);
+    let session_id = SessionId(29);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
     configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
@@ -248,7 +310,7 @@ fn step_rejects_normal_transfer_mode_mismatches_before_machine_state_advances() 
 
 #[test]
 fn step_rejects_secondary_started_normal_transfers_before_machine_state_advances() {
-    let session_id = SessionId(28);
+    let session_id = SessionId(30);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
     configure_normal_8_secondary_port(session.machine_mut(0).unwrap(), 0x11, 0x4000);

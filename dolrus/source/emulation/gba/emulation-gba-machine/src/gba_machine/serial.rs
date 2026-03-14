@@ -65,6 +65,17 @@ impl GbaMachine {
             .with_io_register_bank_mut(|register_bank| Ok(serial_controller.set_multiplayer_device_id(register_bank, multiplayer_device_id)))
     }
 
+    pub fn set_serial_multiplayer_ready(
+        &mut self,
+        multiplayer_ready: bool,
+    ) -> Result<(), DolrusError> {
+        let serial_controller = &mut self.serial_controller;
+        self.memory_map.with_io_register_bank_mut(|register_bank| {
+            serial_controller.set_multiplayer_ready(register_bank, multiplayer_ready);
+            Ok(())
+        })
+    }
+
     pub fn write_serial_multiplayer_send_data(
         &mut self,
         send_value: u16,

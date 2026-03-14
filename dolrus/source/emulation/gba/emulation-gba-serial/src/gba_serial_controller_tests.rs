@@ -79,10 +79,39 @@ fn writes_multiplayer_serial_control_and_updates_rcnt_lines() {
     assert_eq!(serial_port_state.mode(), GbaSerialMode::Multiplayer);
     assert_eq!(serial_port_state.multiplayer_device_id(), 2);
     assert_eq!(serial_port_state.connected_device_count(), 2);
+    assert!(serial_port_state.multiplayer_ready());
     assert_eq!(serial_port_state.multiplayer_send_data(), 0xABCD);
     assert!(!serial_port_state.transfer_in_progress());
     assert_eq!(serial_port_state.remaining_transfer_cycle_count(), None);
     assert_eq!(serial_port_state.transfer_cycle_count(), Some(94_884));
+}
+
+#[test]
+fn session_owned_multiplayer_readiness_can_clear_and_restore_the_ready_bit() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller.set_multiplayer_device_id(&mut register_bank, 1);
+    serial_controller
+        .set_connected_device_count(&mut register_bank, 1)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x2000)
+        .unwrap();
+
+    serial_controller.set_multiplayer_ready(&mut register_bank, false);
+    let not_ready_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(register_bank.serial_control(), 0x2014);
+    assert!(!not_ready_state.multiplayer_ready());
+
+    serial_controller.set_multiplayer_ready(&mut register_bank, true);
+    let ready_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(register_bank.serial_control(), 0x201C);
+    assert!(ready_state.multiplayer_ready());
 }
 
 #[test]

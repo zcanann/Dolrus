@@ -1,0 +1,44 @@
+Session: 2026-03-14 15:31:52
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, the local mGBA lockstep reference, and current repo state.
+- Add the next session-owned linked-serial seam after transfer start/finish coordination: synchronize multiplayer mode compatibility across attached GBA machines so multiplayer readiness is no longer inferred locally inside each machine.
+
+Why this task was chosen:
+- The previous two sessions moved active linked serial transfer policy into `emulation-session-orchestrator`, but multiplayer readiness still came from `emulation-gba-serial` filling the ready bit locally with no knowledge of the attached session.
+- The local mGBA reference in `mgba/src/gba/sio/lockstep.c` keeps per-player mode changes in the lockstep coordinator and only marks multiplayer peers as ready when the attached set is mode-compatible through `_setReady`.
+- This was the next smallest enabling task that kept cross-machine serial compatibility in `emulation/emulation-session/*` without inventing a larger interconnect crate ahead of the documented boundaries.
+
+What was changed:
+- Added a session-owned multiplayer readiness seam.
+  - `GbaLinkedSession::step` now synchronizes linked serial mode compatibility before preparing any transfer work.
+  - The session computes whether every attached machine is currently in multiplayer mode and pushes that compatibility result back down to each attached machine as the multiplayer-ready signal.
+- Added the lower-level serial state needed for that session-owned policy.
+  - `GbaSerialController` now stores a `multiplayer_ready` flag separately from per-machine topology and transfer timing.
+  - `GbaSerialControl` gained helpers to read and rewrite the multiplayer ready bit explicitly instead of only forcing it high.
+  - `GbaSerialPortState` now exposes `multiplayer_ready()` so callers and tests can observe the session-owned compatibility result.
+  - `GbaMachine` now exposes `set_serial_multiplayer_ready` as the machine-level seam used by the session layer.
+- Updated multiplayer register synchronization to honor the session-owned readiness state.
+  - Multiplayer serial control writes still default to ready in standalone/local cases.
+  - Once a machine is part of a linked session, the session can clear or restore the ready bit without rewriting unrelated serial control fields.
+
+Tests added or updated:
+- Added a serial-controller unit test proving session-owned multiplayer readiness can clear and restore the ready bit while preserving the rest of multiplayer register state.
+- Added linked-session tests proving:
+  - mixed-mode attached sessions clear multiplayer readiness on the multiplayer-configured machine after a zero-cycle session step,
+  - fully multiplayer-configured attached sessions restore readiness across all attached machines.
+- Updated existing multiplayer controller assertions to check the exposed readiness state.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Linked GBA session ownership now covers not only transfer start/finish coordination, but also the multiplayer compatibility signal that determines whether attached machines should see each other as ready.
+- The split is closer to the intended architecture:
+  - `emulation-gba-serial` owns local register state and exposes a narrow readiness seam,
+  - `emulation-session-orchestrator` owns the cross-machine policy that decides when multiplayer is actually coherent across the attached set.
+
+Next likely task:
+- Extend the linked-session serial policy beyond multiplayer readiness by making unsupported linked modes and mode-divergence edge cases explicit at the session boundary, most likely by adding session-owned exclusion handling for `Uart`/`JoyBus`/`Gpio` usage in attached GBA sessions or by tightening how mode changes during in-flight linked transfers are surfaced.

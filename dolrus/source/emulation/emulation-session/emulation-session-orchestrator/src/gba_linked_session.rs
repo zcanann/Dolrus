@@ -85,6 +85,7 @@ impl GbaLinkedSession {
         &mut self,
         elapsed_cycles: u32,
     ) -> Result<GbaLinkedSessionStepOutcome, DolrusError> {
+        self.synchronize_serial_mode_compatibility()?;
         let serial_step_plan = self.prepare_serial_step()?;
         let machine_step_outcomes = self
             .machines
@@ -118,6 +119,23 @@ impl GbaLinkedSession {
             multiplayer_link_step_outcome,
             normal_link_step_outcome,
         ))
+    }
+
+    fn synchronize_serial_mode_compatibility(&mut self) -> Result<(), DolrusError> {
+        let serial_port_states = self
+            .machines
+            .iter()
+            .map(GbaMachine::serial_port_state)
+            .collect::<Result<Vec<_>, _>>()?;
+        let multiplayer_ready = serial_port_states
+            .iter()
+            .all(|serial_port_state| serial_port_state.mode() == GbaSerialMode::Multiplayer);
+
+        for machine in &mut self.machines {
+            machine.set_serial_multiplayer_ready(multiplayer_ready)?;
+        }
+
+        Ok(())
     }
 
     fn prepare_serial_step(&mut self) -> Result<GbaLinkedSessionSerialStepPlan, DolrusError> {

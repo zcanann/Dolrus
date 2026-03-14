@@ -37,6 +37,10 @@ impl GbaSerialControl {
         self.register_value & GBA_SERIAL_MULTIPLAYER_BUSY_MASK != 0
     }
 
+    pub(crate) const fn multiplayer_ready(self) -> bool {
+        self.register_value & GBA_SERIAL_MULTIPLAYER_READY_MASK != 0
+    }
+
     pub(crate) const fn normal_serial_clock_high(self) -> bool {
         self.register_value & GBA_SERIAL_NORMAL_CLOCK_MASK != 0
     }
@@ -67,6 +71,17 @@ impl GbaSerialControl {
 
     pub(crate) const fn with_multiplayer_ready_filled(self) -> Self {
         Self::new(self.register_value | GBA_SERIAL_MULTIPLAYER_READY_MASK)
+    }
+
+    pub(crate) const fn with_multiplayer_ready(
+        self,
+        multiplayer_ready: bool,
+    ) -> Self {
+        if multiplayer_ready {
+            self.with_multiplayer_ready_filled()
+        } else {
+            Self::new(self.register_value & !GBA_SERIAL_MULTIPLAYER_READY_MASK)
+        }
     }
 
     pub(crate) const fn with_multiplayer_slave(
