@@ -1,0 +1,46 @@
+Session: 2026-03-13 23:59:47
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the missing ARM7TDMI memory-access seam so the next ARM load/store port can land without forcing GBA memory or shared-interpreter architecture in the wrong place.
+
+Why this task was chosen:
+- `docs/architecture/gba-porting-order.md` puts `emulation-arm-arm7tdmi` immediately after the current `emulation-arm-interpreter` work, and the recent logs explicitly identified memory access as the next blocker after long multiply.
+- The repo still had no `emulation-arm-arm7tdmi` crate and no ARM-side memory contract for future single-data-transfer work.
+- Putting GBA-specific unaligned access behavior directly into `emulation-arm-interpreter` would risk pushing ARM7TDMI/GBA quirks into the shared interpreter layer too early.
+- A dedicated ARM7TDMI memory seam is the smallest enabling unit that keeps future load/store work aligned with the README architecture and dependency rules.
+
+What was changed:
+- Added a new workspace crate at `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi`.
+- Updated `dolrus/Cargo.toml` and `dolrus/Cargo.lock` to include the new crate in the workspace.
+- Added `Arm7tdmiMemory` in `arm7tdmi_memory.rs` as the CPU-visible load/store contract:
+  - address-aware
+  - width-aware
+  - returns `u32` load values so odd halfword and unaligned word behavior can be modeled without narrowing too early
+- Added `Arm7tdmiMemoryAccessWidth` in `arm7tdmi_memory_access_width.rs` with helpers for:
+  - byte counts
+  - aligned addresses
+  - mGBA-style unaligned load rotation bits
+- Added `Arm7tdmiAlignedMemory` plus default helper functions in `arm7tdmi_default_memory_access.rs` so simple backends can reuse ARM7TDMI default access semantics:
+  - byte loads/stores stay unaligned
+  - halfword loads align down and rotate right by 8 on odd addresses
+  - word loads align down and rotate right by `8 * (address & 3)`
+  - halfword and word stores align down before writing
+  - byte and halfword stores truncate written values to the requested width
+- Added focused unit coverage for:
+  - access-width byte counts, alignment, and load-rotation helpers
+  - byte load/store passthrough behavior
+  - odd-address halfword load rotation
+  - unaligned word load rotation
+  - halfword/word store alignment
+  - byte/halfword store truncation
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The workspace now has a concrete ARM7TDMI memory-access crate instead of leaving the next load/store work blocked on an undefined seam.
+- Future GBA or ARM7TDMI memory backends can either implement `Arm7tdmiMemory` directly for region-specific behavior or reuse the default aligned helper path where that behavior is appropriate.
+- The next concrete task should likely be the first ARM single-data-transfer slice for ARM7TDMI, using this new width-aware memory boundary while keeping shared decode/addressing helpers separate from GBA-specific memory behavior.
