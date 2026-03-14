@@ -4,6 +4,13 @@ use emulation_gba_serial::GbaSerialPortState;
 use super::GbaMachine;
 
 impl GbaMachine {
+    pub fn advance_serial_transfer_cycles(
+        &mut self,
+        elapsed_cycles: u32,
+    ) -> bool {
+        self.serial_controller.advance_transfer_cycles(elapsed_cycles)
+    }
+
     pub fn serial_port_state(&self) -> Result<GbaSerialPortState, DolrusError> {
         let serial_controller = &self.serial_controller;
         self.memory_map

@@ -100,6 +100,8 @@ fn machine_serial_payload_writes_are_reported_through_serial_port_state() {
     let multiplayer_send_state = machine.serial_port_state().unwrap();
 
     assert_eq!(multiplayer_send_state.mode(), GbaSerialMode::Gpio);
+    assert!(!multiplayer_send_state.transfer_in_progress());
+    assert_eq!(multiplayer_send_state.remaining_transfer_cycle_count(), None);
     assert_eq!(multiplayer_send_state.transfer_cycle_count(), None);
     assert_eq!(multiplayer_send_state.multiplayer_send_data(), 0xCAFE);
     assert_eq!(multiplayer_send_state.normal_8_data(), 0xFE);
@@ -131,6 +133,8 @@ fn machine_serial_control_writes_update_mode_and_transfer_timing() {
     assert_eq!(serial_port_state.multiplayer_device_id(), 2);
     assert_eq!(serial_port_state.connected_device_count(), 2);
     assert_eq!(serial_port_state.multiplayer_send_data(), 0xCAFE);
+    assert!(!serial_port_state.transfer_in_progress());
+    assert_eq!(serial_port_state.remaining_transfer_cycle_count(), None);
     assert_eq!(serial_port_state.transfer_cycle_count(), Some(94_884));
     machine
         .memory_map
@@ -154,6 +158,9 @@ fn machine_starts_and_finishes_master_multiplayer_transfers_through_the_serial_s
     assert_eq!(started_port_state.mode(), GbaSerialMode::Multiplayer);
     assert_eq!(started_port_state.multiplayer_send_data(), 0xCAFE);
     assert_eq!(started_port_state.multiplayer_receive_data(), [0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF]);
+    assert!(started_port_state.transfer_in_progress());
+    assert_eq!(started_port_state.remaining_transfer_cycle_count(), Some(31_976));
+    assert!(!started_port_state.transfer_ready_to_finish());
 
     machine
         .memory_map
@@ -189,6 +196,8 @@ fn machine_starts_and_finishes_master_multiplayer_transfers_through_the_serial_s
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0x4444);
     assert_eq!(completed_port_state.multiplayer_send_data(), 0xCAFE);
     assert_eq!(completed_port_state.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0x4444]);
+    assert!(!completed_port_state.transfer_in_progress());
+    assert_eq!(completed_port_state.remaining_transfer_cycle_count(), None);
 }
 
 #[test]
@@ -203,6 +212,8 @@ fn machine_finishes_normal_32_serial_transfers_and_requests_serial_interrupts() 
 
     assert_eq!(serial_port_state.mode(), GbaSerialMode::Normal32);
     assert_eq!(serial_port_state.normal_32_data(), 0x1122_3344);
+    assert!(!serial_port_state.transfer_in_progress());
+    assert_eq!(serial_port_state.remaining_transfer_cycle_count(), None);
     assert_eq!(serial_port_state.transfer_cycle_count(), Some(256));
     machine
         .memory_map
@@ -214,6 +225,40 @@ fn machine_finishes_normal_32_serial_transfers_and_requests_serial_interrupts() 
         .unwrap();
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIODATA32_LO_OFFSET), 0x3344);
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SIODATA32_HI_OFFSET), 0x1122);
+}
+
+#[test]
+fn machine_serial_transfer_progress_can_be_advanced_without_bypassing_machine_ownership() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.set_serial_connected_device_count(2).unwrap();
+    assert_eq!(machine.write_serial_control(0x2082).unwrap(), 0x208A);
+
+    assert!(!machine.advance_serial_transfer_cycles(8_000));
+    let in_progress_state = machine.serial_port_state().unwrap();
+
+    assert!(in_progress_state.transfer_in_progress());
+    assert_eq!(in_progress_state.remaining_transfer_cycle_count(), Some(8_241));
+    assert!(!in_progress_state.transfer_ready_to_finish());
+
+    assert!(machine.advance_serial_transfer_cycles(8_241));
+    let ready_state = machine.serial_port_state().unwrap();
+
+    assert!(ready_state.transfer_in_progress());
+    assert_eq!(ready_state.remaining_transfer_cycle_count(), Some(0));
+    assert!(ready_state.transfer_ready_to_finish());
+
+    assert!(
+        !machine
+            .finish_serial_multiplayer_transfer([0x1111, 0x2222, 0x3333, 0x4444])
+            .unwrap()
+    );
+    let completed_state = machine.serial_port_state().unwrap();
+
+    assert!(!completed_state.transfer_in_progress());
+    assert_eq!(completed_state.remaining_transfer_cycle_count(), None);
+    assert!(!completed_state.transfer_ready_to_finish());
 }
 
 #[test]

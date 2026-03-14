@@ -1,0 +1,46 @@
+Session: 2026-03-14 14:18:55
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add machine-visible serial transfer progress so later `emulation-gba-link` work can observe active GBA SIO transfers and advance their timing without reading raw control bits or bypassing `GbaMachine`.
+
+Why this task was chosen:
+- The previous execution session exposed serial payloads and mode state through `GbaMachine`, which unblocked link code from reading outbound data, but repo state still had no typed way to tell whether a transfer had actually started or how far through it was.
+- Creating `emulation-gba-link` immediately would have forced cross-machine behavior on top of a single-console serial API that still lacked transfer progress ownership.
+- Auto-completing serial transfers inside `GbaMachine::step` would have required inventing disconnected-peer behavior and clock policy that is not yet locked in by the architecture docs, so the smaller enabling task was to track countdown state and expose a machine seam for advancing it explicitly.
+
+What was changed:
+- Extended `GbaSerialPortState` with typed transfer-progress reporting:
+  - `remaining_transfer_cycle_count`,
+  - `transfer_in_progress`,
+  - `transfer_ready_to_finish`.
+- Added controller-owned serial transfer countdown state in `emulation-gba-serial`:
+  - transfer countdown starts when multiplayer busy or normal-mode start bits become active,
+  - countdown is cleared when the transfer is explicitly finished or the mode changes away from the active transfer mode,
+  - countdown can be advanced without touching MMIO.
+- Added `advance_transfer_cycles` to `GbaSerialController`.
+- Exposed the new countdown seam through `emulation-gba-machine` as `advance_serial_transfer_cycles`.
+
+Tests added or updated:
+- Updated existing `emulation-gba-serial` tests to assert that non-starting control writes do not report active transfers.
+- Added serial-controller coverage for:
+  - multiplayer transfer countdown progression to a ready-to-finish state,
+  - normal 32-bit transfer countdown progression and clearing on explicit finish.
+- Updated existing `emulation-gba-machine` serial tests to assert transfer progress visibility.
+- Added machine-level coverage proving serial countdowns can be advanced through `GbaMachine` ownership rather than direct controller access.
+
+Deliberate scope limit:
+- I did not add `emulation-gba-link` in this session.
+- I did not auto-advance serial countdowns inside `GbaMachine::step`, because that would implicitly choose a clock owner for externally driven serial modes before the link/interconnect layer exists.
+- I did not invent default receive values for disconnected peers beyond the already existing explicit finish APIs.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- During verification, one new machine test initially assumed the wrong IRQ behavior for a non-IRQ multiplayer transfer. I corrected the expectation and reran the full workspace successfully.
+
+Outcome:
+- `GbaMachine` now exposes enough serial state for future link work to tell when a transfer is idle, active, or ready to complete, and to advance the transfer countdown without reading raw registers.
+- This keeps single-console transfer ownership in `emulation-gba-serial` while still giving a future `emulation-gba-link` crate the machine-facing seam it needs.
+- The next likely EXECUTION task is to let future link orchestration consume `serial_port_state` plus `advance_serial_transfer_cycles` and the existing finish APIs to model cross-machine serial completion without bypassing `GbaMachine`.

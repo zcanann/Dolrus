@@ -84,6 +84,8 @@ fn writes_multiplayer_serial_control_and_updates_rcnt_lines() {
     assert_eq!(serial_port_state.multiplayer_device_id(), 2);
     assert_eq!(serial_port_state.connected_device_count(), 2);
     assert_eq!(serial_port_state.multiplayer_send_data(), 0xABCD);
+    assert!(!serial_port_state.transfer_in_progress());
+    assert_eq!(serial_port_state.remaining_transfer_cycle_count(), None);
     assert_eq!(serial_port_state.transfer_cycle_count(), Some(94_884));
 }
 
@@ -98,10 +100,14 @@ fn starts_multiplayer_transfers_for_master_writes() {
     let stored_serial_control = serial_controller
         .write_serial_control(&mut register_bank, 0x2080)
         .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
 
     assert_eq!(serial_controller.mode(), GbaSerialMode::Multiplayer);
     assert_eq!(stored_serial_control, 0x208C);
     assert_eq!(register_bank.mode_control(), 0x0000);
+    assert!(serial_port_state.transfer_in_progress());
+    assert_eq!(serial_port_state.remaining_transfer_cycle_count(), Some(31_976));
+    assert!(!serial_port_state.transfer_ready_to_finish());
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI0_OFFSET), 0xFFFF);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI1_OFFSET), 0xFFFF);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI2_OFFSET), 0xFFFF);
@@ -138,6 +144,8 @@ fn finishes_multiplayer_transfers_and_requests_serial_interrupts() {
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0x4444);
     assert_eq!(serial_port_state.multiplayer_send_data(), 0xABCD);
     assert_eq!(serial_port_state.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0x4444]);
+    assert!(!serial_port_state.transfer_in_progress());
+    assert_eq!(serial_port_state.remaining_transfer_cycle_count(), None);
 }
 
 #[test]
@@ -162,6 +170,8 @@ fn writes_normal_8_payloads_and_reports_them_in_port_state() {
 
     assert_eq!(serial_port_state.mode(), GbaSerialMode::Normal8);
     assert_eq!(serial_port_state.normal_8_data(), 0x7A);
+    assert!(!serial_port_state.transfer_in_progress());
+    assert_eq!(serial_port_state.remaining_transfer_cycle_count(), None);
     assert_eq!(serial_port_state.transfer_cycle_count(), Some(512));
 }
 
@@ -191,9 +201,74 @@ fn finishes_normal_32_transfers_and_requests_serial_interrupts() {
     assert_eq!(register_bank.serial_control(), 0x5006);
     assert_eq!(serial_port_state.transfer_cycle_count(), Some(256));
     assert_eq!(serial_port_state.normal_32_data(), 0x1122_3344);
+    assert!(!serial_port_state.transfer_in_progress());
+    assert_eq!(serial_port_state.remaining_transfer_cycle_count(), None);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Serial.bit_mask());
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIODATA32_LO_OFFSET), 0x3344);
     assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIODATA32_HI_OFFSET), 0x1122);
+}
+
+#[test]
+fn advances_multiplayer_transfer_progress_until_the_transfer_is_ready_to_finish() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .set_connected_device_count(&mut register_bank, 2)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x2082)
+        .unwrap();
+
+    assert!(!serial_controller.advance_transfer_cycles(8_000));
+    let in_progress_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert!(in_progress_state.transfer_in_progress());
+    assert_eq!(in_progress_state.remaining_transfer_cycle_count(), Some(8_241));
+    assert!(!in_progress_state.transfer_ready_to_finish());
+
+    assert!(serial_controller.advance_transfer_cycles(8_241));
+    let ready_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert!(ready_state.transfer_in_progress());
+    assert_eq!(ready_state.remaining_transfer_cycle_count(), Some(0));
+    assert!(ready_state.transfer_ready_to_finish());
+}
+
+#[test]
+fn advances_normal_32_transfer_progress_until_finish_clears_the_countdown() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .write_normal_32_data(&mut register_bank, 0x5566_7788)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x5082)
+        .unwrap();
+
+    assert!(!serial_controller.advance_transfer_cycles(128));
+    let in_progress_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert!(in_progress_state.transfer_in_progress());
+    assert_eq!(in_progress_state.remaining_transfer_cycle_count(), Some(128));
+    assert!(!in_progress_state.transfer_ready_to_finish());
+
+    assert!(serial_controller.advance_transfer_cycles(128));
+    assert!(
+        serial_controller
+            .finish_normal_32_transfer(&mut register_bank, 0x1122_3344)
+            .unwrap()
+    );
+    let completed_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert!(!completed_state.transfer_in_progress());
+    assert_eq!(completed_state.remaining_transfer_cycle_count(), None);
+    assert!(!completed_state.transfer_ready_to_finish());
 }
 
 fn read_halfword(

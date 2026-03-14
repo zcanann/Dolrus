@@ -17,6 +17,7 @@ pub struct GbaSerialController {
     connected_device_count: u8,
     current_mode: GbaSerialMode,
     multiplayer_device_id: u8,
+    remaining_transfer_cycle_count: Option<u32>,
 }
 
 impl Default for GbaSerialController {
@@ -31,6 +32,7 @@ impl GbaSerialController {
             connected_device_count: 0,
             current_mode: GbaSerialMode::Gpio,
             multiplayer_device_id: 0,
+            remaining_transfer_cycle_count: None,
         }
     }
 
@@ -68,8 +70,30 @@ impl GbaSerialController {
             multiplayer_send_data,
             normal_8_data,
             normal_32_data,
+            self.remaining_transfer_cycle_count,
             self.transfer_cycle_count(register_bank)?,
         ))
+    }
+
+    pub fn advance_transfer_cycles(
+        &mut self,
+        elapsed_cycles: u32,
+    ) -> bool {
+        let Some(remaining_transfer_cycle_count) = self.remaining_transfer_cycle_count else {
+            return false;
+        };
+
+        if remaining_transfer_cycle_count == 0 || elapsed_cycles == 0 {
+            return false;
+        }
+
+        if elapsed_cycles >= remaining_transfer_cycle_count {
+            self.remaining_transfer_cycle_count = Some(0);
+            return true;
+        }
+
+        self.remaining_transfer_cycle_count = Some(remaining_transfer_cycle_count - elapsed_cycles);
+        false
     }
 
     pub fn finish_multiplayer_transfer(
@@ -87,6 +111,7 @@ impl GbaSerialController {
             .with_multiplayer_id(self.multiplayer_device_id)
             .register_value();
         register_bank.set_serial_control_register_value(next_serial_control);
+        self.remaining_transfer_cycle_count = None;
         self.set_mode_control_signal(register_bank, GBA_SERIAL_CLOCK_SIGNAL_MASK, true);
 
         if GbaSerialControl::new(next_serial_control).irq_enabled() {
@@ -106,6 +131,7 @@ impl GbaSerialController {
             .with_normal_start_cleared()
             .register_value();
         register_bank.set_serial_control_register_value(next_serial_control);
+        self.remaining_transfer_cycle_count = None;
         register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIODATA8_OFFSET), u16::from(received_value))?;
 
         if GbaSerialControl::new(next_serial_control).irq_enabled() {
@@ -125,6 +151,7 @@ impl GbaSerialController {
             .with_normal_start_cleared()
             .register_value();
         register_bank.set_serial_control_register_value(next_serial_control);
+        self.remaining_transfer_cycle_count = None;
         write_serial_word(
             register_bank,
             GBA_IO_REGISTER_SIODATA32_LO_OFFSET,
@@ -235,6 +262,7 @@ impl GbaSerialController {
         register_bank: &mut GbaIoRegisterBank,
         value: u16,
     ) -> Result<u16, DolrusError> {
+        let previous_mode = self.current_mode;
         let current_mode_control = register_bank.mode_control();
         let next_mode_selection_control = (current_mode_control & 0x01FF) | (value & 0xC000);
         let next_mode = GbaSerialMode::from_control_registers(register_bank.serial_control(), next_mode_selection_control);
@@ -246,6 +274,9 @@ impl GbaSerialController {
 
         register_bank.set_mode_control_register_value(next_mode_control);
         self.current_mode = next_mode;
+        if self.current_mode != previous_mode {
+            self.remaining_transfer_cycle_count = None;
+        }
         self.synchronize_multiplayer_state(register_bank);
         Ok(register_bank.mode_control())
     }
@@ -255,6 +286,7 @@ impl GbaSerialController {
         register_bank: &mut GbaIoRegisterBank,
         value: u16,
     ) -> Result<u16, DolrusError> {
+        let previous_mode = self.current_mode;
         let previous_serial_control = GbaSerialControl::new(register_bank.serial_control());
 
         self.current_mode = GbaSerialMode::from_control_registers(value & 0x7FFF, register_bank.mode_control());
@@ -297,6 +329,13 @@ impl GbaSerialController {
         {
             self.begin_multiplayer_transfer(register_bank)?;
         }
+
+        self.refresh_transfer_progress(
+            register_bank,
+            previous_mode,
+            previous_serial_control,
+            GbaSerialControl::new(next_serial_control),
+        )?;
 
         Ok(register_bank.serial_control())
     }
@@ -342,6 +381,46 @@ impl GbaSerialController {
             .register_value();
         register_bank.set_serial_control_register_value(next_serial_control);
         self.set_mode_control_signal(register_bank, GBA_SERIAL_INPUT_SIGNAL_MASK, self.multiplayer_device_id != 0);
+    }
+
+    fn refresh_transfer_progress(
+        &mut self,
+        register_bank: &GbaIoRegisterBank,
+        previous_mode: GbaSerialMode,
+        previous_serial_control: GbaSerialControl,
+        next_serial_control: GbaSerialControl,
+    ) -> Result<(), DolrusError> {
+        let previous_transfer_active = Self::transfer_is_active(previous_mode, previous_serial_control);
+        let next_transfer_active = Self::transfer_is_active(self.current_mode, next_serial_control);
+
+        if !next_transfer_active {
+            self.remaining_transfer_cycle_count = None;
+            return Ok(());
+        }
+
+        if self.current_mode == previous_mode && previous_transfer_active && self.remaining_transfer_cycle_count.is_some() {
+            return Ok(());
+        }
+
+        let Some(transfer_cycle_count) = self.transfer_cycle_count(register_bank)? else {
+            return Err(DolrusError::new(format!(
+                "gba serial mode {:?} does not expose transfer timing for an active transfer",
+                self.current_mode
+            )));
+        };
+        self.remaining_transfer_cycle_count = Some(transfer_cycle_count);
+        Ok(())
+    }
+
+    const fn transfer_is_active(
+        mode: GbaSerialMode,
+        serial_control: GbaSerialControl,
+    ) -> bool {
+        match mode {
+            GbaSerialMode::Normal8 | GbaSerialMode::Normal32 => serial_control.normal_start_requested(),
+            GbaSerialMode::Multiplayer => serial_control.multiplayer_busy(),
+            GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => false,
+        }
     }
 }
 
