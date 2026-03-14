@@ -1,0 +1,4 @@
+pub const ARM_GENERAL_REGISTER_COUNT: usize = 16;
+pub const ARM_STACK_POINTER_REGISTER_INDEX: usize = 13;
+pub const ARM_LINK_REGISTER_INDEX: usize = 14;
+pub const ARM_PROGRAM_COUNTER_REGISTER_INDEX: usize = 15;

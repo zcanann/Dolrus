@@ -14,6 +14,7 @@ members = [
     "source/emulation/emulation-common/emulation-common-loader",
     "source/emulation/emulation-common/emulation-common-scheduler",
     "source/emulation/emulation-common/emulation-common-serialization",
+    "source/emulation/emulation-arm/emulation-arm-core",
     "source/emulation/emulation-powerpc/emulation-powerpc-broadway",
     "source/emulation/emulation-powerpc/emulation-powerpc-core",
     "source/emulation/emulation-powerpc/emulation-powerpc-gekko",
@@ -42,6 +43,7 @@ emulation-common-disc = { path = "source/emulation/emulation-common/emulation-co
 emulation-common-loader = { path = "source/emulation/emulation-common/emulation-common-loader" }
 emulation-common-scheduler = { path = "source/emulation/emulation-common/emulation-common-scheduler" }
 emulation-common-serialization = { path = "source/emulation/emulation-common/emulation-common-serialization" }
+emulation-arm-core = { path = "source/emulation/emulation-arm/emulation-arm-core" }
 emulation-powerpc-broadway = { path = "source/emulation/emulation-powerpc/emulation-powerpc-broadway" }
 emulation-powerpc-core = { path = "source/emulation/emulation-powerpc/emulation-powerpc-core" }
 emulation-powerpc-gekko = { path = "source/emulation/emulation-powerpc/emulation-powerpc-gekko" }

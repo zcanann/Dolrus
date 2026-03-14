@@ -38,6 +38,13 @@ name = "common-types"
 version = "0.1.0"
 
 [[package]]
+name = "emulation-arm-core"
+version = "0.1.0"
+dependencies = [
+ "common-errors",
+]
+
+[[package]]
 name = "emulation-common-bus"
 version = "0.1.0"
 dependencies = [

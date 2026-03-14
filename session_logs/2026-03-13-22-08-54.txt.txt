@@ -1,0 +1,49 @@
+Session: 2026-03-13 22:08:54
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the Phase 1 milestone, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Start `emulation-arm-core` with the ARM7TDMI execution-state primitives needed before interpreter work can proceed cleanly.
+
+Why this task was chosen:
+- The workspace had no `emulation-arm/*` crates yet, while `gba-porting-order.md` starts GBA bring-up with `emulation-arm-core` before any GBA memory or device crates.
+- Staying in foundational CPU/core work fits the current Phase 1 milestone better than jumping directly into a GBA console-local memory crate.
+- The last two sessions pushed `emulation-common-bus` far enough that the next highest-leverage unblocker was no longer more shared bus work, but the first reusable ARM core seam that an interpreter can consume.
+
+What was changed:
+- Added `emulation-arm-core` at `dolrus/source/emulation/emulation-arm/emulation-arm-core/` and wired it into the workspace in `dolrus/Cargo.toml`.
+- Added typed ARM execution-state primitives:
+  - `ArmExecutionMode`
+  - `ArmPrivilegeMode`
+  - `ArmRegisterBank`
+  - register index constants for SP/LR/PC and the 16-register file size
+- Added `ArmProgramStatusRegister` as a raw-bit PSR wrapper that:
+  - preserves unmodeled bits
+  - exposes typed flag/control accessors
+  - decodes ARM/Thumb state
+  - validates privilege-mode bits through `common-errors`
+- Added `ArmCondition` with typed condition decoding and evaluation.
+- Matched condition evaluation against the mGBA condition LUT for all 16 NZCV flag combinations to keep the behavior grounded in reference semantics.
+- Added `ArmRegisterFile` with banked register handling for:
+  - banked SP/LR across privileged modes
+  - FIQ banked R8-R12
+  - banked SPSR storage/restoration
+  - CPSR application that switches register banks when the mode changes
+- Added unit tests covering:
+  - execution-mode instruction widths
+  - privilege-mode decoding and bank mapping
+  - PSR bit packing/decoding and invalid mode handling
+  - full condition evaluation coverage
+  - IRQ/System and FIQ bank switching behavior
+  - CPSR-driven bank switching and invalid active-mode rejection
+- Updated `dolrus/Cargo.lock` for the new workspace member.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The workspace now has a real `emulation-arm-core` foundation instead of an empty hole in the GBA porting path.
+- The next concrete task should likely be either:
+  - start `emulation-arm-interpreter` on top of these execution-state types, or
+  - add the next smallest ARM-core primitive the interpreter immediately needs if a first interpreter slice reveals a narrow gap.
