@@ -1,0 +1,328 @@
+use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_gba_io::{
+    GBA_IO_REGISTER_DMA0CNT_HI_OFFSET, GBA_IO_REGISTER_DMA0SAD_HI_OFFSET, GBA_IO_REGISTER_DMA0SAD_LO_OFFSET, GBA_IO_REGISTER_DMA1CNT_HI_OFFSET,
+    GBA_IO_REGISTER_DMA2CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3DAD_HI_OFFSET, GBA_IO_REGISTER_DMA3DAD_LO_OFFSET, GbaIoRegisterBank,
+};
+use emulation_gba_memory::GbaMemoryMap;
+
+use crate::{GbaDmaChannelId, GbaDmaController, GbaDmaTransferTiming, GbaDmaTransferWidth};
+
+#[test]
+fn masks_dma_source_and_destination_addresses_by_channel() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let dma0_source_address = controller
+        .write_source_address(&mut register_bank, GbaDmaChannelId::Dma0, 0x08FF_FFFF)
+        .unwrap();
+    let dma3_destination_address = controller
+        .write_destination_address(&mut register_bank, GbaDmaChannelId::Dma3, 0x1FFF_FFFF)
+        .unwrap();
+
+    assert_eq!(dma0_source_address, 0x00FF_FFFE);
+    assert_eq!(dma3_destination_address, 0x0FFF_FFFE);
+    assert_eq!(controller.source_address(GbaDmaChannelId::Dma0), 0x00FF_FFFE);
+    assert_eq!(controller.destination_address(GbaDmaChannelId::Dma3), 0x0FFF_FFFE);
+    assert_eq!(
+        read_word(&register_bank, GBA_IO_REGISTER_DMA0SAD_LO_OFFSET, GBA_IO_REGISTER_DMA0SAD_HI_OFFSET),
+        0x00FF_FFFE
+    );
+    assert_eq!(
+        read_word(&register_bank, GBA_IO_REGISTER_DMA3DAD_LO_OFFSET, GBA_IO_REGISTER_DMA3DAD_HI_OFFSET),
+        0x0FFF_FFFE
+    );
+}
+
+#[test]
+fn expands_zero_transfer_counts_to_channel_defaults() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let dma0_transfer_unit_count = controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma0, 0)
+        .unwrap();
+    let dma3_transfer_unit_count = controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma3, 0)
+        .unwrap();
+
+    assert_eq!(dma0_transfer_unit_count, 0x4000);
+    assert_eq!(dma3_transfer_unit_count, 0x1_0000);
+    assert_eq!(controller.transfer_unit_count(GbaDmaChannelId::Dma0), 0x4000);
+    assert_eq!(controller.transfer_unit_count(GbaDmaChannelId::Dma3), 0x1_0000);
+}
+
+#[test]
+fn immediate_dma_copies_halfwords_and_disables_on_completion() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .store(0x0200_0000, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_1122)
+        .unwrap();
+    memory_map
+        .store(0x0200_0002, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_3344)
+        .unwrap();
+
+    controller
+        .write_source_address(&mut register_bank, GbaDmaChannelId::Dma0, 0x0200_0000)
+        .unwrap();
+    controller
+        .write_destination_address(&mut register_bank, GbaDmaChannelId::Dma0, 0x0300_0000)
+        .unwrap();
+    controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma0, 2)
+        .unwrap();
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma0, 0x8000)
+        .unwrap();
+
+    let outcomes = service_until_idle(&mut controller, &mut register_bank, &mut memory_map);
+
+    assert_eq!(outcomes.len(), 2);
+    assert_eq!(outcomes[0].transfer_width(), GbaDmaTransferWidth::Halfword);
+    assert_eq!(outcomes[1].remaining_transfer_unit_count(), 0);
+    assert!(outcomes[1].completed_channel_transfer());
+    assert_eq!(
+        memory_map
+            .load(0x0300_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x1122
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0300_0002, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x3344
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_DMA0CNT_HI_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(controller.pending_channel(), None);
+}
+
+#[test]
+fn repeated_hblank_dma_reloads_the_destination_between_triggers() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .store(0x0200_0000, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_1111)
+        .unwrap();
+    memory_map
+        .store(0x0200_0002, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_2222)
+        .unwrap();
+    memory_map
+        .store(0x0200_0004, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_3333)
+        .unwrap();
+    memory_map
+        .store(0x0200_0006, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_4444)
+        .unwrap();
+
+    controller
+        .write_source_address(&mut register_bank, GbaDmaChannelId::Dma1, 0x0200_0000)
+        .unwrap();
+    controller
+        .write_destination_address(&mut register_bank, GbaDmaChannelId::Dma1, 0x0300_0000)
+        .unwrap();
+    controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma1, 2)
+        .unwrap();
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma1, 0xA260)
+        .unwrap();
+
+    assert!(
+        controller
+            .request_timing(&register_bank, GbaDmaTransferTiming::HBlank)
+            .unwrap()
+    );
+    service_until_idle(&mut controller, &mut register_bank, &mut memory_map);
+
+    assert_eq!(
+        memory_map
+            .load(0x0300_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x1111
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0300_0002, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x2222
+    );
+    assert_eq!(controller.active_source_address(GbaDmaChannelId::Dma1), 0x0200_0004);
+    assert_eq!(controller.active_destination_address(GbaDmaChannelId::Dma1), 0x0300_0000);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_DMA1CNT_HI_OFFSET))
+            .unwrap(),
+        0xA260
+    );
+
+    assert!(
+        controller
+            .request_timing(&register_bank, GbaDmaTransferTiming::HBlank)
+            .unwrap()
+    );
+    service_until_idle(&mut controller, &mut register_bank, &mut memory_map);
+
+    assert_eq!(
+        memory_map
+            .load(0x0300_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x3333
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0300_0002, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x4444
+    );
+}
+
+#[test]
+fn requests_dma_interrupts_when_a_channel_finishes() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .store(0x0200_0010, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_ABCD)
+        .unwrap();
+
+    controller
+        .write_source_address(&mut register_bank, GbaDmaChannelId::Dma2, 0x0200_0010)
+        .unwrap();
+    controller
+        .write_destination_address(&mut register_bank, GbaDmaChannelId::Dma2, 0x0300_0010)
+        .unwrap();
+    controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma2, 1)
+        .unwrap();
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma2, 0xC000)
+        .unwrap();
+
+    service_until_idle(&mut controller, &mut register_bank, &mut memory_map);
+
+    assert_eq!(register_bank.interrupt_request(), 0x0400);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_DMA2CNT_HI_OFFSET))
+            .unwrap(),
+        0x4000
+    );
+}
+
+#[test]
+fn services_lower_numbered_dma_channels_first() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .store(0x0200_0100, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_1111)
+        .unwrap();
+    memory_map
+        .store(0x0200_0200, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_2222)
+        .unwrap();
+
+    controller
+        .write_source_address(&mut register_bank, GbaDmaChannelId::Dma1, 0x0200_0200)
+        .unwrap();
+    controller
+        .write_destination_address(&mut register_bank, GbaDmaChannelId::Dma1, 0x0300_0200)
+        .unwrap();
+    controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma1, 1)
+        .unwrap();
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma1, 0x8000)
+        .unwrap();
+
+    controller
+        .write_source_address(&mut register_bank, GbaDmaChannelId::Dma0, 0x0200_0100)
+        .unwrap();
+    controller
+        .write_destination_address(&mut register_bank, GbaDmaChannelId::Dma0, 0x0300_0100)
+        .unwrap();
+    controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma0, 1)
+        .unwrap();
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma0, 0x8000)
+        .unwrap();
+
+    let first_outcome = controller
+        .service_next_active_transfer(&mut register_bank, &mut memory_map)
+        .unwrap()
+        .unwrap();
+    let second_outcome = controller
+        .service_next_active_transfer(&mut register_bank, &mut memory_map)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(first_outcome.channel_id(), GbaDmaChannelId::Dma0);
+    assert_eq!(second_outcome.channel_id(), GbaDmaChannelId::Dma1);
+}
+
+#[test]
+fn rejects_the_invalid_dma0_special_timing_trigger() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma0, 0xB000)
+        .unwrap();
+
+    assert!(
+        !controller
+            .request_special(&register_bank, GbaDmaChannelId::Dma0)
+            .unwrap()
+    );
+    assert_eq!(controller.pending_channel(), None);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_DMA0CNT_HI_OFFSET))
+            .unwrap(),
+        0xB000
+    );
+}
+
+fn read_word(
+    register_bank: &GbaIoRegisterBank,
+    lower_register_offset: u16,
+    upper_register_offset: u16,
+) -> u32 {
+    u32::from(
+        register_bank
+            .read_halfword(u32::from(lower_register_offset))
+            .unwrap(),
+    ) | (u32::from(
+        register_bank
+            .read_halfword(u32::from(upper_register_offset))
+            .unwrap(),
+    ) << 16)
+}
+
+fn service_until_idle(
+    controller: &mut GbaDmaController,
+    register_bank: &mut GbaIoRegisterBank,
+    memory_map: &mut GbaMemoryMap,
+) -> Vec<crate::GbaDmaTransferStepOutcome> {
+    let mut outcomes = Vec::new();
+
+    while let Some(outcome) = controller
+        .service_next_active_transfer(register_bank, memory_map)
+        .unwrap()
+    {
+        outcomes.push(outcome);
+    }
+
+    outcomes
+}

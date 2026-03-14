@@ -1,0 +1,18 @@
+mod gba_dma_address_control;
+mod gba_dma_channel_id;
+mod gba_dma_control;
+mod gba_dma_controller;
+mod gba_dma_transfer_step_outcome;
+mod gba_dma_transfer_timing;
+mod gba_dma_transfer_width;
+
+#[cfg(test)]
+mod gba_dma_controller_tests;
+
+pub use gba_dma_address_control::GbaDmaAddressControl;
+pub use gba_dma_channel_id::{GBA_DMA_CHANNEL_COUNT, GbaDmaChannelId};
+pub use gba_dma_control::GbaDmaControl;
+pub use gba_dma_controller::GbaDmaController;
+pub use gba_dma_transfer_step_outcome::GbaDmaTransferStepOutcome;
+pub use gba_dma_transfer_timing::GbaDmaTransferTiming;
+pub use gba_dma_transfer_width::GbaDmaTransferWidth;

@@ -1,0 +1,61 @@
+Session: 2026-03-14 10:49:10
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the current milestone guardrails, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Add the first `emulation-gba-dma` slice so GBA DMA behavior no longer blocks later input, serial, audio, PPU, and machine bring-up work.
+
+Why this task was chosen:
+- The previous session landed the first dedicated `emulation-gba-timers` slice and explicitly called out DMA as the next likely execution task.
+- `docs/architecture/gba-porting-order.md` places `emulation-gba-dma` immediately after timers and before input/serial/cartridge work.
+- The repository still had no dedicated GBA DMA crate, no typed DMA control surface, no DMA channel latching state, and no place to put trigger-driven transfer behavior without turning `emulation-gba-io` into a dumping ground.
+- I kept the work inside deterministic emulation crates and used `emulation-arm-arm7tdmi` memory traits plus `emulation-gba-io`/`emulation-gba-interrupts` seams instead of inventing machine-layer ownership that conflicts with the architecture docs.
+
+What was changed:
+- Added a new crate at `dolrus/source/emulation/gba/emulation-gba-dma`.
+- Updated `dolrus/Cargo.toml` and `dolrus/Cargo.lock` so the DMA crate is part of the workspace.
+- Added typed DMA modeling:
+  - `GbaDmaChannelId` for DMA0-3 identity, register offsets, address masks, IRQ mapping, control masks, and default transfer counts.
+  - `GbaDmaAddressControl`, `GbaDmaTransferTiming`, and `GbaDmaTransferWidth` for Rust-native decoding of DMA control bits.
+  - `GbaDmaControl` as a typed view over `DMAxCNT_HI`.
+  - `GbaDmaTransferStepOutcome` for single-transfer-unit progress reporting.
+- Added `GbaDmaController` with the first usable DMA behavior slice:
+  - masked source and destination register writes,
+  - count shadowing with zero-count expansion (`0x4000` for DMA0-2, `0x10000` for DMA3),
+  - enable-edge source/destination latching,
+  - timing-trigger activation for immediate/VBlank/HBlank/special scheduling,
+  - highest-priority active-channel selection,
+  - single transfer-unit execution through the existing `Arm7tdmiMemory` trait,
+  - source/destination increment/decrement/fixed/reload address progression,
+  - repeat handling and destination reload semantics,
+  - DMA completion IRQ requests through `emulation-gba-interrupts`,
+  - invalid DMA0 special-timing suppression.
+- Extended `emulation-gba-io` with the DMA register offsets (`DMA0SAD` through `DMA3CNT_HI`).
+- Extended `emulation-gba-io` write masking so raw writes to `DMAxCNT_HI` preserve only hardware-visible bits, with channel-specific handling for DMA0-2 vs DMA3.
+- Added focused tests covering:
+  - DMA control register masking in IO,
+  - address masking by channel,
+  - zero-count expansion,
+  - immediate halfword transfers and auto-disable,
+  - HBlank repeat transfers with destination reload,
+  - completion IRQ requests,
+  - fixed DMA priority ordering,
+  - invalid DMA0 special trigger rejection.
+
+Deliberate scope limit:
+- I did not add scheduler ownership, startup-cycle timing, or bus waitstate modeling yet.
+- I did not add audio FIFO DMA special-mode behavior or PPU/display-start special DMA wiring yet.
+- I did not wire CPU MMIO writes through a full GBA machine/dispatch path yet; like the timer slice, this session provides the typed DMA controller that future MMIO/machine work can call.
+- I did not add an ADR because this work follows the existing crate placement and dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a dedicated GBA DMA crate instead of leaving DMA behavior behind raw IO bytes and future placeholders.
+- Future GBA work can trigger and step typed DMA channels through existing memory traits without hard-coding register math inside unrelated crates.
+- The IO crate now exposes the DMA register surface needed for later machine/MMIO integration while still keeping DMA behavior out of `emulation-gba-io`.
+
+Next follow-up:
+- The next likely EXECUTION task is the first `emulation-gba-input` slice: keypad state transitions, KEYCNT interrupt evaluation, and clean integration with the existing IO register helpers.
