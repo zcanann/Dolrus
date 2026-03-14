@@ -1,0 +1,21 @@
+Session: 2026-03-13 18:03:46
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Take the first ready execute item in the current Phase 1 milestone.
+- Draft `docs/decisions/0001-workspace-boundaries.md` to lock down the initial workspace split.
+
+What was changed:
+- Added `docs/decisions/0001-workspace-boundaries.md`.
+- Recorded the Phase 1 workspace split as an ADR aligned with `README.md` objectives and `docs/architecture/dependency-rules.md`.
+- Locked in the layered boundary model for `common`, `emulation`, `runtime`, `platform`, `dolrus-api`, and `app`, plus the supporting `tools`, `testing`, and `experiments` areas.
+- Documented that the current `dolrus/Cargo.toml` members are the accepted baseline for Phase 1.
+- Explicitly rejected speculative placeholder crates unless a real seam is already called for by the architecture docs or active queue.
+- Removed the completed queue item from `docs/active-queue.md` in the same change, per queue maintenance rules.
+
+Verification:
+- No Rust code changed, so `cargo test --workspace` was not required for this unit of work.
+
+Outcome:
+- The repository now has a first ADR that turns the architecture docs and current scaffold into an explicit placement decision for future agent work.
+- The next execute item remains blocked until new architecture or queue guidance is added.
