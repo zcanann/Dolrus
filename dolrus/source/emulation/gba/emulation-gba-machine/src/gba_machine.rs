@@ -2,6 +2,7 @@ mod audio_dma_request;
 mod dma_destination_store;
 mod dma_registers;
 mod dma_service;
+mod keypad;
 mod step;
 
 #[cfg(test)]
@@ -10,6 +11,7 @@ mod tests;
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
+use emulation_gba_input::GbaInputController;
 use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_timers::GbaTimerController;
@@ -19,6 +21,7 @@ pub struct GbaMachine {
     audio_controller: GbaAudioController,
     audio_dma_bindings: [Option<GbaDmaChannelId>; 2],
     dma_controller: GbaDmaController,
+    input_controller: GbaInputController,
     memory_map: GbaMemoryMap,
     ppu_controller: GbaPpuController,
     timer_controller: GbaTimerController,
@@ -30,6 +33,7 @@ impl GbaMachine {
             audio_controller: GbaAudioController::new(),
             audio_dma_bindings: [None, None],
             dma_controller: GbaDmaController::new(),
+            input_controller: GbaInputController::new(),
             memory_map: GbaMemoryMap::new()?,
             ppu_controller: GbaPpuController::new(),
             timer_controller: GbaTimerController::new(),

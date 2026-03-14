@@ -177,6 +177,8 @@ dependencies = [
  "emulation-arm-arm7tdmi",
  "emulation-gba-audio",
  "emulation-gba-dma",
+ "emulation-gba-input",
+ "emulation-gba-interrupts",
  "emulation-gba-io",
  "emulation-gba-memory",
  "emulation-gba-ppu",

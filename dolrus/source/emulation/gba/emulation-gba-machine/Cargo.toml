@@ -10,10 +10,14 @@ common-errors.workspace = true
 emulation-arm-arm7tdmi.workspace = true
 emulation-gba-audio.workspace = true
 emulation-gba-dma.workspace = true
+emulation-gba-input.workspace = true
 emulation-gba-io.workspace = true
 emulation-gba-memory.workspace = true
 emulation-gba-ppu.workspace = true
 emulation-gba-timers.workspace = true
+
+[dev-dependencies]
+emulation-gba-interrupts.workspace = true
 
 [lib]
 path = "src/lib.rs"

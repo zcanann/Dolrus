@@ -1,5 +1,7 @@
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_dma::GbaDmaChannelId;
+use emulation_gba_input::{GBA_KEY_MASK, GbaKey};
+use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_timers::GbaTimerId;
 
 use super::GbaMachine;
@@ -20,6 +22,68 @@ fn hblank_ppu_edges_activate_hblank_dma_channels() {
     assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
     assert_eq!(read_halfword(&machine, 0x0300_0000), 0x5A5A);
     assert_eq!(machine.pending_dma_channel(), None);
+}
+
+#[test]
+fn machine_key_presses_update_the_active_low_keyinput_register() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    assert!(!machine.press_key(GbaKey::A).unwrap());
+    assert!(!machine.press_key(GbaKey::Start).unwrap());
+
+    assert_eq!(
+        machine.key_input_register_value(),
+        GBA_KEY_MASK ^ (GbaKey::A.bit_mask() | GbaKey::Start.bit_mask())
+    );
+    assert_eq!(machine.pressed_keys_mask(), GbaKey::A.bit_mask() | GbaKey::Start.bit_mask());
+    assert!(machine.is_key_pressed(GbaKey::A));
+    assert!(!machine.is_key_pressed(GbaKey::B));
+
+    assert!(!machine.release_key(GbaKey::A).unwrap());
+    assert_eq!(machine.key_input_register_value(), GBA_KEY_MASK ^ GbaKey::Start.bit_mask());
+}
+
+#[test]
+fn machine_key_control_writes_reevaluate_existing_pressed_keys_for_keypad_irqs() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    assert!(!machine.press_key(GbaKey::A).unwrap());
+    assert_eq!(
+        machine
+            .write_key_control(0x4000 | GbaKey::A.bit_mask())
+            .unwrap(),
+        0x4001
+    );
+
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Keypad.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn machine_press_key_requests_keypad_irqs_when_selected_keys_match() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    assert_eq!(
+        machine
+            .write_key_control(0x4000 | GbaKey::A.bit_mask() | GbaKey::B.bit_mask())
+            .unwrap(),
+        0x4003
+    );
+    assert!(!machine.press_key(GbaKey::L).unwrap());
+    assert!(machine.press_key(GbaKey::B).unwrap());
+
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Keypad.bit_mask());
+            Ok(())
+        })
+        .unwrap();
 }
 
 #[test]

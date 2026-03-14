@@ -1,0 +1,44 @@
+Session: 2026-03-14 13:47:12
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from repo state, the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent session logs.
+- Compose the existing GBA keypad input subsystem into `emulation-gba-machine` so top-level machine users can drive KEYINPUT/KEYCNT behavior through the machine seam instead of reaching into standalone controller crates.
+
+Why this task was chosen:
+- The recent session logs closed the Direct Sound DMA activation gap and left `emulation-gba-machine` as the active composition surface for existing GBA subsystems.
+- Repo state showed `emulation-gba-input` already implemented with KEYINPUT mirroring and keypad IRQ behavior, but it was not reachable through `GbaMachine` at all.
+- This was the smallest architecture-safe next step because it stayed inside the GBA emulation layer, aligned with the porting order, and exposed an existing deterministic hardware block through the machine seam that future TAS/runtime control will need.
+
+What was changed:
+- Added `emulation-gba-input` as a dependency of `emulation-gba-machine`.
+- Added an `input_controller: GbaInputController` field to `GbaMachine`.
+- Added a dedicated `gba_machine/keypad.rs` module so keypad composition stays separate from DMA and step logic.
+- Exposed machine-level keypad APIs:
+  - `press_key`
+  - `release_key`
+  - `set_pressed_keys`
+  - `write_key_control`
+  - `pressed_keys_mask`
+  - `is_key_pressed`
+  - `key_input_register_value`
+- Made `write_key_control` write the masked KEYCNT value into the IO register bank and immediately re-evaluate the current pressed-key state so keypad IRQ behavior stays synchronized at the machine boundary.
+
+Tests added or updated:
+- Added a machine test proving key press/release calls update the active-low KEYINPUT image through `GbaMachine`.
+- Added a machine test proving KEYCNT writes through `GbaMachine` re-evaluate already-pressed keys and request the keypad IRQ when appropriate.
+- Added a machine test proving key presses through `GbaMachine` request keypad IRQs when the selected keys match KEYCNT.
+
+Deliberate scope limit:
+- I did not add generic machine APIs for reading arbitrary IO registers.
+- I did not intercept raw CPU/MMIO writes to KEYCNT outside the machine wrapper path; this session only composed the existing keypad subsystem into the machine-owned API surface.
+- I did not compose the serial controller or ARM interrupt-service path into `GbaMachine`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `GbaMachine` now owns the keypad controller as part of top-level GBA composition instead of leaving it as an unreachable standalone crate.
+- Machine callers can drive input and keypad IRQ behavior without reaching into internals, which is a better foundation for later TAS/runtime control surfaces.
+- The next likely EXECUTION task is to continue machine-level composition for the next stranded GBA subsystem, most likely serial control/link-facing setup or a broader interrupt-service seam once CPU integration needs it.
