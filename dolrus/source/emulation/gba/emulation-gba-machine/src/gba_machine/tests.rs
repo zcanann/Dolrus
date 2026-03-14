@@ -6,7 +6,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET,
     GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET,
 };
-use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
+use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_gba_timers::GbaTimerId;
 
 use super::GbaMachine;
@@ -162,6 +162,29 @@ fn machine_joybus_writes_are_reported_through_serial_port_state() {
     assert_eq!(serial_port_state.joybus_status(), 0x0038);
     assert_eq!(serial_port_state.joybus_transmit_data(), 0x1122_3344);
     assert_eq!(serial_port_state.joybus_receive_data(), 0);
+    assert!(serial_port_state.joybus_activity_pending());
+    assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::JoyBus));
+}
+
+#[test]
+fn machine_executes_joybus_commands_through_the_serial_seam() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0xC000).unwrap();
+    machine.write_serial_joybus_control(0x0040).unwrap();
+
+    let command_outcome = machine
+        .execute_serial_joybus_command(GbaSerialJoybusCommand::Receive { received_data: 0x1122_3344 })
+        .unwrap();
+    let serial_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(command_outcome.response_len(), 1);
+    assert_eq!(command_outcome.response_bytes(), &[0x02]);
+    assert!(command_outcome.interrupt_requested());
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::JoyBus);
+    assert_eq!(serial_port_state.joybus_control(), 0x0042);
+    assert_eq!(serial_port_state.joybus_status(), 0x0002);
+    assert_eq!(serial_port_state.joybus_receive_data(), 0x1122_3344);
     assert!(serial_port_state.joybus_activity_pending());
     assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::JoyBus));
 }

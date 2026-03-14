@@ -6,8 +6,8 @@ use emulation_gba_io::{
 };
 
 use crate::{
-    GbaSerialControl, GbaSerialController, GbaSerialMode, GbaSerialMultiplayerBaudRate, GbaSerialTransferCompletion, GbaSerialTransferRequest,
-    GbaSerialUnsupportedActivity,
+    GbaSerialControl, GbaSerialController, GbaSerialJoybusCommand, GbaSerialMode, GbaSerialMultiplayerBaudRate, GbaSerialTransferCompletion,
+    GbaSerialTransferRequest, GbaSerialUnsupportedActivity,
 };
 
 #[test]
@@ -140,6 +140,98 @@ fn joybus_transmit_writes_mark_unsupported_activity_pending() {
     assert_eq!(serial_port_state.joybus_status(), 0x0008);
     assert!(serial_port_state.joybus_activity_pending());
     assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::JoyBus));
+}
+
+#[test]
+fn joybus_poll_and_reset_commands_return_mgba_compatible_status_packets() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0xC000)
+        .unwrap();
+    serial_controller
+        .write_joybus_control(&mut register_bank, 0x0040)
+        .unwrap();
+    serial_controller
+        .write_joybus_status(&mut register_bank, 0x0030)
+        .unwrap();
+
+    let poll_outcome = serial_controller
+        .execute_joybus_command(&mut register_bank, GbaSerialJoybusCommand::Poll)
+        .unwrap();
+    let reset_outcome = serial_controller
+        .execute_joybus_command(&mut register_bank, GbaSerialJoybusCommand::Reset)
+        .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(poll_outcome.response_len(), 3);
+    assert_eq!(poll_outcome.response_bytes(), &[0x00, 0x04, 0x30]);
+    assert!(!poll_outcome.interrupt_requested());
+    assert_eq!(reset_outcome.response_len(), 3);
+    assert_eq!(reset_outcome.response_bytes(), &[0x00, 0x04, 0x30]);
+    assert!(reset_outcome.interrupt_requested());
+    assert_eq!(serial_port_state.joybus_control(), 0x0041);
+    assert_eq!(serial_port_state.joybus_status(), 0x0030);
+    assert!(serial_port_state.joybus_activity_pending());
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Serial.bit_mask());
+}
+
+#[test]
+fn joybus_receive_commands_store_data_and_raise_the_receive_status_bits() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0xC000)
+        .unwrap();
+    serial_controller
+        .write_joybus_control(&mut register_bank, 0x0040)
+        .unwrap();
+
+    let receive_outcome = serial_controller
+        .execute_joybus_command(&mut register_bank, GbaSerialJoybusCommand::Receive { received_data: 0x1122_3344 })
+        .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(receive_outcome.response_len(), 1);
+    assert_eq!(receive_outcome.response_bytes(), &[0x02]);
+    assert!(receive_outcome.interrupt_requested());
+    assert_eq!(serial_port_state.joybus_control(), 0x0042);
+    assert_eq!(serial_port_state.joybus_status(), 0x0002);
+    assert_eq!(serial_port_state.joybus_receive_data(), 0x1122_3344);
+    assert!(serial_port_state.joybus_activity_pending());
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Serial.bit_mask());
+}
+
+#[test]
+fn joybus_transfer_commands_return_the_pending_payload_and_clear_the_transmit_status_bit() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0xC000)
+        .unwrap();
+    serial_controller
+        .write_joybus_control(&mut register_bank, 0x0040)
+        .unwrap();
+    serial_controller
+        .write_joybus_status(&mut register_bank, 0x0030)
+        .unwrap();
+    serial_controller
+        .write_joybus_transmit_data(&mut register_bank, 0x1122_3344)
+        .unwrap();
+
+    let transfer_outcome = serial_controller
+        .execute_joybus_command(&mut register_bank, GbaSerialJoybusCommand::Transfer)
+        .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(transfer_outcome.response_len(), 5);
+    assert_eq!(transfer_outcome.response_bytes(), &[0x44, 0x33, 0x22, 0x11, 0x38]);
+    assert!(transfer_outcome.interrupt_requested());
+    assert_eq!(serial_port_state.joybus_control(), 0x0044);
+    assert_eq!(serial_port_state.joybus_status(), 0x0030);
+    assert_eq!(serial_port_state.joybus_transmit_data(), 0x1122_3344);
+    assert!(serial_port_state.joybus_activity_pending());
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::Serial.bit_mask());
 }
 
 #[test]

@@ -1,0 +1,47 @@
+Session: 2026-03-14 16:08:40
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, the local mGBA reference, and current repo state.
+- Add the next lower JoyBus serial seam by porting mGBA-style JoyBus command handling into `emulation-gba-serial`, then expose it through `emulation-gba-machine`.
+
+Why this task was chosen:
+- The two most recent session logs narrowed the next work to lower serial modeling for unsupported attached-session modes, with JoyBus called out as the most concrete next seam.
+- After checking the local mGBA reference in `mgba/src/gba/sio.c` and `mgba/src/gba/sio/dolphin.c`, JoyBus command handling was the clearest behavior already specified at the single-console serial layer:
+  - `JOY_POLL` returns the fixed status packet,
+  - `JOY_RESET` raises the JoyBus reset-visible state,
+  - `JOY_RECV` stores inbound data into the receive registers and marks receive state,
+  - `JOY_TRANS` returns the pending transmit payload and clears the transmit-pending status bit.
+- This fits `docs/architecture/dependency-rules.md`: deterministic single-console serial behavior belongs in `emulation/gba/emulation-gba-serial`, while future cross-device protocol ownership can sit above it in link/interconnect layers.
+- UART and GPIO still do not have equivalent lower modeled activity, so JoyBus command behavior was the smallest honest enabling task.
+
+What was changed:
+- Added a typed JoyBus command seam in `emulation-gba-serial`.
+  - Added `GbaSerialJoybusCommand`.
+  - Added `GbaSerialJoybusCommandOutcome` with interrupt reporting and raw response bytes for future JoyBus/Game Boy Player integration.
+- Ported mGBA-compatible JoyBus command behavior into `GbaSerialController`.
+  - Added `execute_joybus_command`.
+  - Ported the observable register transitions for `Poll`, `Reset`, `Receive`, and `Transfer`.
+  - `Transfer` now returns the transmit payload plus pre-clear status, then clears the transmit-pending status bit while marking JoyBus transfer activity in `JOYCNT`.
+  - `Receive` now stores the inbound word into `JOY_RECV_*`, raises the receive-visible status bits, and can request the serial IRQ when JoyBus IRQ enable is set.
+- Exposed the new seam through `GbaMachine` with `execute_serial_joybus_command`.
+
+Tests added or updated:
+- Added serial-controller coverage for:
+  - JoyBus poll/reset response packets and reset-visible state,
+  - JoyBus receive command register writes and IRQ behavior,
+  - JoyBus transfer command response bytes and transmit-pending status clearing.
+- Added a machine-level test proving JoyBus receive commands are visible through the machine serial seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has an explicit lower JoyBus command seam instead of only raw JoyBus register writes.
+- The serial layer exposes the same observable JoyBus command-side state changes mGBA already models, which is a better foundation for future Game Boy Player / Dolphin-facing integration than inventing those transitions in a session or transport layer later.
+- I did not add an ADR. This was a concrete behavior port within an existing architecture boundary.
+
+Next likely task:
+- Continue the lower-to-upper JoyBus path by adding the next single-console seam needed for host/link integration to consume these commands cleanly, or
+- model the next unsupported serial activity seam for UART/GPIO once there is enough concrete lower-state behavior to do so without inventing protocol architecture.

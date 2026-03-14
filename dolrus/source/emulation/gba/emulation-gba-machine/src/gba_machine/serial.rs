@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_gba_serial::{GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest};
+use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialJoybusCommandOutcome, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 
 use super::GbaMachine;
 
@@ -137,6 +137,15 @@ impl GbaMachine {
         let serial_controller = &self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.write_joybus_transmit_data(register_bank, transmit_value))
+    }
+
+    pub fn execute_serial_joybus_command(
+        &mut self,
+        joybus_command: GbaSerialJoybusCommand,
+    ) -> Result<GbaSerialJoybusCommandOutcome, DolrusError> {
+        let serial_controller = &self.serial_controller;
+        self.memory_map
+            .with_io_register_bank_mut(|register_bank| serial_controller.execute_joybus_command(register_bank, joybus_command))
     }
 
     pub fn write_serial_mode_control(
