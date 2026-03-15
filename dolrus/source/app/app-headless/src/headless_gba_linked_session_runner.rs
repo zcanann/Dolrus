@@ -9,11 +9,17 @@ const DEFAULT_GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * 160;
 const HEADLESS_EMULATION_THREAD_STACK_SIZE_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HeadlessGbaLinkedSessionRunMode {
+    UntilCompletedFramePublicationCount { target_completed_frame_publication_count: usize },
+    ForSessionStepCount { target_session_step_count: usize },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionRunConfiguration {
     session_id: SessionId,
     machine_count: usize,
     elapsed_cycles_per_step: u32,
-    target_completed_frame_publication_count: usize,
+    run_mode: HeadlessGbaLinkedSessionRunMode,
 }
 
 impl Default for HeadlessGbaLinkedSessionRunConfiguration {
@@ -22,7 +28,9 @@ impl Default for HeadlessGbaLinkedSessionRunConfiguration {
             session_id: SessionId(0),
             machine_count: 1,
             elapsed_cycles_per_step: DEFAULT_GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT,
-            target_completed_frame_publication_count: 1,
+            run_mode: HeadlessGbaLinkedSessionRunMode::UntilCompletedFramePublicationCount {
+                target_completed_frame_publication_count: 1,
+            },
         }
     }
 }
@@ -40,8 +48,8 @@ impl HeadlessGbaLinkedSessionRunConfiguration {
         self.elapsed_cycles_per_step
     }
 
-    pub const fn target_completed_frame_publication_count(&self) -> usize {
-        self.target_completed_frame_publication_count
+    pub const fn run_mode(&self) -> HeadlessGbaLinkedSessionRunMode {
+        self.run_mode
     }
 
     pub const fn with_session_id(
@@ -73,7 +81,19 @@ impl HeadlessGbaLinkedSessionRunConfiguration {
         target_completed_frame_publication_count: usize,
     ) -> Self {
         Self {
-            target_completed_frame_publication_count,
+            run_mode: HeadlessGbaLinkedSessionRunMode::UntilCompletedFramePublicationCount {
+                target_completed_frame_publication_count,
+            },
+            ..self
+        }
+    }
+
+    pub const fn with_target_session_step_count(
+        self,
+        target_session_step_count: usize,
+    ) -> Self {
+        Self {
+            run_mode: HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count },
             ..self
         }
     }
@@ -134,10 +154,15 @@ pub fn run_gba_linked_session_on_emulation_thread(
 
 fn run_gba_linked_session(configuration: HeadlessGbaLinkedSessionRunConfiguration) -> Result<HeadlessGbaLinkedSessionRunSummary, DolrusError> {
     let mut linked_session_driver = HeadlessGbaLinkedSessionDriver::new(configuration.session_id(), configuration.machine_count())?;
-    let run_report = linked_session_driver.run_until_completed_frame_publication_count(
-        configuration.elapsed_cycles_per_step(),
-        configuration.target_completed_frame_publication_count(),
-    )?;
+    let run_report = match configuration.run_mode() {
+        HeadlessGbaLinkedSessionRunMode::UntilCompletedFramePublicationCount {
+            target_completed_frame_publication_count,
+        } => linked_session_driver
+            .run_until_completed_frame_publication_count(configuration.elapsed_cycles_per_step(), target_completed_frame_publication_count)?,
+        HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count } => {
+            linked_session_driver.run_for_session_step_count(configuration.elapsed_cycles_per_step(), target_session_step_count)?
+        }
+    };
     let first_completed_frame_publication = run_report.completed_frame_publications().first();
     let last_completed_frame_publication = run_report.completed_frame_publications().last();
 
@@ -174,7 +199,7 @@ fn join_panic_to_dolrus_error(panic_payload: Box<dyn std::any::Any + Send>) -> D
 
 #[cfg(test)]
 mod tests {
-    use super::{HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session};
+    use super::{HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, run_gba_linked_session};
 
     #[test]
     fn run_gba_linked_session_returns_frame_details_when_publications_are_requested() {
@@ -200,5 +225,28 @@ mod tests {
         assert_eq!(summary.first_frame_index(), None);
         assert_eq!(summary.last_frame_index(), None);
         assert_eq!(summary.first_frame_captured_scanline_count(), None);
+    }
+
+    #[test]
+    fn run_gba_linked_session_respects_fixed_step_batch_mode() {
+        let summary = run_gba_linked_session(HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(2)).unwrap();
+
+        assert_eq!(summary.attached_console_count(), 1);
+        assert_eq!(summary.completed_frame_publication_count(), 1);
+        assert_eq!(summary.serviced_joybus_command_count(), 0);
+        assert_eq!(summary.session_step_count(), 2);
+        assert_eq!(summary.first_frame_index(), Some(0));
+        assert_eq!(summary.last_frame_index(), Some(0));
+        assert_eq!(summary.first_frame_captured_scanline_count(), Some(160));
+    }
+
+    #[test]
+    fn default_run_configuration_targets_completed_frame_publications() {
+        assert_eq!(
+            HeadlessGbaLinkedSessionRunConfiguration::default().run_mode(),
+            HeadlessGbaLinkedSessionRunMode::UntilCompletedFramePublicationCount {
+                target_completed_frame_publication_count: 1,
+            }
+        );
     }
 }

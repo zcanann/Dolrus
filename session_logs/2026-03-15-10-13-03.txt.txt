@@ -1,0 +1,62 @@
+Session: 2026-03-15 10:13:03
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current milestone path, the architecture docs, and the recent logs.
+- Extend the owner-facing `app-headless` linked-session surface so future GBA/link work can advance sessions in bounded batches instead of only running until a completed-frame target is hit.
+
+Why this task was chosen:
+- The two most recent session logs already pushed the next blocker up into `app-headless`: the linked-session driver existed, but the owner-facing CLI could only drive one run shape, `run until N completed frame publications`.
+- That limitation is awkward for future GBA serial, JoyBus, and frame-publication bring-up, because many short validation steps are not naturally expressed as "wait for another finished frame."
+- A fixed-step batch mode stays in the documented `app/*` layer, reuses the existing linked-session driver, and avoids inventing new runtime architecture.
+- While reviewing the current CLI path, I also found that `main.rs` printed a pending-event count from a fresh local `SchedulerState`, which was unrelated to the linked session and therefore misleading owner-facing output.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit only changed `app-headless` and the generated `dolrus/Cargo.lock` entry caused by removing the no-longer-used scheduler dependency from that crate.
+
+What was changed:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `run_for_session_step_count()` to advance a linked GBA session for a fixed number of successful session steps.
+  - Preserved the existing JoyBus host auto-service behavior so blocked host work does not count as a successful step.
+  - Kept queued completed-frame publication draining behavior consistent with the existing frame-target run path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added `HeadlessGbaLinkedSessionRunMode` with `UntilCompletedFramePublicationCount` and `ForSessionStepCount` variants.
+  - Extended `HeadlessGbaLinkedSessionRunConfiguration` to carry the run mode instead of only a frame-publication target.
+  - Reused the existing summary type so both owner-facing run modes report the same aggregate data.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Added the explicit `gba-linked-step-batch` command.
+  - Added `--session-steps` parsing for the new batch mode while keeping the option-only path bound to the existing default frame-target command.
+  - Expanded `--help` output to describe both linked-session run shapes and their defaults.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Switched summary output to reflect the selected run mode.
+  - Removed the bogus `Pending events` suffix that came from an unrelated fresh scheduler instance.
+- Updated `dolrus/source/app/app-headless/Cargo.toml`.
+  - Removed the unused `emulation-common-scheduler` dependency.
+- Updated `dolrus/Cargo.lock`.
+  - Reflected the `app-headless` dependency change above.
+
+Tests added or updated:
+- Added parser coverage for the new `gba-linked-step-batch` command and for rejecting `--session-steps` on the default frame-target path.
+- Added driver tests covering:
+  - fixed-step batches that do not require new frame publications,
+  - zero-cycle fixed-step batches,
+  - JoyBus host work being serviced before a successful batch step is counted.
+- Added runner coverage for the new fixed-step batch run mode.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run -q -p app-headless -- --help` from `C:\Projects\Dolrus\dolrus`: passed.
+  - Output now documents both `gba-linked-run` and `gba-linked-step-batch`.
+- `cargo run -q -p app-headless -- gba-linked-step-batch --session-steps 2` from `C:\Projects\Dolrus\dolrus`: passed.
+  - Output: `Dolrus headless linked-session step batch completed. GBA consoles: 1. Published frames: 1. Serviced JoyBus commands: 0. Session steps: 2. First frame index: 0. Last frame index: 0. First frame scanlines: 160.`
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The new owner-facing batch mode still starts from a fresh linked session for each process invocation. It does not yet provide a long-lived interactive control loop or frame dump/export path.
+- No ADR was needed. The work stayed inside the existing `app/*` layer and reused the established linked-session driver seam.
+
+Next likely task:
+- Add an owner-facing dump/report option for completed-frame publications and JoyBus host activity so repeated batch runs can be used for richer reference comparisons without editing Rust source.

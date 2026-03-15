@@ -18,6 +18,7 @@ impl HeadlessAppCommand {
         match first_argument.as_str() {
             "-h" | "--help" | "help" => Ok(Self::HelpRequested),
             "gba-linked-run" => Self::parse_gba_linked_run_arguments(&arguments[1..]),
+            "gba-linked-step-batch" => Self::parse_gba_linked_step_batch_arguments(&arguments[1..]),
             _ if first_argument.starts_with('-') => Self::parse_gba_linked_run_arguments(arguments),
             _ => Err(DolrusError::new(format!("app-headless does not recognize command '{}'", first_argument))),
         }
@@ -25,18 +26,42 @@ impl HeadlessAppCommand {
 
     pub fn help_text() -> String {
         let default_configuration = HeadlessGbaLinkedSessionRunConfiguration::default();
+        let default_step_batch_configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(1);
 
         format!(
-            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N]\n\nDefault run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nNo command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
+            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nNo command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
             default_configuration.session_id().0,
             default_configuration.machine_count(),
             default_configuration.elapsed_cycles_per_step(),
-            default_configuration.target_completed_frame_publication_count(),
+            run_mode_target_description(&default_configuration, TargetArgumentKind::CompletedFramePublications),
+            default_step_batch_configuration.session_id().0,
+            default_step_batch_configuration.machine_count(),
+            default_step_batch_configuration.elapsed_cycles_per_step(),
+            run_mode_target_description(&default_step_batch_configuration, TargetArgumentKind::SessionSteps),
         )
     }
 
     fn parse_gba_linked_run_arguments(arguments: &[String]) -> Result<Self, DolrusError> {
-        let mut configuration = HeadlessGbaLinkedSessionRunConfiguration::default();
+        Self::parse_gba_linked_command_arguments(
+            arguments,
+            HeadlessGbaLinkedSessionRunConfiguration::default(),
+            TargetArgumentKind::CompletedFramePublications,
+        )
+    }
+
+    fn parse_gba_linked_step_batch_arguments(arguments: &[String]) -> Result<Self, DolrusError> {
+        Self::parse_gba_linked_command_arguments(
+            arguments,
+            HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(1),
+            TargetArgumentKind::SessionSteps,
+        )
+    }
+
+    fn parse_gba_linked_command_arguments(
+        arguments: &[String],
+        mut configuration: HeadlessGbaLinkedSessionRunConfiguration,
+        target_argument_kind: TargetArgumentKind,
+    ) -> Result<Self, DolrusError> {
         let mut argument_index = 0;
 
         while argument_index < arguments.len() {
@@ -58,13 +83,18 @@ impl HeadlessAppCommand {
                         configuration.with_elapsed_cycles_per_step(parse_u32_argument(arguments, value_index, "cycles per step", "--cycles-per-step")?);
                     argument_index += 2;
                 }
-                "--completed-frame-publications" => {
+                "--completed-frame-publications" if target_argument_kind == TargetArgumentKind::CompletedFramePublications => {
                     configuration = configuration.with_target_completed_frame_publication_count(parse_usize_argument(
                         arguments,
                         value_index,
                         "completed frame publication count",
                         "--completed-frame-publications",
                     )?);
+                    argument_index += 2;
+                }
+                "--session-steps" if target_argument_kind == TargetArgumentKind::SessionSteps => {
+                    configuration =
+                        configuration.with_target_session_step_count(parse_usize_argument(arguments, value_index, "session step count", "--session-steps")?);
                     argument_index += 2;
                 }
                 _ => {
@@ -74,6 +104,31 @@ impl HeadlessAppCommand {
         }
 
         Ok(Self::RunGbaLinkedSession(configuration))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum TargetArgumentKind {
+    CompletedFramePublications,
+    SessionSteps,
+}
+
+fn run_mode_target_description(
+    configuration: &HeadlessGbaLinkedSessionRunConfiguration,
+    target_argument_kind: TargetArgumentKind,
+) -> usize {
+    match (configuration.run_mode(), target_argument_kind) {
+        (
+            crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunMode::UntilCompletedFramePublicationCount {
+                target_completed_frame_publication_count,
+            },
+            TargetArgumentKind::CompletedFramePublications,
+        ) => target_completed_frame_publication_count,
+        (
+            crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count },
+            TargetArgumentKind::SessionSteps,
+        ) => target_session_step_count,
+        _ => 0,
     }
 }
 
@@ -168,6 +223,34 @@ mod tests {
     }
 
     #[test]
+    fn parse_gba_linked_step_batch_command_accepts_explicit_configuration() {
+        let arguments = vec![
+            "gba-linked-step-batch".to_owned(),
+            "--session-id".to_owned(),
+            "7".to_owned(),
+            "--gba-count".to_owned(),
+            "3".to_owned(),
+            "--cycles-per-step".to_owned(),
+            "0".to_owned(),
+            "--session-steps".to_owned(),
+            "5".to_owned(),
+        ];
+
+        let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+        assert_eq!(
+            command,
+            HeadlessAppCommand::RunGbaLinkedSession(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(SessionId(7))
+                    .with_machine_count(3)
+                    .with_elapsed_cycles_per_step(0)
+                    .with_target_session_step_count(5)
+            )
+        );
+    }
+
+    #[test]
     fn parse_help_flag_returns_help_requested() {
         let arguments = vec!["--help".to_owned()];
 
@@ -183,5 +266,14 @@ mod tests {
         let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
 
         assert_eq!(error.message(), "app-headless does not recognize option '--unknown-option'");
+    }
+
+    #[test]
+    fn parse_rejects_session_steps_without_the_step_batch_command() {
+        let arguments = vec!["--session-steps".to_owned(), "2".to_owned()];
+
+        let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+        assert_eq!(error.message(), "app-headless does not recognize option '--session-steps'");
     }
 }
