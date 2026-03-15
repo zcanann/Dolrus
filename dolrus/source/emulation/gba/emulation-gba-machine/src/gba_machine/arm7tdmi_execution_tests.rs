@@ -1,4 +1,5 @@
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
 
 use super::GbaMachine;
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionExecutionOutcome;
@@ -117,6 +118,96 @@ fn skips_the_sequential_program_counter_advance_after_control_transfer_execution
     );
 }
 
+#[test]
+fn arm_control_transfer_refills_game_pak_pipeline_using_waitcnt_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0800_0000;
+    let target_instruction_address = 0x0800_0010;
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0002u32.to_le_bytes());
+    rom_bytes[0x0010..0x0014].copy_from_slice(&0xE3A0_0007u32.to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0414)?;
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8))
+        .unwrap();
+
+    let branch_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(branch_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(branch_step.instruction_address(), instruction_address);
+    assert_eq!(branch_step.opcode_bits(), 0xEA00_0002);
+    assert_eq!(branch_step.cycle_count(), 16);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        target_instruction_address + 8
+    );
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(target_step.instruction_address(), target_instruction_address);
+    assert_eq!(target_step.opcode_bits(), 0xE3A0_0007);
+    assert_eq!(target_step.cycle_count(), 4);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 7);
+}
+
+#[test]
+fn thumb_control_transfer_refills_pipeline_with_the_target_execution_width() {
+    let mut machine = GbaMachine::new().unwrap();
+    let thumb_instruction_address = 0x0200_0100;
+    let arm_instruction_address = 0x0200_0200;
+    write_halfword(&mut machine, thumb_instruction_address, 0x4700);
+    write_word(&mut machine, arm_instruction_address, 0xE3A0_1001);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, arm_instruction_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, thumb_instruction_address + 4)
+        })
+        .unwrap();
+
+    let branch_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(branch_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(branch_step.instruction_address(), thumb_instruction_address);
+    assert_eq!(branch_step.opcode_bits(), 0x0000_4700);
+    assert_eq!(branch_step.cycle_count(), 15);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        ArmExecutionMode::Arm
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        arm_instruction_address + 8
+    );
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(target_step.instruction_address(), arm_instruction_address);
+    assert_eq!(target_step.opcode_bits(), 0xE3A0_1001);
+    assert_eq!(target_step.cycle_count(), 6);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 1);
+}
+
 fn write_halfword(
     machine: &mut GbaMachine,
     address: u32,
@@ -137,4 +228,29 @@ fn write_word(
     machine.memory_map.write_u8(address + 1, byte_1).unwrap();
     machine.memory_map.write_u8(address + 2, byte_2).unwrap();
     machine.memory_map.write_u8(address + 3, byte_3).unwrap();
+}
+
+fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+    let mut rom_bytes = vec![0u8; rom_byte_count];
+
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_002Eu32.to_le_bytes());
+    rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+    rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+    rom_bytes[0x00B2] = 0x96;
+    rom_bytes[0x00B3] = 0x00;
+    rom_bytes[0x00B4] = 0x00;
+    rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
+    rom_bytes[0x00BC] = 3;
+    rom_bytes[0x00BD] = compute_header_complement_check(&rom_bytes);
+
+    rom_bytes
+}
+
+fn compute_header_complement_check(rom_bytes: &[u8]) -> u8 {
+    let header_sum = rom_bytes[0x00A0..=0x00BC]
+        .iter()
+        .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
+
+    0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
 }

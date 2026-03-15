@@ -46,10 +46,6 @@ impl GbaMachineArm7tdmiInstructionStep {
         self.cycle_count
     }
 
-    pub(crate) const fn writes_program_counter(&self) -> bool {
-        self.execution_outcome.writes_program_counter()
-    }
-
     #[cfg(test)]
     pub const fn execution_mode(&self) -> ArmExecutionMode {
         self.execution_mode

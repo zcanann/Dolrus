@@ -3,7 +3,7 @@ mod mmio_ownership;
 
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-use emulation_arm_core::ArmRegisterFile;
+use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
@@ -118,6 +118,20 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             .take()
             .map(GbaMachineArm7tdmiInstructionCycleCounter::total_cycle_count)
             .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle counting was not initialized"))
+    }
+
+    pub(crate) fn record_control_transfer_pipeline_refill(
+        &mut self,
+        target_instruction_address: u32,
+        target_execution_mode: ArmExecutionMode,
+    ) -> Result<(), DolrusError> {
+        let Some(instruction_cycle_counter) = self.instruction_cycle_counter.as_mut() else {
+            return Ok(());
+        };
+
+        self.memory_map.with_io_register_bank(|register_bank| {
+            instruction_cycle_counter.record_control_transfer_pipeline_refill(register_bank, target_instruction_address, target_execution_mode)
+        })
     }
 
     fn store_byte(

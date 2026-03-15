@@ -1,5 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_io::{GbaGamePakWaitstateSlot, GbaIoRegisterBank};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -90,6 +91,37 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         self.record_access(register_bank, address, access_width, GbaMachineArm7tdmiAccessSource::DataStore)
     }
 
+    pub(crate) fn record_control_transfer_pipeline_refill(
+        &mut self,
+        register_bank: &GbaIoRegisterBank,
+        target_instruction_address: u32,
+        target_execution_mode: ArmExecutionMode,
+    ) -> Result<(), DolrusError> {
+        let access_width = instruction_fetch_access_width(target_execution_mode);
+        let refill_cycle_count = instruction_fetch_access_cycle_count(
+            register_bank,
+            target_instruction_address,
+            access_width,
+            GbaMachineArm7tdmiAccessKind::NonSequential,
+        )
+        .checked_add(instruction_fetch_access_cycle_count(
+            register_bank,
+            target_instruction_address.wrapping_add(access_width.byte_count()),
+            access_width,
+            GbaMachineArm7tdmiAccessKind::Sequential,
+        ))
+        .ok_or_else(|| DolrusError::new("GBA ARM7TDMI control-transfer pipeline refill cycle count overflowed"))?;
+
+        self.total_cycle_count = self
+            .total_cycle_count
+            .checked_add(refill_cycle_count)
+            .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle count overflowed"))?;
+        self.instruction_fetch_pending = false;
+        self.previous_data_access = None;
+
+        Ok(())
+    }
+
     pub(crate) const fn total_cycle_count(self) -> u32 {
         self.total_cycle_count
     }
@@ -150,6 +182,28 @@ fn access_cycle_count(
     };
 
     base_cycle_count + waitstate_cycle_count(register_bank, address, access_width, access_kind)
+}
+
+fn instruction_fetch_access_cycle_count(
+    register_bank: &GbaIoRegisterBank,
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    access_kind: GbaMachineArm7tdmiAccessKind,
+) -> u32 {
+    access_cycle_count(
+        register_bank,
+        address,
+        access_width,
+        GbaMachineArm7tdmiAccessSource::InstructionFetch,
+        access_kind,
+    )
+}
+
+const fn instruction_fetch_access_width(execution_mode: ArmExecutionMode) -> Arm7tdmiMemoryAccessWidth {
+    match execution_mode {
+        ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
+        ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
+    }
 }
 
 fn waitstate_cycle_count(
@@ -213,6 +267,7 @@ const fn region_index_for_address(address: u32) -> u8 {
 #[cfg(test)]
 mod tests {
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+    use emulation_arm_core::ArmExecutionMode;
     use emulation_gba_io::{GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank};
 
     use super::{GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter};
@@ -242,5 +297,20 @@ mod tests {
             .unwrap();
 
         assert_eq!(cycle_counter.total_cycle_count(), 6);
+    }
+
+    #[test]
+    fn counts_control_transfer_pipeline_refill_cycles_for_arm_game_pak_targets() {
+        let mut register_bank = GbaIoRegisterBank::new();
+        register_bank
+            .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0414)
+            .unwrap();
+        let mut cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new(GbaMachineArm7tdmiFetchKind::Sequential);
+
+        cycle_counter
+            .record_control_transfer_pipeline_refill(&register_bank, 0x0800_0000, ArmExecutionMode::Arm)
+            .unwrap();
+
+        assert_eq!(cycle_counter.total_cycle_count(), 10);
     }
 }

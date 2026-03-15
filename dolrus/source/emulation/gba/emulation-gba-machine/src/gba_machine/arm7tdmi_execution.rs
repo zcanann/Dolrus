@@ -48,6 +48,10 @@ impl GbaMachine {
 
             if !execution_outcome.writes_program_counter() {
                 advance_program_counter_for_sequential_execution(register_file, execution_mode)?;
+            } else {
+                let target_execution_mode = register_file.program_status_register().execution_mode();
+                let target_instruction_address = instruction_address_for_execution(register_file, target_execution_mode)?;
+                memory.record_control_transfer_pipeline_refill(target_instruction_address, target_execution_mode)?;
             }
             let cycle_count = memory.finish_instruction_cycle_counting()?;
 
@@ -59,7 +63,7 @@ impl GbaMachine {
                 execution_outcome,
             ))
         })?;
-        self.arm7tdmi_next_instruction_fetch_is_sequential = !instruction_step.writes_program_counter();
+        self.arm7tdmi_next_instruction_fetch_is_sequential = true;
 
         Ok(instruction_step)
     }

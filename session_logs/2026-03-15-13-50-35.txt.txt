@@ -1,0 +1,46 @@
+Session: 2026-03-15 13:50:35
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and recent timing work.
+- Refine ARM7TDMI machine timing so control-transfer instructions pay an explicit pipeline refill cost instead of only flipping the next fetch to non-sequential.
+
+Why this task was chosen:
+- The previous session replaced flat one-instruction stepping with waitstate-aware cycle budgeting, but it explicitly left pipeline refill and control-transfer timing as the next accuracy gap.
+- That gap sits directly on the machine stepping seam that timers, serial, DMA, and headless bootstrap already depend on, so tightening it now prevents later subsystems from validating against the wrong CPU cadence.
+- The change fit the dependency rules cleanly inside `emulation/gba/emulation-gba-machine`; it did not require new runtime or app-layer abstractions.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit stayed scoped to `emulation-gba-machine` plus this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing.rs`.
+  - Added explicit control-transfer pipeline refill accounting to the per-instruction cycle counter.
+  - Mode-aware refill timing now charges one non-sequential fetch plus one sequential fetch at the target using the existing region and `WAITCNT` tables.
+  - Added a timing unit test covering ARM Game Pak refill cycles with a non-default `WAITCNT`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Exposed a machine-memory helper so execution can record pipeline refill timing through the same IO register bank seam used by normal access timing.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+  - When an instruction writes the program counter, execution now computes the post-transfer target address/mode from the register file and records the refill cost before finalizing the instruction cycle count.
+  - After any completed instruction, the next fetch is now left in sequential steady-state mode because control transfers explicitly prime the pipeline instead of deferring that cost to a synthetic non-sequential next step.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Added an ARM Game Pak branch test proving refill timing respects `WAITCNT` and leaves the target instruction on sequential fetch timing.
+  - Added a Thumb `BX` to ARM test proving refill timing uses the target execution width.
+  - Added a small cartridge-ROM test helper for the new execution coverage.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`.
+  - Removed the now-unused internal `writes_program_counter()` helper after execution stopped depending on post-step fetch-kind flipping.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This is still not a full rolling prefetch buffer model. The machine continues to use a simplified fetch-accounting abstraction rather than storing prefetched opcodes explicitly.
+- Program-status writes that change execution mode without a normal PC-writing control transfer still use the existing simplified handling and may need a later timing pass if they become relevant.
+- No ADR was needed. The change stayed within the existing GBA machine timing boundary.
+
+Next likely task:
+- Extend ARM7TDMI timing beyond refill accounting into a fuller prefetch-aware model, especially for Game Pak execution with `WAITCNT` prefetch enabled, so later timer, DMA, and serial validation can compare against tighter CPU cadence.
