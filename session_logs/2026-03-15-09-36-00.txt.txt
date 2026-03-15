@@ -1,0 +1,49 @@
+Session: 2026-03-15 09:36:00
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and the current repo state.
+- Consume the new GBA linked-session completed-frame publication seam in the only owner-facing layer that currently exists in the workspace: `app-headless`.
+
+Why this task was chosen:
+- The two most recent session logs both pointed to the new session-level completed-frame publications as the next likely seam to consume above `emulation-session-orchestrator`.
+- Repo state showed there is still no `runtime/` tree in the actual workspace, while `app-headless` exists and was only a one-line scheduler scaffold.
+- Wiring the publication seam into `app-headless` stayed inside the documented dependency direction: `app/*` may depend on `emulation/*` and `common/*`, and this unit did not invent any new runtime or platform architecture.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- After the app-headless changes, `Cargo.lock` changed only to record the new direct dependencies from `app-headless` to `common-errors`, `emulation-session-orchestrator`, and `emulation-session-types`.
+
+What was changed:
+- Updated `dolrus/source/app/app-headless/Cargo.toml`.
+  - Added the direct dependencies needed for the new owner-facing session driver and typed error handling.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Introduced `HeadlessGbaLinkedSessionDriver`, which owns a `GbaLinkedSession`, steps it, and queues `GbaLinkedSessionCompletedFramePublication` values for later draining by the app layer.
+  - Introduced `HeadlessGbaLinkedSessionStepReport`, which reports whether a step was blocked on JoyBus host work and how many completed-frame publications were produced.
+  - Kept the queued publication seam in `app-headless` so future owner-facing code can drain completed frames without polling `GbaMachine::completed_frame()`.
+  - Moved the owned linked session onto the heap with `Box<GbaLinkedSession>` so the driver itself stays small in normal app builds.
+  - Added focused tests covering queued completed-frame publications across multiple steps and the blocked-on-JoyBus path.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Replaced the old scheduler-only scaffold print with a minimal blank-frame GBA probe that exercises the new app-headless driver.
+  - Added a dedicated probe thread with an explicit 8 MiB stack.
+  - This was necessary because running the blank GBA probe directly on the Windows main thread overflowed the default stack even though the test harness passed; the explicit thread stack made the binary run successfully.
+- Updated `dolrus/Cargo.lock`.
+  - Recorded the new direct `app-headless` dependencies.
+
+Tests added or updated:
+- Added `headless_gba_linked_session_driver::tests::step_queues_completed_frame_publications_until_the_owner_drains_them`.
+- Added `headless_gba_linked_session_driver::tests::step_reports_pending_joybus_host_work_without_queuing_completed_frames`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run -q -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+  - Output: `Dolrus headless scaffold is ready. Pending events: 0. GBA consoles: 1. Published frames: 1. First frame index: 0. Captured scanlines: 160.`
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The app-layer seam now owns completed-frame publications and exposes a drain path, but it still uses the underlying `emulation-session-orchestrator` publication type directly. I did not invent a separate runtime-facing frame abstraction in this unit because the workspace does not yet contain a `runtime/` layer implementation.
+- Discovering the main-thread stack overflow was useful: future headless/session execution on Windows may need similar explicit-thread-stack handling whenever large emulation state is constructed or stepped from the app layer.
+- No ADR was needed. The work stayed within existing `app/*`, `emulation/*`, and `common/*` boundaries.
+
+Next likely task:
+- Build the next owner-facing consumer on top of this `app-headless` driver, likely a small headless stepping loop that repeatedly drains completed GBA frame publications and handles pending JoyBus host requests without reaching back into raw machine frame state.

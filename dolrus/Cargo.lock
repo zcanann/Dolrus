@@ -6,8 +6,11 @@ version = 4
 name = "app-headless"
 version = "0.1.0"
 dependencies = [
+ "common-errors",
  "common-logging",
  "emulation-common-scheduler",
+ "emulation-session-orchestrator",
+ "emulation-session-types",
 ]
 
 [[package]]
