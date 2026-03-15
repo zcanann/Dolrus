@@ -10,6 +10,7 @@ mod gba_normal_link_step_outcome;
 #[cfg(test)]
 mod gba_linked_session_tests;
 
+pub use emulation_gba_loader::{GbaLoadedMachine, GbaProgramLoadReport};
 pub use gba_linked_session::GbaLinkedSession;
 pub use gba_linked_session_completed_frame_event::GbaLinkedSessionCompletedFrameEvent;
 pub use gba_linked_session_completed_frame_publication::GbaLinkedSessionCompletedFramePublication;

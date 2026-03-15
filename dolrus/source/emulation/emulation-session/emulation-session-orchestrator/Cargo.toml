@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 common-errors.workspace = true
 common-types.workspace = true
+emulation-gba-loader.workspace = true
 emulation-gba-link.workspace = true
 emulation-gba-machine.workspace = true
 emulation-gba-serial.workspace = true

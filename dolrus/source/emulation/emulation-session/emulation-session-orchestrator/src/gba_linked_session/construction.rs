@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_gba_loader::{GbaLoadedMachine, GbaProgramLoadReport};
 use emulation_gba_machine::GbaMachine;
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId, SessionTopologySummary};
 
@@ -21,31 +22,33 @@ impl GbaLinkedSession {
         session_id: SessionId,
         machines: Vec<GbaMachine>,
     ) -> Result<Self, DolrusError> {
-        let machine_count = machines.len();
-        if machine_count == 0 || machine_count > GBA_LINKED_MAX_MACHINE_COUNT {
-            return Err(invalid_machine_count_error(machine_count));
+        let machine_load_reports = vec![None; machines.len()];
+        Self::from_machine_parts(session_id, machines, machine_load_reports)
+    }
+
+    pub fn from_loaded_machines(
+        session_id: SessionId,
+        loaded_machines: Vec<GbaLoadedMachine>,
+    ) -> Result<Self, DolrusError> {
+        let mut machines = Vec::with_capacity(loaded_machines.len());
+        let mut machine_load_reports = Vec::with_capacity(loaded_machines.len());
+
+        for loaded_machine in loaded_machines {
+            let (machine, load_report) = loaded_machine.into_parts();
+            machines.push(machine);
+            machine_load_reports.push(Some(load_report));
         }
 
-        let mut session = Self {
-            machines,
-            tracked_inflight_transfer_mode: None,
-            topology_summary: build_topology_summary(session_id, machine_count),
-        };
-        session.synchronize_topology()?;
-
-        Ok(session)
+        Self::from_machine_parts(session_id, machines, machine_load_reports)
     }
 
     pub fn machine(
         &self,
         console_index: usize,
     ) -> Result<&GbaMachine, DolrusError> {
-        let machine_count = self.machines.len();
-        self.machines.get(console_index).ok_or_else(|| {
-            DolrusError::new(format!(
-                "gba linked session console index {console_index} is out of range for {machine_count} attached machines"
-            ))
-        })
+        self.machines
+            .get(console_index)
+            .ok_or_else(|| console_index_out_of_range_error(console_index, self.machines.len()))
     }
 
     pub fn machine_mut(
@@ -53,11 +56,19 @@ impl GbaLinkedSession {
         console_index: usize,
     ) -> Result<&mut GbaMachine, DolrusError> {
         let machine_count = self.machines.len();
-        self.machines.get_mut(console_index).ok_or_else(|| {
-            DolrusError::new(format!(
-                "gba linked session console index {console_index} is out of range for {machine_count} attached machines"
-            ))
-        })
+        self.machines
+            .get_mut(console_index)
+            .ok_or_else(|| console_index_out_of_range_error(console_index, machine_count))
+    }
+
+    pub fn machine_load_report(
+        &self,
+        console_index: usize,
+    ) -> Result<Option<&GbaProgramLoadReport>, DolrusError> {
+        self.machine_load_reports
+            .get(console_index)
+            .map(Option::as_ref)
+            .ok_or_else(|| console_index_out_of_range_error(console_index, self.machines.len()))
     }
 
     pub const fn topology_summary(&self) -> &SessionTopologySummary {
@@ -72,6 +83,33 @@ impl GbaLinkedSession {
         }
 
         Ok(())
+    }
+
+    fn from_machine_parts(
+        session_id: SessionId,
+        machines: Vec<GbaMachine>,
+        machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
+    ) -> Result<Self, DolrusError> {
+        let machine_count = machines.len();
+        if machine_count == 0 || machine_count > GBA_LINKED_MAX_MACHINE_COUNT {
+            return Err(invalid_machine_count_error(machine_count));
+        }
+        if machine_load_reports.len() != machine_count {
+            return Err(DolrusError::new(format!(
+                "gba linked session expected {machine_count} machine load reports for {machine_count} attached machines, but received {}",
+                machine_load_reports.len()
+            )));
+        }
+
+        let mut session = Self {
+            machines,
+            machine_load_reports,
+            tracked_inflight_transfer_mode: None,
+            topology_summary: build_topology_summary(session_id, machine_count),
+        };
+        session.synchronize_topology()?;
+
+        Ok(session)
     }
 }
 
@@ -90,5 +128,14 @@ fn build_topology_summary(
 fn invalid_machine_count_error(machine_count: usize) -> DolrusError {
     DolrusError::new(format!(
         "gba linked session supports 1..={GBA_LINKED_MAX_MACHINE_COUNT} attached machines, but {machine_count} were requested"
+    ))
+}
+
+fn console_index_out_of_range_error(
+    console_index: usize,
+    machine_count: usize,
+) -> DolrusError {
+    DolrusError::new(format!(
+        "gba linked session console index {console_index} is out of range for {machine_count} attached machines"
     ))
 }

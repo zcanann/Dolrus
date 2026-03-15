@@ -2,7 +2,7 @@ use std::mem;
 
 use common_errors::DolrusError;
 use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
-use emulation_gba_loader::{GbaProgramLoadRequest, GbaProgramLoader};
+use emulation_gba_loader::{GbaLoadedMachine, GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest};
 use emulation_session_types::SessionId;
 
@@ -150,23 +150,34 @@ impl HeadlessGbaLinkedSessionDriver {
         }
     }
 
+    pub fn from_loaded_machines(
+        session_id: SessionId,
+        loaded_machines: Vec<GbaLoadedMachine>,
+    ) -> Result<Self, DolrusError> {
+        Ok(Self::from_linked_session(GbaLinkedSession::from_loaded_machines(session_id, loaded_machines)?))
+    }
+
     pub fn from_program_load_requests(
         session_id: SessionId,
         machine_load_requests: &[GbaProgramLoadRequest<'_>],
     ) -> Result<Self, DolrusError> {
-        let machines = machine_load_requests
+        let loaded_machines = machine_load_requests
             .iter()
-            .map(|machine_load_request| {
-                let (machine, _load_report) = GbaProgramLoader::load_machine(*machine_load_request)?.into_parts();
-                Ok(machine)
-            })
+            .map(|machine_load_request| GbaProgramLoader::load_machine(*machine_load_request))
             .collect::<Result<Vec<_>, DolrusError>>()?;
 
-        Ok(Self::from_linked_session(GbaLinkedSession::from_machines(session_id, machines)?))
+        Self::from_loaded_machines(session_id, loaded_machines)
     }
 
     pub fn linked_session(&self) -> &GbaLinkedSession {
         &self.linked_session
+    }
+
+    pub fn machine_load_report(
+        &self,
+        console_index: usize,
+    ) -> Result<Option<&GbaProgramLoadReport>, DolrusError> {
+        self.linked_session.machine_load_report(console_index)
     }
 
     #[cfg(test)]
@@ -277,6 +288,7 @@ impl HeadlessGbaLinkedSessionDriver {
 mod tests {
     use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
     use emulation_gba_loader::GbaProgramLoadRequest;
+    use emulation_gba_machine::GbaMachineBootPath;
     use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
     use super::HeadlessGbaLinkedSessionDriver;
@@ -320,6 +332,15 @@ mod tests {
                         .unwrap()
                         .connected_device_count(),
                     0
+                );
+                assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
+                assert!(
+                    driver
+                        .machine_load_report(0)
+                        .unwrap()
+                        .unwrap()
+                        .cartridge_metadata()
+                        .is_none()
                 );
 
                 let instruction_step = driver

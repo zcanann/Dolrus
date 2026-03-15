@@ -10,6 +10,7 @@ dependencies = [
  "common-logging",
  "emulation-gba-link",
  "emulation-gba-loader",
+ "emulation-gba-machine",
  "emulation-session-orchestrator",
  "emulation-session-types",
 ]
@@ -284,6 +285,7 @@ dependencies = [
  "common-errors",
  "common-types",
  "emulation-gba-link",
+ "emulation-gba-loader",
  "emulation-gba-machine",
  "emulation-gba-serial",
  "emulation-session-types",

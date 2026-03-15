@@ -1,6 +1,7 @@
 use common_types::FrameIndex;
 use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
-use emulation_gba_machine::GbaMachine;
+use emulation_gba_loader::{GbaProgramLoadRequest, GbaProgramLoader};
+use emulation_gba_machine::{GbaMachine, GbaMachineBootPath};
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
@@ -37,6 +38,9 @@ fn new_session_tracks_gba_handles_and_synchronizes_multiplayer_topology() {
     assert_eq!(machine_1_state.connected_device_count(), 2);
     assert_eq!(machine_2_state.multiplayer_device_id(), 2);
     assert_eq!(machine_2_state.connected_device_count(), 2);
+    assert!(session.machine_load_report(0).unwrap().is_none());
+    assert!(session.machine_load_report(1).unwrap().is_none());
+    assert!(session.machine_load_report(2).unwrap().is_none());
 }
 
 #[test]
@@ -65,6 +69,58 @@ fn from_machines_tracks_gba_handles_and_synchronizes_multiplayer_topology() {
     assert_eq!(machine_0_state.connected_device_count(), 1);
     assert_eq!(machine_1_state.multiplayer_device_id(), 1);
     assert_eq!(machine_1_state.connected_device_count(), 1);
+    assert!(session.machine_load_report(0).unwrap().is_none());
+    assert!(session.machine_load_report(1).unwrap().is_none());
+}
+
+#[test]
+fn from_loaded_machines_preserves_per_console_load_reports_and_synchronizes_multiplayer_topology() {
+    std::thread::Builder::new()
+        .name("emulation-session-loaded-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(90);
+            let bios_bytes = vec![0u8; 0x0000_4000];
+            let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+            let session = GbaLinkedSession::from_loaded_machines(
+                session_id,
+                vec![
+                    GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)).unwrap(),
+                    GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes)).unwrap(),
+                ],
+            )
+            .unwrap();
+
+            let topology_summary = session.topology_summary();
+            let machine_0_state = session.machine(0).unwrap().serial_port_state().unwrap();
+            let machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+            let machine_0_load_report = session.machine_load_report(0).unwrap().unwrap();
+            let machine_1_load_report = session.machine_load_report(1).unwrap().unwrap();
+
+            assert_eq!(topology_summary.session_id(), session_id);
+            assert_eq!(topology_summary.console_handles().len(), 2);
+            assert_eq!(
+                topology_summary.console_handles()[0],
+                ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
+            );
+            assert_eq!(
+                topology_summary.console_handles()[1],
+                ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance)
+            );
+            assert_eq!(machine_0_state.multiplayer_device_id(), 0);
+            assert_eq!(machine_0_state.connected_device_count(), 1);
+            assert_eq!(machine_1_state.multiplayer_device_id(), 1);
+            assert_eq!(machine_1_state.connected_device_count(), 1);
+            assert_eq!(machine_0_load_report.boot_path(), GbaMachineBootPath::Bios);
+            assert!(machine_0_load_report.firmware_metadata().is_some());
+            assert!(machine_0_load_report.cartridge_metadata().is_none());
+            assert_eq!(machine_1_load_report.boot_path(), GbaMachineBootPath::Multiboot);
+            assert!(machine_1_load_report.firmware_metadata().is_none());
+            assert!(machine_1_load_report.cartridge_metadata().is_none());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
 
 #[test]

@@ -1,0 +1,62 @@
+Session: 2026-03-15 11:43:32
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current milestone path, the architecture docs, and the recent logs.
+- Preserve per-console GBA loader reports through linked-session construction so linked-session and headless-driver callers can inspect how each attached GBA booted without re-running loader logic or reaching into machine internals.
+
+Why this task was chosen:
+- The previous EXECUTION session added `GbaLinkedSession::from_machines()` and `HeadlessGbaLinkedSessionDriver::from_program_load_requests()`, but the headless driver immediately discarded every `GbaProgramLoadReport`.
+- That meant linked-session callers could start from BIOS/cartridge/multiboot media, but they still had no supported way to tell which attached console booted via BIOS, skip-BIOS cartridge startup, or explicit multiboot.
+- Preserving loader reports at the session-construction seam is the next smallest enabling task because it reuses the existing loader and machine behavior, stays inside the emulation/app layering rules, and unblocks future Game Boy Player and owner-facing boot inspection work without inventing new runtime architecture.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit changed the GBA linked-session construction seam, the headless linked-session driver, Cargo manifests/lockfile for the new dependency edge, and added this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/Cargo.toml`.
+  - Added the `emulation-gba-loader` dependency so the session orchestrator can accept `GbaLoadedMachine` inputs and preserve `GbaProgramLoadReport` values.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Added `machine_load_reports` storage to `GbaLinkedSession` so per-console load metadata survives session construction.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs`.
+  - Added `GbaLinkedSession::from_loaded_machines(session_id, loaded_machines)`.
+  - Added `GbaLinkedSession::machine_load_report(console_index)` for per-console report lookup.
+  - Refactored `new()` and `from_machines()` through a shared `from_machine_parts()` helper so blank-machine and loaded-machine construction share validation and topology synchronization.
+  - Centralized the out-of-range console-index error into a helper used by `machine()`, `machine_mut()`, and `machine_load_report()`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`.
+  - Re-exported `GbaLoadedMachine` and `GbaProgramLoadReport` for the new public session-construction/query seam.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Added assertions that blank sessions expose no load reports.
+  - Added a focused `from_loaded_machines()` test that builds one BIOS-booted GBA and one multiboot GBA, confirms the preserved reports, and confirms topology synchronization still happens.
+  - Ran that new test on an explicit 8 MiB stack after the first full-workspace test run hit a default test-thread stack overflow in this path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `HeadlessGbaLinkedSessionDriver::from_loaded_machines()` to mirror the new session-level seam.
+  - Changed `from_program_load_requests()` to keep `GbaLoadedMachine` values intact and delegate through `from_loaded_machines()` instead of stripping reports away.
+  - Added `HeadlessGbaLinkedSessionDriver::machine_load_report(console_index)` so owner-facing callers can query per-console load reports directly from the driver.
+  - Extended the explicit multiboot driver test to assert the preserved `Multiboot` boot path.
+- Updated `dolrus/source/app/app-headless/Cargo.toml`.
+  - Added a dev-dependency on `emulation-gba-machine` so the headless-driver test can assert the concrete `GbaMachineBootPath` variant.
+- Updated `dolrus/Cargo.lock`.
+  - Recorded the new dependency edges from the session-orchestrator and app-headless manifests.
+
+Tests added or updated:
+- Added session-orchestrator coverage for `GbaLinkedSession::from_loaded_machines()` and `machine_load_report()`.
+- Extended headless-driver coverage so `from_program_load_requests()` proves it preserves the explicit multiboot boot path instead of only building a runnable machine.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Verification note:
+- The first `cargo test --workspace` run failed because the new `from_loaded_machines()` orchestrator test overflowed the default test-thread stack.
+- I fixed that by moving just that test onto an explicit 8 MiB stack, matching the existing headless multiboot-driver test pattern, and the full workspace then passed.
+
+Residual notes:
+- Load reports are now preserved through linked-session and headless-driver construction, but the current headless run outcome/output formatter still does not print or summarize them.
+- Blank `GbaLinkedSession::new()` and `GbaLinkedSession::from_machines()` sessions intentionally continue to report `None` for per-console load metadata.
+- No ADR was needed. The change stayed within documented placement rules: GBA loading remains in `emulation/gba`, session composition remains in `emulation-session`, and the owner-facing inspection seam remains in `app-headless`.
+
+Next likely task:
+- Surface the preserved per-console load reports through the headless run outcome/output path so owner-facing runs can report which attached GBAs booted via BIOS, cartridge skip-BIOS, or explicit multiboot without directly poking the driver/session APIs.

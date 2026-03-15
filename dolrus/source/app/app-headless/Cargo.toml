@@ -13,6 +13,9 @@ emulation-gba-link.workspace = true
 emulation-session-orchestrator.workspace = true
 emulation-session-types.workspace = true
 
+[dev-dependencies]
+emulation-gba-machine.workspace = true
+
 [[bin]]
 name = "app-headless"
 path = "src/main.rs"
