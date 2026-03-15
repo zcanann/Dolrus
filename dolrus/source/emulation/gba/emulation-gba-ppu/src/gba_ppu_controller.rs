@@ -1,3 +1,5 @@
+mod register_write_dispatch;
+
 use common_errors::DolrusError;
 use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
 use emulation_gba_io::{GBA_IO_REGISTER_DISPSTAT_OFFSET, GbaIoRegisterBank};
@@ -94,9 +96,9 @@ impl GbaPpuController {
     ) -> Result<GbaPpuDisplayStatus, DolrusError> {
         register_bank.write_halfword(u32::from(GBA_IO_REGISTER_DISPSTAT_OFFSET), display_status_value)?;
 
-        let previous_display_status = self.read_display_status(register_bank)?;
-        let display_status = self.apply_current_vcounter_match(register_bank, previous_display_status);
-        if display_status.vcounter_irq_enabled() && !previous_display_status.vcounter_matched() && display_status.vcounter_matched() {
+        let written_display_status = self.read_display_status(register_bank)?;
+        let display_status = self.apply_current_vcounter_match(register_bank, written_display_status);
+        if display_status.vcounter_irq_enabled() && !written_display_status.vcounter_matched() && display_status.vcounter_matched() {
             request_interrupt(register_bank, GbaInterruptKind::VCounter);
         }
 

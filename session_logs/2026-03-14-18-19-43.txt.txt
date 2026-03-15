@@ -1,0 +1,35 @@
+Session: 2026-03-14 18:19:43
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Route CPU-facing GBA `DISPSTAT` MMIO writes through machine-owned PPU dispatch so raw ARM stores reevaluate VCounter match and immediate VCounter IRQ behavior through `emulation-gba-ppu` instead of bypassing it through the plain IO register bank.
+
+Why this task was chosen:
+- The most recent session explicitly identified `DISPSTAT` as the next comparable controller-owned MMIO gap after the audio seam landed.
+- `emulation-gba-ppu` already owned `DISPSTAT` write behavior through `GbaPpuController::write_display_status()`, including status-bit preservation and immediate VCounter IRQ evaluation, but raw ARM stores still wrote only through `GbaIoRegisterBank`.
+- Local mGBA source confirmed the behavior seam: `GBAVideoWriteDISPSTAT()` preserves the status bits, recomputes the current VCounter match, and raises an immediate VCounter IRQ only on a newly matched write.
+- This stayed inside the current GBA milestone and dependency guardrails: deterministic PPU behavior remained in `emulation/gba/*`, while `emulation-gba-machine` only extended the controller-composition seam for ARM-visible MMIO writes.
+
+What was changed:
+- Added `emulation-gba-ppu/src/gba_ppu_controller/register_write_dispatch.rs` and wired it into `GbaPpuController`.
+- Added `GbaPpuController::write_mmio_halfword()` so `DISPSTAT` has a controller-owned MMIO path instead of relying on raw IO-bank writes.
+- Kept `GbaPpuController::write_display_status()` as the underlying behavior port, but renamed the intermediate variable from `previous_display_status` to `written_display_status` to match the actual post-write, pre-reevaluation state.
+- Extended `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs` so the machine-owned ARM7TDMI memory view also borrows `GbaPpuController`.
+- Marked `DISPSTAT` as machine-owned MMIO and routed ARM byte/halfword stores through the PPU controller in the same dispatch seam already used for DMA, audio, input, serial, and timers.
+
+Tests added or updated:
+- Added `gba_ppu_controller_tests::dispstat_mmio_writes_route_through_the_ppu_controller`.
+- Added `gba_machine::tests::cpu_memory_view_routes_dispstat_byte_writes_through_ppu_mmio_dispatch`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Raw ARM `DISPSTAT` writes now share the same PPU-owned behavior path as helper-driven writes, so current VCounter-match reevaluation and immediate VCounter IRQ edge behavior no longer depend on callers using `GbaPpuController::write_display_status()` directly.
+- The machine-owned GBA MMIO seam now covers another controller-backed hardware block without moving deterministic PPU behavior into `emulation-gba-memory`.
+- I did not add an ADR. This was a local behavior-port and seam extension inside existing GBA PPU and machine boundaries.
+
+Next likely task:
+- Continue PPU bring-up by porting the next controller-owned display register behavior that would be wrong if left as a raw IO-bank write, or move to the next smallest enabling PPU behavior slice if no additional MMIO-side-effect register is ready yet.

@@ -1,5 +1,5 @@
 use emulation_gba_interrupts::GbaInterruptKind;
-use emulation_gba_io::{GBA_IO_REGISTER_IF_OFFSET, GbaIoRegisterBank};
+use emulation_gba_io::{GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GbaIoRegisterBank};
 
 use crate::{GbaPpuController, GbaPpuDisplayStatus};
 
@@ -102,5 +102,21 @@ fn writing_dispstat_preserves_status_bits_and_raises_immediate_vcounter_irq_on_m
         .unwrap();
 
     assert_eq!(display_status, GbaPpuDisplayStatus::new(0x0727));
+    assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::VCounter.bit_mask());
+}
+
+#[test]
+fn dispstat_mmio_writes_route_through_the_ppu_controller() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    register_bank.set_vertical_count_value(9);
+    register_bank.set_display_status_value(0x0002);
+
+    let display_status_value = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_DISPSTAT_OFFSET, 0x0930)
+        .unwrap();
+
+    assert_eq!(display_status_value, 0x0936);
+    assert_eq!(register_bank.display_status(), 0x0936);
     assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::VCounter.bit_mask());
 }

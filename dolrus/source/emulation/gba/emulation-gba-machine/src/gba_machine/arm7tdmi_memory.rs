@@ -4,15 +4,16 @@ use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
 use emulation_gba_io::{
-    GBA_IO_REGISTER_FIFO_A_HI_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_FIFO_B_HI_OFFSET, GBA_IO_REGISTER_FIFO_B_LO_OFFSET,
-    GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET,
-    GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
-    GBA_IO_REGISTER_SIODATA8_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET,
-    GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
-    GBA_IO_REGISTER_TM1CNT_HI_OFFSET, GBA_IO_REGISTER_TM1CNT_LO_OFFSET, GBA_IO_REGISTER_TM2CNT_HI_OFFSET, GBA_IO_REGISTER_TM2CNT_LO_OFFSET,
-    GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_LO_OFFSET,
+    GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_FIFO_A_HI_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_FIFO_B_HI_OFFSET,
+    GBA_IO_REGISTER_FIFO_B_LO_OFFSET, GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET,
+    GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET,
+    GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_SIODATA8_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET,
+    GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET,
+    GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_TM1CNT_HI_OFFSET, GBA_IO_REGISTER_TM1CNT_LO_OFFSET,
+    GBA_IO_REGISTER_TM2CNT_HI_OFFSET, GBA_IO_REGISTER_TM2CNT_LO_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_LO_OFFSET,
 };
 use emulation_gba_memory::GbaMemoryMap;
+use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
@@ -26,6 +27,7 @@ struct GbaMachineArm7tdmiMemoryView<'machine> {
     dma_controller: &'machine mut GbaDmaController,
     input_controller: &'machine mut GbaInputController,
     memory_map: &'machine mut GbaMemoryMap,
+    ppu_controller: &'machine mut GbaPpuController,
     serial_controller: &'machine mut GbaSerialController,
     timer_controller: &'machine mut GbaTimerController,
 }
@@ -41,6 +43,7 @@ impl GbaMachine {
             dma_controller: &mut self.dma_controller,
             input_controller: &mut self.input_controller,
             memory_map: &mut self.memory_map,
+            ppu_controller: &mut self.ppu_controller,
             serial_controller: &mut self.serial_controller,
             timer_controller: &mut self.timer_controller,
         };
@@ -146,6 +149,10 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                     .input_controller
                     .write_mmio_halfword(register_bank, register_offset, value)
                     .map(|_| ()),
+                Some(MachineOwnedMmioHalfwordKind::Ppu) => self
+                    .ppu_controller
+                    .write_mmio_halfword(register_bank, register_offset, value)
+                    .map(|_| ()),
                 Some(MachineOwnedMmioHalfwordKind::Serial) => self
                     .serial_controller
                     .write_mmio_halfword(register_bank, register_offset, value)
@@ -199,6 +206,7 @@ enum MachineOwnedMmioHalfwordKind {
     Audio,
     Dma,
     Input,
+    Ppu,
     Serial,
     Timer,
 }
@@ -218,6 +226,8 @@ fn machine_owned_mmio_halfword_kind_for_register_offset(register_offset: u16) ->
         Some(MachineOwnedMmioHalfwordKind::Dma)
     } else if is_input_mmio_register_offset(register_offset) {
         Some(MachineOwnedMmioHalfwordKind::Input)
+    } else if is_ppu_mmio_register_offset(register_offset) {
+        Some(MachineOwnedMmioHalfwordKind::Ppu)
     } else if is_serial_mmio_register_offset(register_offset) {
         Some(MachineOwnedMmioHalfwordKind::Serial)
     } else if is_timer_mmio_register_offset(register_offset) {
@@ -268,6 +278,10 @@ fn is_audio_mmio_register_offset(register_offset: u16) -> bool {
 
 fn is_input_mmio_register_offset(register_offset: u16) -> bool {
     register_offset == GBA_IO_REGISTER_KEYCNT_OFFSET
+}
+
+fn is_ppu_mmio_register_offset(register_offset: u16) -> bool {
+    register_offset == GBA_IO_REGISTER_DISPSTAT_OFFSET
 }
 
 fn is_serial_mmio_register_offset(register_offset: u16) -> bool {
