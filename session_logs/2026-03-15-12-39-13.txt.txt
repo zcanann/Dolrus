@@ -1,0 +1,60 @@
+Session: 2026-03-15 12:39:13
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA milestone path, the architecture docs, and the recent logs.
+- Add the JoyBus half of the owner-facing linked GBA scripting surface so `app-headless` can schedule deterministic Game Boy Player JoyBus packet work and report it without reaching into test-only APIs.
+
+Why this task was chosen:
+- The two most recent session logs had just finished sparse linked-session media loading and deterministic keypad scripting in `app-headless`, and they both pointed at JoyBus as the next missing owner-facing control surface.
+- Repo state already had the underlying packet codec in `emulation-gba-link`, request-bound JoyBus host-work helpers in `emulation-session-orchestrator`, and an owner-facing step runner in `app-headless`, so the smallest enabling task was to connect those seams instead of inventing new runtime architecture.
+- This stayed inside the documented placement rules: GBA packet semantics remain in `emulation-gba-link`, linked-session console targeting remains in `emulation-session-orchestrator`, and the owner-facing CLI/script/reporting path remains in `app-headless`.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit changed only the linked-session JoyBus seam, the owner-facing `app-headless` JoyBus script/CLI/run/output path, and this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Added direct console-targeted `GbaLinkedSession::execute_game_boy_player_joybus_command(...)`.
+  - Added direct console-targeted `GbaLinkedSession::execute_game_boy_player_joybus_command_packet(...)` for raw Game Boy Player packet execution without a surfaced pending-request object.
+  - Refactored the existing request-bound helper to reuse the new direct typed seam after request validation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Added coverage proving direct packet execution can target one attached console, leave the other untouched, and then resume normal linked-session stepping.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_packet_script.rs`.
+  - Added an app-layer deterministic per-step JoyBus packet script model with stable ordering by session step then console index.
+  - Rejected duplicate `console + session step` JoyBus packet updates to avoid inventing an ordered multi-packet command language in the app layer.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Extended `RunGbaLinkedSession` with a `joybus_packet_script`.
+  - Added `--joybus-packet-step CONSOLE=STEP=PACKETHEX` for both `gba-linked-run` and `gba-linked-step-batch`.
+  - Added packet hex parsing and packet decode validation through `emulation-gba-link`.
+  - Extended `--gba-count` auto-expansion and underflow rejection so JoyBus packet scripts are treated the same as media and keypad scripts.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `execute_game_boy_player_joybus_command_packet(console_index, command_packet)` so app-layer code can route packet bytes through the supported driver/session seam.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added `HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate` and surfaced applied JoyBus packet details through `HeadlessGbaLinkedSessionRunOutcome`.
+  - Added `run_gba_linked_session_driver_on_emulation_thread_with_scripts(...)` and threaded JoyBus packet scripts through the existing owner-facing run loop.
+  - Applied scheduled keypad updates first, then scheduled JoyBus packet updates, once per successful session step while preserving the existing blocked JoyBus host-work retry behavior.
+  - Added focused coverage proving JoyBus packet scripts apply once per successful step and are not replayed when a step is retried after blocked host work.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Added summary reporting for applied JoyBus packet update counts.
+  - Added detailed `joybus-packet-update ...` lines with session id, step index, console index, decoded command/response, and raw command/response packet bytes.
+  - Added formatter coverage for applied JoyBus packet updates.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Routed runs with JoyBus packet scripts through the driver-based runner path even when there are no media files or keypad scripts.
+  - Added an end-to-end error-path test proving owner-facing JoyBus packet scripts fail cleanly on a blank console that never entered JoyBus mode.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Direct owner-facing JoyBus packet scripts require the target console to already be in JoyBus mode. Blank `app-headless` runs still fail with a clear error until a loaded program or future owner-facing setup path switches the console into JoyBus mode.
+- The new JoyBus script intentionally allows at most one packet per console per session step. That keeps the owner-facing behavior deterministic and avoids inventing an ordered packet scripting language in the app layer.
+- Within a single session step, the runner applies scripted keypad masks first and scripted JoyBus packets second before attempting the linked-session step.
+- No ADR was needed. The change stayed within the documented `emulation-session` and `app-headless` seams and did not introduce new dependency direction.
+
+Next likely task:
+- Add the smallest enabling path that lets owner-facing loaded runs actually enter JoyBus mode without test-only setup, likely a tiny reference-friendly loaded-program harness or the next Game Boy Player-facing machine behavior that naturally drives JoyBus mode from emulated code.

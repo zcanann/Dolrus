@@ -1,6 +1,7 @@
 mod headless_app_command;
 mod headless_gba_linked_session_driver;
 mod headless_gba_linked_session_input_script;
+mod headless_gba_linked_session_joybus_packet_script;
 mod headless_gba_linked_session_output_formatter;
 mod headless_gba_linked_session_program_load_files;
 mod headless_gba_linked_session_runner;
@@ -11,10 +12,11 @@ use common_logging::initialize_logging;
 use crate::headless_app_command::{HeadlessAppCommand, HeadlessAppOutputDetail};
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
+use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
 use crate::headless_gba_linked_session_output_formatter::format_gba_linked_session_run_output;
 use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
 use crate::headless_gba_linked_session_runner::{
-    HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_on_emulation_thread,
+    HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread_with_scripts, run_gba_linked_session_on_emulation_thread,
 };
 
 fn main() {
@@ -45,7 +47,8 @@ fn run_headless_app_with_arguments(arguments: &[String]) -> Result<Option<String
             output_detail,
             program_load_files,
             input_script,
-        } => run_gba_linked_session_command(configuration, output_detail, &program_load_files, &input_script),
+            joybus_packet_script,
+        } => run_gba_linked_session_command(configuration, output_detail, &program_load_files, &input_script, &joybus_packet_script),
     }
 }
 
@@ -54,9 +57,11 @@ fn run_gba_linked_session_command(
     output_detail: HeadlessAppOutputDetail,
     program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
     input_script: &HeadlessGbaLinkedSessionInputScript,
+    joybus_packet_script: &HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<Option<String>, DolrusError> {
     let run_mode = configuration.run_mode();
-    let run_outcome = if program_load_files.has_program_load_files() || input_script.has_pressed_keys_steps() {
+    let run_outcome = if program_load_files.has_program_load_files() || input_script.has_pressed_keys_steps() || joybus_packet_script.has_joybus_packet_steps()
+    {
         let owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
         let borrowed_program_load_requests = owned_program_load_requests
             .iter()
@@ -72,7 +77,12 @@ fn run_gba_linked_session_command(
             HeadlessGbaLinkedSessionDriver::new(configuration.session_id(), configuration.machine_count())?
         };
 
-        run_gba_linked_session_driver_on_emulation_thread_with_input_script(configuration, linked_session_driver, input_script.clone())?
+        run_gba_linked_session_driver_on_emulation_thread_with_scripts(
+            configuration,
+            linked_session_driver,
+            input_script.clone(),
+            joybus_packet_script.clone(),
+        )?
     } else {
         run_gba_linked_session_on_emulation_thread(configuration)?
     };
@@ -151,6 +161,23 @@ mod tests {
         assert!(formatted_output.contains("\ninput-update session=0 step=0 console=0 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=false"));
         assert!(formatted_output.contains("\ninput-update session=0 step=1 console=0 kind=GameBoyAdvance pressed-keys=0x0000 keypad-irq-requested=false"));
         assert!(formatted_output.contains("Published frames: 0."));
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_reports_a_joybus_mode_error_for_blank_packet_scripts() {
+        let arguments = vec![
+            "gba-linked-step-batch".to_owned(),
+            "--cycles-per-step".to_owned(),
+            "0".to_owned(),
+            "--session-steps".to_owned(),
+            "1".to_owned(),
+            "--joybus-packet-step".to_owned(),
+            "0=0=0x00".to_owned(),
+        ];
+
+        let run_error = run_headless_app_with_arguments(&arguments).unwrap_err();
+
+        assert_eq!(run_error.message(), "gba serial joybus commands require JoyBus mode, but current mode is Gpio");
     }
 
     fn create_temporary_media_directory(test_name: &str) -> PathBuf {

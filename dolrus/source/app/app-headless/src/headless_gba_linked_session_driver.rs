@@ -215,6 +215,15 @@ impl HeadlessGbaLinkedSessionDriver {
             .set_pressed_keys(console_index, pressed_keys_mask)
     }
 
+    pub fn execute_game_boy_player_joybus_command_packet(
+        &mut self,
+        console_index: usize,
+        command_packet: &[u8],
+    ) -> Result<([u8; 5], usize), DolrusError> {
+        self.linked_session
+            .execute_game_boy_player_joybus_command_packet(console_index, command_packet)
+    }
+
     #[cfg(test)]
     pub fn linked_session_mut(&mut self) -> &mut GbaLinkedSession {
         &mut self.linked_session

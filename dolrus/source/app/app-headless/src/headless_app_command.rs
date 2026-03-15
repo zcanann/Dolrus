@@ -1,7 +1,9 @@
 use common_errors::DolrusError;
+use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
 use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
+use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 
@@ -19,6 +21,7 @@ pub enum HeadlessAppCommand {
         output_detail: HeadlessAppOutputDetail,
         program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles,
         input_script: HeadlessGbaLinkedSessionInputScript,
+        joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
     },
 }
 
@@ -30,6 +33,7 @@ impl HeadlessAppCommand {
                 output_detail: HeadlessAppOutputDetail::SummaryOnly,
                 program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
                 input_script: HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
             });
         };
 
@@ -47,7 +51,7 @@ impl HeadlessAppCommand {
         let default_step_batch_configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(1);
 
         format!(
-            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--pressed-keys-step CONSOLE=STEP=MASK] [--detailed-report]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--pressed-keys-step CONSOLE=STEP=MASK] [--detailed-report]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nDetailed reports append one line per applied input update, completed-frame publication, serviced JoyBus host command, and loaded-program boot report, including a stable frame digest for diffing.\n\nIf media-loading or input-script options reference a console index beyond --gba-count, the command either expands to the highest configured console index + 1 or rejects the explicit --gba-count.\n\nWithout media or input-script flags, no command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
+            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--pressed-keys-step CONSOLE=STEP=MASK] [--joybus-packet-step CONSOLE=STEP=PACKETHEX] [--detailed-report]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--pressed-keys-step CONSOLE=STEP=MASK] [--joybus-packet-step CONSOLE=STEP=PACKETHEX] [--detailed-report]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nDetailed reports append one line per applied input update, applied JoyBus packet update, completed-frame publication, serviced JoyBus host command, and loaded-program boot report, including a stable frame digest for diffing.\n\nIf media-loading or scripted console-targeting options reference a console index beyond --gba-count, the command either expands to the highest configured console index + 1 or rejects the explicit --gba-count.\n\nWithout media, keypad, or JoyBus packet script flags, no command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
             default_configuration.session_id().0,
             default_configuration.machine_count(),
             default_configuration.elapsed_cycles_per_step(),
@@ -84,6 +88,7 @@ impl HeadlessAppCommand {
         let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
         let mut program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default();
         let mut input_script = HeadlessGbaLinkedSessionInputScript::default();
+        let mut joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default();
         let mut machine_count_was_explicitly_set = false;
 
         while argument_index < arguments.len() {
@@ -147,13 +152,25 @@ impl HeadlessAppCommand {
                     input_script = input_script.with_pressed_keys_step(console_index, session_step_index, pressed_keys_mask)?;
                     argument_index += 2;
                 }
+                "--joybus-packet-step" => {
+                    let (console_index, session_step_index, joybus_command) =
+                        parse_console_indexed_step_packet_argument(arguments, value_index, "JoyBus packet step", "--joybus-packet-step")?;
+                    joybus_packet_script = joybus_packet_script.with_joybus_packet_step(console_index, session_step_index, joybus_command)?;
+                    argument_index += 2;
+                }
                 _ => {
                     return Err(DolrusError::new(format!("app-headless does not recognize option '{}'", flag)));
                 }
             }
         }
 
-        configuration = finalize_machine_count_from_owner_configuration(configuration, machine_count_was_explicitly_set, &program_load_files, &input_script)?;
+        configuration = finalize_machine_count_from_owner_configuration(
+            configuration,
+            machine_count_was_explicitly_set,
+            &program_load_files,
+            &input_script,
+            &joybus_packet_script,
+        )?;
         program_load_files.validate_for_machine_count(configuration.machine_count())?;
 
         Ok(Self::RunGbaLinkedSession {
@@ -161,6 +178,7 @@ impl HeadlessAppCommand {
             output_detail,
             program_load_files,
             input_script,
+            joybus_packet_script,
         })
     }
 }
@@ -195,10 +213,12 @@ fn finalize_machine_count_from_owner_configuration(
     machine_count_was_explicitly_set: bool,
     program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
     input_script: &HeadlessGbaLinkedSessionInputScript,
+    joybus_packet_script: &HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<HeadlessGbaLinkedSessionRunConfiguration, DolrusError> {
     let highest_configured_console_index = [
         program_load_files.highest_configured_console_index(),
         input_script.highest_configured_console_index(),
+        joybus_packet_script.highest_configured_console_index(),
     ]
     .into_iter()
     .flatten()
@@ -349,6 +369,54 @@ fn parse_console_indexed_step_mask_argument(
     Ok((console_index, session_step_index, pressed_keys_mask))
 }
 
+fn parse_console_indexed_step_packet_argument(
+    arguments: &[String],
+    value_index: usize,
+    value_name: &str,
+    flag: &str,
+) -> Result<(usize, usize, GbaGameBoyPlayerJoybusCommand), DolrusError> {
+    let raw_value = arguments
+        .get(value_index)
+        .ok_or_else(|| DolrusError::new(format!("app-headless expected a {value_name} after {flag}")))?;
+
+    let mut value_parts = raw_value.splitn(3, '=');
+    let Some(console_index_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=PACKETHEX form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(session_step_index_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=PACKETHEX form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(command_packet_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=PACKETHEX form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+
+    let console_index = console_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the GBA console index '{}' before {flag}: {error}",
+            console_index_text
+        ))
+    })?;
+    let session_step_index = session_step_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the session step index '{}' before {flag}: {error}",
+            session_step_index_text
+        ))
+    })?;
+    let command_packet = parse_hex_bytes_argument(command_packet_text, value_name, flag)?;
+    let joybus_command = GbaGameBoyPlayerJoybusCommand::decode(&command_packet)?;
+
+    Ok((console_index, session_step_index, joybus_command))
+}
+
 fn parse_u16_mask_argument(
     raw_value: &str,
     value_name: &str,
@@ -367,12 +435,47 @@ fn parse_u16_mask_argument(
         .map_err(|error| DolrusError::new(format!("app-headless could not parse {value_name} mask '{}' after {flag}: {error}", raw_value)))
 }
 
+fn parse_hex_bytes_argument(
+    raw_value: &str,
+    value_name: &str,
+    flag: &str,
+) -> Result<Vec<u8>, DolrusError> {
+    let sanitized_hex = raw_value
+        .strip_prefix("0x")
+        .or_else(|| raw_value.strip_prefix("0X"))
+        .unwrap_or(raw_value)
+        .replace('_', "");
+
+    if sanitized_hex.is_empty() {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} bytes after {flag}, but received '{}'",
+            raw_value
+        )));
+    }
+    if sanitized_hex.len() % 2 != 0 {
+        return Err(DolrusError::new(format!(
+            "app-headless expected an even number of hex digits for {value_name} bytes '{}' after {flag}",
+            raw_value
+        )));
+    }
+
+    (0..sanitized_hex.len())
+        .step_by(2)
+        .map(|hex_index| {
+            u8::from_str_radix(&sanitized_hex[hex_index..hex_index + 2], 16)
+                .map_err(|error| DolrusError::new(format!("app-headless could not parse {value_name} bytes '{}' after {flag}: {error}", raw_value)))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
     use emulation_session_types::SessionId;
 
     use super::{HeadlessAppCommand, HeadlessAppOutputDetail};
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
+    use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
     use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
     use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 
@@ -387,6 +490,7 @@ mod tests {
                 output_detail: HeadlessAppOutputDetail::SummaryOnly,
                 program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
                 input_script: HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
             }
         );
     }
@@ -419,6 +523,7 @@ mod tests {
                 output_detail: HeadlessAppOutputDetail::DetailedReport,
                 program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
                 input_script: HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
             }
         );
     }
@@ -451,6 +556,7 @@ mod tests {
                 output_detail: HeadlessAppOutputDetail::DetailedReport,
                 program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
                 input_script: HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
             }
         );
     }
@@ -514,6 +620,7 @@ mod tests {
                     .with_multiboot_ewram_payload_file_path(2, "C:\\roms\\payload.mb",)
                     .unwrap(),
                 input_script: HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
             }
         );
     }
@@ -535,6 +642,7 @@ mod tests {
                     .with_cartridge_rom_file_path(1, "C:\\roms\\game.gba")
                     .unwrap(),
                 input_script: HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
             }
         );
     }
@@ -584,6 +692,7 @@ mod tests {
                     .unwrap()
                     .with_pressed_keys_step(1, 1, 0x0002)
                     .unwrap(),
+                joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
             }
         );
     }
@@ -596,6 +705,56 @@ mod tests {
             "1".to_owned(),
             "--pressed-keys-step".to_owned(),
             "2=0=0x0001".to_owned(),
+        ];
+
+        let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+        assert_eq!(
+            error.message(),
+            "app-headless expected --gba-count to be at least 3 because owner configuration targeted GBA console 2"
+        );
+    }
+
+    #[test]
+    fn parse_gba_linked_step_batch_command_accepts_joybus_packet_steps() {
+        let arguments = vec![
+            "gba-linked-step-batch".to_owned(),
+            "--session-steps".to_owned(),
+            "2".to_owned(),
+            "--joybus-packet-step".to_owned(),
+            "0=0=0x15AABBCCDD".to_owned(),
+            "--joybus-packet-step".to_owned(),
+            "1=1=0x00".to_owned(),
+        ];
+
+        let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+        assert_eq!(
+            command,
+            HeadlessAppCommand::RunGbaLinkedSession {
+                configuration: HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_machine_count(2)
+                    .with_target_session_step_count(2),
+                output_detail: HeadlessAppOutputDetail::SummaryOnly,
+                program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+                input_script: HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default()
+                    .with_joybus_packet_step(0, 0, GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0xDDCC_BBAA },)
+                    .unwrap()
+                    .with_joybus_packet_step(1, 1, GbaGameBoyPlayerJoybusCommand::Poll)
+                    .unwrap(),
+            }
+        );
+    }
+
+    #[test]
+    fn parse_rejects_explicit_gba_count_that_is_too_small_for_joybus_packet_flags() {
+        let arguments = vec![
+            "gba-linked-run".to_owned(),
+            "--gba-count".to_owned(),
+            "1".to_owned(),
+            "--joybus-packet-step".to_owned(),
+            "2=0=0x00".to_owned(),
         ];
 
         let error = HeadlessAppCommand::parse(&arguments).unwrap_err();

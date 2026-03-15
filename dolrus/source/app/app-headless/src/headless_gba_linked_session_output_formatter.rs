@@ -6,7 +6,8 @@ use emulation_session_types::{ConsoleKind, SessionId};
 use crate::headless_app_command::HeadlessAppOutputDetail;
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionServicedJoybusCommand;
 use crate::headless_gba_linked_session_runner::{
-    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
+    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunMode,
+    HeadlessGbaLinkedSessionRunOutcome,
 };
 
 const FNV_OFFSET_BASIS: u64 = 14_695_981_039_346_656_037;
@@ -42,11 +43,12 @@ fn format_run_summary(
     };
 
     format!(
-        "{}. GBA consoles: {}. Program load reports: {}. Applied input updates: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}.",
+        "{}. GBA consoles: {}. Program load reports: {}. Applied input updates: {}. Applied JoyBus packet updates: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}.",
         run_label,
         run_outcome.attached_console_count(),
         run_outcome.machine_load_report_count(),
         run_outcome.applied_input_update_count(),
+        run_outcome.applied_joybus_packet_update_count(),
         run_outcome.completed_frame_publication_count(),
         run_outcome.serviced_joybus_command_count(),
         run_outcome.blocked_on_joybus_host_work_count(),
@@ -62,6 +64,9 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
 
     for applied_input_update in run_outcome.applied_input_updates() {
         detail_lines.push(format_applied_input_update_line(run_outcome.session_id(), applied_input_update));
+    }
+    for applied_joybus_packet_update in run_outcome.applied_joybus_packet_updates() {
+        detail_lines.push(format_applied_joybus_packet_update_line(run_outcome.session_id(), applied_joybus_packet_update));
     }
     for (console_index, machine_load_report) in run_outcome.machine_load_reports() {
         detail_lines.push(format_machine_load_report_line(run_outcome.session_id(), console_index, machine_load_report));
@@ -102,6 +107,25 @@ fn format_machine_load_report_line(
         format!("{:?}", machine_load_report.boot_path()),
         format_firmware_metadata(machine_load_report.firmware_metadata()),
         format_cartridge_metadata(machine_load_report.cartridge_metadata()),
+    )
+}
+
+fn format_applied_joybus_packet_update_line(
+    session_id: SessionId,
+    applied_joybus_packet_update: &HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate,
+) -> String {
+    let (command_packet, command_len) = applied_joybus_packet_update.command().encode();
+    let (response_packet, response_len) = applied_joybus_packet_update.response().encode();
+
+    format!(
+        "joybus-packet-update session={} step={} console={} kind=GameBoyAdvance command={} command-packet={} response={} response-packet={}",
+        session_id.0,
+        applied_joybus_packet_update.session_step_index(),
+        applied_joybus_packet_update.console_index(),
+        format_joybus_command(applied_joybus_packet_update.command()),
+        format_packet_bytes(&command_packet[..command_len]),
+        format_joybus_response(applied_joybus_packet_update.response()),
+        format_packet_bytes(&response_packet[..response_len]),
     )
 }
 
@@ -202,6 +226,16 @@ fn format_optional_u16(value: Option<u16>) -> String {
     value.map_or_else(|| "none".to_owned(), |value| value.to_string())
 }
 
+fn format_packet_bytes(packet_bytes: &[u8]) -> String {
+    let mut encoded_packet = String::from("0x");
+
+    for packet_byte in packet_bytes {
+        encoded_packet.push_str(&format!("{packet_byte:02X}"));
+    }
+
+    encoded_packet
+}
+
 // Use a lightweight stable digest so owners can diff frame output without dumping all pixels.
 fn completed_frame_publication_digest(completed_frame_publication: &GbaLinkedSessionCompletedFramePublication) -> u64 {
     let mut digest = FNV_OFFSET_BASIS;
@@ -242,9 +276,11 @@ mod tests {
     use crate::headless_app_command::HeadlessAppOutputDetail;
     use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
+    use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
     use crate::headless_gba_linked_session_runner::{
         HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread,
-        run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_on_emulation_thread,
+        run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_driver_on_emulation_thread_with_scripts,
+        run_gba_linked_session_on_emulation_thread,
     };
 
     #[test]
@@ -260,6 +296,7 @@ mod tests {
         assert!(!formatted_output.contains('\n'));
         assert!(formatted_output.contains("Program load reports: 0."));
         assert!(formatted_output.contains("Applied input updates: 0."));
+        assert!(formatted_output.contains("Applied JoyBus packet updates: 0."));
         assert!(formatted_output.contains("Blocked JoyBus waits: 0."));
     }
 
@@ -328,6 +365,7 @@ mod tests {
 
                 assert!(formatted_output.contains("Program load reports: 3."));
                 assert!(formatted_output.contains("Applied input updates: 0."));
+                assert!(formatted_output.contains("Applied JoyBus packet updates: 0."));
                 assert!(formatted_output.contains(
                     "\nload-report session=91 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(checksum=0x00000000) cartridge=none"
                 ));
@@ -369,8 +407,51 @@ mod tests {
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
 
         assert!(formatted_output.contains("Applied input updates: 2."));
+        assert!(formatted_output.contains("Applied JoyBus packet updates: 0."));
         assert!(formatted_output.contains("\ninput-update session=92 step=0 console=0 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=true"));
         assert!(formatted_output.contains("\ninput-update session=92 step=1 console=0 kind=GameBoyAdvance pressed-keys=0x0000 keypad-irq-requested=false"));
+    }
+
+    #[test]
+    fn detailed_output_lists_applied_joybus_packet_update_lines() {
+        let session_id = SessionId(93);
+        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+        let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+            .with_joybus_packet_step(0, 0, GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 })
+            .unwrap();
+
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_mode_control(0xC000)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_joybus_control(0x0040)
+            .unwrap();
+
+        let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_target_session_step_count(1)
+            .with_elapsed_cycles_per_step(0);
+        let run_outcome = run_gba_linked_session_driver_on_emulation_thread_with_scripts(
+            configuration,
+            driver,
+            HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_packet_script,
+        )
+        .unwrap();
+
+        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+
+        assert!(formatted_output.contains("Applied input updates: 0."));
+        assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
+        assert!(formatted_output.contains(
+            "\njoybus-packet-update session=93 step=0 console=0 kind=GameBoyAdvance command=Receive(0x11223344) command-packet=0x1544332211 response=ReceiveStatus(0x02) response-packet=0x02"
+        ));
     }
 
     #[test]
