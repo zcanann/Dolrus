@@ -9,6 +9,7 @@ rust-version.workspace = true
 common-errors.workspace = true
 common-logging.workspace = true
 emulation-common-scheduler.workspace = true
+emulation-gba-link.workspace = true
 emulation-session-orchestrator.workspace = true
 emulation-session-types.workspace = true
 

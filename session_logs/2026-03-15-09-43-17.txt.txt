@@ -1,0 +1,50 @@
+Session: 2026-03-15 09:43:17
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and the current repo state.
+- Build the next owner-facing `app-headless` seam above `emulation-session-orchestrator`: a small linked-session run loop that can keep stepping, drain published GBA frames, and service pending Game Boy Player JoyBus host work without reaching back into raw machine internals.
+
+Why this task was chosen:
+- The two most recent session logs both pointed to the same next gap: `emulation-session-orchestrator` now surfaces completed-frame publications and pending JoyBus host requests, but `app-headless` still only exposed a single-step driver plus a one-off blank frame probe.
+- Repo state confirmed there is still no implemented `runtime/` tree in the workspace, so the next valid owner-facing consumer remains `app-headless`.
+- This stays inside the documented dependency direction. `app/*` is allowed to depend on `emulation/*` and `common/*`, and this unit did not invent a new runtime or platform architecture.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- After this unit, `Cargo.lock` changed only to record the new direct `app-headless` dependency on `emulation-gba-link`.
+
+What was changed:
+- Updated `dolrus/source/app/app-headless/Cargo.toml`.
+  - Added the direct `emulation-gba-link` dependency so the app-layer driver can surface typed Game Boy Player JoyBus service results.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `HeadlessGbaLinkedSessionServicedJoybusCommand`, which records the original pending JoyBus request plus the typed `GbaGameBoyPlayerJoybusResponse` returned after servicing it.
+  - Added `HeadlessGbaLinkedSessionRunReport`, which owns drained completed-frame publications, serviced JoyBus command results, blocked-step count, and successful session-step count.
+  - Added `service_pending_game_boy_player_joybus_commands()`, which services all currently pending host requests through the existing `emulation-session-orchestrator` Game Boy Player JoyBus seam.
+  - Added `run_until_completed_frame_publication_count()`, which repeatedly steps the linked session, automatically services blocked JoyBus host work, retries the same cycle budget after host work is handled, and drains queued frame publications into an owner-facing run report.
+  - Kept the existing queued-publication step seam intact so the smaller-granularity driver path still exists for future callers.
+  - Added focused tests for JoyBus host servicing, blocked-step retry behavior, and the zero-cycle guard that prevents infinite non-advancing frame waits.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Replaced the one-off step-and-drain blank frame probe with the new owner-facing run loop.
+  - Extended the probe output to report serviced JoyBus command count and successful session-step count in addition to the published frame details.
+- Updated `dolrus/Cargo.lock`.
+  - Recorded the new direct `app-headless` dependency.
+
+Tests added or updated:
+- Added `headless_gba_linked_session_driver::tests::service_pending_game_boy_player_joybus_commands_executes_host_work_through_the_session`.
+- Added `headless_gba_linked_session_driver::tests::run_until_completed_frame_publication_count_services_joybus_host_work_and_retries_the_same_step_budget`.
+- Added `headless_gba_linked_session_driver::tests::run_until_completed_frame_publication_count_rejects_zero_cycle_steps_when_more_publications_are_needed`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run -q -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+  - Output: `Dolrus headless scaffold is ready. Pending events: 0. GBA consoles: 1. Published frames: 1. Serviced JoyBus commands: 0. Session steps: 1. First frame index: 0. Captured scanlines: 160.`
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- `app-headless` can now own the complete loop for the currently supported published-frame and Game Boy Player JoyBus host-work seams, but it still does not expose any long-running CLI or batch runner surface above that loop.
+- The new loop intentionally uses publication counts, not per-console frame targets. For multi-console sessions, one run iteration can satisfy multiple publications.
+- No ADR was needed. The work stayed within the existing `app/*`, `emulation/*`, and `common/*` layering rules.
+
+Next likely task:
+- Build a slightly higher-level `app-headless` stepping mode or CLI flow on top of this run loop so headless owners can request repeated GBA stepping/runs without writing probe code in `main.rs`, while still draining published frames and automatically servicing Game Boy Player JoyBus host work.

@@ -17,12 +17,21 @@ fn main() {
     let scheduler_state = SchedulerState::default();
 
     match run_blank_gba_frame_probe_on_emulation_thread() {
-        Ok((attached_console_count, completed_frame_publication_count, first_frame_index, first_frame_captured_scanline_count)) => {
+        Ok((
+            attached_console_count,
+            completed_frame_publication_count,
+            serviced_joybus_command_count,
+            session_step_count,
+            first_frame_index,
+            first_frame_captured_scanline_count,
+        )) => {
             println!(
-                "Dolrus headless scaffold is ready. Pending events: {}. GBA consoles: {}. Published frames: {}. First frame index: {}. Captured scanlines: {}.",
+                "Dolrus headless scaffold is ready. Pending events: {}. GBA consoles: {}. Published frames: {}. Serviced JoyBus commands: {}. Session steps: {}. First frame index: {}. Captured scanlines: {}.",
                 scheduler_state.pending_events().len(),
                 attached_console_count,
                 completed_frame_publication_count,
+                serviced_joybus_command_count,
+                session_step_count,
                 first_frame_index,
                 first_frame_captured_scanline_count,
             );
@@ -34,7 +43,7 @@ fn main() {
     }
 }
 
-fn run_blank_gba_frame_probe_on_emulation_thread() -> Result<(usize, usize, u64, u16), DolrusError> {
+fn run_blank_gba_frame_probe_on_emulation_thread() -> Result<(usize, usize, usize, usize, u64, u16), DolrusError> {
     let probe_thread = thread::Builder::new()
         .name("app-headless-gba-probe".to_owned())
         .stack_size(HEADLESS_EMULATION_THREAD_STACK_SIZE_BYTES)
@@ -44,11 +53,11 @@ fn run_blank_gba_frame_probe_on_emulation_thread() -> Result<(usize, usize, u64,
     probe_thread.join().map_err(join_panic_to_dolrus_error)?
 }
 
-fn run_blank_gba_frame_probe() -> Result<(usize, usize, u64, u16), DolrusError> {
+fn run_blank_gba_frame_probe() -> Result<(usize, usize, usize, usize, u64, u16), DolrusError> {
     let mut linked_session_driver = HeadlessGbaLinkedSessionDriver::new(SessionId(0), 1)?;
-    let step_report = linked_session_driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT)?;
-    let completed_frame_publications = linked_session_driver.drain_completed_frame_publications();
-    let first_completed_frame_publication = completed_frame_publications
+    let run_report = linked_session_driver.run_until_completed_frame_publication_count(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT, 1)?;
+    let first_completed_frame_publication = run_report
+        .completed_frame_publications()
         .first()
         .ok_or_else(|| DolrusError::new("app-headless expected a completed GBA frame publication after stepping through one blank frame"))?;
 
@@ -58,7 +67,9 @@ fn run_blank_gba_frame_probe() -> Result<(usize, usize, u64, u16), DolrusError> 
             .topology_summary()
             .console_handles()
             .len(),
-        step_report.completed_frame_publication_count(),
+        run_report.completed_frame_publication_count(),
+        run_report.serviced_joybus_command_count(),
+        run_report.session_step_count(),
         first_completed_frame_publication
             .completed_frame()
             .frame_index()

@@ -9,6 +9,7 @@ dependencies = [
  "common-errors",
  "common-logging",
  "emulation-common-scheduler",
+ "emulation-gba-link",
  "emulation-session-orchestrator",
  "emulation-session-types",
 ]
