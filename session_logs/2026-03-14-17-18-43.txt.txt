@@ -1,0 +1,38 @@
+Session: 2026-03-14 17:18:43
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Remove the broad console-index JoyBus/Game Boy Player execution seams from `emulation-session-orchestrator` so pending host work can only be serviced through surfaced request objects.
+
+Why this task was chosen:
+- The two most recent session logs had already moved the linked-session JoyBus seam toward request-bound servicing, but repo state still exposed lower-level console-index helpers that bypassed the request validation added in the latest session.
+- Those helpers were only exercising duplicate paths in tests and widened the session API back toward raw serial routing, which does not fit the current architecture as well as the request-bound `emulation-gba-link` seam.
+- Removing that escape hatch is a controlled-burn change that simplifies the host-command boundary before any real GC-side or host-owned transport adapter lands.
+
+What was changed:
+- Removed the public `GbaLinkedSession::execute_joybus_host_command()` console-index seam from `emulation-session-orchestrator`.
+- Removed the public console-index Game Boy Player helpers from `gba_linked_session_game_boy_player_joybus.rs` and kept only:
+  - `execute_pending_game_boy_player_joybus_command()`
+  - `execute_pending_game_boy_player_joybus_command_packet()`
+- Updated the request-bound typed helper to validate the surfaced pending request and then execute the serial JoyBus command directly against the targeted machine.
+- Narrowed `GbaLinkedSessionJoybusHostCommandRequest` so the raw serial command accessor is now crate-only (`serial_command`) instead of part of the public request API.
+- Pruned duplicate linked-session JoyBus tests that relied on the removed console-index escape hatches and kept coverage centered on the request-bound API.
+
+Tests added or updated:
+- Updated the pending-request surfacing test to stop depending on the raw serial command accessor.
+- Reworked the typed execution regression to cover `execute_pending_game_boy_player_joybus_command()`.
+- Reworked the packet execution regression to cover `execute_pending_game_boy_player_joybus_command_packet()`.
+- Reworked stale-request and invalid-packet regressions so they exercise the request-bound seam instead of the removed console-index seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The linked-session JoyBus host-work seam is now narrower and safer: callers must service surfaced pending requests instead of targeting arbitrary consoles directly.
+- This removes duplicate API/testing surface and keeps `emulation-session-orchestrator` aligned with the existing `emulation-gba-link` protocol boundary rather than a raw serial escape hatch.
+- I did not add an ADR. This was a local API reduction inside an existing architecture-approved ownership boundary.
+
+Next likely task:
+- Continue burning away generic or duplicate JoyBus/session surfaces that leak raw serial details if more remain, or resume Game Boy Player transport work only once there is a concrete interconnect/transport owner that fits the current architecture docs.

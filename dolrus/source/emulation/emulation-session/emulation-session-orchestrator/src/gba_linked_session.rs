@@ -1,9 +1,6 @@
 use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachine;
-use emulation_gba_serial::{
-    GbaSerialJoybusCommand, GbaSerialJoybusCommandOutcome, GbaSerialMode, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest,
-    GbaSerialUnsupportedActivity,
-};
+use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId, SessionTopologySummary};
 
 use crate::{GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome};
@@ -87,15 +84,6 @@ impl GbaLinkedSession {
     pub fn pending_joybus_host_command_requests(&self) -> Result<Vec<GbaLinkedSessionJoybusHostCommandRequest>, DolrusError> {
         let serial_port_states = self.collect_serial_port_states()?;
         Ok(self.collect_pending_joybus_host_command_requests(&serial_port_states))
-    }
-
-    pub fn execute_joybus_host_command(
-        &mut self,
-        console_index: usize,
-        command: GbaSerialJoybusCommand,
-    ) -> Result<GbaSerialJoybusCommandOutcome, DolrusError> {
-        self.machine_mut(console_index)?
-            .execute_serial_joybus_command(command)
     }
 
     pub fn step(

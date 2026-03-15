@@ -16,7 +16,7 @@ impl GbaLinkedSessionJoybusHostCommandRequest {
         Self { command, console_handle }
     }
 
-    pub const fn command(&self) -> GbaSerialJoybusCommand {
+    pub(crate) const fn serial_command(&self) -> GbaSerialJoybusCommand {
         self.command
     }
 
