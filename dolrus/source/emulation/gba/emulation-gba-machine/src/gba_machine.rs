@@ -4,6 +4,7 @@ mod dma_audio_binding;
 mod dma_destination_store;
 mod dma_service;
 mod keypad;
+mod scanline_output;
 mod serial;
 mod step;
 

@@ -15,6 +15,7 @@ use emulation_gba_io::{
     GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaBlendEffect, GbaColorEffectTarget,
     GbaWindowAxis, GbaWindowControlRegion, GbaWindowId,
 };
+use emulation_gba_ppu::{GbaPpuColor, GbaPpuScanlineOutput};
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_gba_timers::GbaTimerId;
 
@@ -202,6 +203,28 @@ fn cpu_memory_view_exposes_typed_dispcnt_bits_after_split_byte_writes() {
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn machine_exposes_unified_ppu_scanline_output_for_the_active_display_mode() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.memory_map.write_palette_entry(0, 0x4A52).unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .ppu_controller
+                .write_display_control(register_bank, 0x0005)?;
+            Ok(())
+        })
+        .unwrap();
+
+    let scanline_output = machine.resolve_scanline_output().unwrap();
+
+    assert!(matches!(scanline_output, GbaPpuScanlineOutput::Mode5(_)));
+    assert_eq!(scanline_output.display_mode(), 5);
+    assert_eq!(scanline_output.scanline(), 0);
+    assert_eq!(scanline_output.color(0), Some(GbaPpuColor::new(0x4A52)));
 }
 
 #[test]

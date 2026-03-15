@@ -1,0 +1,54 @@
+Session: 2026-03-15 08:33:10
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Carry the completed GBA PPU scanline-composition surface upward by adding a display-mode-agnostic scanline output API and exposing it through `emulation-gba-machine`.
+
+Why this task was chosen:
+- The two most recent session logs completed the per-mode scanline-composition seam inside `emulation-gba-ppu` and explicitly pointed toward carrying that renderer-facing work upward into the machine/render path.
+- Repo state showed four separate mode-specific scanline query APIs in `emulation-gba-ppu`, but no single machine-facing surface that callers could use without hard-coding display-mode dispatch above the PPU.
+- A unified scanline-output seam stays inside the existing GBA PPU and GBA machine crates, respects the dependency guardrails, and unblocks future render/frame-capture work without inventing new architecture.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- No prior dirty changes needed to be preserved or reconciled.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_output.rs`.
+  - Introduced the public `GbaPpuScanlineOutput` enum with explicit mode-preserving variants for display modes 0 through 5.
+  - Added unified `display_mode()`, `scanline()`, and `color(pixel)` accessors for render-facing callers.
+  - Added `GbaPpuScanlinePreparation::resolve_scanline_output(...)`, which dispatches to the existing mode-specific scanline resolvers and reports an explicit error for unsupported display modes.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_output_tests.rs`.
+  - Added focused tests for mode 0, mode 2, and mode 5 dispatch plus invalid display-mode error reporting.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/scanline_queries.rs`.
+  - Added `GbaPpuController::resolve_scanline_output(...)` so callers can query the unified output through the controller instead of dispatching on display mode themselves.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+  - Registered the new module and re-exported `GbaPpuScanlineOutput` as part of the crate’s public surface.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/scanline_output.rs`.
+  - Added `GbaMachine::resolve_scanline_output(...)` so render-facing machine callers can obtain the current scanline output directly from the top-level GBA machine crate.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Registered the new machine scanline-output module.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/tests.rs`.
+  - Added a machine-level test covering the new unified scanline-output surface for an active mode 5 configuration.
+
+Tests added or updated:
+- Added `gba_ppu_scanline_output_tests::resolves_mode_0_scanline_output_through_the_unified_dispatch_surface`.
+- Added `gba_ppu_scanline_output_tests::resolves_mode_2_scanline_output_through_the_unified_dispatch_surface`.
+- Added `gba_ppu_scanline_output_tests::preserves_the_active_bitmap_display_mode_in_the_unified_dispatch_surface`.
+- Added `gba_ppu_scanline_output_tests::reports_invalid_display_modes_from_the_unified_dispatch_surface`.
+- Added `gba_machine::tests::machine_exposes_unified_ppu_scanline_output_for_the_active_display_mode`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_output_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_exposes_unified_ppu_scanline_output_for_the_active_display_mode` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- `cargo test --workspace` still emits the pre-existing `emulation-gba-ppu` warnings about unused internal helpers and re-exports. I did not expand this execution unit into a warning-reduction cleanup pass.
+- The new unified scanline surface intentionally preserves the existing per-mode scanline output types rather than flattening them into a new generic pixel metadata type. That keeps this unit focused on mode dispatch and machine integration.
+- No ADR was needed. The change stays within existing crate boundaries and follows the documented placement rules.
+
+Next likely task:
+- Extend the machine/PPU seam from single-scanline queries toward frame-progress output capture, likely by recording completed visible scanlines at HBlank boundaries or by introducing a machine-owned frame buffer surface that consumes the new unified scanline output without re-dispatching on display mode.

@@ -15,6 +15,7 @@ mod gba_ppu_scanline_color_effect_plan;
 mod gba_ppu_scanline_compositing_plan;
 mod gba_ppu_scanline_layer_plan;
 mod gba_ppu_scanline_object_compositing;
+mod gba_ppu_scanline_output;
 mod gba_ppu_scanline_preparation;
 mod gba_ppu_scanline_visibility;
 mod gba_ppu_scanline_window_layout;
@@ -48,6 +49,8 @@ mod gba_ppu_scanline_compositing_plan_tests;
 #[cfg(test)]
 mod gba_ppu_scanline_layer_plan_tests;
 #[cfg(test)]
+mod gba_ppu_scanline_output_tests;
+#[cfg(test)]
 mod gba_ppu_scanline_preparation_tests;
 #[cfg(test)]
 mod gba_ppu_scanline_visibility_tests;
@@ -73,6 +76,7 @@ pub(crate) use gba_ppu_scanline_layer_plan::{
     GbaPpuBackdropLayer, GbaPpuBackgroundLayer, GbaPpuBackgroundRenderKind, GbaPpuScanlineLayerPlan, GbaPpuScanlineLayerSegment,
 };
 pub(crate) use gba_ppu_scanline_object_compositing::{alpha_effect_is_active, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate};
+pub use gba_ppu_scanline_output::GbaPpuScanlineOutput;
 pub(crate) use gba_ppu_scanline_preparation::{GbaPpuPreparedAffineBackground, GbaPpuPreparedWindow, GbaPpuScanlinePreparation};
 pub(crate) use gba_ppu_scanline_visibility::{GbaPpuScanlineVisibility, GbaPpuScanlineVisibilitySegment};
 pub(crate) use gba_ppu_scanline_window_layout::{GbaPpuScanlineWindowLayout, GbaPpuScanlineWindowSegment};

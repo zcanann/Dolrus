@@ -1,0 +1,77 @@
+use emulation_gba_memory::GbaMemoryMap;
+
+use crate::{GbaPpuColor, GbaPpuController, GbaPpuScanlineOutput};
+
+#[test]
+fn resolves_mode_0_scanline_output_through_the_unified_dispatch_surface() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    write_display_control(&ppu_controller, &mut memory_map, 0x0000);
+    write_backdrop_color(&mut memory_map, 0x1234);
+
+    let scanline_output = ppu_controller.resolve_scanline_output(&memory_map).unwrap();
+
+    assert!(matches!(scanline_output, GbaPpuScanlineOutput::Mode0(_)));
+    assert_eq!(scanline_output.display_mode(), 0);
+    assert_eq!(scanline_output.scanline(), 0);
+    assert_eq!(scanline_output.color(0), Some(GbaPpuColor::new(0x1234)));
+}
+
+#[test]
+fn resolves_mode_2_scanline_output_through_the_unified_dispatch_surface() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    write_display_control(&ppu_controller, &mut memory_map, 0x0002);
+    write_backdrop_color(&mut memory_map, 0x4567);
+
+    let scanline_output = ppu_controller.resolve_scanline_output(&memory_map).unwrap();
+
+    assert!(matches!(scanline_output, GbaPpuScanlineOutput::Mode2(_)));
+    assert_eq!(scanline_output.display_mode(), 2);
+    assert_eq!(scanline_output.color(0), Some(GbaPpuColor::new(0x4567)));
+}
+
+#[test]
+fn preserves_the_active_bitmap_display_mode_in_the_unified_dispatch_surface() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    write_display_control(&ppu_controller, &mut memory_map, 0x0005);
+    write_backdrop_color(&mut memory_map, 0x6B5A);
+
+    let scanline_output = ppu_controller.resolve_scanline_output(&memory_map).unwrap();
+
+    assert!(matches!(scanline_output, GbaPpuScanlineOutput::Mode5(_)));
+    assert_eq!(scanline_output.display_mode(), 5);
+    assert_eq!(scanline_output.color(0), Some(GbaPpuColor::new(0x6B5A)));
+}
+
+#[test]
+fn reports_invalid_display_modes_from_the_unified_dispatch_surface() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    write_display_control(&ppu_controller, &mut memory_map, 0x0006);
+
+    let scanline_output_error = ppu_controller.resolve_scanline_output(&memory_map).unwrap_err();
+
+    assert_eq!(scanline_output_error.message(), "gba ppu scanline output does not support display mode 6");
+}
+
+fn write_backdrop_color(
+    memory_map: &mut GbaMemoryMap,
+    color_value: u16,
+) {
+    memory_map.write_palette_entry(0, color_value).unwrap();
+}
+
+fn write_display_control(
+    ppu_controller: &GbaPpuController,
+    memory_map: &mut GbaMemoryMap,
+    display_control_value: u16,
+) {
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, display_control_value)?;
+            Ok(())
+        })
+        .unwrap();
+}

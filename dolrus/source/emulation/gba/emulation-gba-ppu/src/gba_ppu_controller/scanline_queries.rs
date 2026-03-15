@@ -5,7 +5,7 @@ use emulation_gba_memory::GbaMemoryMap;
 use super::GbaPpuController;
 use crate::{
     GbaPpuAffineBackgroundPixel, GbaPpuAffineScanlineOutput, GbaPpuBitmapBackgroundPixel, GbaPpuBitmapScanlineOutput, GbaPpuMode0ScanlineOutput,
-    GbaPpuMode1ScanlineOutput, GbaPpuObjectPixel, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel,
+    GbaPpuMode1ScanlineOutput, GbaPpuObjectPixel, GbaPpuScanlineOutput, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel,
 };
 
 #[cfg(test)]
@@ -167,6 +167,16 @@ impl GbaPpuController {
         memory_map.with_io_register_bank(|register_bank| {
             self.prepare_scanline(register_bank)?
                 .resolve_mode_1_scanline_output(memory_map)
+        })
+    }
+
+    pub fn resolve_scanline_output(
+        &self,
+        memory_map: &GbaMemoryMap,
+    ) -> Result<GbaPpuScanlineOutput, DolrusError> {
+        memory_map.with_io_register_bank(|register_bank| {
+            self.prepare_scanline(register_bank)?
+                .resolve_scanline_output(memory_map)
         })
     }
 }
