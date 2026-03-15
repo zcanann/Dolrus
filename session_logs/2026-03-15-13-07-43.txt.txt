@@ -1,0 +1,47 @@
+Session: 2026-03-15 13:07:43
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA milestone path, the architecture docs, and the recent logs.
+- Integrate loaded ARM7TDMI execution into normal `GbaMachine::step(...)` so loaded BIOS/cartridge/multiboot programs advance during standard machine and linked-session stepping instead of only through the explicit bootstrap seam.
+
+Why this task was chosen:
+- The most recent session log explicitly identified normal ARM7TDMI stepping inside `GbaMachine::step(...)` as the next foundational unblocker after the owner-facing JoyBus bootstrap work.
+- Repo state confirmed the ARM7TDMI execution seam already existed in `emulation-gba-machine`, but normal machine stepping still ignored it entirely, leaving loaded programs static unless a caller used the special targeted instruction-step helper.
+- This stayed inside the documented placement rules: deterministic CPU execution remains in `emulation/gba/*`, and the only cross-crate follow-up was test coverage in `emulation-session-orchestrator`.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit changed only `emulation-gba-machine`, one linked-session test file that validates the new behavior, and this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Added an internal `arm7tdmi_execution_enabled` flag so blank machines can continue stepping timers/PPU/serial without trying to execute from the default zeroed ARM register file.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`.
+  - Enabled ARM7TDMI execution when BIOS, skip-BIOS, or multiboot boot state is initialized.
+  - Disabled ARM7TDMI execution again when the boot coordinator resets machine-owned runtime state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Added a machine-local ARM7TDMI instruction budget pass at the start of `GbaMachine::step(...)`.
+  - For now this uses an explicit coarse assumption: one elapsed cycle corresponds to one instruction slot until CPU timing is properly interleaved with waitstates/device scheduling.
+  - Blank machines and zero-cycle steps still execute zero instructions.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_step_outcome.rs`.
+  - Added `executed_arm7tdmi_instruction_count()` so callers and tests can observe whether normal machine stepping actually advanced CPU state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs`.
+  - Added coverage proving normal `GbaMachine::step(...)` executes initialized multiboot instructions and leaves blank machines idle.
+  - Adjusted the local cartridge test ROM helper so skip-BIOS tests continue to execute safe instructions after the cartridge entry branch instead of wandering into arbitrary header bytes.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Added coverage proving normal linked-session stepping now advances a loaded multiboot console into JoyBus mode without using the explicit targeted ARM7TDMI execution seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The new CPU stepping is intentionally coarse. `GbaMachine::step(...)` now spends the whole elapsed-cycle budget as a flat ARM7TDMI instruction budget before stepping timers/PPU/serial, which is enough to unblock loaded-program progress but is not a final hardware-timing model.
+- Immediate DMA and CPU/device interleaving are still not modeled here. This change only removes the “loaded programs never advance during normal stepping” blocker.
+- The explicit session/app-layer targeted ARM7TDMI execution seam remains useful for owner-facing pre-run bootstrap work; this session did not remove or redirect that path.
+- No ADR was needed. The change stayed within the documented GBA machine/session boundaries.
+
+Next likely task:
+- Replace the temporary one-cycle/one-instruction machine-step budget with a proper ARM7TDMI timing/interleaving path that can account for waitstates, DMA stalls, and device-visible side effects within a single step budget.

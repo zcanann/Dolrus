@@ -179,6 +179,44 @@ fn loaded_program_entry_uses_the_multiboot_entry_address_when_an_explicit_payloa
 }
 
 #[test]
+fn machine_step_executes_loaded_multiboot_instructions_once_the_program_entry_is_initialized() {
+    let multiboot_payload_bytes = build_test_arm_data_processing_multiboot_payload();
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .load_multiboot_payload_bytes(&multiboot_payload_bytes)
+        .unwrap();
+    machine.initialize_loaded_program_entry().unwrap();
+
+    let step_outcome = machine.step(2).unwrap();
+
+    assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 3);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        GBA_MULTIBOOT_ENTRY_ADDRESS + 0x10
+    );
+}
+
+#[test]
+fn machine_step_leaves_blank_machine_arm7tdmi_state_idle_until_a_program_entry_is_initialized() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    let step_outcome = machine.step(8).unwrap();
+
+    assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
 fn rejects_multiboot_payloads_that_do_not_fit_in_ewram() {
     let oversized_payload_bytes = vec![0x00; 0x0004_0000 - 0x0000_00C0 + 1];
     let mut machine = GbaMachine::new().unwrap();
@@ -206,9 +244,9 @@ fn loaded_program_entry_rejects_startup_without_loaded_bios_cartridge_or_multibo
 }
 
 fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
-    let mut rom_bytes = vec![0xFF; rom_byte_count];
+    let mut rom_bytes = vec![0u8; rom_byte_count];
 
-    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_002Eu32.to_le_bytes());
     rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
     rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
     rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
@@ -220,6 +258,13 @@ fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
     rom_bytes[0x00BD] = compute_header_complement_check(&rom_bytes);
 
     rom_bytes
+}
+
+fn build_test_arm_data_processing_multiboot_payload() -> Vec<u8> {
+    [0xE3A0_0001u32, 0xE280_0002]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect()
 }
 
 fn compute_header_complement_check(rom_bytes: &[u8]) -> u8 {

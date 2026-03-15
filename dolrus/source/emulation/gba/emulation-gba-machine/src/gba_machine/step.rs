@@ -12,6 +12,7 @@ impl GbaMachine {
         &mut self,
         elapsed_cycles: u32,
     ) -> Result<GbaMachineStepOutcome, DolrusError> {
+        let executed_arm7tdmi_instruction_count = execute_arm7tdmi_instruction_budget(self, elapsed_cycles)?;
         let timer_step_outcome = {
             let timer_controller = &mut self.timer_controller;
             let memory_map = &mut self.memory_map;
@@ -53,6 +54,7 @@ impl GbaMachine {
         };
 
         let mut step_outcome = GbaMachineStepOutcome::new(ppu_step_outcome, timer_step_outcome, audio_step_outcome, serial_step_outcome);
+        step_outcome.record_executed_arm7tdmi_instructions(executed_arm7tdmi_instruction_count);
         if let Some(latest_completed_frame_index) = latest_completed_frame_index {
             step_outcome.record_completed_frame_handoffs(completed_frame_handoff_count, latest_completed_frame_index);
         }
@@ -69,6 +71,23 @@ impl GbaMachine {
 
         Ok(step_outcome)
     }
+}
+
+fn execute_arm7tdmi_instruction_budget(
+    machine: &mut GbaMachine,
+    elapsed_cycles: u32,
+) -> Result<u32, DolrusError> {
+    if !machine.arm7tdmi_execution_enabled || elapsed_cycles == 0 {
+        return Ok(0);
+    }
+
+    // Until ARM7TDMI timing is interleaved with device waitstates, treat each elapsed cycle as one instruction slot.
+    let instruction_step_budget = elapsed_cycles as usize;
+    for _instruction_step_index in 0..instruction_step_budget {
+        machine.execute_next_arm7tdmi_instruction()?;
+    }
+
+    Ok(elapsed_cycles)
 }
 
 fn request_audio_dma_refills(

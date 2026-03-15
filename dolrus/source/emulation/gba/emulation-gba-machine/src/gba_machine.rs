@@ -35,6 +35,7 @@ use crate::{GbaMachineCompletedFrame, GbaMachineVisibleFrame};
 pub struct GbaMachine {
     audio_controller: GbaAudioController,
     audio_dma_bindings: [Option<GbaDmaChannelId>; 2],
+    arm7tdmi_execution_enabled: bool,
     arm7tdmi_register_file: ArmRegisterFile,
     dma_controller: GbaDmaController,
     input_controller: GbaInputController,
@@ -53,6 +54,7 @@ impl GbaMachine {
         Ok(Self {
             audio_controller: GbaAudioController::new(),
             audio_dma_bindings: [None, None],
+            arm7tdmi_execution_enabled: false,
             arm7tdmi_register_file: ArmRegisterFile::default(),
             dma_controller: GbaDmaController::new(),
             input_controller: GbaInputController::new(),

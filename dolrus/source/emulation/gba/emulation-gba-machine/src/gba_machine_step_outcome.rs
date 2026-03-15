@@ -8,6 +8,7 @@ use emulation_gba_timers::GbaTimerStepOutcome;
 pub struct GbaMachineStepOutcome {
     audio_step_outcome: GbaAudioTimerStepOutcome,
     completed_frame_handoff_count: u32,
+    executed_arm7tdmi_instruction_count: u32,
     hblank_dma_activation_count: u32,
     latest_completed_frame_index: Option<FrameIndex>,
     ppu_step_outcome: GbaPpuStepOutcome,
@@ -28,6 +29,7 @@ impl GbaMachineStepOutcome {
         Self {
             audio_step_outcome,
             completed_frame_handoff_count: 0,
+            executed_arm7tdmi_instruction_count: 0,
             hblank_dma_activation_count: 0,
             latest_completed_frame_index: None,
             ppu_step_outcome,
@@ -45,6 +47,10 @@ impl GbaMachineStepOutcome {
 
     pub const fn completed_frame_handoff_count(&self) -> u32 {
         self.completed_frame_handoff_count
+    }
+
+    pub const fn executed_arm7tdmi_instruction_count(&self) -> u32 {
+        self.executed_arm7tdmi_instruction_count
     }
 
     pub const fn hblank_dma_activation_count(&self) -> u32 {
@@ -86,6 +92,13 @@ impl GbaMachineStepOutcome {
     ) {
         self.completed_frame_handoff_count += completed_frame_handoff_count;
         self.latest_completed_frame_index = Some(latest_completed_frame_index);
+    }
+
+    pub(crate) fn record_executed_arm7tdmi_instructions(
+        &mut self,
+        executed_arm7tdmi_instruction_count: u32,
+    ) {
+        self.executed_arm7tdmi_instruction_count += executed_arm7tdmi_instruction_count;
     }
 
     pub(crate) fn record_hblank_dma_activation(&mut self) {
