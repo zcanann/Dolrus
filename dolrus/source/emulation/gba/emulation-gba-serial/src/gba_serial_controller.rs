@@ -2,6 +2,7 @@ mod joybus;
 mod mode_control;
 mod payload_registers;
 mod port_state;
+mod register_write_dispatch;
 mod serial_words;
 mod transfer_lifecycle;
 

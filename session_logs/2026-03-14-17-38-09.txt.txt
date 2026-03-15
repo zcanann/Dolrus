@@ -1,0 +1,40 @@
+Session: 2026-03-14 17:38:09
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Port CPU-facing GBA serial MMIO writes through machine-owned serial dispatch so raw ARM memory stores update serial mode and transfer state instead of bypassing `emulation-gba-serial` through the plain IO register bank.
+
+Why this task was chosen:
+- The previous JoyBus sessions had already ported receive clear-on-read behavior, transmit pending side effects, and request-bound linked-session servicing, but raw CPU MMIO writes still had a larger correctness gap underneath them.
+- Repo state still let CPU-visible writes to `RCNT`, `SIOCNT`, `JOYCNT`, `JOYSTAT`, `SIODATA*`, and JoyBus payload registers go straight to `GbaIoRegisterBank`, which meant controller-owned serial mode, transfer countdowns, UART/GPIO activity flags, and handled-vs-unhandled mGBA register behavior were bypassed.
+- That gap directly blocked future ARM7TDMI integration, because the CPU memory trait could not yet drive serial hardware state through the same seam that linked-session and machine-level helpers were already using.
+
+What was changed:
+- Added `emulation-gba-serial/src/gba_serial_controller/register_write_dispatch.rs` and wired it into `GbaSerialController` as `write_mmio_halfword()`.
+- Ported mGBA-style serial MMIO dispatch rules into that method:
+  - `RCNT` and `SIOCNT` still go through the existing controller-owned mode/control logic.
+  - Routed serial payload/control registers are now handled according to the active serial mode instead of always writing through blindly.
+  - Unhandled routed registers preserve their existing values, matching `GBASIOWriteRegister`.
+  - `JOY_TRANS_LO/HI` still raise `JOYSTAT_TRANS` even when the current serial mode does not otherwise handle the write, matching mGBA.
+- Added `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs` and exposed `GbaMachine::with_arm7tdmi_memory(...)`.
+- That machine-owned ARM memory view composes `GbaMemoryMap` with `GbaSerialController`, intercepts CPU serial MMIO stores, and routes them through the new serial dispatch while leaving all other memory accesses on the existing `GbaMemoryMap` path.
+- Kept the new seam in `emulation-gba-machine` so the machine remains the composition owner for controller-backed CPU memory behavior, without widening `emulation-gba-memory` into an ad hoc owner of serial controller state.
+
+Tests added or updated:
+- Added `gba_serial_controller_tests::routed_serial_mmio_writes_preserve_unhandled_joybus_receive_registers`.
+- Added `gba_serial_controller_tests::routed_serial_mmio_writes_still_raise_transfer_pending_when_gpio_mode_does_not_handle_joybus_payloads`.
+- Added `gba_machine::tests::cpu_memory_view_routes_joybus_mode_and_payload_writes_through_serial_mmio_dispatch`.
+- Added `gba_machine::tests::cpu_memory_view_routes_multiplayer_control_and_payload_writes_through_serial_mmio_dispatch`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a machine-owned ARM7TDMI memory seam that can drive serial mode changes, multiplayer transfer startup, and JoyBus host-work surfacing from raw CPU MMIO writes instead of depending on helper-only paths.
+- The serial register family now matches more of mGBA's handled/unhandled register behavior, which closes a concrete gap underneath future ARM CPU integration.
+- I did not add an ADR. This was a local behavior port and machine composition seam within existing architecture boundaries.
+
+Next likely task:
+- Extend the same CPU-facing machine-memory composition pattern to other controller-owned GBA MMIO blocks that still bypass higher-level device state, or start wiring ARM7TDMI execution against `GbaMachine::with_arm7tdmi_memory(...)` now that serial MMIO no longer requires helper-only access.

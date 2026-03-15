@@ -1,3 +1,4 @@
+mod arm7tdmi_memory;
 mod audio_dma_request;
 mod dma_destination_store;
 mod dma_service;

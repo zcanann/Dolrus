@@ -4,8 +4,10 @@ use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 use emulation_gba_input::{GBA_KEY_MASK, GbaKey};
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
-    GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET,
-    GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET,
+    GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET,
+    GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET,
+    GBA_IO_REGISTER_SIOMLT_SEND_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET,
+    GBA_IO_REGISTER_SIOMULTI3_OFFSET,
 };
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_gba_timers::GbaTimerId;
@@ -268,6 +270,92 @@ fn cpu_writes_of_joybus_transmit_data_surface_pending_host_commands() {
     assert_eq!(serial_port_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
     assert!(serial_port_state.joybus_activity_pending());
     assert_eq!(serial_port_state.unsupported_activity(), Some(GbaSerialUnsupportedActivity::JoyBus));
+}
+
+#[test]
+fn cpu_memory_view_routes_joybus_mode_and_payload_writes_through_serial_mmio_dispatch() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_RCNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0xC000,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_JOYCNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0047,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x003A,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x1122_3344,
+            )
+        })
+        .unwrap();
+
+    let serial_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::JoyBus);
+    assert_eq!(serial_port_state.joybus_control(), 0x0040);
+    assert_eq!(serial_port_state.joybus_status(), 0x0038);
+    assert_eq!(serial_port_state.joybus_transmit_data(), 0x1122_3344);
+    assert_eq!(machine.pending_serial_joybus_host_command().unwrap(), Some(GbaSerialJoybusCommand::Transfer));
+    assert_eq!(serial_port_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
+}
+
+#[test]
+fn cpu_memory_view_routes_multiplayer_control_and_payload_writes_through_serial_mmio_dispatch() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.set_serial_connected_device_count(2).unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_RCNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0000,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SIOCNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x2000,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SIOMLT_SEND_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0xCAFE,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SIOCNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x2082,
+            )
+        })
+        .unwrap();
+
+    let serial_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::Multiplayer);
+    assert_eq!(serial_port_state.multiplayer_send_data(), 0xCAFE);
+    assert!(serial_port_state.transfer_in_progress());
+    assert_eq!(
+        machine.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 2,
+            device_id: 0,
+            send_data: 0xCAFE,
+            remaining_cycle_count: 16_241,
+            total_cycle_count: 16_241,
+        })
+    );
 }
 
 #[test]
