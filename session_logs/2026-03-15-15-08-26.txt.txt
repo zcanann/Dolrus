@@ -1,0 +1,46 @@
+Session: 2026-03-15 15:08:26
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and the recent ARM7TDMI timing work.
+- Port the missing post-data-access fetch penalty for ROM-backed ARM/Thumb load-store execution inside `emulation-gba-machine` so literal-pool and other ROM reads pay the same extra fetch seam mGBA models after the access.
+
+Why this task was chosen:
+- The recent sessions had already tightened Game Pak prefetch overlap and halfword carry behavior, which removed the larger conservative gap in the active timing seam.
+- Reviewing mGBA showed another smaller but still important timing behavior in the same seam: after ARM/Thumb load-store families, mGBA applies a fetch penalty equal to `N - S` for the last accessed region before any control-transfer refill logic.
+- This is especially relevant for ROM-backed literal loads, which are common in real GBA code and would otherwise remain under-timed even after the prefetch refinements.
+- The work stays inside `emulation-gba-machine`, does not invent new architecture, and directly improves CPU cadence that later machine, timer, DMA, and broader ROM bring-up depend on.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the work scoped to `emulation-gba-machine` timing and execution tests. No crate moves or ADRs were needed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`.
+  - Added a machine-local classification helper for instruction families that require the post-data-access fetch penalty.
+- Updated `.../src/gba_machine/arm7tdmi_execution.rs`.
+  - Applied the new penalty after execution for ARM/Thumb load-store and block-transfer families, before control-transfer refill handling.
+- Updated `.../src/gba_machine/arm7tdmi_memory.rs`.
+  - Added a forwarding helper so the execution path can ask the timing counter to apply the post-access fetch penalty.
+- Updated `.../src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Added machine-local penalty accounting based on the last data-access region and the current execution-mode fetch width.
+  - The penalty uses the region's instruction-fetch waitstate delta between non-sequential and sequential fetches, matching the mGBA seam that ARM/Thumb load-store post bodies model.
+- Updated `.../src/gba_machine/arm7tdmi_timing/recorded_access.rs`.
+  - Exposed a representative address for the last accessed region so the timing layer can derive the correct waitstate slot without storing extra cross-layer state.
+- Updated `.../src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Added ARM and Thumb Game Pak literal-load tests proving ROM-backed literal loads now cost two extra cycles relative to the existing non-ROM load path under `WAITCNT=0x0414`.
+  - Reused the existing non-ROM load test machines as the comparison baseline so the new seam is covered at the machine-execution level.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session only covered the single post-access fetch penalty seam for load-store/block-transfer families. It did not attempt to model a fuller opcode-content pipeline or broader bus-state transitions outside the current machine timing abstraction.
+- `SWP` remains intentionally outside this penalty path because mGBA handles it differently from the generic ARM load/store post body.
+- No ADR was needed. The work stayed in `emulation-gba-machine` and respected `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue ARM7TDMI timing refinement by checking the remaining multi-access families against mGBA in the same machine-local seam, most likely confirming whether block-transfer and program-counter load edge cases need any additional timing distinctions beyond the new shared post-access penalty.

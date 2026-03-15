@@ -134,6 +134,32 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         Ok(())
     }
 
+    pub(crate) fn record_data_access_fetch_penalty(
+        &mut self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<(), DolrusError> {
+        let Some(previous_data_access) = self.previous_data_access else {
+            return Ok(());
+        };
+
+        let representative_address = previous_data_access.region_representative_address();
+        let fetch_access_width = instruction_fetch_access_width(self.current_execution_mode);
+        let fetch_penalty_cycle_count = instruction_fetch_waitstate_cycle_count(
+            register_bank,
+            representative_address,
+            fetch_access_width,
+            GbaMachineArm7tdmiAccessKind::NonSequential,
+        )
+        .saturating_sub(instruction_fetch_waitstate_cycle_count(
+            register_bank,
+            representative_address,
+            fetch_access_width,
+            GbaMachineArm7tdmiAccessKind::Sequential,
+        ));
+
+        self.accumulate_cycle_count(fetch_penalty_cycle_count)
+    }
+
     pub(crate) const fn finish(self) -> GbaMachineArm7tdmiInstructionTimingOutcome {
         GbaMachineArm7tdmiInstructionTimingOutcome::new(self.total_cycle_count, self.game_pak_prefetch_state)
     }

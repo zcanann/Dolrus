@@ -36,4 +36,8 @@ impl GbaMachineArm7tdmiRecordedAccess {
 
         self.region_index == region_index_for_address(aligned_address) && self.access_width == access_width && self.next_sequential_address == aligned_address
     }
+
+    pub(super) const fn region_representative_address(self) -> u32 {
+        (self.region_index as u32) << 24
+    }
 }

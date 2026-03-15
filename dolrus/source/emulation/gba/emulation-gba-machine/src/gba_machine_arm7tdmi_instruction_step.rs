@@ -1,4 +1,7 @@
-use emulation_arm_arm7tdmi::{Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiThumbOpcodeExecutionOutcome};
+use emulation_arm_arm7tdmi::{
+    Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiThumbBlockDataTransferExecutionOutcome,
+    Arm7tdmiThumbOpcodeExecutionOutcome,
+};
 use emulation_arm_core::ArmExecutionMode;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -12,6 +15,27 @@ impl GbaMachineArm7tdmiInstructionExecutionOutcome {
         match self {
             Self::Arm(execution_outcome) => execution_outcome.writes_program_counter(),
             Self::Thumb(execution_outcome) => execution_outcome.writes_program_counter(),
+        }
+    }
+
+    pub const fn requires_data_access_fetch_penalty(&self) -> bool {
+        match self {
+            Self::Arm(execution_outcome) => matches!(
+                execution_outcome,
+                Arm7tdmiArmOpcodeExecutionOutcome::HalfwordSignedDataTransfer(_)
+                    | Arm7tdmiArmOpcodeExecutionOutcome::SingleDataTransfer(_)
+                    | Arm7tdmiArmOpcodeExecutionOutcome::BlockDataTransfer(
+                        Arm7tdmiArmBlockDataTransferExecutionOutcome::LoadMultiple { .. } | Arm7tdmiArmBlockDataTransferExecutionOutcome::StoreMultiple { .. },
+                    )
+            ),
+            Self::Thumb(execution_outcome) => matches!(
+                execution_outcome,
+                Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(_)
+                    | Arm7tdmiThumbOpcodeExecutionOutcome::BlockDataTransfer(
+                        Arm7tdmiThumbBlockDataTransferExecutionOutcome::LoadMultiple { .. }
+                            | Arm7tdmiThumbBlockDataTransferExecutionOutcome::StoreMultiple { .. },
+                    )
+            ),
         }
     }
 }

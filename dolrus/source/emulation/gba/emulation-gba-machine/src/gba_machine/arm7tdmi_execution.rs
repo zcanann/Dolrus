@@ -64,6 +64,10 @@ impl GbaMachine {
                 }
             };
 
+            if execution_outcome.requires_data_access_fetch_penalty() {
+                memory.record_data_access_fetch_penalty()?;
+            }
+
             if !execution_outcome.writes_program_counter() {
                 advance_program_counter_for_sequential_execution(register_file, execution_mode)?;
             } else {
