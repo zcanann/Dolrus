@@ -56,6 +56,41 @@ fn masks_timer_control_bits_when_written_through_the_controller() {
 }
 
 #[test]
+fn timer_mmio_writes_route_reload_and_control_through_the_timer_controller() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut timer_controller = GbaTimerController::new();
+
+    timer_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, 0x1234)
+        .unwrap();
+
+    assert_eq!(timer_controller.reload_value(GbaTimerId::Timer0), 0x1234);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_TM0CNT_LO_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+
+    timer_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, 0xFFFF)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_TM0CNT_LO_OFFSET))
+            .unwrap(),
+        0x1234
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_TM0CNT_HI_OFFSET))
+            .unwrap(),
+        0x00C7
+    );
+}
+
+#[test]
 fn steps_direct_timers_at_the_selected_prescaler_and_raises_timer_irqs_on_overflow() {
     let mut register_bank = GbaIoRegisterBank::new();
     let mut timer_controller = GbaTimerController::new();

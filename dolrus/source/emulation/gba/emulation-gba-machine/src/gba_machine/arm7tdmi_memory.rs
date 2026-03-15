@@ -3,10 +3,13 @@ use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_io::{
     GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET,
     GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_SIODATA8_OFFSET,
-    GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET,
+    GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
+    GBA_IO_REGISTER_TM1CNT_HI_OFFSET, GBA_IO_REGISTER_TM1CNT_LO_OFFSET, GBA_IO_REGISTER_TM2CNT_HI_OFFSET, GBA_IO_REGISTER_TM2CNT_LO_OFFSET,
+    GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_LO_OFFSET,
 };
 use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_serial::GbaSerialController;
+use emulation_gba_timers::GbaTimerController;
 
 use super::GbaMachine;
 
@@ -15,6 +18,7 @@ const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 struct GbaMachineArm7tdmiMemoryView<'machine> {
     memory_map: &'machine mut GbaMemoryMap,
     serial_controller: &'machine mut GbaSerialController,
+    timer_controller: &'machine mut GbaTimerController,
 }
 
 impl GbaMachine {
@@ -25,6 +29,7 @@ impl GbaMachine {
         let mut memory_view = GbaMachineArm7tdmiMemoryView {
             memory_map: &mut self.memory_map,
             serial_controller: &mut self.serial_controller,
+            timer_controller: &mut self.timer_controller,
         };
 
         callback(&mut memory_view)
@@ -69,7 +74,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         value: u8,
     ) -> Result<(), DolrusError> {
         let aligned_halfword_address = address & !1;
-        if !is_serial_mmio_halfword(aligned_halfword_address) {
+        if machine_owned_mmio_halfword_kind(aligned_halfword_address).is_none() {
             return self
                 .memory_map
                 .store(address, Arm7tdmiMemoryAccessWidth::Byte, u32::from(value));
@@ -81,7 +86,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         } else {
             (current_halfword & 0x00FF) | (u16::from(value) << 8)
         };
-        self.route_serial_mmio_halfword_store(aligned_halfword_address, next_halfword)
+        self.route_machine_owned_mmio_halfword_store(aligned_halfword_address, next_halfword)
     }
 
     fn store_halfword(
@@ -89,25 +94,33 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         aligned_address: u32,
         value: u16,
     ) -> Result<(), DolrusError> {
-        if is_serial_mmio_halfword(aligned_address) {
-            return self.route_serial_mmio_halfword_store(aligned_address, value);
+        if machine_owned_mmio_halfword_kind(aligned_address).is_some() {
+            return self.route_machine_owned_mmio_halfword_store(aligned_address, value);
         }
 
         self.memory_map
             .store(aligned_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(value))
     }
 
-    fn route_serial_mmio_halfword_store(
+    fn route_machine_owned_mmio_halfword_store(
         &mut self,
         aligned_address: u32,
         value: u16,
     ) -> Result<(), DolrusError> {
         let register_offset = local_io_register_offset(aligned_address)?;
-        self.memory_map.with_io_register_bank_mut(|register_bank| {
-            self.serial_controller
-                .write_mmio_halfword(register_bank, register_offset, value)
-                .map(|_| ())
-        })
+        self.memory_map
+            .with_io_register_bank_mut(|register_bank| match machine_owned_mmio_halfword_kind_for_register_offset(register_offset) {
+                Some(MachineOwnedMmioHalfwordKind::Serial) => self
+                    .serial_controller
+                    .write_mmio_halfword(register_bank, register_offset, value)
+                    .map(|_| ()),
+                Some(MachineOwnedMmioHalfwordKind::Timer) => self
+                    .timer_controller
+                    .write_mmio_halfword(register_bank, register_offset, value),
+                None => Err(DolrusError::new(format!(
+                    "GBA machine ARM7TDMI MMIO address 0x{aligned_address:08X} is not routed through a controller-owned halfword dispatch"
+                ))),
+            })
     }
 
     fn read_io_halfword(
@@ -127,14 +140,31 @@ fn local_io_register_offset(address: u32) -> Result<u16, DolrusError> {
         .ok_or_else(|| DolrusError::new(format!("GBA IO address 0x{address:08X} is outside the 16-bit register window")))
 }
 
-fn is_serial_mmio_halfword(address: u32) -> bool {
-    let Some(register_offset) = address
-        .checked_sub(GBA_IO_START_ADDRESS)
-        .and_then(|local_address| u16::try_from(local_address).ok())
-    else {
-        return false;
-    };
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum MachineOwnedMmioHalfwordKind {
+    Serial,
+    Timer,
+}
 
+fn machine_owned_mmio_halfword_kind(address: u32) -> Option<MachineOwnedMmioHalfwordKind> {
+    let register_offset = address
+        .checked_sub(GBA_IO_START_ADDRESS)
+        .and_then(|local_address| u16::try_from(local_address).ok())?;
+
+    machine_owned_mmio_halfword_kind_for_register_offset(register_offset)
+}
+
+fn machine_owned_mmio_halfword_kind_for_register_offset(register_offset: u16) -> Option<MachineOwnedMmioHalfwordKind> {
+    if is_serial_mmio_register_offset(register_offset) {
+        Some(MachineOwnedMmioHalfwordKind::Serial)
+    } else if is_timer_mmio_register_offset(register_offset) {
+        Some(MachineOwnedMmioHalfwordKind::Timer)
+    } else {
+        None
+    }
+}
+
+fn is_serial_mmio_register_offset(register_offset: u16) -> bool {
     matches!(
         register_offset,
         GBA_IO_REGISTER_RCNT_OFFSET
@@ -148,6 +178,20 @@ fn is_serial_mmio_halfword(address: u32) -> bool {
             | GBA_IO_REGISTER_JOY_RECV_HI_OFFSET
             | GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET
             | GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET
+    )
+}
+
+fn is_timer_mmio_register_offset(register_offset: u16) -> bool {
+    matches!(
+        register_offset,
+        GBA_IO_REGISTER_TM0CNT_LO_OFFSET
+            | GBA_IO_REGISTER_TM0CNT_HI_OFFSET
+            | GBA_IO_REGISTER_TM1CNT_LO_OFFSET
+            | GBA_IO_REGISTER_TM1CNT_HI_OFFSET
+            | GBA_IO_REGISTER_TM2CNT_LO_OFFSET
+            | GBA_IO_REGISTER_TM2CNT_HI_OFFSET
+            | GBA_IO_REGISTER_TM3CNT_LO_OFFSET
+            | GBA_IO_REGISTER_TM3CNT_HI_OFFSET
     )
 }
 

@@ -1,3 +1,5 @@
+mod register_write_dispatch;
+
 use common_errors::DolrusError;
 use emulation_gba_interrupts::request_interrupt;
 use emulation_gba_io::GbaIoRegisterBank;
