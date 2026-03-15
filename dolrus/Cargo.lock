@@ -146,6 +146,7 @@ dependencies = [
 name = "emulation-gba-input"
 version = "0.1.0"
 dependencies = [
+ "common-errors",
  "emulation-common-bus",
  "emulation-gba-interrupts",
  "emulation-gba-io",

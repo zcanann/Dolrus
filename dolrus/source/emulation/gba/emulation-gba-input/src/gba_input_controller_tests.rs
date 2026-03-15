@@ -109,3 +109,19 @@ fn reevaluates_the_current_pressed_keys_when_key_control_changes() {
     assert!(keypad_interrupt_requested);
     assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Keypad.bit_mask());
 }
+
+#[test]
+fn key_control_mmio_writes_route_through_the_input_controller() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut input_controller = GbaInputController::new();
+
+    assert!(!input_controller.press_key(&mut register_bank, GbaKey::A));
+
+    let observed_key_control = input_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_KEYCNT_OFFSET, 0x7C01)
+        .unwrap();
+
+    assert_eq!(observed_key_control, 0x4001);
+    assert_eq!(register_bank.key_control(), 0x4001);
+    assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Keypad.bit_mask());
+}

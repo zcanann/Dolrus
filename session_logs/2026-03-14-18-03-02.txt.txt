@@ -1,0 +1,36 @@
+Session: 2026-03-14 18:03:02
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Route CPU-facing GBA `KEYCNT` MMIO writes through machine-owned input dispatch so raw ARM stores reevaluate keypad IRQ state through `emulation-gba-input` instead of bypassing it through the plain IO register bank.
+
+Why this task was chosen:
+- The recent sessions established the machine-owned ARM7TDMI MMIO seam for serial, timers, and DMA, and the next comparable controller-owned gap in repo state was keypad IRQ evaluation.
+- `GbaMachine::write_key_control()` still wrote `KEYCNT` straight through `GbaIoRegisterBank` and then manually refreshed keypad IRQ state, while raw CPU stores to `KEYCNT` still bypassed `GbaInputController` entirely.
+- That gap could let CPU-visible keypad control writes diverge from the controller-owned latch and IRQ reevaluation behavior already modeled in `emulation-gba-input`, which would block clean ARM7TDMI integration of input-driven IRQ behavior.
+- I kept the pre-existing uncommitted DMA MMIO routing work from the prior session and built on top of that state instead of discarding it.
+
+What was changed:
+- Added `emulation-gba-input/src/gba_input_controller/register_write_dispatch.rs` and wired it into `GbaInputController` as `write_mmio_halfword()`.
+- Added `GbaInputController::write_key_control()` so keypad control writes and keypad IRQ reevaluation share one controller-owned path.
+- Added the missing `common-errors` dependency to `emulation-gba-input` so input MMIO dispatch can return explicit ownership errors like the other controller-owned MMIO seams.
+- Extended `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs` so the machine-owned ARM7TDMI memory view also borrows `GbaInputController`.
+- Routed machine-owned MMIO writes touching `KEYCNT` through the input controller, so CPU byte, halfword, and word stores now reevaluate keypad IRQ state through `emulation-gba-input`.
+- Updated `emulation-gba-machine/src/gba_machine/keypad.rs` so the machine helper now reuses the controller-owned `write_key_control()` path instead of open-coding a raw IO-bank write followed by a manual refresh.
+
+Tests added or updated:
+- Added `gba_input_controller_tests::key_control_mmio_writes_route_through_the_input_controller`.
+- Added `gba_machine::tests::cpu_memory_view_routes_key_control_byte_writes_through_input_mmio_dispatch`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now routes helper-driven and raw ARM-driven `KEYCNT` writes through the same controller-owned keypad path, so keypad IRQ reevaluation no longer depends on the caller remembering to refresh state manually.
+- This extends the machine-owned GBA MMIO composition pattern through another controller-backed hardware seam without widening `emulation-gba-memory` past its placement guardrails.
+- I did not add an ADR. This was a local behavior-port within existing GBA input and machine boundaries.
+
+Next likely task:
+- Route CPU-facing GBA audio MMIO writes with controller-owned side effects through a machine-owned audio dispatch seam, starting with Direct Sound control and FIFO-related registers so raw ARM stores stop bypassing `emulation-gba-audio`.

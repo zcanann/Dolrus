@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+common-errors.workspace = true
 emulation-gba-interrupts.workspace = true
 emulation-gba-io.workspace = true
 

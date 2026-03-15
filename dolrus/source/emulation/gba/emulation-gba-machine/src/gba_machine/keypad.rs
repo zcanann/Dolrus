@@ -1,6 +1,5 @@
 use common_errors::DolrusError;
 use emulation_gba_input::GbaKey;
-use emulation_gba_io::GBA_IO_REGISTER_KEYCNT_OFFSET;
 
 use super::GbaMachine;
 
@@ -37,10 +36,7 @@ impl GbaMachine {
         key_control_value: u16,
     ) -> Result<u16, DolrusError> {
         let input_controller = &mut self.input_controller;
-        self.memory_map.with_io_register_bank_mut(|register_bank| {
-            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_KEYCNT_OFFSET), key_control_value)?;
-            input_controller.refresh_keypad_interrupt(register_bank);
-            Ok(register_bank.key_control())
-        })
+        self.memory_map
+            .with_io_register_bank_mut(|register_bank| input_controller.write_key_control(register_bank, key_control_value))
     }
 }

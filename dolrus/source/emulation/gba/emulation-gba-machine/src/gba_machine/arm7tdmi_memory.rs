@@ -1,21 +1,26 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
+use emulation_gba_input::GbaInputController;
 use emulation_gba_io::{
     GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET,
-    GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_SIODATA8_OFFSET,
-    GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
-    GBA_IO_REGISTER_TM1CNT_HI_OFFSET, GBA_IO_REGISTER_TM1CNT_LO_OFFSET, GBA_IO_REGISTER_TM2CNT_HI_OFFSET, GBA_IO_REGISTER_TM2CNT_LO_OFFSET,
-    GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_LO_OFFSET,
+    GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
+    GBA_IO_REGISTER_SIODATA8_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
+    GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_TM1CNT_HI_OFFSET, GBA_IO_REGISTER_TM1CNT_LO_OFFSET, GBA_IO_REGISTER_TM2CNT_HI_OFFSET,
+    GBA_IO_REGISTER_TM2CNT_LO_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_LO_OFFSET,
 };
 use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
-use super::GbaMachine;
+use super::{GbaMachine, dma_audio_binding::refresh_audio_dma_binding_for_channel};
 
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 
 struct GbaMachineArm7tdmiMemoryView<'machine> {
+    audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
+    dma_controller: &'machine mut GbaDmaController,
+    input_controller: &'machine mut GbaInputController,
     memory_map: &'machine mut GbaMemoryMap,
     serial_controller: &'machine mut GbaSerialController,
     timer_controller: &'machine mut GbaTimerController,
@@ -27,6 +32,9 @@ impl GbaMachine {
         callback: impl FnOnce(&mut dyn Arm7tdmiMemory) -> Result<ResultValue, DolrusError>,
     ) -> Result<ResultValue, DolrusError> {
         let mut memory_view = GbaMachineArm7tdmiMemoryView {
+            audio_dma_bindings: &mut self.audio_dma_bindings,
+            dma_controller: &mut self.dma_controller,
+            input_controller: &mut self.input_controller,
             memory_map: &mut self.memory_map,
             serial_controller: &mut self.serial_controller,
             timer_controller: &mut self.timer_controller,
@@ -110,6 +118,20 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         let register_offset = local_io_register_offset(aligned_address)?;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| match machine_owned_mmio_halfword_kind_for_register_offset(register_offset) {
+                Some(MachineOwnedMmioHalfwordKind::Dma) => {
+                    self.dma_controller
+                        .write_mmio_halfword(register_bank, register_offset, value)?;
+                    let dma_channel_id = dma_channel_id_for_register_offset(register_offset).ok_or_else(|| {
+                        DolrusError::new(format!(
+                            "GBA machine ARM7TDMI DMA MMIO register offset 0x{register_offset:04X} does not map to a DMA channel"
+                        ))
+                    })?;
+                    refresh_audio_dma_binding_for_channel(register_bank, self.audio_dma_bindings, dma_channel_id)
+                }
+                Some(MachineOwnedMmioHalfwordKind::Input) => self
+                    .input_controller
+                    .write_mmio_halfword(register_bank, register_offset, value)
+                    .map(|_| ()),
                 Some(MachineOwnedMmioHalfwordKind::Serial) => self
                     .serial_controller
                     .write_mmio_halfword(register_bank, register_offset, value)
@@ -142,6 +164,8 @@ fn local_io_register_offset(address: u32) -> Result<u16, DolrusError> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum MachineOwnedMmioHalfwordKind {
+    Dma,
+    Input,
     Serial,
     Timer,
 }
@@ -155,13 +179,43 @@ fn machine_owned_mmio_halfword_kind(address: u32) -> Option<MachineOwnedMmioHalf
 }
 
 fn machine_owned_mmio_halfword_kind_for_register_offset(register_offset: u16) -> Option<MachineOwnedMmioHalfwordKind> {
-    if is_serial_mmio_register_offset(register_offset) {
+    if is_dma_mmio_register_offset(register_offset) {
+        Some(MachineOwnedMmioHalfwordKind::Dma)
+    } else if is_input_mmio_register_offset(register_offset) {
+        Some(MachineOwnedMmioHalfwordKind::Input)
+    } else if is_serial_mmio_register_offset(register_offset) {
         Some(MachineOwnedMmioHalfwordKind::Serial)
     } else if is_timer_mmio_register_offset(register_offset) {
         Some(MachineOwnedMmioHalfwordKind::Timer)
     } else {
         None
     }
+}
+
+fn dma_channel_id_for_register_offset(register_offset: u16) -> Option<GbaDmaChannelId> {
+    GbaDmaChannelId::ALL.iter().copied().find(|channel_id| {
+        let (source_lower_register_offset, source_upper_register_offset) = channel_id.source_register_offsets();
+        let (destination_lower_register_offset, destination_upper_register_offset) = channel_id.destination_register_offsets();
+
+        matches!(
+            register_offset,
+            offset
+                if offset == source_lower_register_offset
+                    || offset == source_upper_register_offset
+                    || offset == destination_lower_register_offset
+                    || offset == destination_upper_register_offset
+                    || offset == channel_id.transfer_unit_count_register_offset()
+                    || offset == channel_id.control_register_offset()
+        )
+    })
+}
+
+fn is_dma_mmio_register_offset(register_offset: u16) -> bool {
+    dma_channel_id_for_register_offset(register_offset).is_some()
+}
+
+fn is_input_mmio_register_offset(register_offset: u16) -> bool {
+    register_offset == GBA_IO_REGISTER_KEYCNT_OFFSET
 }
 
 fn is_serial_mmio_register_offset(register_offset: u16) -> bool {

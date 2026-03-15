@@ -1,3 +1,5 @@
+mod register_write_dispatch;
+
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_interrupts::request_interrupt;

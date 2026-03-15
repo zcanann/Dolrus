@@ -1,18 +1,18 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
-use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
+use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_input::{GBA_KEY_MASK, GbaKey};
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
     GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET,
-    GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET,
-    GBA_IO_REGISTER_SIOMLT_SEND_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET,
-    GBA_IO_REGISTER_SIOMULTI3_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
+    GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET,
+    GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMLT_SEND_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET,
+    GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
 };
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_gba_timers::GbaTimerId;
 
-use super::GbaMachine;
+use super::{GbaMachine, dma_audio_binding::refresh_audio_dma_binding_for_channel};
 
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_PPU_HDRAW_CYCLE_COUNT: u32 = 1008;
@@ -86,6 +86,37 @@ fn machine_press_key_requests_keypad_irqs_when_selected_keys_match() {
     assert!(!machine.press_key(GbaKey::L).unwrap());
     assert!(machine.press_key(GbaKey::B).unwrap());
 
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Keypad.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_routes_key_control_byte_writes_through_input_mmio_dispatch() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    assert!(!machine.press_key(GbaKey::A).unwrap());
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_KEYCNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                u32::from(GbaKey::A.bit_mask()),
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_KEYCNT_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x7C,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_KEYCNT_OFFSET), 0x4001);
     machine
         .memory_map
         .with_io_register_bank(|register_bank| {
@@ -399,6 +430,111 @@ fn cpu_memory_view_routes_timer_reload_and_control_writes_through_timer_mmio_dis
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_routes_dma_register_writes_through_dma_mmio_dispatch() {
+    let mut machine = GbaMachine::new().unwrap();
+    let dma_channel_id = GbaDmaChannelId::Dma0;
+    let (source_lower_register_offset, _) = dma_channel_id.source_register_offsets();
+    let (destination_lower_register_offset, _) = dma_channel_id.destination_register_offsets();
+    write_halfword(&mut machine, 0x0200_0200, 0x1122);
+    write_halfword(&mut machine, 0x0200_0202, 0x3344);
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(source_lower_register_offset),
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0200_0200,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(destination_lower_register_offset),
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0300_0200,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(dma_channel_id.transfer_unit_count_register_offset()),
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x8000_0002,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(machine.dma_controller.pending_channel(), Some(dma_channel_id));
+
+    let first_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let second_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+
+    assert_eq!(first_outcome.channel_id(), dma_channel_id);
+    assert_eq!(second_outcome.remaining_transfer_unit_count(), 0);
+    assert!(second_outcome.completed_channel_transfer());
+    assert_eq!(read_halfword(&machine, 0x0300_0200), 0x1122);
+    assert_eq!(read_halfword(&machine, 0x0300_0202), 0x3344);
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn cpu_memory_view_routes_special_dma_register_writes_through_machine_audio_bindings() {
+    let mut machine = GbaMachine::new().unwrap();
+    let dma_channel_id = GbaDmaChannelId::Dma1;
+    let (source_lower_register_offset, _) = dma_channel_id.source_register_offsets();
+    let (destination_lower_register_offset, _) = dma_channel_id.destination_register_offsets();
+    write_word(&mut machine, 0x0200_0180, 0x1122_3344);
+    write_word(&mut machine, 0x0200_0184, 0x5566_7788);
+    write_word(&mut machine, 0x0200_0188, 0x99AA_BBCC);
+    write_word(&mut machine, 0x0200_018C, 0xDDEE_FF00);
+
+    machine
+        .timer_controller
+        .write_reload(GbaTimerId::Timer0, 0xFFFF);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .audio_controller
+                .write_enable_control(register_bank, 0x0080)?;
+            machine
+                .audio_controller
+                .write_fifo_word(register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0403_0201)?;
+            machine
+                .timer_controller
+                .write_control(register_bank, GbaTimerId::Timer0, 0x0080)
+        })
+        .unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(source_lower_register_offset),
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0200_0180,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(destination_lower_register_offset),
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0400_00A0,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(dma_channel_id.transfer_unit_count_register_offset()),
+                Arm7tdmiMemoryAccessWidth::Word,
+                0xB640_0001,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()], Some(dma_channel_id));
+
+    let refill_request_outcome = machine.step(1).unwrap();
+
+    assert!(
+        refill_request_outcome
+            .audio_step_outcome()
+            .any_dma_refill_requested()
+    );
+    assert_eq!(refill_request_outcome.special_dma_activation_count(), 1);
+    assert_eq!(refill_request_outcome.serviced_dma_transfer_count(), 4);
+    assert_no_pending_dma(&machine);
 }
 
 #[test]
@@ -1135,47 +1271,11 @@ fn configure_dma_registers(
             dma_controller.write_control(register_bank, channel_id, control_value)
         })
         .unwrap();
-    refresh_audio_dma_binding(machine, channel_id, destination_address, control_value);
-}
-
-fn refresh_audio_dma_binding(
-    machine: &mut GbaMachine,
-    channel_id: GbaDmaChannelId,
-    destination_address: u32,
-    control_value: u16,
-) {
-    for binding in &mut machine.audio_dma_bindings {
-        if *binding == Some(channel_id) {
-            *binding = None;
-        }
-    }
-
-    if !matches!(channel_id, GbaDmaChannelId::Dma1 | GbaDmaChannelId::Dma2) {
-        return;
-    }
-
-    let control = GbaDmaControl::new(control_value).masked_for_channel(channel_id);
-    if !control.enabled() || control.timing() != GbaDmaTransferTiming::Special {
-        return;
-    }
-
-    let Some(audio_channel_id) = audio_fifo_channel_id(destination_address) else {
-        return;
-    };
-
-    machine.audio_dma_bindings[audio_channel_id.index()] = Some(channel_id);
-}
-
-fn audio_fifo_channel_id(destination_address: u32) -> Option<GbaAudioDirectSoundChannelId> {
-    GbaAudioDirectSoundChannelId::ALL
-        .iter()
-        .copied()
-        .find(|channel_id| fifo_destination_address(*channel_id) == destination_address)
-}
-
-fn fifo_destination_address(channel_id: GbaAudioDirectSoundChannelId) -> u32 {
-    let (fifo_lower_register_offset, _) = channel_id.fifo_register_offsets();
-    GBA_IO_START_ADDRESS + u32::from(fifo_lower_register_offset)
+    let audio_dma_bindings = &mut machine.audio_dma_bindings;
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| refresh_audio_dma_binding_for_channel(register_bank, audio_dma_bindings, channel_id))
+        .unwrap();
 }
 
 fn read_halfword(

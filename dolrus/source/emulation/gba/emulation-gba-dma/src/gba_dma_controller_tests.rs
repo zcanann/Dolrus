@@ -48,6 +48,56 @@ fn expands_zero_transfer_counts_to_channel_defaults() {
 }
 
 #[test]
+fn dma_mmio_halfword_writes_route_addresses_count_and_control_through_the_dma_controller() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let channel_id = GbaDmaChannelId::Dma0;
+    let (source_lower_register_offset, source_upper_register_offset) = channel_id.source_register_offsets();
+    let (destination_lower_register_offset, destination_upper_register_offset) = channel_id.destination_register_offsets();
+
+    controller
+        .write_mmio_halfword(&mut register_bank, source_lower_register_offset, 0xFFFF)
+        .unwrap();
+    controller
+        .write_mmio_halfword(&mut register_bank, source_upper_register_offset, 0x08FF)
+        .unwrap();
+    controller
+        .write_mmio_halfword(&mut register_bank, destination_lower_register_offset, 0xFFFF)
+        .unwrap();
+    controller
+        .write_mmio_halfword(&mut register_bank, destination_upper_register_offset, 0x0FFF)
+        .unwrap();
+    controller
+        .write_mmio_halfword(&mut register_bank, channel_id.transfer_unit_count_register_offset(), 2)
+        .unwrap();
+    controller
+        .write_mmio_halfword(&mut register_bank, channel_id.control_register_offset(), 0x8000)
+        .unwrap();
+
+    assert_eq!(
+        read_word(&register_bank, source_lower_register_offset, source_upper_register_offset),
+        0x00FF_FFFE
+    );
+    assert_eq!(
+        read_word(&register_bank, destination_lower_register_offset, destination_upper_register_offset,),
+        0x07FF_FFFE
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(channel_id.transfer_unit_count_register_offset()))
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(channel_id.control_register_offset()))
+            .unwrap(),
+        0x8000
+    );
+    assert_eq!(controller.pending_channel(), Some(channel_id));
+}
+
+#[test]
 fn immediate_dma_copies_halfwords_and_disables_on_completion() {
     let mut controller = GbaDmaController::new();
     let mut register_bank = GbaIoRegisterBank::new();

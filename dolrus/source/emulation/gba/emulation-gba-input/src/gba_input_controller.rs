@@ -1,3 +1,5 @@
+mod register_write_dispatch;
+
 use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
 use emulation_gba_io::GbaIoRegisterBank;
 
@@ -95,6 +97,16 @@ impl GbaInputController {
 
         self.keypad_interrupt_latch = GBA_KEYPAD_INTERRUPT_LATCH_EMPTY;
         false
+    }
+
+    pub fn write_key_control(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        key_control_value: u16,
+    ) -> Result<u16, common_errors::DolrusError> {
+        register_bank.write_halfword(u32::from(emulation_gba_io::GBA_IO_REGISTER_KEYCNT_OFFSET), key_control_value)?;
+        self.refresh_keypad_interrupt(register_bank);
+        Ok(register_bank.key_control())
     }
 
     fn synchronize_key_control_tracking(

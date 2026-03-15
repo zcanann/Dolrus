@@ -1,0 +1,41 @@
+Session: 2026-03-14 17:56:56
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Port CPU-facing GBA DMA MMIO writes through machine-owned DMA dispatch so raw ARM stores to `DMAxSAD`, `DMAxDAD`, `DMAxCNT_LO`, and `DMAxCNT_HI` update `emulation-gba-dma` state and machine-owned audio FIFO DMA bindings instead of bypassing them through the plain IO register bank.
+
+Why this task was chosen:
+- The last two sessions established the machine-owned ARM7TDMI MMIO seam for serial and timers, but DMA register writes still had the same architectural gap underneath raw CPU memory stores.
+- Repo state still let CPU-visible DMA register writes go straight to `GbaIoRegisterBank`, which meant immediate DMA enable latching, masked source/destination address updates, transfer count shadow state, and audio FIFO special-DMA binding all depended on helper-only setup instead of the ARM memory path.
+- That gap directly blocked future ARM7TDMI integration because CPU-programmed DMA could diverge from the controller-owned path already used by machine stepping and DMA service logic.
+
+What was changed:
+- Added `emulation-gba-dma/src/gba_dma_controller/register_write_dispatch.rs` and wired it into `GbaDmaController` as `write_mmio_halfword()`.
+- Ported DMA MMIO ownership into that method:
+  - `DMAxSAD_LO/HI` and `DMAxDAD_LO/HI` halfword writes now compose the visible 32-bit register value and reuse the controller-owned address write path.
+  - `DMAxCNT_LO` writes now reuse the controller-owned transfer-count path.
+  - `DMAxCNT_HI` writes now reuse the controller-owned enable/latch path.
+  - Invalid DMA MMIO offsets now return an explicit controller-ownership error.
+- Added `emulation-gba-machine/src/gba_machine/dma_audio_binding.rs` so the machine remains the owner of cross-device composition for FIFO-bound special DMA channels.
+- Extended `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs` so the machine-owned ARM7TDMI memory view also borrows `GbaDmaController` and `audio_dma_bindings`.
+- Generalized the machine-owned MMIO routing logic there so CPU byte, halfword, and word stores touching DMA halfwords are dispatched through the DMA controller and then refresh machine-owned audio FIFO bindings.
+- Reused the new machine-local audio binding helper from `gba_machine` tests so helper-based DMA setup and CPU-routed DMA setup now share the same binding logic instead of duplicating it in tests.
+
+Tests added or updated:
+- Added `gba_dma_controller_tests::dma_mmio_halfword_writes_route_addresses_count_and_control_through_the_dma_controller`.
+- Added `gba_machine::tests::cpu_memory_view_routes_dma_register_writes_through_dma_mmio_dispatch`.
+- Added `gba_machine::tests::cpu_memory_view_routes_special_dma_register_writes_through_machine_audio_bindings`.
+- Updated the existing machine DMA test helper to use the shared machine-local FIFO binding refresh helper instead of duplicated test-only logic.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now routes raw CPU DMA programming through the same controller-owned state that machine stepping and DMA service already depend on, closing another major gap under ARM7TDMI integration.
+- The machine-owned MMIO seam now covers serial, timers, and DMA without widening `emulation-gba-memory` past its placement guardrails.
+- I did not add an ADR. This was a local cleanup and behavior-port inside existing GBA DMA and machine boundaries.
+
+Next likely task:
+- Route CPU-facing `KEYCNT` MMIO writes through a machine-owned keypad/input dispatch seam so raw ARM stores reevaluate keypad IRQ state through `emulation-gba-input` instead of only mutating the plain IO register bank.
