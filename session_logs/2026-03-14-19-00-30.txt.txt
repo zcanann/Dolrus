@@ -1,0 +1,53 @@
+Session: 2026-03-14 19:00:30
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Establish a typed `BGxCNT`/background-control seam and route `BG0CNT` through `BG3CNT` MMIO ownership through the PPU controller so later renderer-facing GBA background work has stable register boundaries instead of raw halfword access.
+
+Why this task was chosen:
+- The two most recent session logs had already finished the video-memory substrate and the first display-control seam (`DISPCNT`), leaving background control as the next concrete display-register gap inside `emulation-gba-ppu`.
+- Repo state showed that `DISPCNT` and `DISPSTAT` were already routed through the PPU seam, but `BG0CNT` through `BG3CNT` did not even have register offsets yet, which would have forced the next PPU task to keep inventing raw register plumbing.
+- Local mGBA `video.c`, `io.c`, and `video.h` confirmed that background control is the next stable seam the renderer path relies on: `DISPCNT` mode/enable bits are interpreted together with `BGxCNT`, and `BG0CNT`/`BG1CNT` mask bit 13 while `BG2CNT`/`BG3CNT` preserve it.
+- This stayed inside the GBA IO, PPU, and machine MMIO boundaries defined by the dependency rules, without inventing rendering architecture above emulation.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-io/src/gba_background_control.rs`.
+- Introduced:
+  - `GbaBackgroundId` for the four GBA background control registers,
+  - `GbaBackgroundControl`, a typed wrapper over `BGxCNT`,
+  - helpers for priority, character base block/byte offset, stereo-mode bits, mosaic, 256-color tiles, screen base block/byte offset, wraparound, and screen size.
+- Added the missing `BG0CNT` through `BG3CNT` register offsets in `emulation-gba-io`.
+- Extended `GbaIoRegisterBank` with typed `background_control()` and `background_control_register()` accessors.
+- Updated GBA IO write rules so:
+  - `BG0CNT` and `BG1CNT` are masked to `0xDFFF`,
+  - `BG2CNT` and `BG3CNT` preserve the full `0xFFFF` visible value.
+- Extended `GbaDisplayControl` with a generic `background_enabled(GbaBackgroundId)` helper so later mode-aware layer interpretation can stop open-coding background selection logic.
+- Updated `emulation-gba-ppu` so the controller now:
+  - reads typed background control registers,
+  - writes `BG0CNT` through `BG3CNT` through dedicated PPU methods,
+  - accepts those registers in its MMIO halfword dispatch alongside `DISPCNT` and `DISPSTAT`.
+- Updated the machine ARM7TDMI MMIO routing so `BG0CNT` through `BG3CNT` are treated as PPU-owned registers.
+
+Tests added or updated:
+- Added `gba_background_control::tests::maps_background_control_register_offsets_and_masks`.
+- Added `gba_background_control::tests::decodes_background_control_fields_needed_by_future_ppu_work`.
+- Updated `gba_display_control::tests::decodes_display_control_flags_needed_by_memory_and_ppu_work` to exercise the new generic background helper.
+- Added `gba_io_register_bank_tests::masks_background_control_register_bits_by_background`.
+- Added `gba_ppu_controller_tests::bg0cnt_mmio_writes_route_through_the_ppu_controller_and_apply_text_background_masks`.
+- Added `gba_ppu_controller_tests::bg2cnt_mmio_writes_route_through_the_ppu_controller_and_preserve_affine_wraparound_bit`.
+- Expanded `gba_machine::arm7tdmi_memory::tests` so the PPU MMIO recognizer covers the new background control registers.
+- Added `gba_machine::tests::cpu_memory_view_exposes_typed_bg0cnt_fields_after_split_byte_writes`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a typed, reusable `BGxCNT` seam shared by IO, PPU, and machine MMIO routing instead of leaving background control as raw untyped halfwords.
+- Background-control masking now matches the relevant mGBA-visible behavior for text versus affine background control registers.
+- The next PPU task can build on stable background register ownership and typed fields instead of first having to add register constants, masks, and routing.
+- I did not add an ADR. This was a local GBA PPU register-boundary improvement inside existing crate responsibilities.
+
+Next likely task:
+- Continue in `emulation-gba-ppu` by porting the next renderer-facing background seam that depends on `DISPCNT` plus `BGxCNT`, likely mode-aware background activation/availability or the adjacent BG position/affine reference registers needed for scanline work.

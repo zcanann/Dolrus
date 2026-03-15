@@ -2,7 +2,9 @@ mod register_write_dispatch;
 
 use common_errors::DolrusError;
 use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
-use emulation_gba_io::{GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GbaDisplayControl, GbaIoRegisterBank};
+use emulation_gba_io::{
+    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GbaBackgroundControl, GbaBackgroundId, GbaDisplayControl, GbaIoRegisterBank,
+};
 
 use crate::{GbaPpuDisplayStatus, GbaPpuStepOutcome};
 
@@ -46,6 +48,14 @@ impl Default for GbaPpuController {
 }
 
 impl GbaPpuController {
+    pub fn read_background_control(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        background_id: GbaBackgroundId,
+    ) -> Result<GbaBackgroundControl, DolrusError> {
+        Ok(register_bank.background_control_register(background_id))
+    }
+
     pub fn read_display_control(
         &self,
         register_bank: &GbaIoRegisterBank,
@@ -104,6 +114,16 @@ impl GbaPpuController {
     ) -> Result<GbaDisplayControl, DolrusError> {
         register_bank.write_halfword(u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET), display_control_value)?;
         self.read_display_control(register_bank)
+    }
+
+    pub fn write_background_control(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        background_id: GbaBackgroundId,
+        background_control_value: u16,
+    ) -> Result<GbaBackgroundControl, DolrusError> {
+        register_bank.write_halfword(u32::from(background_id.control_register_offset()), background_control_value)?;
+        self.read_background_control(register_bank, background_id)
     }
 
     pub fn write_display_status(

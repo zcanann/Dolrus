@@ -11,7 +11,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
     GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_TM1CNT_HI_OFFSET,
     GBA_IO_REGISTER_TM1CNT_LO_OFFSET, GBA_IO_REGISTER_TM2CNT_HI_OFFSET, GBA_IO_REGISTER_TM2CNT_LO_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET,
-    GBA_IO_REGISTER_TM3CNT_LO_OFFSET,
+    GBA_IO_REGISTER_TM3CNT_LO_OFFSET, GbaBackgroundId,
 };
 use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_ppu::GbaPpuController;
@@ -283,18 +283,21 @@ fn is_input_mmio_register_offset(register_offset: u16) -> bool {
 
 fn is_ppu_mmio_register_offset(register_offset: u16) -> bool {
     matches!(register_offset, GBA_IO_REGISTER_DISPCNT_OFFSET | GBA_IO_REGISTER_DISPSTAT_OFFSET)
+        || GbaBackgroundId::from_control_register_offset(register_offset).is_some()
 }
 
 #[cfg(test)]
 mod tests {
-    use emulation_gba_io::{GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET};
+    use emulation_gba_io::{GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG3CNT_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET};
 
     use super::is_ppu_mmio_register_offset;
 
     #[test]
-    fn recognizes_both_ppu_owned_display_register_offsets() {
+    fn recognizes_all_ppu_owned_display_register_offsets() {
         assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_DISPCNT_OFFSET));
         assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_DISPSTAT_OFFSET));
+        assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_BG0CNT_OFFSET));
+        assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_BG3CNT_OFFSET));
     }
 }
 

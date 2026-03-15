@@ -1,5 +1,8 @@
 use emulation_gba_interrupts::GbaInterruptKind;
-use emulation_gba_io::{GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GbaIoRegisterBank};
+use emulation_gba_io::{
+    GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG2CNT_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IF_OFFSET,
+    GbaBackgroundId, GbaIoRegisterBank,
+};
 
 use crate::{GbaPpuController, GbaPpuDisplayStatus};
 
@@ -138,4 +141,45 @@ fn dispcnt_mmio_writes_route_through_the_ppu_controller() {
     assert!(display_control.forced_blank());
     assert!(display_control.background_2_enabled());
     assert!(display_control.object_window_enabled());
+}
+
+#[test]
+fn bg0cnt_mmio_writes_route_through_the_ppu_controller_and_apply_text_background_masks() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let background_control_value = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_BG0CNT_OFFSET, 0xFFFF)
+        .unwrap();
+    let background_control = ppu_controller
+        .read_background_control(&register_bank, GbaBackgroundId::Background0)
+        .unwrap();
+
+    assert_eq!(background_control_value, 0xDFFF);
+    assert_eq!(register_bank.background_control(GbaBackgroundId::Background0), 0xDFFF);
+    assert_eq!(background_control.priority(), 3);
+    assert_eq!(background_control.character_base_byte_offset(), 0xC000);
+    assert_eq!(background_control.screen_base_byte_offset(), 0xF800);
+    assert!(!background_control.wraparound_enabled());
+    assert_eq!(background_control.screen_size(), 3);
+}
+
+#[test]
+fn bg2cnt_mmio_writes_route_through_the_ppu_controller_and_preserve_affine_wraparound_bit() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let background_control_value = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_BG2CNT_OFFSET, 0xFFFF)
+        .unwrap();
+    let background_control = ppu_controller
+        .read_background_control(&register_bank, GbaBackgroundId::Background2)
+        .unwrap();
+
+    assert_eq!(background_control_value, 0xFFFF);
+    assert_eq!(register_bank.background_control(GbaBackgroundId::Background2), 0xFFFF);
+    assert_eq!(background_control.priority(), 3);
+    assert!(background_control.uses_256_color_tiles());
+    assert!(background_control.wraparound_enabled());
+    assert_eq!(background_control.screen_size(), 3);
 }

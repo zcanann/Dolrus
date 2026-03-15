@@ -1,3 +1,5 @@
+use crate::GbaBackgroundId;
+
 const GBA_DISPLAY_CONTROL_MODE_MASK: u16 = 0x0007;
 const GBA_DISPLAY_CONTROL_CGB_MODE_MASK: u16 = 0x0008;
 const GBA_DISPLAY_CONTROL_FRAME_SELECT_MASK: u16 = 0x0010;
@@ -68,6 +70,18 @@ impl GbaDisplayControl {
         (self.raw_value & GBA_DISPLAY_CONTROL_BACKGROUND_3_ENABLE_MASK) != 0
     }
 
+    pub const fn background_enabled(
+        self,
+        background_id: GbaBackgroundId,
+    ) -> bool {
+        match background_id {
+            GbaBackgroundId::Background0 => self.background_0_enabled(),
+            GbaBackgroundId::Background1 => self.background_1_enabled(),
+            GbaBackgroundId::Background2 => self.background_2_enabled(),
+            GbaBackgroundId::Background3 => self.background_3_enabled(),
+        }
+    }
+
     pub const fn objects_enabled(self) -> bool {
         (self.raw_value & GBA_DISPLAY_CONTROL_OBJECT_ENABLE_MASK) != 0
     }
@@ -97,6 +111,8 @@ impl From<u16> for GbaDisplayControl {
 
 #[cfg(test)]
 mod tests {
+    use crate::GbaBackgroundId;
+
     use super::GbaDisplayControl;
 
     #[test]
@@ -114,6 +130,10 @@ mod tests {
         assert!(!display_control.background_1_enabled());
         assert!(display_control.background_2_enabled());
         assert!(!display_control.background_3_enabled());
+        assert!(display_control.background_enabled(GbaBackgroundId::Background0));
+        assert!(!display_control.background_enabled(GbaBackgroundId::Background1));
+        assert!(display_control.background_enabled(GbaBackgroundId::Background2));
+        assert!(!display_control.background_enabled(GbaBackgroundId::Background3));
         assert!(display_control.objects_enabled());
         assert!(!display_control.window_0_enabled());
         assert!(display_control.window_1_enabled());

@@ -1,4 +1,3 @@
-use crate::GbaDisplayControl;
 use crate::gba_io_register_bank_write_rules::{
     GBA_IO_DISPSTAT_MASK, GBA_IO_INTERRUPT_MASK, GBA_IO_KEYINPUT_MASK, GBA_IO_POSTFLG_MASK, GBA_IO_RCNT_MASK, GBA_IO_SERIAL_CONTROL_MASK, GBA_IO_VCOUNT_MASK,
 };
@@ -7,6 +6,7 @@ use crate::{
     GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
     GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GBA_IO_REGISTER_WINDOW_BYTE_COUNT,
 };
+use crate::{GbaBackgroundControl, GbaBackgroundId, GbaDisplayControl};
 
 const GBA_IO_SKIP_BIOS_VCOUNT_VALUE: u16 = 0x007E;
 
@@ -33,6 +33,20 @@ impl GbaIoRegisterBank {
 
     pub fn display_control(&self) -> u16 {
         self.read_halfword_unchecked(GBA_IO_REGISTER_DISPCNT_OFFSET)
+    }
+
+    pub fn background_control(
+        &self,
+        background_id: GbaBackgroundId,
+    ) -> u16 {
+        self.read_halfword_unchecked(background_id.control_register_offset())
+    }
+
+    pub fn background_control_register(
+        &self,
+        background_id: GbaBackgroundId,
+    ) -> GbaBackgroundControl {
+        GbaBackgroundControl::new(self.background_control(background_id))
     }
 
     pub fn display_control_register(&self) -> GbaDisplayControl {
