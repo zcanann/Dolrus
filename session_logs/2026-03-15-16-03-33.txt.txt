@@ -1,0 +1,37 @@
+Session: 2026-03-15 16:03:33
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state and the active GBA machine timing seam.
+- Validate ROM-origin non-block ARM program-counter loads in `emulation-gba-machine`, focusing on proving Game Pak prefetch overlap helps the current `LDR pc, [r0]` fetch but is discarded by the control-transfer refill.
+
+Why this task was chosen:
+- The two most recent session logs stayed in the same active seam: ARM7TDMI timing inside `emulation-gba-machine`.
+- The latest execution log explicitly called out non-block program-counter load control transfers from ROM, especially single-data-transfer `LDR ..., pc`, as the next likely validation gap after the block-transfer regressions.
+- This work stays inside the current GBA machine layer, matches `docs/architecture/dependency-rules.md`, and tightens a timing seam that later machine-step validation depends on.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the session scoped to `emulation-gba-machine` execution tests and did not introduce new architecture seams or ADRs.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Added `arm_game_pak_prefetch_does_not_carry_across_single_data_transfer_program_counter_control_transfer`.
+  - Added `build_arm_game_pak_load_program_counter_prefetch_test_machine`.
+  - The new regression covers a ROM-origin ARM `LDR pc, [r0]` that reads the target address from IWRAM with `WAITCNT` prefetch enabled.
+  - The regression proves the current instruction still benefits from one cycle of prefetch overlap (`22` cycles baseline vs `21` cycles with prefetch), while the buffered future Game Pak prefetch state is flushed by the control-transfer refill so the target ARM instruction keeps its normal sequential ROM fetch cost (`6` cycles in both cases).
+- No production timing logic changed in this session.
+  - The new regression confirmed the current machine path already handles this control-transfer flush case correctly.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_prefetch_does_not_carry_across_single_data_transfer_program_counter_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was regression-focused. It did not change machine timing behavior, only tightened coverage around the existing Game Pak prefetch and control-transfer interaction.
+- No ADR was needed. The work stayed inside `emulation-gba-machine` and respected `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue in the same seam by checking the remaining non-block ARM program-counter load family under ROM-origin prefetch overlap, especially halfword/signed transfer variants if they can be exercised cleanly in the current machine harness without inventing new BIOS-loading architecture.

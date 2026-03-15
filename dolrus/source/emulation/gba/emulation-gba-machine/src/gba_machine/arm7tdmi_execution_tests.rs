@@ -499,6 +499,63 @@ fn thumb_game_pak_pop_program_counter_load_refills_the_thumb_pipeline_using_wait
 }
 
 #[test]
+fn arm_game_pak_prefetch_does_not_carry_across_single_data_transfer_program_counter_control_transfer() {
+    let mut baseline_machine = build_arm_game_pak_load_program_counter_prefetch_test_machine(0x0404);
+    let baseline_load_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(baseline_load_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(baseline_load_step.instruction_address(), 0x0800_0000);
+    assert_eq!(baseline_load_step.opcode_bits(), 0xE590_F000);
+    assert_eq!(baseline_load_step.cycle_count(), 22);
+    assert_eq!(
+        baseline_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_0028
+    );
+    let baseline_target_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
+    assert_eq!(baseline_target_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(baseline_target_step.instruction_address(), 0x0800_0020);
+    assert_eq!(baseline_target_step.opcode_bits(), 0xE3A0_3003);
+    assert_eq!(baseline_target_step.cycle_count(), 6);
+    assert_eq!(
+        baseline_machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        3
+    );
+
+    let mut prefetched_machine = build_arm_game_pak_load_program_counter_prefetch_test_machine(0x4404);
+    let prefetched_load_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(prefetched_load_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_load_step.instruction_address(), 0x0800_0000);
+    assert_eq!(prefetched_load_step.opcode_bits(), 0xE590_F000);
+    assert_eq!(prefetched_load_step.cycle_count(), 21);
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_0028
+    );
+    let prefetched_target_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    assert_eq!(prefetched_target_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_target_step.instruction_address(), 0x0800_0020);
+    assert_eq!(prefetched_target_step.opcode_bits(), 0xE3A0_3003);
+    assert_eq!(prefetched_target_step.cycle_count(), 6);
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        3
+    );
+}
+
+#[test]
 fn arm_game_pak_prefetch_does_not_carry_across_load_multiple_program_counter_control_transfer() {
     let mut baseline_machine = build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine(0x0404);
     let baseline_block_transfer_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
@@ -930,6 +987,33 @@ fn build_arm_game_pak_literal_load_test_machine(waitcnt: u16) -> GbaMachine {
         .unwrap();
     machine
         .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8))
+        .unwrap();
+
+    machine
+}
+
+fn build_arm_game_pak_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0800_0000;
+    let data_address = 0x0300_0100;
+    let target_instruction_address: u32 = 0x0800_0020;
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xE590_F000u32.to_le_bytes());
+    rom_bytes[0x0020..0x0024].copy_from_slice(&0xE3A0_3003u32.to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_word(&mut machine, data_address, target_instruction_address);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), waitcnt)?;
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, data_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
         .unwrap();
 
     machine
