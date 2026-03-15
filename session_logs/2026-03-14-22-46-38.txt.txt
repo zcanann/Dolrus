@@ -1,0 +1,49 @@
+Session: 2026-03-14 22:46:38
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add the first GBA PPU object/sprite pixel-resolution seam so `emulation-gba-ppu` can answer which frontmost renderable object pixel is visible at a given screen pixel on the current scanline.
+
+Why this task was chosen:
+- The two most recent sessions had already closed out explicit final scanline output seams for every background-only display mode in `emulation-gba-ppu`.
+- The current scanline planning chain already carried object visibility and object color-effect eligibility through window, visibility, layer, compositing, and color-effect plans, but the crate still had no OAM decode or object pixel fetch surface.
+- Adding the first object pixel seam was the next smallest enabling task for future object-aware final composition, and it fit the documented architecture cleanly inside `emulation-gba-ppu` plus the existing `emulation-gba-memory` PPU-facing memory helpers.
+
+Repo-state decision:
+- The workspace was clean at the start of the run, so I continued directly in `dolrus/source/emulation/gba/emulation-gba-ppu` and `dolrus/source/emulation/gba/emulation-gba-memory`.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Added explicit `read_object_attribute_halfword(...)` and `write_object_attribute_halfword(...)` helpers so PPU code can access OAM without hard-coding raw bus addressing.
+  - Added memory-map tests covering the new OAM helpers and their bounds checks.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_object_pixel.rs`.
+  - Added `GbaPpuObjectMode` and `GbaPpuObjectPixel`.
+  - Added the first frontmost object-pixel resolver on `GbaPpuScanlinePreparation`, including OAM attribute decode, object size lookup, non-transformed sprite visibility checks, one-dimensional and two-dimensional tile mapping, 16-color and 256-color object palette resolution, object mosaic handling, window-based object visibility gating, and brighten/darken variant palette handling.
+  - The seam intentionally skips transformed/affine objects and OBJ-window/stereo-only object modes for now, so it stays a coherent first renderable-object unit instead of inventing unfinished composition behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/scanline_queries.rs`.
+  - Exposed `GbaPpuController::resolve_object_pixel(...)`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+  - Declared/exported the new object pixel seam and its tests.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_object_pixel_tests.rs`.
+
+Tests added or updated:
+- Added `gba_memory_map::tests::exposes_explicit_object_attribute_halfword_helpers`.
+- Added `gba_memory_map::tests::rejects_out_of_range_object_attribute_halfword_reads`.
+- Added `gba_ppu_object_pixel_tests::resolves_frontmost_object_pixels_by_priority_then_oam_index`.
+- Added `gba_ppu_object_pixel_tests::object_pixels_use_two_dimensional_256_color_tiles_and_variant_color`.
+- Added `gba_ppu_object_pixel_tests::object_pixels_use_mosaic_anchors_and_current_scanline_state`.
+- Added `gba_ppu_object_pixel_tests::object_pixels_respect_window_object_visibility`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-ppu` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` can now answer “which renderable object pixel is frontmost here right now?” using current scanline state, OAM, VRAM, palette RAM, window visibility, and object mosaic rules.
+- The workspace now has an explicit OAM access seam in `emulation-gba-memory`, matching the existing VRAM and palette helpers used by the PPU.
+- Future object-aware final composition work can build on a Rust-native object pixel API instead of starting by decoding raw OAM and tile memory inside later scanline output code.
+
+Next likely task:
+- Thread the new object pixel seam into one of the existing final scanline output paths, or add the next missing object seams for transformed sprites and OBJ-window masking so object-aware composition has the remaining hardware inputs it needs.

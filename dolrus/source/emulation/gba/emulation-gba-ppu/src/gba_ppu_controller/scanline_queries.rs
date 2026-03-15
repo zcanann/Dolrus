@@ -5,8 +5,8 @@ use emulation_gba_memory::GbaMemoryMap;
 use super::GbaPpuController;
 use crate::{
     GbaPpuAffineBackgroundPixel, GbaPpuAffineScanlineOutput, GbaPpuBitmapBackgroundPixel, GbaPpuBitmapScanlineOutput, GbaPpuMode0ScanlineOutput,
-    GbaPpuMode1ScanlineOutput, GbaPpuScanlineBackdropPlan, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan,
-    GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineWindowLayout, GbaPpuTextBackgroundPixel,
+    GbaPpuMode1ScanlineOutput, GbaPpuObjectPixel, GbaPpuScanlineBackdropPlan, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingPlan,
+    GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineWindowLayout, GbaPpuTextBackgroundPixel,
 };
 
 impl GbaPpuController {
@@ -100,6 +100,17 @@ impl GbaPpuController {
         memory_map.with_io_register_bank(|register_bank| {
             self.prepare_scanline(register_bank)?
                 .resolve_text_background_pixel(memory_map, background_id, pixel)
+        })
+    }
+
+    pub fn resolve_object_pixel(
+        &self,
+        memory_map: &GbaMemoryMap,
+        pixel: u16,
+    ) -> Result<Option<GbaPpuObjectPixel>, DolrusError> {
+        memory_map.with_io_register_bank(|register_bank| {
+            self.prepare_scanline(register_bank)?
+                .resolve_object_pixel(memory_map, pixel)
         })
     }
 

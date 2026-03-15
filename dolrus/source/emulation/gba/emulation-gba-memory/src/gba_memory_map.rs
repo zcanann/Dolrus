@@ -258,6 +258,27 @@ impl GbaMemoryMap {
         self.store_halfword_aligned(video_ram_address(aligned_byte_offset)?, value)
     }
 
+    pub fn read_object_attribute_halfword(
+        &self,
+        byte_offset: u32,
+    ) -> Result<u16, DolrusError> {
+        let aligned_byte_offset = byte_offset & !1;
+        let object_attribute_address = object_attribute_address(aligned_byte_offset)?;
+        let lower_byte = self.read_u8(object_attribute_address)?;
+        let upper_byte = self.read_u8(offset_address(object_attribute_address, 1)?)?;
+
+        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+    }
+
+    pub fn write_object_attribute_halfword(
+        &mut self,
+        byte_offset: u32,
+        value: u16,
+    ) -> Result<(), DolrusError> {
+        let aligned_byte_offset = byte_offset & !1;
+        self.store_halfword_aligned(object_attribute_address(aligned_byte_offset)?, value)
+    }
+
     pub fn with_io_register_bank<ResultValue>(
         &self,
         callback: impl FnOnce(&GbaIoRegisterBank) -> Result<ResultValue, DolrusError>,
@@ -597,6 +618,17 @@ fn video_ram_address(byte_offset: u32) -> Result<u32, DolrusError> {
     offset_address(GBA_VRAM_START_ADDRESS, byte_offset)
 }
 
+fn object_attribute_address(byte_offset: u32) -> Result<u32, DolrusError> {
+    if byte_offset as usize >= GBA_OAM_BYTE_COUNT {
+        return Err(DolrusError::new(format!(
+            "gba object attribute byte offset 0x{byte_offset:08X} is out of range; valid offsets are 0x00000000..0x{:08X}",
+            GBA_OAM_BYTE_COUNT - 1
+        )));
+    }
+
+    offset_address(GBA_OAM_START_ADDRESS, byte_offset)
+}
+
 #[cfg(test)]
 mod tests {
     use emulation_gba_io::{
@@ -608,7 +640,7 @@ mod tests {
     use emulation_gba_cartridge::GbaCartridgeHeader;
     use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM};
 
-    use super::GbaMemoryMap;
+    use super::{GBA_OAM_BYTE_COUNT, GbaMemoryMap};
 
     #[test]
     fn routes_the_bios_window_through_the_gba_firmware_device() {
@@ -854,6 +886,37 @@ mod tests {
                 .load(0x0700_0002, Arm7tdmiMemoryAccessWidth::Halfword)
                 .unwrap(),
             0x1234
+        );
+    }
+
+    #[test]
+    fn exposes_explicit_object_attribute_halfword_helpers() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .write_object_attribute_halfword(0x0002, 0x1234)
+            .unwrap();
+
+        assert_eq!(memory_map.read_object_attribute_halfword(0x0002).unwrap(), 0x1234);
+        assert_eq!(
+            memory_map
+                .load(0x0700_0002, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x1234
+        );
+    }
+
+    #[test]
+    fn rejects_out_of_range_object_attribute_halfword_reads() {
+        let memory_map = GbaMemoryMap::new().unwrap();
+
+        let read_error = memory_map
+            .read_object_attribute_halfword(GBA_OAM_BYTE_COUNT as u32)
+            .unwrap_err();
+
+        assert_eq!(
+            read_error.message(),
+            "gba object attribute byte offset 0x00000400 is out of range; valid offsets are 0x00000000..0x000003FF"
         );
     }
 
