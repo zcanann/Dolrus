@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioTimerStepOutcome;
 use emulation_gba_dma::GbaDmaTransferTiming;
+use emulation_gba_ppu::GbaPpuStepOutcome;
 
 use super::GbaMachine;
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
@@ -11,20 +12,25 @@ impl GbaMachine {
         &mut self,
         elapsed_cycles: u32,
     ) -> Result<GbaMachineStepOutcome, DolrusError> {
-        let timer_controller = &mut self.timer_controller;
-        let memory_map = &mut self.memory_map;
-        let timer_step_outcome = memory_map.with_io_register_bank_mut(|register_bank| timer_controller.step(register_bank, elapsed_cycles))?;
+        let timer_step_outcome = {
+            let timer_controller = &mut self.timer_controller;
+            let memory_map = &mut self.memory_map;
+            memory_map.with_io_register_bank_mut(|register_bank| timer_controller.step(register_bank, elapsed_cycles))?
+        };
 
-        let audio_controller = &mut self.audio_controller;
-        let audio_step_outcome =
-            memory_map.with_io_register_bank(|register_bank| audio_controller.sample_timer_overflows(register_bank, &timer_step_outcome))?;
+        let audio_step_outcome = {
+            let audio_controller = &mut self.audio_controller;
+            let memory_map = &self.memory_map;
+            memory_map.with_io_register_bank(|register_bank| audio_controller.sample_timer_overflows(register_bank, &timer_step_outcome))?
+        };
 
-        let ppu_controller = &mut self.ppu_controller;
-        let ppu_step_outcome = memory_map.with_io_register_bank_mut(|register_bank| ppu_controller.step(register_bank, elapsed_cycles))?;
+        let ppu_step_outcome = step_ppu_and_capture_visible_frame(self, elapsed_cycles)?;
 
-        let serial_controller = &mut self.serial_controller;
-        let serial_step_outcome =
-            memory_map.with_io_register_bank(|register_bank| serial_controller.step_local_transfer_cycles(register_bank, elapsed_cycles))?;
+        let serial_step_outcome = {
+            let serial_controller = &mut self.serial_controller;
+            let memory_map = &self.memory_map;
+            memory_map.with_io_register_bank(|register_bank| serial_controller.step_local_transfer_cycles(register_bank, elapsed_cycles))?
+        };
 
         let (audio_dma_activation_count, audio_dma_transfer_count) = request_audio_dma_refills(self, &audio_step_outcome)?;
         let (hblank_dma_activation_count, hblank_dma_transfer_count) =
@@ -100,4 +106,40 @@ fn request_dma_timing(
     }
 
     Ok((activation_count, serviced_dma_transfer_count))
+}
+
+fn step_ppu_and_capture_visible_frame(
+    machine: &mut GbaMachine,
+    elapsed_cycles: u32,
+) -> Result<GbaPpuStepOutcome, DolrusError> {
+    let mut remaining_cycles = elapsed_cycles;
+    let mut total_step_outcome = GbaPpuStepOutcome::default();
+
+    while remaining_cycles != 0 {
+        let cycles_until_next_phase_edge = machine.ppu_controller.cycles_until_next_phase_edge();
+        if cycles_until_next_phase_edge == 0 {
+            return Err(DolrusError::new(
+                "gba machine cannot advance the PPU because the next phase edge is zero cycles away",
+            ));
+        }
+
+        let ppu_step_cycles = remaining_cycles.min(cycles_until_next_phase_edge);
+        let ppu_step_outcome = {
+            let ppu_controller = &mut machine.ppu_controller;
+            let memory_map = &mut machine.memory_map;
+            memory_map.with_io_register_bank_mut(|register_bank| ppu_controller.step(register_bank, ppu_step_cycles))?
+        };
+
+        if ppu_step_outcome.frame_start_count() != 0 {
+            machine.clear_visible_frame();
+        }
+        if ppu_step_outcome.hblank_start_count() != 0 {
+            machine.capture_current_visible_scanline()?;
+        }
+
+        total_step_outcome.accumulate(ppu_step_outcome);
+        remaining_cycles -= ppu_step_cycles;
+    }
+
+    Ok(total_step_outcome)
 }

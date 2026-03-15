@@ -6,6 +6,10 @@ use super::{GBA_PPU_TOTAL_SCANLINE_COUNT, GBA_PPU_VISIBLE_SCANLINE_COUNT, GbaPpu
 use crate::{GbaPpuDisplayStatus, GbaPpuStepOutcome};
 
 impl GbaPpuController {
+    pub const fn cycles_until_next_phase_edge(&self) -> u32 {
+        self.remaining_phase_cycle_count
+    }
+
     pub fn read_display_status(
         &self,
         register_bank: &GbaIoRegisterBank,

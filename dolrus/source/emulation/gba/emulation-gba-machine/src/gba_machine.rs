@@ -7,6 +7,7 @@ mod keypad;
 mod scanline_output;
 mod serial;
 mod step;
+mod visible_frame;
 
 #[cfg(test)]
 mod tests;
@@ -20,6 +21,8 @@ use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
+use crate::GbaMachineVisibleFrame;
+
 #[derive(Debug)]
 pub struct GbaMachine {
     audio_controller: GbaAudioController,
@@ -30,6 +33,7 @@ pub struct GbaMachine {
     ppu_controller: GbaPpuController,
     serial_controller: GbaSerialController,
     timer_controller: GbaTimerController,
+    visible_frame: GbaMachineVisibleFrame,
 }
 
 impl GbaMachine {
@@ -43,6 +47,7 @@ impl GbaMachine {
             ppu_controller: GbaPpuController::new(),
             serial_controller: GbaSerialController::new(),
             timer_controller: GbaTimerController::new(),
+            visible_frame: GbaMachineVisibleFrame::new(),
         })
     }
 

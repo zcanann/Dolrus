@@ -28,6 +28,17 @@ impl GbaPpuStepOutcome {
         self.vcounter_match_count
     }
 
+    pub fn accumulate(
+        &mut self,
+        other: Self,
+    ) {
+        self.frame_start_count += other.frame_start_count;
+        self.hblank_start_count += other.hblank_start_count;
+        self.vblank_entry_count += other.vblank_entry_count;
+        self.vblank_exit_count += other.vblank_exit_count;
+        self.vcounter_match_count += other.vcounter_match_count;
+    }
+
     pub(crate) fn record_frame_start(&mut self) {
         self.frame_start_count += 1;
     }

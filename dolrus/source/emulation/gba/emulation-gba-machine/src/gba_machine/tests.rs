@@ -228,6 +228,88 @@ fn machine_exposes_unified_ppu_scanline_output_for_the_active_display_mode() {
 }
 
 #[test]
+fn machine_visible_frame_captures_each_completed_scanline_within_one_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.memory_map.write_video_ram_halfword(0, 0x001F).unwrap();
+    machine
+        .memory_map
+        .write_video_ram_halfword(240u32 * 2, 0x03E0)
+        .unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .ppu_controller
+                .write_display_control(register_bank, 0x0403)?;
+            machine.ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pa,
+                0x0100,
+            )?;
+            machine.ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pd,
+                0x0100,
+            )?;
+            machine
+                .ppu_controller
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundReferenceAxis::X,
+                    emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                    0,
+                )?;
+            machine
+                .ppu_controller
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundReferenceAxis::Y,
+                    emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                    0,
+                )?;
+            Ok(())
+        })
+        .unwrap();
+
+    let step_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 2).unwrap();
+    let visible_frame = machine.visible_frame();
+
+    assert_eq!(step_outcome.ppu_step_outcome().hblank_start_count(), 2);
+    assert_eq!(visible_frame.captured_scanline_count(), 2);
+    assert!(visible_frame.scanline_captured(0));
+    assert!(visible_frame.scanline_captured(1));
+    assert!(!visible_frame.scanline_captured(2));
+    assert_eq!(visible_frame.color(0, 0), Some(GbaPpuColor::new(0x001F)));
+    assert_eq!(visible_frame.color(1, 0), Some(GbaPpuColor::new(0x03E0)));
+    assert_eq!(visible_frame.color(2, 0), None);
+}
+
+#[test]
+fn machine_visible_frame_is_cleared_when_the_ppu_starts_a_new_frame() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.memory_map.write_palette_entry(0, 0x4210).unwrap();
+
+    let first_hblank_outcome = machine.step(GBA_PPU_HDRAW_CYCLE_COUNT).unwrap();
+
+    assert_eq!(first_hblank_outcome.ppu_step_outcome().hblank_start_count(), 1);
+    assert_eq!(machine.visible_frame().captured_scanline_count(), 1);
+    assert_eq!(machine.visible_frame().color(0, 0), Some(GbaPpuColor::new(0x4210)));
+
+    let frame_restart_outcome = machine
+        .step((GBA_PPU_SCANLINE_CYCLE_COUNT * 228) - GBA_PPU_HDRAW_CYCLE_COUNT)
+        .unwrap();
+
+    assert_eq!(frame_restart_outcome.ppu_step_outcome().frame_start_count(), 1);
+    assert_eq!(machine.visible_frame().captured_scanline_count(), 0);
+    assert!(!machine.visible_frame().scanline_captured(0));
+    assert_eq!(machine.visible_frame().color(0, 0), None);
+}
+
+#[test]
 fn cpu_memory_view_exposes_typed_bg0cnt_fields_after_split_byte_writes() {
     let mut machine = GbaMachine::new().unwrap();
 
