@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 common-errors.workspace = true
 common-types.workspace = true
+emulation-arm-core.workspace = true
 emulation-arm-arm7tdmi.workspace = true
 emulation-gba-audio.workspace = true
 emulation-gba-dma.workspace = true

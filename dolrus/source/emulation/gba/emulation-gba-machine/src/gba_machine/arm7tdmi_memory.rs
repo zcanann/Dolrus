@@ -3,6 +3,7 @@ mod mmio_ownership;
 
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_arm_core::ArmRegisterFile;
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
@@ -18,7 +19,7 @@ use mmio_ownership::{
 
 use super::{GbaMachine, dma_audio_binding::refresh_audio_dma_binding_for_channel};
 
-struct GbaMachineArm7tdmiMemoryView<'machine> {
+pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     audio_controller: &'machine mut GbaAudioController,
     audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
     dma_controller: &'machine mut GbaDmaController,
@@ -34,6 +35,13 @@ impl GbaMachine {
         &mut self,
         callback: impl FnOnce(&mut dyn Arm7tdmiMemory) -> Result<ResultValue, DolrusError>,
     ) -> Result<ResultValue, DolrusError> {
+        self.with_arm7tdmi_execution_context(|_register_file, memory| callback(memory))
+    }
+
+    pub(crate) fn with_arm7tdmi_execution_context<ResultValue>(
+        &mut self,
+        callback: impl FnOnce(&mut ArmRegisterFile, &mut GbaMachineArm7tdmiMemoryView<'_>) -> Result<ResultValue, DolrusError>,
+    ) -> Result<ResultValue, DolrusError> {
         let mut memory_view = GbaMachineArm7tdmiMemoryView {
             audio_controller: &mut self.audio_controller,
             audio_dma_bindings: &mut self.audio_dma_bindings,
@@ -45,7 +53,7 @@ impl GbaMachine {
             timer_controller: &mut self.timer_controller,
         };
 
-        callback(&mut memory_view)
+        callback(&mut self.arm7tdmi_register_file, &mut memory_view)
     }
 }
 

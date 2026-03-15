@@ -1,3 +1,4 @@
+mod arm7tdmi_execution;
 mod arm7tdmi_memory;
 mod audio_dma_request;
 mod dma_audio_binding;
@@ -10,10 +11,13 @@ mod step;
 mod visible_frame;
 
 #[cfg(test)]
+mod arm7tdmi_execution_tests;
+#[cfg(test)]
 mod tests;
 
 use common_errors::DolrusError;
 use common_types::FrameIndex;
+use emulation_arm_core::ArmRegisterFile;
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
@@ -28,6 +32,7 @@ use crate::{GbaMachineCompletedFrame, GbaMachineVisibleFrame};
 pub struct GbaMachine {
     audio_controller: GbaAudioController,
     audio_dma_bindings: [Option<GbaDmaChannelId>; 2],
+    arm7tdmi_register_file: ArmRegisterFile,
     dma_controller: GbaDmaController,
     input_controller: GbaInputController,
     memory_map: GbaMemoryMap,
@@ -44,6 +49,7 @@ impl GbaMachine {
         Ok(Self {
             audio_controller: GbaAudioController::new(),
             audio_dma_bindings: [None, None],
+            arm7tdmi_register_file: ArmRegisterFile::default(),
             dma_controller: GbaDmaController::new(),
             input_controller: GbaInputController::new(),
             memory_map: GbaMemoryMap::new()?,

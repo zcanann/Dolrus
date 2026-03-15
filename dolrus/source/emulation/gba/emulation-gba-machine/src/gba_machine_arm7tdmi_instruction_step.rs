@@ -1,0 +1,57 @@
+use emulation_arm_arm7tdmi::{Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiThumbOpcodeExecutionOutcome};
+use emulation_arm_core::ArmExecutionMode;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiInstructionExecutionOutcome {
+    Arm(Arm7tdmiArmOpcodeExecutionOutcome),
+    Thumb(Arm7tdmiThumbOpcodeExecutionOutcome),
+}
+
+impl GbaMachineArm7tdmiInstructionExecutionOutcome {
+    pub const fn writes_program_counter(&self) -> bool {
+        match self {
+            Self::Arm(execution_outcome) => execution_outcome.writes_program_counter(),
+            Self::Thumb(execution_outcome) => execution_outcome.writes_program_counter(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiInstructionStep {
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    opcode_bits: u32,
+    execution_outcome: GbaMachineArm7tdmiInstructionExecutionOutcome,
+}
+
+impl GbaMachineArm7tdmiInstructionStep {
+    pub const fn new(
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        opcode_bits: u32,
+        execution_outcome: GbaMachineArm7tdmiInstructionExecutionOutcome,
+    ) -> Self {
+        Self {
+            execution_mode,
+            instruction_address,
+            opcode_bits,
+            execution_outcome,
+        }
+    }
+
+    pub const fn execution_mode(&self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub const fn instruction_address(&self) -> u32 {
+        self.instruction_address
+    }
+
+    pub const fn opcode_bits(&self) -> u32 {
+        self.opcode_bits
+    }
+
+    pub const fn execution_outcome(&self) -> GbaMachineArm7tdmiInstructionExecutionOutcome {
+        self.execution_outcome
+    }
+}

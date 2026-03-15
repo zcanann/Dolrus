@@ -188,6 +188,7 @@ dependencies = [
  "common-errors",
  "common-types",
  "emulation-arm-arm7tdmi",
+ "emulation-arm-core",
  "emulation-gba-audio",
  "emulation-gba-dma",
  "emulation-gba-input",

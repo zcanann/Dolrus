@@ -106,6 +106,9 @@ Notes:
 ## Game Library
 Games are kept in game_library/, and this folder is gitignored deliberately. If a specific game is required for an experiment or test, please leave a REQUESTS FROM REPO OWNER in Agents.md.
 
+## GUI Reference
+A reference project squalr_workspace (gitignored) is included in the repo to show an example of how to do a front end. We should effectively steal everything that is stealable from this for the GUI client.
+
 ## [READONLY] Coding Conventions
 - Variable names must be coherent and specific. `i`, `idx`, and generic `index` are forbidden. Use names like `entity_index`, `range_index`, `scan_result_index`, etc. You are a systems programmer, not an academic.
 - No unhandled `unwrap()`, panics, etc. On failure: return a `Result` or log via `log!` macros.

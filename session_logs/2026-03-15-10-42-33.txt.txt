@@ -1,0 +1,72 @@
+Session: 2026-03-15 10:42:33
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current milestone path, the architecture docs, and the recent logs.
+- Add the first explicit ARM7TDMI-to-machine execution seam so `emulation-gba-machine` can execute one fetched instruction against its owned memory view instead of only exposing the memory routing helpers.
+
+Why this task was chosen:
+- The two most recent sessions intentionally finished the owner-facing `app-headless` linked-session surface. Repeating that layer again would have been lower leverage than filling the next missing emulation seam.
+- While reviewing repo state, the key blocker was clear in `emulation-gba-machine`: it already owned GBA memory, DMA/audio/serial/PPU routing, and an ARM7TDMI memory facade, but it still had no CPU register state or instruction execution entry point.
+- That gap blocks future reset/boot, loader wiring, and any real machine stepping work more directly than more CLI/reporting work. Adding a contained single-instruction seam stays inside the documented emulation layer and does not invent new architecture beyond what the existing ARM crates already expose.
+
+Repo-state decision:
+- The workspace was not clean at the start of this session.
+- Pre-existing modifications existed in `.gitignore` and `README.md` to document and ignore `squalr_workspace`. They were unrelated to this task, harmless, and kept.
+- This unit changed `emulation-arm-arm7tdmi`, `emulation-gba-machine`, `dolrus/Cargo.lock`, and this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_opcode_execution_outcome.rs`.
+  - Added `writes_program_counter()` so downstream machine integration can tell whether ARM execution already performed a control transfer or PC write.
+  - Added focused tests covering branch condition failures, branch/data-processing/load-block/exception control transfers, and non-control-transfer outcomes.
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_opcode_execution_outcome.rs`.
+  - Added `writes_program_counter()` for Thumb outcomes, including the important distinction between `BL` prefix link-register writes and actual control transfers.
+  - Added focused tests covering Thumb control-transfer and non-control-transfer cases.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Added machine-owned ARM7TDMI register state via `ArmRegisterFile`.
+  - Split new CPU execution tests out of the existing large `tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Added an internal execution-context helper that exposes the machine register file together with the concrete machine-owned ARM7TDMI memory view.
+  - Kept the existing public `with_arm7tdmi_memory()` callback seam intact.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+  - Added `arm7tdmi_register_file()` and `with_arm7tdmi_register_file_mut()` accessors.
+  - Added `execute_next_arm7tdmi_instruction()`, which:
+    - derives the current instruction address from the pipeline-biased PC,
+    - fetches the next ARM or Thumb opcode from the machine memory view,
+    - dispatches through the existing ARM7TDMI execution crates,
+    - advances the biased PC only for sequential execution,
+    - reports an explicit unsupported-opcode error when decoding falls through.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`.
+  - Added `GbaMachineArm7tdmiInstructionStep` and `GbaMachineArm7tdmiInstructionExecutionOutcome` so callers can inspect the executed mode, instruction address, raw opcode bits, and typed execution family.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Added focused tests covering:
+    - sequential ARM instruction execution,
+    - sequential Thumb instruction execution,
+    - ARM loads through the machine memory map,
+    - branch control transfers avoiding an incorrect extra PC advance.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`.
+  - Re-exported the new ARM7TDMI instruction-step types.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/Cargo.toml`.
+  - Added the direct `emulation-arm-core` dependency required for the machine-owned register-file API.
+- Updated `dolrus/Cargo.lock`.
+  - Reflected the new direct `emulation-arm-core` dependency for `emulation-gba-machine`.
+
+Tests added or updated:
+- Added ARM opcode-outcome tests for `writes_program_counter()`.
+- Added Thumb opcode-outcome tests for `writes_program_counter()`.
+- Added `emulation-gba-machine` instruction-execution tests for ARM, Thumb, memory loads, and branch control transfer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-arm-arm7tdmi` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This work intentionally stops at a single-instruction execution seam. `GbaMachine::step(elapsed_cycles)` still does not schedule CPU execution against timer/PPU/DMA time.
+- No reset/boot policy was invented here. The machine-owned ARM7TDMI register file starts from the existing default register-file state, and tests set PC/mode explicitly.
+- No ADR was needed. The work stayed within the existing emulation boundaries and reused the current ARM and machine abstractions.
+
+Next likely task:
+- Integrate ARM7TDMI instruction execution into machine-level stepping and reset/boot sequencing without inventing timing behavior that conflicts with the current docs, or add the first explicit reset/bootstrap API that initializes the CPU PC/CPSR consistently before loader work begins.

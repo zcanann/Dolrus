@@ -1,0 +1,90 @@
+use common_errors::DolrusError;
+use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_thumb_opcode};
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
+
+use super::GbaMachine;
+use crate::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
+
+impl GbaMachine {
+    pub const fn arm7tdmi_register_file(&self) -> &ArmRegisterFile {
+        &self.arm7tdmi_register_file
+    }
+
+    pub fn with_arm7tdmi_register_file_mut<ResultValue>(
+        &mut self,
+        callback: impl FnOnce(&mut ArmRegisterFile) -> Result<ResultValue, DolrusError>,
+    ) -> Result<ResultValue, DolrusError> {
+        callback(&mut self.arm7tdmi_register_file)
+    }
+
+    pub fn execute_next_arm7tdmi_instruction(&mut self) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
+        self.with_arm7tdmi_execution_context(|register_file, memory| {
+            let execution_mode = register_file.program_status_register().execution_mode();
+            let instruction_address = instruction_address_for_execution(register_file, execution_mode)?;
+
+            let (opcode_bits, execution_outcome): (u32, GbaMachineArm7tdmiInstructionExecutionOutcome) = match execution_mode {
+                ArmExecutionMode::Arm => {
+                    let opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
+                    let execution_outcome = try_execute_arm7tdmi_arm_opcode(register_file, memory, opcode_bits)?
+                        .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
+                        .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
+                    (opcode_bits, execution_outcome)
+                }
+                ArmExecutionMode::Thumb => {
+                    let opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?;
+                    let execution_outcome = try_execute_arm7tdmi_thumb_opcode(register_file, memory, opcode_bits as u16)?
+                        .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
+                        .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
+                    (opcode_bits, execution_outcome)
+                }
+            };
+
+            if !execution_outcome.writes_program_counter() {
+                advance_program_counter_for_sequential_execution(register_file, execution_mode)?;
+            }
+
+            Ok(GbaMachineArm7tdmiInstructionStep::new(
+                execution_mode,
+                instruction_address,
+                opcode_bits,
+                execution_outcome,
+            ))
+        })
+    }
+}
+
+fn instruction_address_for_execution(
+    register_file: &ArmRegisterFile,
+    execution_mode: ArmExecutionMode,
+) -> Result<u32, DolrusError> {
+    let biased_program_counter = register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+    let pipeline_bias = execution_mode.instruction_width_bytes().wrapping_mul(2);
+
+    Ok(biased_program_counter.wrapping_sub(pipeline_bias))
+}
+
+fn advance_program_counter_for_sequential_execution(
+    register_file: &mut ArmRegisterFile,
+    execution_mode: ArmExecutionMode,
+) -> Result<(), DolrusError> {
+    let next_program_counter = register_file
+        .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?
+        .wrapping_add(execution_mode.instruction_width_bytes());
+    register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, next_program_counter)
+}
+
+fn unsupported_opcode_error(
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    opcode_bits: u32,
+) -> DolrusError {
+    let opcode_width_hex_digits = match execution_mode {
+        ArmExecutionMode::Arm => 8,
+        ArmExecutionMode::Thumb => 4,
+    };
+
+    DolrusError::new(format!(
+        "gba machine ARM7TDMI does not yet support {:?} opcode 0x{:0opcode_width_hex_digits$X} at instruction address 0x{instruction_address:08X}",
+        execution_mode, opcode_bits
+    ))
+}
