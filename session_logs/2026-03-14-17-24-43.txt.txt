@@ -1,0 +1,33 @@
+Session: 2026-03-14 17:24:43
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Port mGBA's JoyBus transmit pending side effect into the CPU-facing GBA memory path so CPU MMIO writes to `JOY_TRANS_LO/HI` surface pending host work without going through machine helper seams.
+
+Why this task was chosen:
+- The recent JoyBus session work had already narrowed linked-session servicing to request-bound APIs, but repo state still missed one enabling mGBA behavior underneath that seam: CPU-visible writes to `JOY_TRANS_LO/HI` should raise `JOYSTAT_TRANS`.
+- Without that side effect, future ARM-driven MMIO writes would not surface `pending_joybus_host_command()` or linked-session host-work blocking, even though the helper-based JoyBus path already behaved correctly.
+- This fit the current architecture docs cleanly because it stays inside `emulation-gba-memory` and `emulation-gba-machine` rather than inventing a new interconnect or MMIO-dispatch architecture.
+
+What was changed:
+- Updated `emulation-gba-memory/src/gba_memory_map.rs` so `Arm7tdmiMemory::store()` detects byte, halfword, and word stores that touch `JOY_TRANS_LO/HI`, performs the write, and then raises the `JOYSTAT_TRANS` bit in `JOYSTAT`, matching mGBA's IO write side effect.
+- Kept the change local to the CPU-facing memory map instead of broadening shared bus traits or adding a larger serial/MMIO ownership change.
+- Added a memory-map regression proving a CPU halfword store to `JOY_TRANS_HI` preserves existing writable JoyBus status bits and raises `JOYSTAT_TRANS`.
+- Added a machine-level regression proving a CPU word store to `JOY_TRANS_LO` surfaces a pending JoyBus host command through both `serial_port_state()` and `pending_serial_joybus_host_command()`.
+
+Tests added or updated:
+- Added `gba_memory_map::tests::joybus_transmit_register_stores_raise_the_transfer_pending_status_bit`.
+- Added `gba_machine::tests::cpu_writes_of_joybus_transmit_data_surface_pending_host_commands`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now matches mGBA's transmit-side JoyBus MMIO behavior for CPU-visible `JOY_TRANS_LO/HI` writes, so pending JoyBus host work can surface from the real memory path instead of only the helper seam.
+- This removes another concrete JoyBus correctness gap underneath the recently tightened request-bound linked-session API.
+- I did not add an ADR. This was a local behavior port within existing GBA memory and machine responsibilities.
+
+Next likely task:
+- Continue porting CPU-facing serial/MMIO side effects that still fit the current GBA memory and serial ownership boundaries, or resume higher-level Game Boy Player transport work only once there is an architecture-approved transport or interconnect owner.

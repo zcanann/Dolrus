@@ -3,7 +3,10 @@ use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::{AddressRange, AddressTranslation, BusDevice, BusDeviceHandle, MappedBus};
 use emulation_gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge};
 use emulation_gba_firmware::GbaFirmware;
-use emulation_gba_io::{GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GbaIoRegisterBank};
+use emulation_gba_io::{
+    GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET,
+    GBA_IO_REGISTER_JOYSTAT_OFFSET, GbaIoRegisterBank,
+};
 
 use crate::gba_dma_memory_view::GbaDmaMemoryView;
 use crate::gba_memory_device::GbaMemoryDevice;
@@ -23,6 +26,7 @@ const GBA_IWRAM_BYTE_COUNT: usize = 0x0000_8000;
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
 const GBA_JOYBUS_RECEIVE_STATUS_MASK: u16 = 0x0002;
+const GBA_JOYBUS_TRANSFER_PENDING_STATUS_MASK: u16 = 0x0008;
 
 const GBA_GAME_PAK_ROM0_START_ADDRESS: u32 = 0x0800_0000;
 const GBA_GAME_PAK_ROM0_END_ADDRESS: u32 = 0x09FF_FFFF;
@@ -296,14 +300,31 @@ impl Arm7tdmiMemory for GbaMemoryMap {
         value: u32,
     ) -> Result<(), DolrusError> {
         match access_width {
-            Arm7tdmiMemoryAccessWidth::Byte => self.write_u8(address, value as u8),
+            Arm7tdmiMemoryAccessWidth::Byte => {
+                let touches_joybus_transmit_registers = touches_joybus_transmit_register_window(address, 1);
+                self.write_u8(address, value as u8)?;
+                if touches_joybus_transmit_registers {
+                    self.mark_joybus_transfer_pending()?;
+                }
+                Ok(())
+            }
             Arm7tdmiMemoryAccessWidth::Halfword => {
                 let aligned_address = access_width.aligned_address(address);
-                self.store_halfword_aligned(aligned_address, value as u16)
+                let touches_joybus_transmit_registers = touches_joybus_transmit_register_window(aligned_address, 2);
+                self.store_halfword_aligned(aligned_address, value as u16)?;
+                if touches_joybus_transmit_registers {
+                    self.mark_joybus_transfer_pending()?;
+                }
+                Ok(())
             }
             Arm7tdmiMemoryAccessWidth::Word => {
                 let aligned_address = access_width.aligned_address(address);
-                self.store_word_aligned(aligned_address, value)
+                let touches_joybus_transmit_registers = touches_joybus_transmit_register_window(aligned_address, 4);
+                self.store_word_aligned(aligned_address, value)?;
+                if touches_joybus_transmit_registers {
+                    self.mark_joybus_transfer_pending()?;
+                }
+                Ok(())
             }
         }
     }
@@ -329,9 +350,43 @@ fn touches_joybus_receive_register_window(
     local_address <= joybus_receive_end_address && access_end_address >= joybus_receive_start_address
 }
 
+fn touches_joybus_transmit_register_window(
+    aligned_address: u32,
+    byte_count: u32,
+) -> bool {
+    let Some(local_address) = aligned_address.checked_sub(GBA_IO_START_ADDRESS) else {
+        return false;
+    };
+    if aligned_address > GBA_IO_END_ADDRESS {
+        return false;
+    }
+
+    let Some(access_end_address) = local_address.checked_add(byte_count.saturating_sub(1)) else {
+        return false;
+    };
+    let joybus_transmit_start_address = u32::from(GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET);
+    let joybus_transmit_end_address = u32::from(GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET) + 1;
+
+    local_address <= joybus_transmit_end_address && access_end_address >= joybus_transmit_start_address
+}
+
 fn clear_joybus_receive_status(register_bank: &mut GbaIoRegisterBank) -> Result<(), DolrusError> {
     let joybus_status = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))?;
     register_bank.write_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET), joybus_status & !GBA_JOYBUS_RECEIVE_STATUS_MASK)
+}
+
+impl GbaMemoryMap {
+    fn mark_joybus_transfer_pending(&mut self) -> Result<(), DolrusError> {
+        self.with_io_register_bank_mut(mark_joybus_transfer_pending)
+    }
+}
+
+fn mark_joybus_transfer_pending(register_bank: &mut GbaIoRegisterBank) -> Result<(), DolrusError> {
+    let joybus_status = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))?;
+    register_bank.write_halfword(
+        u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET),
+        joybus_status | GBA_JOYBUS_TRANSFER_PENDING_STATUS_MASK,
+    )
 }
 
 fn offset_address(
@@ -347,7 +402,7 @@ fn offset_address(
 mod tests {
     use emulation_gba_io::{
         GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET,
-        GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET,
+        GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET,
     };
 
     use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
@@ -482,6 +537,34 @@ mod tests {
         memory_map
             .with_io_register_bank(|register_bank| {
                 assert_eq!(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))?, 0x0000);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn joybus_transmit_register_stores_raise_the_transfer_pending_status_bit() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET), 0x0030)?;
+                Ok(())
+            })
+            .unwrap();
+
+        memory_map
+            .store(
+                0x0400_0000 + u32::from(GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x1122,
+            )
+            .unwrap();
+
+        memory_map
+            .with_io_register_bank(|register_bank| {
+                assert_eq!(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET))?, 0x1122);
+                assert_eq!(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))?, 0x0038);
                 Ok(())
             })
             .unwrap();
