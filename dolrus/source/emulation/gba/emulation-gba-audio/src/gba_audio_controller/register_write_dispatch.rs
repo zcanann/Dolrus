@@ -1,0 +1,93 @@
+use common_errors::DolrusError;
+use emulation_gba_io::{
+    GBA_IO_REGISTER_FIFO_A_HI_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_FIFO_B_HI_OFFSET, GBA_IO_REGISTER_FIFO_B_LO_OFFSET,
+    GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank,
+};
+
+use crate::GbaAudioDirectSoundChannelId;
+
+use super::GbaAudioController;
+
+impl GbaAudioController {
+    pub fn write_mmio_halfword(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        register_offset: u16,
+        value: u16,
+    ) -> Result<(), DolrusError> {
+        match register_offset {
+            GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET => self
+                .write_direct_sound_control(register_bank, value)
+                .map(|_| ()),
+            GBA_IO_REGISTER_SOUNDCNT_X_OFFSET => self.write_enable_control(register_bank, value).map(|_| ()),
+            GBA_IO_REGISTER_SOUNDBIAS_OFFSET => self.write_bias_control(register_bank, value).map(|_| ()),
+            _ => {
+                let channel_id = fifo_channel_id_for_register_offset(register_offset).ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "GBA audio MMIO halfword register offset 0x{register_offset:04X} is not owned by the audio controller"
+                    ))
+                })?;
+                let next_fifo_word = compose_fifo_word_after_halfword_write(register_bank, channel_id, register_offset, value)?;
+                self.write_fifo_word(register_bank, channel_id, next_fifo_word)
+                    .map(|_| ())
+            }
+        }
+    }
+
+    pub fn write_mmio_word(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        register_offset: u16,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        let channel_id = match register_offset {
+            GBA_IO_REGISTER_FIFO_A_LO_OFFSET => GbaAudioDirectSoundChannelId::ChannelA,
+            GBA_IO_REGISTER_FIFO_B_LO_OFFSET => GbaAudioDirectSoundChannelId::ChannelB,
+            _ => {
+                return Err(DolrusError::new(format!(
+                    "GBA audio MMIO word register offset 0x{register_offset:04X} is not owned by the audio controller"
+                )));
+            }
+        };
+
+        self.write_fifo_word(register_bank, channel_id, value)
+            .map(|_| ())
+    }
+}
+
+fn compose_fifo_word_after_halfword_write(
+    register_bank: &GbaIoRegisterBank,
+    channel_id: GbaAudioDirectSoundChannelId,
+    register_offset: u16,
+    value: u16,
+) -> Result<u32, DolrusError> {
+    let (lower_register_offset, upper_register_offset) = channel_id.fifo_register_offsets();
+    let current_word = read_register_word(register_bank, lower_register_offset, upper_register_offset)?;
+
+    match register_offset {
+        offset if offset == lower_register_offset => Ok((current_word & 0xFFFF_0000) | u32::from(value)),
+        offset if offset == upper_register_offset => Ok((current_word & 0x0000_FFFF) | (u32::from(value) << 16)),
+        _ => Err(DolrusError::new(format!(
+            "GBA audio FIFO register pair 0x{lower_register_offset:04X}/0x{upper_register_offset:04X} does not contain halfword offset 0x{register_offset:04X}"
+        ))),
+    }
+}
+
+fn fifo_channel_id_for_register_offset(register_offset: u16) -> Option<GbaAudioDirectSoundChannelId> {
+    match register_offset {
+        GBA_IO_REGISTER_FIFO_A_LO_OFFSET | GBA_IO_REGISTER_FIFO_A_HI_OFFSET => Some(GbaAudioDirectSoundChannelId::ChannelA),
+        GBA_IO_REGISTER_FIFO_B_LO_OFFSET | GBA_IO_REGISTER_FIFO_B_HI_OFFSET => Some(GbaAudioDirectSoundChannelId::ChannelB),
+        _ => None,
+    }
+}
+
+fn read_register_word(
+    register_bank: &GbaIoRegisterBank,
+    lower_register_offset: u16,
+    upper_register_offset: u16,
+) -> Result<u32, DolrusError> {
+    let lower_halfword = register_bank.read_halfword(u32::from(lower_register_offset))?;
+    let upper_halfword = register_bank.read_halfword(u32::from(upper_register_offset))?;
+
+    Ok(u32::from(lower_halfword) | (u32::from(upper_halfword) << 16))
+}

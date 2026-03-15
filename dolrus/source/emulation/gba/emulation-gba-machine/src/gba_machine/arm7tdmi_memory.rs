@@ -1,13 +1,16 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
 use emulation_gba_io::{
+    GBA_IO_REGISTER_FIFO_A_HI_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_FIFO_B_HI_OFFSET, GBA_IO_REGISTER_FIFO_B_LO_OFFSET,
     GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET,
     GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
-    GBA_IO_REGISTER_SIODATA8_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
-    GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_TM1CNT_HI_OFFSET, GBA_IO_REGISTER_TM1CNT_LO_OFFSET, GBA_IO_REGISTER_TM2CNT_HI_OFFSET,
-    GBA_IO_REGISTER_TM2CNT_LO_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_LO_OFFSET,
+    GBA_IO_REGISTER_SIODATA8_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
+    GBA_IO_REGISTER_TM1CNT_HI_OFFSET, GBA_IO_REGISTER_TM1CNT_LO_OFFSET, GBA_IO_REGISTER_TM2CNT_HI_OFFSET, GBA_IO_REGISTER_TM2CNT_LO_OFFSET,
+    GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_LO_OFFSET,
 };
 use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_serial::GbaSerialController;
@@ -18,6 +21,7 @@ use super::{GbaMachine, dma_audio_binding::refresh_audio_dma_binding_for_channel
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 
 struct GbaMachineArm7tdmiMemoryView<'machine> {
+    audio_controller: &'machine mut GbaAudioController,
     audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
     dma_controller: &'machine mut GbaDmaController,
     input_controller: &'machine mut GbaInputController,
@@ -32,6 +36,7 @@ impl GbaMachine {
         callback: impl FnOnce(&mut dyn Arm7tdmiMemory) -> Result<ResultValue, DolrusError>,
     ) -> Result<ResultValue, DolrusError> {
         let mut memory_view = GbaMachineArm7tdmiMemoryView {
+            audio_controller: &mut self.audio_controller,
             audio_dma_bindings: &mut self.audio_dma_bindings,
             dma_controller: &mut self.dma_controller,
             input_controller: &mut self.input_controller,
@@ -67,6 +72,12 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
             }
             Arm7tdmiMemoryAccessWidth::Word => {
                 let aligned_address = access_width.aligned_address(address);
+                if matches!(
+                    local_io_register_offset(aligned_address),
+                    Ok(register_offset) if audio_mmio_word_register_offset(register_offset)
+                ) {
+                    return self.route_audio_mmio_word_store(aligned_address, value);
+                }
                 let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
                 self.store_halfword(aligned_address, u16::from_le_bytes([byte_0, byte_1]))?;
                 self.store_halfword(next_halfword_address(aligned_address)?, u16::from_le_bytes([byte_2, byte_3]))
@@ -128,6 +139,9 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                     })?;
                     refresh_audio_dma_binding_for_channel(register_bank, self.audio_dma_bindings, dma_channel_id)
                 }
+                Some(MachineOwnedMmioHalfwordKind::Audio) => self
+                    .audio_controller
+                    .write_mmio_halfword(register_bank, register_offset, value),
                 Some(MachineOwnedMmioHalfwordKind::Input) => self
                     .input_controller
                     .write_mmio_halfword(register_bank, register_offset, value)
@@ -143,6 +157,24 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                     "GBA machine ARM7TDMI MMIO address 0x{aligned_address:08X} is not routed through a controller-owned halfword dispatch"
                 ))),
             })
+    }
+
+    fn route_audio_mmio_word_store(
+        &mut self,
+        aligned_address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        let register_offset = local_io_register_offset(aligned_address)?;
+        self.memory_map.with_io_register_bank_mut(|register_bank| {
+            if !audio_mmio_word_register_offset(register_offset) {
+                return Err(DolrusError::new(format!(
+                    "GBA machine ARM7TDMI MMIO word address 0x{aligned_address:08X} is not routed through the audio controller"
+                )));
+            }
+
+            self.audio_controller
+                .write_mmio_word(register_bank, register_offset, value)
+        })
     }
 
     fn read_io_halfword(
@@ -164,6 +196,7 @@ fn local_io_register_offset(address: u32) -> Result<u16, DolrusError> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum MachineOwnedMmioHalfwordKind {
+    Audio,
     Dma,
     Input,
     Serial,
@@ -179,7 +212,9 @@ fn machine_owned_mmio_halfword_kind(address: u32) -> Option<MachineOwnedMmioHalf
 }
 
 fn machine_owned_mmio_halfword_kind_for_register_offset(register_offset: u16) -> Option<MachineOwnedMmioHalfwordKind> {
-    if is_dma_mmio_register_offset(register_offset) {
+    if is_audio_mmio_register_offset(register_offset) {
+        Some(MachineOwnedMmioHalfwordKind::Audio)
+    } else if is_dma_mmio_register_offset(register_offset) {
         Some(MachineOwnedMmioHalfwordKind::Dma)
     } else if is_input_mmio_register_offset(register_offset) {
         Some(MachineOwnedMmioHalfwordKind::Input)
@@ -190,6 +225,10 @@ fn machine_owned_mmio_halfword_kind_for_register_offset(register_offset: u16) ->
     } else {
         None
     }
+}
+
+fn audio_mmio_word_register_offset(register_offset: u16) -> bool {
+    matches!(register_offset, GBA_IO_REGISTER_FIFO_A_LO_OFFSET | GBA_IO_REGISTER_FIFO_B_LO_OFFSET)
 }
 
 fn dma_channel_id_for_register_offset(register_offset: u16) -> Option<GbaDmaChannelId> {
@@ -212,6 +251,19 @@ fn dma_channel_id_for_register_offset(register_offset: u16) -> Option<GbaDmaChan
 
 fn is_dma_mmio_register_offset(register_offset: u16) -> bool {
     dma_channel_id_for_register_offset(register_offset).is_some()
+}
+
+fn is_audio_mmio_register_offset(register_offset: u16) -> bool {
+    matches!(
+        register_offset,
+        GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET
+            | GBA_IO_REGISTER_SOUNDCNT_X_OFFSET
+            | GBA_IO_REGISTER_SOUNDBIAS_OFFSET
+            | GBA_IO_REGISTER_FIFO_A_LO_OFFSET
+            | GBA_IO_REGISTER_FIFO_A_HI_OFFSET
+            | GBA_IO_REGISTER_FIFO_B_LO_OFFSET
+            | GBA_IO_REGISTER_FIFO_B_HI_OFFSET
+    )
 }
 
 fn is_input_mmio_register_offset(register_offset: u16) -> bool {

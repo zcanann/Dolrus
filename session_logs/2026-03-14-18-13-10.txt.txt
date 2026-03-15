@@ -1,0 +1,43 @@
+Session: 2026-03-14 18:13:10
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Route CPU-facing GBA audio MMIO writes through machine-owned audio dispatch so raw ARM stores to `SOUNDCNT_HI`, `SOUNDCNT_X`, `SOUNDBIAS`, and the Direct Sound FIFO window stop bypassing `emulation-gba-audio`.
+
+Why this task was chosen:
+- The recent sessions established the machine-owned ARM7TDMI MMIO seam for timers, serial, DMA, and keypad IRQ control, and the next comparable controller-owned gap in repo state was audio.
+- `emulation-gba-audio` already owned Direct Sound FIFO queues and `SOUNDCNT_HI` reset behavior, but raw CPU MMIO stores still wrote straight through `GbaIoRegisterBank`, so FIFO enqueues and reset side effects depended on helper-only paths.
+- Local mGBA source confirmed that FIFO byte/halfword writes are promoted into full FIFO word writes through the audio layer, which meant the machine memory seam needed a dedicated FIFO word path instead of naively splitting every ARM word store into two halfwords.
+- This stayed inside the current GBA milestone and architecture guardrails: deterministic hardware behavior remained in `emulation/gba/*`, and `emulation-gba-machine` only owned the cross-controller MMIO composition seam.
+
+What was changed:
+- Added `emulation-gba-audio/src/gba_audio_controller/register_write_dispatch.rs` and wired it into `GbaAudioController`.
+- Added `GbaAudioController::write_mmio_halfword()` for controller-owned audio register writes:
+  - `SOUNDCNT_HI` now reuses the existing Direct Sound control/reset path.
+  - `SOUNDCNT_X` now reuses the existing master-enable write path.
+  - `SOUNDBIAS` now reuses the existing bias write path.
+  - FIFO A/B halfword writes now compose the visible 32-bit FIFO window and enqueue through the controller instead of mutating the raw IO bank directly.
+- Added `GbaAudioController::write_mmio_word()` so FIFO A/B word stores enqueue exactly one FIFO word through the audio controller.
+- Extended `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs` so the machine-owned ARM7TDMI memory view now also borrows `GbaAudioController`.
+- Marked audio MMIO halfwords as machine-owned and routed them through the audio controller in the same ARM memory seam used by DMA, input, serial, and timers.
+- Added a dedicated machine-owned FIFO word path so ARM word stores to `FIFO_A_LO` / `FIFO_B_LO` route as a single audio enqueue instead of being split into two halfword writes.
+
+Tests added or updated:
+- Added `audio_mmio_halfword_writes_route_control_and_bias_registers_through_the_audio_controller`.
+- Added `audio_mmio_word_writes_route_fifo_accesses_through_the_audio_controller`.
+- Added `cpu_memory_view_routes_audio_control_byte_writes_through_audio_mmio_dispatch`.
+- Added `cpu_memory_view_routes_audio_fifo_word_writes_through_audio_mmio_dispatch`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now routes helper-driven and raw ARM-driven Direct Sound control writes through the same controller-owned path, so FIFO reset side effects no longer depend on callers remembering to use helper APIs.
+- Raw CPU FIFO writes now enqueue through `emulation-gba-audio` with mGBA-style word semantics, including the visible FIFO readback behavior already modeled by the controller.
+- The machine-owned MMIO seam now covers another controller-backed hardware block without moving deterministic audio behavior into `emulation-gba-memory`.
+- I did not add an ADR. This was a local behavior-port and seam extension inside existing GBA audio and machine boundaries.
+
+Next likely task:
+- Route CPU-facing `DISPSTAT` MMIO writes through a machine-owned PPU dispatch seam so raw ARM stores reevaluate VCounter match and IRQ behavior through `emulation-gba-ppu` instead of bypassing it through the plain IO register bank.

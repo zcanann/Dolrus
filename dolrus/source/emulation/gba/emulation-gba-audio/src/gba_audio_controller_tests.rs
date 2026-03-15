@@ -1,4 +1,7 @@
-use emulation_gba_io::{GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank};
+use emulation_gba_io::{
+    GBA_IO_REGISTER_FIFO_A_HI_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank,
+};
 use emulation_gba_timers::{GbaTimerController, GbaTimerId};
 
 use crate::{GbaAudioBiasControl, GbaAudioController, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundControl, GbaAudioEnableControl};
@@ -63,6 +66,91 @@ fn resets_direct_sound_fifo_queues_from_write_only_soundcnt_hi_bits() {
     assert_eq!(stored_control.raw_value(), 0x0000);
     assert_eq!(channel_a_summary.last_output_sample(), 0);
     assert_eq!(channel_b_summary.last_output_sample(), 0);
+}
+
+#[test]
+fn audio_mmio_halfword_writes_route_control_and_bias_registers_through_the_audio_controller() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut timer_controller = GbaTimerController::new();
+
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0403_0201)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, 0xFFFF)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, 0xFFFF)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, 0x0800)
+        .unwrap();
+    timer_controller.write_reload(GbaTimerId::Timer0, 0xFFFF);
+    timer_controller
+        .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+
+    let timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
+    let audio_step_outcome = audio_controller
+        .sample_timer_overflows(&register_bank, &timer_step_outcome)
+        .unwrap();
+    let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET))
+            .unwrap(),
+        0x0080
+    );
+    assert_eq!(
+        audio_controller
+            .read_bias_control(&register_bank)
+            .unwrap()
+            .raw_value(),
+        0xC3FE
+    );
+    assert_eq!(channel_a_summary.sample_count(), 1);
+    assert_eq!(channel_a_summary.last_output_sample(), 0);
+}
+
+#[test]
+fn audio_mmio_word_writes_route_fifo_accesses_through_the_audio_controller() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut timer_controller = GbaTimerController::new();
+
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_mmio_word(&mut register_bank, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, 0x1122_3344)
+        .unwrap();
+    timer_controller.write_reload(GbaTimerId::Timer0, 0xFFFF);
+    timer_controller
+        .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+
+    let timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
+    let audio_step_outcome = audio_controller
+        .sample_timer_overflows(&register_bank, &timer_step_outcome)
+        .unwrap();
+    let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
+
+    assert_eq!(channel_a_summary.sample_count(), 1);
+    assert_eq!(channel_a_summary.last_output_sample(), 0x44);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_FIFO_A_LO_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_FIFO_A_HI_OFFSET))
+            .unwrap(),
+        0x0000
+    );
 }
 
 #[test]

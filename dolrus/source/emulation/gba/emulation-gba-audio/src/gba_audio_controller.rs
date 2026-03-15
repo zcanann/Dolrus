@@ -1,3 +1,5 @@
+mod register_write_dispatch;
+
 use common_errors::DolrusError;
 use emulation_gba_io::{GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank};
 use emulation_gba_timers::GbaTimerStepOutcome;
