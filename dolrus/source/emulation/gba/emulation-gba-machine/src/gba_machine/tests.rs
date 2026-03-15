@@ -1,10 +1,11 @@
+use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 use emulation_gba_input::{GBA_KEY_MASK, GbaKey};
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
-    GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET,
-    GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET,
+    GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET,
+    GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET,
 };
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_gba_timers::GbaTimerId;
@@ -220,6 +221,27 @@ fn machine_executes_joybus_commands_through_the_serial_seam() {
     assert_eq!(serial_port_state.pending_joybus_host_command(), None);
     assert!(!serial_port_state.joybus_activity_pending());
     assert_eq!(serial_port_state.unsupported_activity(), None);
+}
+
+#[test]
+fn cpu_reads_of_joybus_receive_data_clear_the_receive_status_bit() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0xC000).unwrap();
+    machine
+        .execute_serial_joybus_command(GbaSerialJoybusCommand::Receive { received_data: 0x1122_3344 })
+        .unwrap();
+
+    let loaded_value = machine
+        .memory_map
+        .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_JOY_RECV_LO_OFFSET), Arm7tdmiMemoryAccessWidth::Word)
+        .unwrap();
+    let serial_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(loaded_value, 0x1122_3344);
+    assert_eq!(serial_port_state.joybus_control(), 0x0002);
+    assert_eq!(serial_port_state.joybus_status(), 0x0000);
+    assert_eq!(serial_port_state.joybus_receive_data(), 0x1122_3344);
 }
 
 #[test]

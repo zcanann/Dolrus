@@ -1,9 +1,9 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-use emulation_common_bus::{AddressRange, AddressTranslation, BusDeviceHandle, MappedBus};
+use emulation_common_bus::{AddressRange, AddressTranslation, BusDevice, BusDeviceHandle, MappedBus};
 use emulation_gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge};
 use emulation_gba_firmware::GbaFirmware;
-use emulation_gba_io::GbaIoRegisterBank;
+use emulation_gba_io::{GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GbaIoRegisterBank};
 
 use crate::gba_dma_memory_view::GbaDmaMemoryView;
 use crate::gba_memory_device::GbaMemoryDevice;
@@ -22,6 +22,7 @@ const GBA_IWRAM_BYTE_COUNT: usize = 0x0000_8000;
 
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
+const GBA_JOYBUS_RECEIVE_STATUS_MASK: u16 = 0x0002;
 
 const GBA_GAME_PAK_ROM0_START_ADDRESS: u32 = 0x0800_0000;
 const GBA_GAME_PAK_ROM0_END_ADDRESS: u32 = 0x09FF_FFFF;
@@ -166,26 +167,27 @@ impl GbaMemoryMap {
             })
     }
 
+    fn load_byte(
+        &mut self,
+        address: u32,
+    ) -> Result<u8, DolrusError> {
+        Ok(self.load_aligned_bytes(address, 1)?[0])
+    }
+
     fn load_halfword_aligned(
-        &self,
+        &mut self,
         aligned_address: u32,
     ) -> Result<u16, DolrusError> {
-        let lower_byte = self.read_u8(aligned_address)?;
-        let upper_byte = self.read_u8(offset_address(aligned_address, 1)?)?;
+        let loaded_bytes = self.load_aligned_bytes(aligned_address, 2)?;
 
-        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+        Ok(u16::from_le_bytes([loaded_bytes[0], loaded_bytes[1]]))
     }
 
     fn load_word_aligned(
-        &self,
+        &mut self,
         aligned_address: u32,
     ) -> Result<u32, DolrusError> {
-        let byte_0 = self.read_u8(aligned_address)?;
-        let byte_1 = self.read_u8(offset_address(aligned_address, 1)?)?;
-        let byte_2 = self.read_u8(offset_address(aligned_address, 2)?)?;
-        let byte_3 = self.read_u8(offset_address(aligned_address, 3)?)?;
-
-        Ok(u32::from_le_bytes([byte_0, byte_1, byte_2, byte_3]))
+        Ok(u32::from_le_bytes(self.load_aligned_bytes(aligned_address, 4)?))
     }
 
     fn store_halfword_aligned(
@@ -223,6 +225,47 @@ impl GbaMemoryMap {
             .and_then(GbaMemoryDevice::as_cartridge_mut)
             .ok_or_else(|| DolrusError::new("gba cartridge handle is missing from the GBA memory map"))
     }
+
+    fn load_aligned_bytes(
+        &mut self,
+        aligned_address: u32,
+        byte_count: u32,
+    ) -> Result<[u8; 4], DolrusError> {
+        if touches_joybus_receive_register_window(aligned_address, byte_count) {
+            return self.load_io_bytes_and_clear_joybus_receive_status(aligned_address, byte_count);
+        }
+
+        let mut loaded_bytes = [0; 4];
+        for byte_index in 0..byte_count {
+            loaded_bytes[byte_index as usize] = self.read_u8(offset_address(aligned_address, byte_index)?)?;
+        }
+
+        Ok(loaded_bytes)
+    }
+
+    fn load_io_bytes_and_clear_joybus_receive_status(
+        &mut self,
+        aligned_address: u32,
+        byte_count: u32,
+    ) -> Result<[u8; 4], DolrusError> {
+        let local_address = aligned_address
+            .checked_sub(GBA_IO_START_ADDRESS)
+            .ok_or_else(|| {
+                DolrusError::new(format!(
+                    "GBA IO access at 0x{aligned_address:08X} is below the IO window start 0x{GBA_IO_START_ADDRESS:08X}"
+                ))
+            })?;
+
+        self.with_io_register_bank_mut(|register_bank| {
+            let mut loaded_bytes = [0; 4];
+            for byte_index in 0..byte_count {
+                loaded_bytes[byte_index as usize] = register_bank.read_u8(local_address + byte_index)?;
+            }
+
+            clear_joybus_receive_status(register_bank)?;
+            Ok(loaded_bytes)
+        })
+    }
 }
 
 impl Arm7tdmiMemory for GbaMemoryMap {
@@ -232,7 +275,7 @@ impl Arm7tdmiMemory for GbaMemoryMap {
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
         match access_width {
-            Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.read_u8(address)?)),
+            Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.load_byte(address)?)),
             Arm7tdmiMemoryAccessWidth::Halfword => {
                 let aligned_address = access_width.aligned_address(address);
                 let loaded_value = u32::from(self.load_halfword_aligned(aligned_address)?);
@@ -266,6 +309,31 @@ impl Arm7tdmiMemory for GbaMemoryMap {
     }
 }
 
+fn touches_joybus_receive_register_window(
+    aligned_address: u32,
+    byte_count: u32,
+) -> bool {
+    let Some(local_address) = aligned_address.checked_sub(GBA_IO_START_ADDRESS) else {
+        return false;
+    };
+    if aligned_address > GBA_IO_END_ADDRESS {
+        return false;
+    }
+
+    let Some(access_end_address) = local_address.checked_add(byte_count.saturating_sub(1)) else {
+        return false;
+    };
+    let joybus_receive_start_address = u32::from(GBA_IO_REGISTER_JOY_RECV_LO_OFFSET);
+    let joybus_receive_end_address = u32::from(GBA_IO_REGISTER_JOY_RECV_HI_OFFSET) + 1;
+
+    local_address <= joybus_receive_end_address && access_end_address >= joybus_receive_start_address
+}
+
+fn clear_joybus_receive_status(register_bank: &mut GbaIoRegisterBank) -> Result<(), DolrusError> {
+    let joybus_status = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))?;
+    register_bank.write_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET), joybus_status & !GBA_JOYBUS_RECEIVE_STATUS_MASK)
+}
+
 fn offset_address(
     base_address: u32,
     offset: u32,
@@ -277,7 +345,10 @@ fn offset_address(
 
 #[cfg(test)]
 mod tests {
-    use emulation_gba_io::{GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET};
+    use emulation_gba_io::{
+        GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET,
+        GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET,
+    };
 
     use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
     use emulation_gba_cartridge::GbaCartridgeHeader;
@@ -388,6 +459,32 @@ mod tests {
                 .unwrap(),
             0x03FF
         );
+    }
+
+    #[test]
+    fn joybus_receive_register_loads_clear_the_receive_status_bit() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_JOY_RECV_LO_OFFSET), 0x3344)?;
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_JOY_RECV_HI_OFFSET), 0x1122)?;
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET), 0x0002)?;
+                Ok(())
+            })
+            .unwrap();
+
+        let loaded_value = memory_map
+            .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_JOY_RECV_LO_OFFSET), Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+
+        assert_eq!(loaded_value, 0x1122_3344);
+        memory_map
+            .with_io_register_bank(|register_bank| {
+                assert_eq!(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))?, 0x0000);
+                Ok(())
+            })
+            .unwrap();
     }
 
     #[test]

@@ -1,0 +1,36 @@
+Session: 2026-03-14 17:12:58
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Port the missing JoyBus receive-register clear-on-read behavior from mGBA into Dolrus's CPU-facing GBA memory path so future JoyBus/Game Boy Player work reads the same MMIO side effects that games expect.
+
+Why this task was chosen:
+- The two most recent session logs both pointed toward Game Boy Player transport work next, but repo state still has no concrete GC/GBA interconnect crate or other architecture-approved transport owner to consume the linked-session JoyBus seam.
+- Local mGBA reference code showed a smaller enabling gap that still fit the current crates: `GBAIORead()` clears `JOYSTAT_RECV` when the CPU reads `JOY_RECV_LO` or `JOY_RECV_HI`, while Dolrus still treated those reads as side-effect free.
+- Fixing that MMIO behavior in `emulation-gba-memory` keeps work inside existing GBA memory/serial boundaries from `docs/architecture/dependency-rules.md` and improves correctness for later JoyBus transport integration.
+
+What was changed:
+- Updated `emulation-gba-memory/src/gba_memory_map.rs` so the CPU-facing `Arm7tdmiMemory::load()` path:
+  - detects accesses that touch the JoyBus receive register window,
+  - reads the requested bytes first, then
+  - clears the `JOYSTAT_RECV` bit in `JOYSTAT`, matching mGBA's read-side effect.
+- Kept the broader shared bus traits unchanged. I did not generalize read-side effects across `BusDevice`, because that would have forced a wider architecture change for one local JoyBus behavior.
+- Added a memory-map regression proving a CPU word load from `JOY_RECV_LO` returns the latched receive payload and clears the receive-status bit.
+- Added a machine-level regression proving the real JoyBus `Receive` command path now clears `JOYSTAT_RECV` once the CPU reads the receive data back through the machine memory map.
+
+Tests added or updated:
+- Added `gba_memory_map::tests::joybus_receive_register_loads_clear_the_receive_status_bit`.
+- Added `gba_machine::tests::cpu_reads_of_joybus_receive_data_clear_the_receive_status_bit`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now matches mGBA's JoyBus receive-register clear-on-read behavior in the CPU-facing memory path without broadening the shared bus abstraction.
+- This removes one concrete MMIO correctness gap underneath the newer linked-session and Game Boy Player JoyBus seams.
+- I did not add an ADR. This was a local behavior port inside established GBA memory and serial responsibilities.
+
+Next likely task:
+- Revisit the blocked Game Boy Player transport-adapter step once there is a concrete interconnect/transport owner, or continue porting the remaining JoyBus/MMIO details that can still be implemented inside the existing GBA memory, serial, and session crates without inventing new architecture.
