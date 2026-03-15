@@ -1,20 +1,21 @@
 use emulation_common_bus::BusDevice;
 
 use crate::{
-    GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG2CNT_OFFSET, GBA_IO_REGISTER_BG2PA_OFFSET, GBA_IO_REGISTER_BG2PD_OFFSET, GBA_IO_REGISTER_BG3PA_OFFSET,
-    GBA_IO_REGISTER_BG3PD_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_DMA0CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET,
-    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET,
-    GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET,
-    GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET,
-    GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET,
-    GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaBackgroundId, GbaIoRegisterBank,
+    GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG0HOFS_OFFSET, GBA_IO_REGISTER_BG2CNT_OFFSET, GBA_IO_REGISTER_BG2PA_OFFSET, GBA_IO_REGISTER_BG2PD_OFFSET,
+    GBA_IO_REGISTER_BG3PA_OFFSET, GBA_IO_REGISTER_BG3PD_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET,
+    GBA_IO_REGISTER_DMA0CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET,
+    GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
+    GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
+    GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaBackgroundId, GbaBackgroundOffsetAxis,
+    GbaIoRegisterBank,
 };
 
 #[test]
 fn initializes_mgba_reset_visible_register_defaults() {
     let register_bank = GbaIoRegisterBank::new();
 
-    assert_eq!(register_bank.display_control(), 0x0080);
+    assert_eq!(register_bank.display_control_register().raw_value(), 0x0080);
     assert_eq!(
         register_bank
             .read_halfword(u32::from(GBA_IO_REGISTER_RCNT_OFFSET))
@@ -62,7 +63,7 @@ fn marks_skip_bios_postboot_state_without_touching_other_registers() {
 
     assert_eq!(register_bank.vertical_count(), 0x007E);
     assert_eq!(register_bank.post_boot_flag(), 0x01);
-    assert_eq!(register_bank.display_control(), 0x0080);
+    assert_eq!(register_bank.display_control_register().raw_value(), 0x0080);
 }
 
 #[test]
@@ -184,8 +185,18 @@ fn masks_background_control_register_bits_by_background() {
         .write_halfword(u32::from(GBA_IO_REGISTER_BG2CNT_OFFSET), 0xFFFF)
         .unwrap();
 
-    assert_eq!(register_bank.background_control(GbaBackgroundId::Background0), 0xDFFF);
-    assert_eq!(register_bank.background_control(GbaBackgroundId::Background2), 0xFFFF);
+    assert_eq!(
+        register_bank
+            .background_control_register(GbaBackgroundId::Background0)
+            .raw_value(),
+        0xDFFF
+    );
+    assert_eq!(
+        register_bank
+            .background_control_register(GbaBackgroundId::Background2)
+            .raw_value(),
+        0xFFFF
+    );
     assert!(
         !register_bank
             .background_control_register(GbaBackgroundId::Background0)
@@ -195,6 +206,37 @@ fn masks_background_control_register_bits_by_background() {
         register_bank
             .background_control_register(GbaBackgroundId::Background2)
             .wraparound_enabled()
+    );
+}
+
+#[test]
+fn masks_background_offset_registers_to_the_visible_nine_bits() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_BG0HOFS_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_BG3VOFS_OFFSET), 0xABCD)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .background_offset_register(GbaBackgroundId::Background0, GbaBackgroundOffsetAxis::Horizontal)
+            .raw_value(),
+        0x01FF
+    );
+    assert_eq!(
+        register_bank
+            .background_offset_register(GbaBackgroundId::Background3, GbaBackgroundOffsetAxis::Vertical)
+            .raw_value(),
+        0x01CD
+    );
+    assert_eq!(
+        register_bank
+            .background_offset_register(GbaBackgroundId::Background3, GbaBackgroundOffsetAxis::Vertical)
+            .pixel_offset(),
+        0x01CD
     );
 }
 

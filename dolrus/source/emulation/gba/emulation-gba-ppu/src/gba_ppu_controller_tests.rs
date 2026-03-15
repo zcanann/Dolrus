@@ -1,7 +1,7 @@
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
-    GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG2CNT_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IF_OFFSET,
-    GbaBackgroundId, GbaIoRegisterBank,
+    GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG0HOFS_OFFSET, GBA_IO_REGISTER_BG2CNT_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET,
+    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaIoRegisterBank,
 };
 
 use crate::{GbaPpuController, GbaPpuDisplayStatus};
@@ -135,7 +135,7 @@ fn dispcnt_mmio_writes_route_through_the_ppu_controller() {
     let display_control = ppu_controller.read_display_control(&register_bank).unwrap();
 
     assert_eq!(display_control_value, 0xD5DD);
-    assert_eq!(register_bank.display_control(), 0xD5DD);
+    assert_eq!(register_bank.display_control_register().raw_value(), 0xD5DD);
     assert_eq!(display_control.display_mode(), 5);
     assert!(display_control.frame_select());
     assert!(display_control.forced_blank());
@@ -156,7 +156,12 @@ fn bg0cnt_mmio_writes_route_through_the_ppu_controller_and_apply_text_background
         .unwrap();
 
     assert_eq!(background_control_value, 0xDFFF);
-    assert_eq!(register_bank.background_control(GbaBackgroundId::Background0), 0xDFFF);
+    assert_eq!(
+        register_bank
+            .background_control_register(GbaBackgroundId::Background0)
+            .raw_value(),
+        0xDFFF
+    );
     assert_eq!(background_control.priority(), 3);
     assert_eq!(background_control.character_base_byte_offset(), 0xC000);
     assert_eq!(background_control.screen_base_byte_offset(), 0xF800);
@@ -177,9 +182,58 @@ fn bg2cnt_mmio_writes_route_through_the_ppu_controller_and_preserve_affine_wrapa
         .unwrap();
 
     assert_eq!(background_control_value, 0xFFFF);
-    assert_eq!(register_bank.background_control(GbaBackgroundId::Background2), 0xFFFF);
+    assert_eq!(
+        register_bank
+            .background_control_register(GbaBackgroundId::Background2)
+            .raw_value(),
+        0xFFFF
+    );
     assert_eq!(background_control.priority(), 3);
     assert!(background_control.uses_256_color_tiles());
     assert!(background_control.wraparound_enabled());
     assert_eq!(background_control.screen_size(), 3);
+}
+
+#[test]
+fn bg0hofs_mmio_writes_route_through_the_ppu_controller_and_apply_nine_bit_masks() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let background_offset_value = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_BG0HOFS_OFFSET, 0xFFFF)
+        .unwrap();
+    let background_offset = ppu_controller
+        .read_background_offset(&register_bank, GbaBackgroundId::Background0, GbaBackgroundOffsetAxis::Horizontal)
+        .unwrap();
+
+    assert_eq!(background_offset_value, 0x01FF);
+    assert_eq!(
+        register_bank
+            .background_offset_register(GbaBackgroundId::Background0, GbaBackgroundOffsetAxis::Horizontal)
+            .raw_value(),
+        0x01FF
+    );
+    assert_eq!(background_offset.pixel_offset(), 0x01FF);
+}
+
+#[test]
+fn bg3vofs_mmio_writes_route_through_the_ppu_controller_and_preserve_the_visible_scroll_bits() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let background_offset_value = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_BG3VOFS_OFFSET, 0xABCD)
+        .unwrap();
+    let background_offset = ppu_controller
+        .read_background_offset(&register_bank, GbaBackgroundId::Background3, GbaBackgroundOffsetAxis::Vertical)
+        .unwrap();
+
+    assert_eq!(background_offset_value, 0x01CD);
+    assert_eq!(
+        register_bank
+            .background_offset_register(GbaBackgroundId::Background3, GbaBackgroundOffsetAxis::Vertical)
+            .raw_value(),
+        0x01CD
+    );
+    assert_eq!(background_offset.pixel_offset(), 0x01CD);
 }

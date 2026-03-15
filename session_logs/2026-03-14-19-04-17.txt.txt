@@ -1,0 +1,40 @@
+Session: 2026-03-14 19:04:17
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Remove the redundant raw `DISPCNT` and `BGxCNT` accessor API that survived the last two GBA PPU register-seam sessions, so the typed display/background-control seam is the only supported path in this area.
+
+Why this task was chosen:
+- The two most recent session logs had just introduced typed `DISPCNT` and `BGxCNT` seams, but repo state still exposed parallel raw `u16` accessors in `emulation-gba-io` that duplicated those typed APIs.
+- Those raw accessors were only still used by local tests and one transitional PPU read path, which meant they were no longer enabling behavior; they were only preserving an unnecessary untyped escape hatch.
+- Keeping both APIs around would make future PPU and memory work easier to regress back into raw bit-twiddling, which conflicts with the recent direction of stabilizing typed register ownership inside `emulation-gba-io` and `emulation-gba-ppu`.
+- This fit the dependency rules cleanly because it stayed inside the GBA IO and PPU crates and removed code rather than inventing new architecture.
+
+What was changed:
+- Removed `GbaIoRegisterBank::display_control()` from `emulation-gba-io`.
+- Removed `GbaIoRegisterBank::background_control()` from `emulation-gba-io`.
+- Updated `GbaIoRegisterBank::display_control_register()` and `GbaIoRegisterBank::background_control_register()` to read their underlying halfwords directly, so the typed seam no longer depends on the deleted raw helpers.
+- Updated `GbaPpuController::read_display_control()` to consume `register_bank.display_control_register()` instead of re-reading the raw MMIO halfword itself.
+- Updated the affected IO and PPU tests so they validate typed register objects and `raw_value()` on those typed wrappers instead of protecting the deleted raw accessor API.
+
+Tests added or updated:
+- Updated `gba_io_register_bank_tests::initializes_mgba_reset_visible_register_defaults`.
+- Updated `gba_io_register_bank_tests::marks_skip_bios_postboot_state_without_touching_other_registers`.
+- Updated `gba_io_register_bank_tests::masks_background_control_register_bits_by_background`.
+- Updated `gba_ppu_controller_tests::dispcnt_mmio_writes_route_through_the_ppu_controller`.
+- Updated `gba_ppu_controller_tests::bg0cnt_mmio_writes_route_through_the_ppu_controller_and_apply_text_background_masks`.
+- Updated `gba_ppu_controller_tests::bg2cnt_mmio_writes_route_through_the_ppu_controller_and_preserve_affine_wraparound_bit`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The typed GBA display/background-control seam is now the only supported API in this touched area.
+- Tests no longer preserve transitional raw register helpers that would encourage future code to bypass the typed seam.
+- `emulation-gba-ppu` now reads `DISPCNT` through the same typed register-bank boundary that memory and tests already use.
+- I did not add an ADR. This was a local removal of redundant API surface inside existing crate responsibilities.
+
+Next likely task:
+- Continue the controlled burn around recent GBA display-register work by removing any other transitional raw or duplicated register access paths that remain in the immediate PPU bring-up surface, but only where the typed seam already fully covers the behavior.

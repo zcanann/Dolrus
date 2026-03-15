@@ -8,11 +8,12 @@ use crate::{
     GBA_IO_REGISTER_SOUND2CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_X_OFFSET,
     GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
     GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM1CNT_HI_OFFSET,
-    GBA_IO_REGISTER_TM2CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
+    GBA_IO_REGISTER_TM2CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaBackgroundId,
 };
 
 const GBA_IO_BG0_BG1_CONTROL_MASK: u16 = 0xDFFF;
 const GBA_IO_BG2_BG3_CONTROL_MASK: u16 = 0xFFFF;
+const GBA_IO_BG_OFFSET_MASK: u16 = 0x01FF;
 pub(crate) const GBA_IO_DISPSTAT_MASK: u16 = 0xFF3F;
 pub(crate) const GBA_IO_INTERRUPT_MASK: u16 = 0x3FFF;
 const GBA_IO_DMA_CONTROL_LOW_BYTE_MASK: u8 = 0xE0;
@@ -61,6 +62,13 @@ impl GbaIoRegisterBank {
             }
             local_address if local_address == GBA_IO_REGISTER_BG2CNT_OFFSET + 1 || local_address == GBA_IO_REGISTER_BG3CNT_OFFSET + 1 => {
                 self.write_masked_high_byte(local_address, value, GBA_IO_BG2_BG3_CONTROL_MASK);
+            }
+            local_address if GbaBackgroundId::from_offset_register_offset(local_address & !1).is_some() => {
+                if local_address & 0x1 == 0 {
+                    self.write_masked_low_byte(local_address, value, GBA_IO_BG_OFFSET_MASK);
+                } else {
+                    self.write_masked_high_byte(local_address, value, GBA_IO_BG_OFFSET_MASK);
+                }
             }
             GBA_IO_REGISTER_DISPSTAT_OFFSET => {
                 let preserved_status_bits = self.read_byte_unchecked(local_address) & 0x07;

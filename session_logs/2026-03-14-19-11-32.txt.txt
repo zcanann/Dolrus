@@ -1,0 +1,49 @@
+Session: 2026-03-14 19:11:32
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Establish a typed `BGxHOFS`/`BGxVOFS` background-scroll seam and route those MMIO registers through the GBA PPU controller so future scanline/background bring-up can consume typed offsets instead of raw halfwords.
+
+Why this task was chosen:
+- The recent sessions had already finished typed `DISPCNT` and `BGxCNT` seams, and repo state showed that the next adjacent renderer-facing GBA video registers were still only implicit raw halfwords.
+- Local mGBA `io.c` and `video.c` showed that `BG0HOFS` through `BG3VOFS` are video-owned registers with a simple visible `0x01FF` mask, and they sit directly between `BGxCNT` and the affine parameter/reference registers in the porting surface.
+- This is the next smallest enabling task for PPU work because later scanline/background composition will need stable ownership of scroll registers before affine/reference state or renderer logic is useful.
+- I kept the uncommitted 2026-03-14 19:04:17 cleanup in place because it aligned with this direction: it removed the old raw `DISPCNT`/`BGxCNT` escape hatches and left the typed register-bank seam as the correct foundation to extend.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-io/src/gba_background_offset.rs`.
+- Introduced:
+  - `GbaBackgroundOffsetAxis` for horizontal vs vertical scroll registers.
+  - `GbaBackgroundOffset`, a typed wrapper over `BGxHOFS`/`BGxVOFS`.
+  - `GbaBackgroundId::offset_register_offset(...)` and `GbaBackgroundId::from_offset_register_offset(...)` so register ownership can be routed by typed background identity instead of open-coded constants.
+- Added the missing `BG0HOFS`, `BG0VOFS`, `BG1HOFS`, `BG1VOFS`, `BG2HOFS`, `BG2VOFS`, `BG3HOFS`, and `BG3VOFS` register offsets in `emulation-gba-io`.
+- Extended `GbaIoRegisterBank` with `background_offset_register(...)`.
+- Updated GBA IO write rules so all eight background scroll registers are masked to the mGBA-visible `0x01FF` value on byte and halfword writes.
+- Updated `emulation-gba-ppu` so the controller now:
+  - reads typed background offsets,
+  - writes typed background offsets,
+  - accepts `BGxHOFS`/`BGxVOFS` in its MMIO halfword dispatch.
+- Updated machine ARM7TDMI MMIO routing so `BGxHOFS`/`BGxVOFS` are recognized as PPU-owned registers.
+
+Tests added or updated:
+- Added `gba_background_offset::tests::maps_background_offset_registers_across_axes`.
+- Added `gba_background_offset::tests::decodes_the_visible_nine_bit_scroll_offset`.
+- Added `gba_io_register_bank_tests::masks_background_offset_registers_to_the_visible_nine_bits`.
+- Added `gba_ppu_controller_tests::bg0hofs_mmio_writes_route_through_the_ppu_controller_and_apply_nine_bit_masks`.
+- Added `gba_ppu_controller_tests::bg3vofs_mmio_writes_route_through_the_ppu_controller_and_preserve_the_visible_scroll_bits`.
+- Expanded `gba_machine::arm7tdmi_memory::tests` so the PPU MMIO recognizer now covers background scroll registers.
+- Added `gba_machine::tests::cpu_memory_view_exposes_typed_bg2vofs_fields_after_split_byte_writes`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a typed background-scroll seam shared by IO, PPU, and machine MMIO routing instead of leaving `BGxHOFS`/`BGxVOFS` as anonymous raw halfwords.
+- CPU byte writes to those registers now flow through the PPU-owned MMIO path and preserve the visible 9-bit scroll value that mGBA exposes.
+- The next PPU register task can build on typed background position ownership instead of first having to add register constants, masks, and routing.
+- I did not add an ADR. This stayed within existing GBA IO/PPU/machine responsibilities defined by the dependency rules.
+
+Next likely task:
+- Continue the GBA PPU register bring-up with the next adjacent video-owned seam from mGBA: typed BG2/BG3 affine parameter and reference-point registers (`BG2PA`..`BG3Y_HI`), routed through the same IO -> PPU -> machine boundary.

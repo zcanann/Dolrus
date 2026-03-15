@@ -284,11 +284,15 @@ fn is_input_mmio_register_offset(register_offset: u16) -> bool {
 fn is_ppu_mmio_register_offset(register_offset: u16) -> bool {
     matches!(register_offset, GBA_IO_REGISTER_DISPCNT_OFFSET | GBA_IO_REGISTER_DISPSTAT_OFFSET)
         || GbaBackgroundId::from_control_register_offset(register_offset).is_some()
+        || GbaBackgroundId::from_offset_register_offset(register_offset).is_some()
 }
 
 #[cfg(test)]
 mod tests {
-    use emulation_gba_io::{GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG3CNT_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET};
+    use emulation_gba_io::{
+        GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG0HOFS_OFFSET, GBA_IO_REGISTER_BG3CNT_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET,
+        GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET,
+    };
 
     use super::is_ppu_mmio_register_offset;
 
@@ -298,6 +302,8 @@ mod tests {
         assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_DISPSTAT_OFFSET));
         assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_BG0CNT_OFFSET));
         assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_BG3CNT_OFFSET));
+        assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_BG0HOFS_OFFSET));
+        assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_BG3VOFS_OFFSET));
     }
 }
 
