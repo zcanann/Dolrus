@@ -214,7 +214,7 @@ fn game_pak_prefetch_reduces_the_following_arm_fetch_after_a_non_rom_load() {
     let prefetched_cycle_counts = execute_three_arm_prefetch_test_steps(build_arm_game_pak_prefetch_test_machine(0x4414));
 
     assert_eq!(baseline_cycle_counts, [13, 4, 4]);
-    assert_eq!(prefetched_cycle_counts, [13, 1, 4]);
+    assert_eq!(prefetched_cycle_counts, [11, 1, 4]);
 }
 
 #[test]
@@ -223,7 +223,7 @@ fn game_pak_prefetch_can_cover_multiple_future_thumb_fetches_after_a_non_rom_loa
     let prefetched_cycle_counts = execute_four_thumb_prefetch_test_steps(build_thumb_game_pak_prefetch_test_machine(0x4414));
 
     assert_eq!(baseline_cycle_counts, [11, 2, 2, 2]);
-    assert_eq!(prefetched_cycle_counts, [11, 1, 1, 1]);
+    assert_eq!(prefetched_cycle_counts, [9, 1, 1, 1]);
 }
 
 #[test]
@@ -374,12 +374,27 @@ fn thumb_register_shift_cycle_count_includes_the_internal_shift_wait() {
 }
 
 #[test]
+fn game_pak_prefetch_converts_the_current_arm_fetch_after_a_short_register_shift_wait() {
+    let baseline_cycle_count = build_arm_game_pak_register_shift_prefetch_test_machine(0x0414)
+        .execute_next_arm7tdmi_instruction()
+        .unwrap()
+        .cycle_count();
+    let prefetched_cycle_count = build_arm_game_pak_register_shift_prefetch_test_machine(0x4414)
+        .execute_next_arm7tdmi_instruction()
+        .unwrap()
+        .cycle_count();
+
+    assert_eq!(baseline_cycle_count, 7);
+    assert_eq!(prefetched_cycle_count, 5);
+}
+
+#[test]
 fn game_pak_prefetch_can_hide_the_next_arm_fetch_after_a_rom_multiply_wait() {
     let baseline_cycle_counts = execute_three_arm_prefetch_test_steps(build_arm_game_pak_multiply_prefetch_test_machine(0x0414));
     let prefetched_cycle_counts = execute_three_arm_prefetch_test_steps(build_arm_game_pak_multiply_prefetch_test_machine(0x4414));
 
     assert_eq!(baseline_cycle_counts, [10, 4, 4]);
-    assert_eq!(prefetched_cycle_counts, [10, 1, 4]);
+    assert_eq!(prefetched_cycle_counts, [8, 1, 4]);
 }
 
 fn write_halfword(
@@ -506,6 +521,30 @@ fn build_arm_game_pak_multiply_prefetch_test_machine(waitcnt: u16) -> GbaMachine
         .with_arm7tdmi_register_file_mut(|register_file| {
             register_file.write_register(2, 2)?;
             register_file.write_register(3, 0x1234_5678)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
+fn build_arm_game_pak_register_shift_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0800_0000;
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xE1A0_1210u32.to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), waitcnt)?;
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 3)?;
+            register_file.write_register(2, 1)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
         })
         .unwrap();
