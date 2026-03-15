@@ -1,0 +1,54 @@
+Session: 2026-03-15 10:03:33
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA milestone path, the architecture docs, and the recent logs.
+- Build a small owner-facing `app-headless` CLI/run surface above the existing linked-session driver so future GBA stepping and link work can be exercised without editing probe code in `main.rs`.
+
+Why this task was chosen:
+- The most recent EXECUTION session added an owner-facing linked-session run loop in `app-headless`, but the binary still only used it through a hard-coded blank-frame probe in `main.rs`.
+- The most recent CODE CLEANUP session split `emulation-session-orchestrator`'s linked-session implementation into internal modules, which reduced the emulation-side blocker and left `app-headless` as the next thin owner-facing seam to improve.
+- This stays within the documented dependency direction. `app/*` may depend on `emulation/*` and `common/*`, and the work did not invent runtime/platform architecture that conflicts with the docs.
+- A CLI/run surface is more enabling than additional cleanup here because it gives future GBA porting work a repeatable headless execution path for frame publication and JoyBus-host servicing without touching the binary source each time.
+
+Repo-state decision:
+- The workspace was not clean at the start of this session.
+- I kept the existing uncommitted `emulation-session-orchestrator` linked-session cleanup from the previous session because it matches the most recent session log, compiles cleanly, and does not conflict with this unit.
+- This session added new `app-headless` changes on top of that dirty but valid state instead of discarding or rewriting it.
+
+What was changed:
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Replaced the hard-coded blank-frame probe path with a thin command dispatcher.
+  - Kept `main.rs` focused on startup, command routing, and summary printing.
+- Added `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Added a minimal argument parser for `app-headless`.
+  - Supported `--help`, direct option parsing, and the explicit `gba-linked-run` command.
+  - Added typed parsing for `--session-id`, `--gba-count`, `--cycles-per-step`, and `--completed-frame-publications`.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added `HeadlessGbaLinkedSessionRunConfiguration` to describe owner-facing linked-session runs.
+  - Added `HeadlessGbaLinkedSessionRunSummary` to report attached console count, frame publications, JoyBus service count, session steps, and optional frame details.
+  - Added `run_gba_linked_session_on_emulation_thread()` to run the linked-session driver on the dedicated emulation thread and surface typed results.
+  - Preserved the existing `HeadlessGbaLinkedSessionDriver` as the lower-level seam rather than folding more logic into `main.rs`.
+
+Tests added or updated:
+- Added parser tests in `headless_app_command.rs` covering default parsing, explicit configuration parsing, help handling, and unknown-option rejection.
+- Added runner tests in `headless_gba_linked_session_runner.rs` covering a normal one-publication run and a zero-publication run that should not require frame details.
+- Kept the existing `headless_gba_linked_session_driver` tests unchanged as the lower-level regression layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run -q -p app-headless -- --help` from `C:\Projects\Dolrus\dolrus`: passed.
+  - Output summarized the new CLI usage and default run configuration.
+- `cargo run -q -p app-headless -- gba-linked-run --gba-count 2 --completed-frame-publications 2` from `C:\Projects\Dolrus\dolrus`: passed.
+  - Output: `Dolrus headless linked-session run completed. GBA consoles: 2. Published frames: 2. Serviced JoyBus commands: 0. Session steps: 1. First frame index: 0. Last frame index: 0. First frame scanlines: 160. Pending events: 0.`
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The new CLI surface is intentionally minimal. It reports summary information only and does not yet stream frames, dump frame buffers, or expose a longer-running batch/loop mode.
+- No ADR was needed. The work stayed inside the existing `app/*` layer and reused the already-established linked-session driver seam.
+- The orchestrator cleanup from the previous session remains part of the workspace state and should be committed together with this unit.
+
+Next likely task:
+- Add an owner-facing batch stepping mode or repeated-run command in `app-headless` so linked GBA sessions can be advanced across multiple run requests without relying on one-shot publication targets.

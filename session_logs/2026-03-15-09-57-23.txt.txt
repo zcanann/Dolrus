@@ -1,0 +1,52 @@
+Session: 2026-03-15 09:57:23
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next cleanup task from the recent GBA/session work and current repo state.
+- Split the monolithic `emulation-session-orchestrator` linked-session implementation into focused internal modules without changing its public API or behavior.
+
+Why this task was chosen:
+- The two most recent session logs both extended the `app-headless` and `emulation-session-orchestrator` path around linked GBA stepping, completed-frame publication, and Game Boy Player JoyBus host work.
+- Repo state showed `emulation-session-orchestrator/src/gba_linked_session.rs` had grown to 753 lines and was carrying session construction, topology synchronization, frame publication, JoyBus blocking, normal transfer coordination, and multiplayer coordination in one file.
+- That file now sits on the critical path for future GBA link, JoyBus, and owner-facing stepping work. Splitting it is cleanup that directly unblocks future porting and feature work instead of meta-only reshuffling.
+- The change stayed within the documented placement rules. Everything remained inside `emulation/emulation-session/*`, and no new cross-layer dependency was introduced.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- After this unit, the only Rust code changes were inside `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs` and the new internal `gba_linked_session/` submodule files.
+- `Cargo.lock` did not change in this unit.
+
+What was changed:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Reduced the top-level file to module declarations, shared constants, and the `GbaLinkedSession` data structure.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs`.
+  - Moved session construction, topology synchronization, and console accessors out of the monolithic file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/frame_publication.rs`.
+  - Moved completed-frame event and publication collection into a dedicated file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_state.rs`.
+  - Moved serial-port snapshot collection, JoyBus request discovery, unsupported-activity validation, multiplayer-ready synchronization, and in-flight transfer tracking into one state-focused file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs`.
+  - Kept the public `step` API in the same module while isolating step planning for linked serial coordination.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/normal_transfer.rs`.
+  - Moved linked normal 8-bit and 32-bit transfer completion logic into a dedicated file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`.
+  - Moved multiplayer transfer propagation, countdown ownership, and completion logic into a dedicated file.
+- Adjusted internal helper visibility with `pub(super)` only where sibling submodules need to call shared internals.
+  - This kept the crate’s public API unchanged while making the split compile cleanly.
+
+Tests added or updated:
+- No new tests were required.
+- Existing `gba_linked_session_tests` and the wider workspace test suite were kept as the regression safety net for this structural cleanup.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This unit intentionally did not change the owner-facing `app-headless` driver or the linked-session public surface.
+- The cleanup leaves `gba_linked_session_tests.rs` as a large single test file. I did not split it in the same unit because the highest-leverage blocker was the production implementation file, not the tests.
+- No ADR was needed. The work was organizational inside an existing crate and did not alter the documented architecture.
+
+Next likely task:
+- Apply the same cleanup pass to `app-headless/src/headless_gba_linked_session_driver.rs`, or split `gba_linked_session_tests.rs` by responsibility to mirror the new production module seams if that starts slowing future linked-session work.
