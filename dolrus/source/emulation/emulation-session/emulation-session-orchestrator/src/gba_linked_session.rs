@@ -1,5 +1,6 @@
 mod construction;
 mod frame_publication;
+mod keypad;
 mod multiplayer_transfer;
 mod normal_transfer;
 mod serial_state;

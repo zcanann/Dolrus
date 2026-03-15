@@ -1,0 +1,61 @@
+Session: 2026-03-15 12:24:44
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA milestone path, the architecture docs, and the recent logs.
+- Add the smallest owner-facing deterministic per-console input scripting seam for linked GBA runs so headless sessions can drive keypad state without reaching into test-only APIs.
+
+Why this task was chosen:
+- The previous two sessions completed mixed media loading and reporting for linked GBA sessions, but the owner-facing headless path still had no supported way to drive any per-console input.
+- Repo state already exposed machine-owned keypad behavior in `emulation-gba-machine`, and linked sessions already had the right ownership boundary for multi-console coordination, so the next smallest unblocker was to surface scheduled keypad state through `emulation-session-orchestrator` and `app-headless`.
+- This stayed inside the documented emulation/app boundaries, reused the existing linked-session runner, and directly supports future linked-session bring-up and reference work without inventing runtime/TAS architecture that the docs have not locked in yet.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit changed only the linked-session keypad seam, the owner-facing `app-headless` CLI/run/output path, and this session log.
+
+What was changed:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/keypad.rs`.
+  - Added `GbaLinkedSession::set_pressed_keys(console_index, pressed_keys_mask)` so linked-session owners can target keypad state through the session seam instead of mutating machines directly.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Wired in the new keypad module.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Added coverage proving pressed-key updates route to the requested console only.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_input_script.rs`.
+  - Added an app-layer input script model for deterministic `CONSOLE=STEP=MASK` pressed-key updates.
+  - Added duplicate rejection and stable ordering by session step then console index.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Extended `RunGbaLinkedSession` with an `input_script`.
+  - Added `--pressed-keys-step CONSOLE=STEP=MASK` for both `gba-linked-run` and `gba-linked-step-batch`.
+  - Extended `--gba-count` auto-expansion/underflow validation so input-script console indices are treated the same as media configuration.
+  - Added parser coverage for input scripts and explicit `--gba-count` underflow rejection.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `set_pressed_keys(console_index, pressed_keys_mask)` on the driver so app-layer code can apply keypad state through the supported driver/session seam.
+  - Exposed the internal run-report mutators as `pub(crate)` so the runner can assemble mixed run reports while interleaving scripted input.
+  - Added focused driver coverage for targeted keypad routing.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added `HeadlessGbaLinkedSessionAppliedInputUpdate` and surfaced applied-input details through `HeadlessGbaLinkedSessionRunOutcome`.
+  - Added `run_gba_linked_session_driver_on_emulation_thread_with_input_script(...)`.
+  - Refactored the owner-facing run loop so it can apply scheduled keypad masks once per successful session step while still preserving blocked JoyBus retry behavior.
+  - Added focused tests proving scripted input is applied once per successful step and is not replayed when a step is retried after blocked JoyBus host work.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Added summary reporting for applied input update counts.
+  - Added detailed `input-update ...` lines with session id, step index, console index, raw pressed-key mask, and whether the keypad IRQ fired.
+  - Added formatter coverage for applied input updates.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Routed runs with owner-facing input scripts through the driver-based runner path even when no media files are configured.
+  - Added an end-to-end CLI test proving pressed-key scripts execute and report through the final owner-facing output.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The new input script intentionally uses full pressed-key masks per session step instead of higher-level press/release actions. That keeps the owner-facing behavior deterministic and avoids inventing a runtime/TAS command language in the app layer.
+- Scripted input is applied once per successful session step. If a step is blocked on JoyBus host work and retried, the same step's keypad update is not replayed.
+- No ADR was needed. The change stayed within the documented `emulation-session` and `app-headless` seams and did not introduce new dependency direction.
+
+Next likely task:
+- Add the JoyBus half of the owner-facing scripting surface, likely deterministic Game Boy Player JoyBus packet scripting/reporting in `app-headless`, so linked GBA sessions can exercise both keypad state and host-owned JoyBus flows without test-only APIs.

@@ -181,6 +181,21 @@ fn from_optional_loaded_machines_preserves_sparse_load_reports_and_builds_blank_
 }
 
 #[test]
+fn set_pressed_keys_routes_to_the_requested_console_only() {
+    let session_id = SessionId(95);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_key_control(0x4000 | 0x0001)
+        .unwrap();
+
+    assert!(!session.set_pressed_keys(0, 0x0001).unwrap());
+    assert!(session.set_pressed_keys(1, 0x0001).unwrap());
+}
+
+#[test]
 fn step_clears_multiplayer_readiness_when_attached_modes_diverge() {
     let session_id = SessionId(24);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();

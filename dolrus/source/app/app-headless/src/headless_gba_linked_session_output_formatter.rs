@@ -5,7 +5,9 @@ use emulation_session_types::{ConsoleKind, SessionId};
 
 use crate::headless_app_command::HeadlessAppOutputDetail;
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionServicedJoybusCommand;
-use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome};
+use crate::headless_gba_linked_session_runner::{
+    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
+};
 
 const FNV_OFFSET_BASIS: u64 = 14_695_981_039_346_656_037;
 const FNV_PRIME: u64 = 1_099_511_628_211;
@@ -40,10 +42,11 @@ fn format_run_summary(
     };
 
     format!(
-        "{}. GBA consoles: {}. Program load reports: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}.",
+        "{}. GBA consoles: {}. Program load reports: {}. Applied input updates: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}.",
         run_label,
         run_outcome.attached_console_count(),
         run_outcome.machine_load_report_count(),
+        run_outcome.applied_input_update_count(),
         run_outcome.completed_frame_publication_count(),
         run_outcome.serviced_joybus_command_count(),
         run_outcome.blocked_on_joybus_host_work_count(),
@@ -57,6 +60,9 @@ fn format_run_summary(
 fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> Vec<String> {
     let mut detail_lines = Vec::new();
 
+    for applied_input_update in run_outcome.applied_input_updates() {
+        detail_lines.push(format_applied_input_update_line(run_outcome.session_id(), applied_input_update));
+    }
     for (console_index, machine_load_report) in run_outcome.machine_load_reports() {
         detail_lines.push(format_machine_load_report_line(run_outcome.session_id(), console_index, machine_load_report));
     }
@@ -68,6 +74,20 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
     }
 
     detail_lines
+}
+
+fn format_applied_input_update_line(
+    session_id: SessionId,
+    applied_input_update: &HeadlessGbaLinkedSessionAppliedInputUpdate,
+) -> String {
+    format!(
+        "input-update session={} step={} console={} kind=GameBoyAdvance pressed-keys=0x{:04X} keypad-irq-requested={}",
+        session_id.0,
+        applied_input_update.session_step_index(),
+        applied_input_update.console_index(),
+        applied_input_update.pressed_keys_mask(),
+        applied_input_update.keypad_irq_requested(),
+    )
 }
 
 fn format_machine_load_report_line(
@@ -221,8 +241,10 @@ mod tests {
     use super::{format_gba_linked_session_run_output, format_joybus_command, format_joybus_response};
     use crate::headless_app_command::HeadlessAppOutputDetail;
     use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
+    use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
     use crate::headless_gba_linked_session_runner::{
-        HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread, run_gba_linked_session_on_emulation_thread,
+        HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread,
+        run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_on_emulation_thread,
     };
 
     #[test]
@@ -237,6 +259,7 @@ mod tests {
 
         assert!(!formatted_output.contains('\n'));
         assert!(formatted_output.contains("Program load reports: 0."));
+        assert!(formatted_output.contains("Applied input updates: 0."));
         assert!(formatted_output.contains("Blocked JoyBus waits: 0."));
     }
 
@@ -304,6 +327,7 @@ mod tests {
                 );
 
                 assert!(formatted_output.contains("Program load reports: 3."));
+                assert!(formatted_output.contains("Applied input updates: 0."));
                 assert!(formatted_output.contains(
                     "\nload-report session=91 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(checksum=0x00000000) cartridge=none"
                 ));
@@ -317,6 +341,36 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn detailed_output_lists_applied_input_update_lines() {
+        let session_id = SessionId(92);
+        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+        let input_script = HeadlessGbaLinkedSessionInputScript::default()
+            .with_pressed_keys_step(0, 0, 0x0001)
+            .unwrap()
+            .with_pressed_keys_step(0, 1, 0x0000)
+            .unwrap();
+
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_key_control(0x4000 | 0x0001)
+            .unwrap();
+
+        let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_target_session_step_count(2)
+            .with_elapsed_cycles_per_step(0);
+        let run_outcome = run_gba_linked_session_driver_on_emulation_thread_with_input_script(configuration, driver, input_script).unwrap();
+
+        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+
+        assert!(formatted_output.contains("Applied input updates: 2."));
+        assert!(formatted_output.contains("\ninput-update session=92 step=0 console=0 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=true"));
+        assert!(formatted_output.contains("\ninput-update session=92 step=1 console=0 kind=GameBoyAdvance pressed-keys=0x0000 keypad-irq-requested=false"));
     }
 
     #[test]

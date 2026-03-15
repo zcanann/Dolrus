@@ -1,5 +1,6 @@
 mod headless_app_command;
 mod headless_gba_linked_session_driver;
+mod headless_gba_linked_session_input_script;
 mod headless_gba_linked_session_output_formatter;
 mod headless_gba_linked_session_program_load_files;
 mod headless_gba_linked_session_runner;
@@ -9,10 +10,11 @@ use common_logging::initialize_logging;
 
 use crate::headless_app_command::{HeadlessAppCommand, HeadlessAppOutputDetail};
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
+use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_output_formatter::format_gba_linked_session_run_output;
 use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
 use crate::headless_gba_linked_session_runner::{
-    HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread, run_gba_linked_session_on_emulation_thread,
+    HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_on_emulation_thread,
 };
 
 fn main() {
@@ -42,7 +44,8 @@ fn run_headless_app_with_arguments(arguments: &[String]) -> Result<Option<String
             configuration,
             output_detail,
             program_load_files,
-        } => run_gba_linked_session_command(configuration, output_detail, &program_load_files),
+            input_script,
+        } => run_gba_linked_session_command(configuration, output_detail, &program_load_files, &input_script),
     }
 }
 
@@ -50,9 +53,10 @@ fn run_gba_linked_session_command(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     output_detail: HeadlessAppOutputDetail,
     program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+    input_script: &HeadlessGbaLinkedSessionInputScript,
 ) -> Result<Option<String>, DolrusError> {
     let run_mode = configuration.run_mode();
-    let run_outcome = if program_load_files.has_program_load_files() {
+    let run_outcome = if program_load_files.has_program_load_files() || input_script.has_pressed_keys_steps() {
         let owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
         let borrowed_program_load_requests = owned_program_load_requests
             .iter()
@@ -62,10 +66,13 @@ fn run_gba_linked_session_command(
                     .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
             })
             .collect::<Vec<_>>();
-        let linked_session_driver =
-            HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(configuration.session_id(), &borrowed_program_load_requests)?;
+        let linked_session_driver = if program_load_files.has_program_load_files() {
+            HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(configuration.session_id(), &borrowed_program_load_requests)?
+        } else {
+            HeadlessGbaLinkedSessionDriver::new(configuration.session_id(), configuration.machine_count())?
+        };
 
-        run_gba_linked_session_driver_on_emulation_thread(configuration, linked_session_driver)?
+        run_gba_linked_session_driver_on_emulation_thread_with_input_script(configuration, linked_session_driver, input_script.clone())?
     } else {
         run_gba_linked_session_on_emulation_thread(configuration)?
     };
@@ -121,6 +128,29 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_applies_pressed_key_steps_and_reports_them() {
+        let arguments = vec![
+            "gba-linked-step-batch".to_owned(),
+            "--cycles-per-step".to_owned(),
+            "0".to_owned(),
+            "--session-steps".to_owned(),
+            "2".to_owned(),
+            "--pressed-keys-step".to_owned(),
+            "0=0=0x0001".to_owned(),
+            "--pressed-keys-step".to_owned(),
+            "0=1=0x0000".to_owned(),
+            "--detailed-report".to_owned(),
+        ];
+
+        let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+        assert!(formatted_output.contains("Applied input updates: 2."));
+        assert!(formatted_output.contains("\ninput-update session=0 step=0 console=0 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=false"));
+        assert!(formatted_output.contains("\ninput-update session=0 step=1 console=0 kind=GameBoyAdvance pressed-keys=0x0000 keypad-irq-requested=false"));
+        assert!(formatted_output.contains("Published frames: 0."));
     }
 
     fn create_temporary_media_directory(test_name: &str) -> PathBuf {

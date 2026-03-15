@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_session_types::SessionId;
 
+use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 
@@ -17,6 +18,7 @@ pub enum HeadlessAppCommand {
         configuration: HeadlessGbaLinkedSessionRunConfiguration,
         output_detail: HeadlessAppOutputDetail,
         program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles,
+        input_script: HeadlessGbaLinkedSessionInputScript,
     },
 }
 
@@ -27,6 +29,7 @@ impl HeadlessAppCommand {
                 configuration: HeadlessGbaLinkedSessionRunConfiguration::default(),
                 output_detail: HeadlessAppOutputDetail::SummaryOnly,
                 program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+                input_script: HeadlessGbaLinkedSessionInputScript::default(),
             });
         };
 
@@ -44,7 +47,7 @@ impl HeadlessAppCommand {
         let default_step_batch_configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(1);
 
         format!(
-            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--detailed-report]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--detailed-report]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nDetailed reports append one line per completed-frame publication, serviced JoyBus host command, and loaded-program boot report, including a stable frame digest for diffing.\n\nIf any media-loading option is used, only the configured console indices are loaded; unspecified consoles remain blank. If --gba-count is omitted, it expands to the highest configured console index + 1.\n\nWithout media flags, no command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
+            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--pressed-keys-step CONSOLE=STEP=MASK] [--detailed-report]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--pressed-keys-step CONSOLE=STEP=MASK] [--detailed-report]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nDetailed reports append one line per applied input update, completed-frame publication, serviced JoyBus host command, and loaded-program boot report, including a stable frame digest for diffing.\n\nIf media-loading or input-script options reference a console index beyond --gba-count, the command either expands to the highest configured console index + 1 or rejects the explicit --gba-count.\n\nWithout media or input-script flags, no command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
             default_configuration.session_id().0,
             default_configuration.machine_count(),
             default_configuration.elapsed_cycles_per_step(),
@@ -80,6 +83,7 @@ impl HeadlessAppCommand {
         let mut argument_index = 0;
         let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
         let mut program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default();
+        let mut input_script = HeadlessGbaLinkedSessionInputScript::default();
         let mut machine_count_was_explicitly_set = false;
 
         while argument_index < arguments.len() {
@@ -137,19 +141,26 @@ impl HeadlessAppCommand {
                     program_load_files = program_load_files.with_multiboot_ewram_payload_file_path(console_index, multiboot_ewram_payload_file_path)?;
                     argument_index += 2;
                 }
+                "--pressed-keys-step" => {
+                    let (console_index, session_step_index, pressed_keys_mask) =
+                        parse_console_indexed_step_mask_argument(arguments, value_index, "pressed-key step", "--pressed-keys-step")?;
+                    input_script = input_script.with_pressed_keys_step(console_index, session_step_index, pressed_keys_mask)?;
+                    argument_index += 2;
+                }
                 _ => {
                     return Err(DolrusError::new(format!("app-headless does not recognize option '{}'", flag)));
                 }
             }
         }
 
-        configuration = finalize_machine_count_from_program_load_files(configuration, machine_count_was_explicitly_set, &program_load_files)?;
+        configuration = finalize_machine_count_from_owner_configuration(configuration, machine_count_was_explicitly_set, &program_load_files, &input_script)?;
         program_load_files.validate_for_machine_count(configuration.machine_count())?;
 
         Ok(Self::RunGbaLinkedSession {
             configuration,
             output_detail,
             program_load_files,
+            input_script,
         })
     }
 }
@@ -179,12 +190,21 @@ fn run_mode_target_description(
     }
 }
 
-fn finalize_machine_count_from_program_load_files(
+fn finalize_machine_count_from_owner_configuration(
     mut configuration: HeadlessGbaLinkedSessionRunConfiguration,
     machine_count_was_explicitly_set: bool,
     program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+    input_script: &HeadlessGbaLinkedSessionInputScript,
 ) -> Result<HeadlessGbaLinkedSessionRunConfiguration, DolrusError> {
-    let Some(highest_configured_console_index) = program_load_files.highest_configured_console_index() else {
+    let highest_configured_console_index = [
+        program_load_files.highest_configured_console_index(),
+        input_script.highest_configured_console_index(),
+    ]
+    .into_iter()
+    .flatten()
+    .max();
+
+    let Some(highest_configured_console_index) = highest_configured_console_index else {
         return Ok(configuration);
     };
 
@@ -195,7 +215,7 @@ fn finalize_machine_count_from_program_load_files(
 
     if machine_count_was_explicitly_set {
         return Err(DolrusError::new(format!(
-            "app-headless expected --gba-count to be at least {required_machine_count} because media files were configured for GBA console {highest_configured_console_index}"
+            "app-headless expected --gba-count to be at least {required_machine_count} because owner configuration targeted GBA console {highest_configured_console_index}"
         )));
     }
 
@@ -282,11 +302,77 @@ fn parse_console_indexed_path_argument(
     Ok((console_index, file_path.to_owned()))
 }
 
+fn parse_console_indexed_step_mask_argument(
+    arguments: &[String],
+    value_index: usize,
+    value_name: &str,
+    flag: &str,
+) -> Result<(usize, usize, u16), DolrusError> {
+    let raw_value = arguments
+        .get(value_index)
+        .ok_or_else(|| DolrusError::new(format!("app-headless expected a {value_name} after {flag}")))?;
+
+    let mut value_parts = raw_value.splitn(3, '=');
+    let Some(console_index_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=MASK form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(session_step_index_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=MASK form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(pressed_keys_mask_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=MASK form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+
+    let console_index = console_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the GBA console index '{}' before {flag}: {error}",
+            console_index_text
+        ))
+    })?;
+    let session_step_index = session_step_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the session step index '{}' before {flag}: {error}",
+            session_step_index_text
+        ))
+    })?;
+    let pressed_keys_mask = parse_u16_mask_argument(pressed_keys_mask_text, value_name, flag)?;
+
+    Ok((console_index, session_step_index, pressed_keys_mask))
+}
+
+fn parse_u16_mask_argument(
+    raw_value: &str,
+    value_name: &str,
+    flag: &str,
+) -> Result<u16, DolrusError> {
+    if let Some(hex_value) = raw_value
+        .strip_prefix("0x")
+        .or_else(|| raw_value.strip_prefix("0X"))
+    {
+        return u16::from_str_radix(hex_value, 16)
+            .map_err(|error| DolrusError::new(format!("app-headless could not parse {value_name} mask '{}' after {flag}: {error}", raw_value)));
+    }
+
+    raw_value
+        .parse::<u16>()
+        .map_err(|error| DolrusError::new(format!("app-headless could not parse {value_name} mask '{}' after {flag}: {error}", raw_value)))
+}
+
 #[cfg(test)]
 mod tests {
     use emulation_session_types::SessionId;
 
     use super::{HeadlessAppCommand, HeadlessAppOutputDetail};
+    use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
     use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
     use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 
@@ -300,6 +386,7 @@ mod tests {
                 configuration: HeadlessGbaLinkedSessionRunConfiguration::default(),
                 output_detail: HeadlessAppOutputDetail::SummaryOnly,
                 program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+                input_script: HeadlessGbaLinkedSessionInputScript::default(),
             }
         );
     }
@@ -331,6 +418,7 @@ mod tests {
                     .with_target_completed_frame_publication_count(3),
                 output_detail: HeadlessAppOutputDetail::DetailedReport,
                 program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+                input_script: HeadlessGbaLinkedSessionInputScript::default(),
             }
         );
     }
@@ -362,6 +450,7 @@ mod tests {
                     .with_target_session_step_count(5),
                 output_detail: HeadlessAppOutputDetail::DetailedReport,
                 program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+                input_script: HeadlessGbaLinkedSessionInputScript::default(),
             }
         );
     }
@@ -424,6 +513,7 @@ mod tests {
                     .unwrap()
                     .with_multiboot_ewram_payload_file_path(2, "C:\\roms\\payload.mb",)
                     .unwrap(),
+                input_script: HeadlessGbaLinkedSessionInputScript::default(),
             }
         );
     }
@@ -444,6 +534,7 @@ mod tests {
                 program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
                     .with_cartridge_rom_file_path(1, "C:\\roms\\game.gba")
                     .unwrap(),
+                input_script: HeadlessGbaLinkedSessionInputScript::default(),
             }
         );
     }
@@ -462,7 +553,56 @@ mod tests {
 
         assert_eq!(
             error.message(),
-            "app-headless expected --gba-count to be at least 2 because media files were configured for GBA console 1"
+            "app-headless expected --gba-count to be at least 2 because owner configuration targeted GBA console 1"
+        );
+    }
+
+    #[test]
+    fn parse_gba_linked_step_batch_command_accepts_pressed_key_steps() {
+        let arguments = vec![
+            "gba-linked-step-batch".to_owned(),
+            "--session-steps".to_owned(),
+            "2".to_owned(),
+            "--pressed-keys-step".to_owned(),
+            "0=0=0x0001".to_owned(),
+            "--pressed-keys-step".to_owned(),
+            "1=1=2".to_owned(),
+        ];
+
+        let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+        assert_eq!(
+            command,
+            HeadlessAppCommand::RunGbaLinkedSession {
+                configuration: HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_machine_count(2)
+                    .with_target_session_step_count(2),
+                output_detail: HeadlessAppOutputDetail::SummaryOnly,
+                program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+                input_script: HeadlessGbaLinkedSessionInputScript::default()
+                    .with_pressed_keys_step(0, 0, 0x0001)
+                    .unwrap()
+                    .with_pressed_keys_step(1, 1, 0x0002)
+                    .unwrap(),
+            }
+        );
+    }
+
+    #[test]
+    fn parse_rejects_explicit_gba_count_that_is_too_small_for_input_script_flags() {
+        let arguments = vec![
+            "gba-linked-run".to_owned(),
+            "--gba-count".to_owned(),
+            "1".to_owned(),
+            "--pressed-keys-step".to_owned(),
+            "2=0=0x0001".to_owned(),
+        ];
+
+        let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+        assert_eq!(
+            error.message(),
+            "app-headless expected --gba-count to be at least 3 because owner configuration targeted GBA console 2"
         );
     }
 }

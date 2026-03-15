@@ -81,7 +81,7 @@ pub struct HeadlessGbaLinkedSessionRunReport {
 }
 
 impl HeadlessGbaLinkedSessionRunReport {
-    fn extend_completed_frame_publications(
+    pub(crate) fn extend_completed_frame_publications(
         &mut self,
         completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
     ) {
@@ -89,18 +89,18 @@ impl HeadlessGbaLinkedSessionRunReport {
             .extend(completed_frame_publications);
     }
 
-    fn extend_serviced_joybus_commands(
+    pub(crate) fn extend_serviced_joybus_commands(
         &mut self,
         serviced_joybus_commands: Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>,
     ) {
         self.serviced_joybus_commands.extend(serviced_joybus_commands);
     }
 
-    fn record_blocked_on_joybus_host_work(&mut self) {
+    pub(crate) fn record_blocked_on_joybus_host_work(&mut self) {
         self.blocked_on_joybus_host_work_count += 1;
     }
 
-    fn record_session_step(&mut self) {
+    pub(crate) fn record_session_step(&mut self) {
         self.session_step_count += 1;
     }
 
@@ -204,6 +204,15 @@ impl HeadlessGbaLinkedSessionDriver {
         console_index: usize,
     ) -> Result<Option<&GbaProgramLoadReport>, DolrusError> {
         self.linked_session.machine_load_report(console_index)
+    }
+
+    pub fn set_pressed_keys(
+        &mut self,
+        console_index: usize,
+        pressed_keys_mask: u16,
+    ) -> Result<bool, DolrusError> {
+        self.linked_session
+            .set_pressed_keys(console_index, pressed_keys_mask)
     }
 
     #[cfg(test)]
@@ -438,6 +447,22 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn set_pressed_keys_routes_to_the_requested_console_only() {
+        let session_id = SessionId(96);
+        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+        driver
+            .linked_session_mut()
+            .machine_mut(1)
+            .unwrap()
+            .write_key_control(0x4000 | 0x0001)
+            .unwrap();
+
+        assert!(!driver.set_pressed_keys(0, 0x0001).unwrap());
+        assert!(driver.set_pressed_keys(1, 0x0001).unwrap());
     }
 
     #[test]
