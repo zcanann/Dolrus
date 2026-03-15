@@ -1,0 +1,54 @@
+Session: 2026-03-15 08:53:08
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Promote the GBA machine's in-progress visible-frame cache into a stable completed-frame handoff that latches at the frame boundary without breaking the existing scanline-capture seam.
+
+Why this task was chosen:
+- The two most recent session logs explicitly moved the PPU seam upward from per-mode scanline output to an in-progress machine-owned visible-frame cache and identified completed-frame handoff as the next likely step.
+- Repo state confirmed that `emulation-gba-machine` still cleared its only frame cache at `frame_start`, which meant later render/runtime work would have to poll partial state instead of consuming a stable completed frame.
+- A machine-owned completed-frame snapshot stays within the documented layering: the PPU continues to own deterministic scanline generation, while the machine layer remains composition glue that publishes frame-boundary output for future rendering and orchestration.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- No prior dirty changes needed to be preserved or reconciled.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_completed_frame.rs`.
+  - Introduced `GbaMachineCompletedFrame`, which pairs a stable `FrameIndex` with a latched `GbaMachineVisibleFrame`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/Cargo.toml`.
+  - Added the `common-types` dependency so the machine-facing handoff can carry the shared `FrameIndex` type instead of inventing a GBA-local counter type.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`.
+  - Re-exported `GbaMachineCompletedFrame` as part of the public machine crate surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Added machine-owned completed-frame storage and the next completed-frame index counter.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/visible_frame.rs`.
+  - Added `GbaMachine::completed_frame()` so callers can read the latest stable whole-frame snapshot.
+  - Added the internal frame-latching helper that snapshots the current visible frame and advances the completed-frame index with overflow checking.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Latched the completed frame at `VBlank` entry.
+  - Kept clearing the in-progress visible frame at `frame_start`, so the existing partial-frame capture semantics stay intact while a stable completed-frame surface is retained separately.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/tests.rs`.
+  - Added one test that proves a full 160-line frame is latched at `VBlank` entry with `FrameIndex(0)`.
+  - Added one test that proves the latched frame remains stable after the next frame starts and is only replaced when the next `VBlank` handoff occurs.
+  - Added a small mode 3 identity-background helper to keep the new frame-handoff tests focused on timing and snapshot behavior instead of PPU register setup noise.
+- Updated `dolrus/Cargo.lock`.
+  - Recorded the new `common-types` dependency edge for `emulation-gba-machine`.
+
+Tests added or updated:
+- Added `gba_machine::tests::machine_completed_frame_is_latched_at_vblank_entry`.
+- Added `gba_machine::tests::machine_completed_frame_persists_until_the_next_vblank_handoff`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_completed_frame` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- `cargo test --workspace` still emits the pre-existing `emulation-gba-ppu` warnings about unused internal helpers and re-exports. I did not expand this execution unit into a warning-reduction cleanup pass.
+- The machine currently retains only the latest completed frame snapshot. If a future caller steps across multiple full frames in one call, older completed frames are intentionally overwritten and the caller should use `ppu_step_outcome().vblank_entry_count()` plus `completed_frame().frame_index()` to detect that.
+- No ADR was needed. The change stays inside existing `common/*` and `emulation/gba/*` crate boundaries and follows the documented dependency rules.
+
+Next likely task:
+- Carry the new completed-frame handoff one layer higher by introducing a machine/session-facing "new frame available" consumption seam, so later runtime/render integration can react to completed GBA frames without polling raw machine internals.

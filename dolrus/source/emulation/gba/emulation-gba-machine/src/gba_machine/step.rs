@@ -130,11 +130,14 @@ fn step_ppu_and_capture_visible_frame(
             memory_map.with_io_register_bank_mut(|register_bank| ppu_controller.step(register_bank, ppu_step_cycles))?
         };
 
-        if ppu_step_outcome.frame_start_count() != 0 {
-            machine.clear_visible_frame();
-        }
         if ppu_step_outcome.hblank_start_count() != 0 {
             machine.capture_current_visible_scanline()?;
+        }
+        if ppu_step_outcome.vblank_entry_count() != 0 {
+            machine.latch_completed_visible_frame()?;
+        }
+        if ppu_step_outcome.frame_start_count() != 0 {
+            machine.clear_visible_frame();
         }
 
         total_step_outcome.accumulate(ppu_step_outcome);

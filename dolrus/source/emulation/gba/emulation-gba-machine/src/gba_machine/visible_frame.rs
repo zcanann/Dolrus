@@ -1,15 +1,32 @@
 use common_errors::DolrusError;
+use common_types::FrameIndex;
 
 use super::GbaMachine;
-use crate::GbaMachineVisibleFrame;
+use crate::{GbaMachineCompletedFrame, GbaMachineVisibleFrame};
 
 impl GbaMachine {
     pub const fn visible_frame(&self) -> &GbaMachineVisibleFrame {
         &self.visible_frame
     }
 
+    pub const fn completed_frame(&self) -> Option<&GbaMachineCompletedFrame> {
+        self.completed_frame.as_ref()
+    }
+
     pub(crate) fn clear_visible_frame(&mut self) {
         self.visible_frame.clear();
+    }
+
+    pub(crate) fn latch_completed_visible_frame(&mut self) -> Result<(), DolrusError> {
+        let completed_frame_index = self.next_completed_frame_index;
+        let next_completed_frame_index = completed_frame_index
+            .0
+            .checked_add(1)
+            .ok_or_else(|| DolrusError::new("gba machine completed frame index overflowed"))?;
+
+        self.completed_frame = Some(GbaMachineCompletedFrame::new(completed_frame_index, self.visible_frame.clone()));
+        self.next_completed_frame_index = FrameIndex(next_completed_frame_index);
+        Ok(())
     }
 
     pub(crate) fn capture_current_visible_scanline(&mut self) -> Result<(), DolrusError> {

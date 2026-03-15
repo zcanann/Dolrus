@@ -13,6 +13,7 @@ mod visible_frame;
 mod tests;
 
 use common_errors::DolrusError;
+use common_types::FrameIndex;
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
@@ -21,7 +22,7 @@ use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
-use crate::GbaMachineVisibleFrame;
+use crate::{GbaMachineCompletedFrame, GbaMachineVisibleFrame};
 
 #[derive(Debug)]
 pub struct GbaMachine {
@@ -33,6 +34,8 @@ pub struct GbaMachine {
     ppu_controller: GbaPpuController,
     serial_controller: GbaSerialController,
     timer_controller: GbaTimerController,
+    completed_frame: Option<GbaMachineCompletedFrame>,
+    next_completed_frame_index: FrameIndex,
     visible_frame: GbaMachineVisibleFrame,
 }
 
@@ -47,6 +50,8 @@ impl GbaMachine {
             ppu_controller: GbaPpuController::new(),
             serial_controller: GbaSerialController::new(),
             timer_controller: GbaTimerController::new(),
+            completed_frame: None,
+            next_completed_frame_index: FrameIndex(0),
             visible_frame: GbaMachineVisibleFrame::new(),
         })
     }

@@ -1,3 +1,4 @@
+use common_types::FrameIndex;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_dma::GbaDmaChannelId;
@@ -307,6 +308,58 @@ fn machine_visible_frame_is_cleared_when_the_ppu_starts_a_new_frame() {
     assert_eq!(machine.visible_frame().captured_scanline_count(), 0);
     assert!(!machine.visible_frame().scanline_captured(0));
     assert_eq!(machine.visible_frame().color(0, 0), None);
+}
+
+#[test]
+fn machine_completed_frame_is_latched_at_vblank_entry() {
+    let mut machine = GbaMachine::new().unwrap();
+    configure_mode_3_identity_background(&mut machine);
+    machine.memory_map.write_video_ram_halfword(0, 0x001F).unwrap();
+    machine
+        .memory_map
+        .write_video_ram_halfword(159u32 * 240 * 2, 0x03E0)
+        .unwrap();
+
+    let step_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 160).unwrap();
+
+    let completed_frame = machine.completed_frame().unwrap();
+    assert_eq!(step_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(completed_frame.frame_index(), FrameIndex(0));
+    assert_eq!(completed_frame.visible_frame().captured_scanline_count(), 160);
+    assert_eq!(completed_frame.visible_frame().color(0, 0), Some(GbaPpuColor::new(0x001F)));
+    assert_eq!(completed_frame.visible_frame().color(159, 0), Some(GbaPpuColor::new(0x03E0)));
+}
+
+#[test]
+fn machine_completed_frame_persists_until_the_next_vblank_handoff() {
+    let mut machine = GbaMachine::new().unwrap();
+    configure_mode_3_identity_background(&mut machine);
+    machine.memory_map.write_video_ram_halfword(0, 0x001F).unwrap();
+
+    let first_frame_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 160).unwrap();
+
+    assert_eq!(first_frame_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(machine.completed_frame().unwrap().visible_frame().color(0, 0), Some(GbaPpuColor::new(0x001F)));
+
+    machine.memory_map.write_video_ram_halfword(0, 0x03E0).unwrap();
+
+    let next_frame_start_outcome = machine
+        .step((GBA_PPU_SCANLINE_CYCLE_COUNT * 68) + GBA_PPU_HDRAW_CYCLE_COUNT)
+        .unwrap();
+
+    assert_eq!(next_frame_start_outcome.ppu_step_outcome().frame_start_count(), 1);
+    assert_eq!(machine.visible_frame().captured_scanline_count(), 1);
+    assert_eq!(machine.visible_frame().color(0, 0), Some(GbaPpuColor::new(0x03E0)));
+    assert_eq!(machine.completed_frame().unwrap().frame_index(), FrameIndex(0));
+    assert_eq!(machine.completed_frame().unwrap().visible_frame().color(0, 0), Some(GbaPpuColor::new(0x001F)));
+
+    let second_frame_outcome = machine
+        .step((GBA_PPU_SCANLINE_CYCLE_COUNT * 160) - GBA_PPU_HDRAW_CYCLE_COUNT)
+        .unwrap();
+
+    assert_eq!(second_frame_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(machine.completed_frame().unwrap().frame_index(), FrameIndex(1));
+    assert_eq!(machine.completed_frame().unwrap().visible_frame().color(0, 0), Some(GbaPpuColor::new(0x03E0)));
 }
 
 #[test]
@@ -1777,6 +1830,48 @@ fn configure_dma_channel(
     control_value: u16,
 ) {
     configure_dma_registers(machine, channel_id, 0x0200_0000, 0x0300_0000, 1, control_value);
+}
+
+fn configure_mode_3_identity_background(machine: &mut GbaMachine) {
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .ppu_controller
+                .write_display_control(register_bank, 0x0403)?;
+            machine.ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pa,
+                0x0100,
+            )?;
+            machine.ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pd,
+                0x0100,
+            )?;
+            machine
+                .ppu_controller
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundReferenceAxis::X,
+                    emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                    0,
+                )?;
+            machine
+                .ppu_controller
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundReferenceAxis::Y,
+                    emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                    0,
+                )?;
+            Ok(())
+        })
+        .unwrap();
 }
 
 fn assert_no_pending_dma(machine: &GbaMachine) {
