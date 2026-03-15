@@ -1,0 +1,42 @@
+Session: 2026-03-14 23:23:06
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Extend bitmap-mode GBA PPU scanline output so the renderer-facing API merges frontmost OBJ pixels into final composition, including priority ordering and alpha-blend fallback behavior.
+
+Why this task was chosen:
+- The two most recent execution logs completed the same object-aware final-composition seam for mode 1 and mode 2 and both identified bitmap scanline output as the next reusable step.
+- Repo state confirmed that `emulation-gba-ppu` already had bitmap BG2 pixel resolution, object visibility/object pixel resolution, compositing plans, and backdrop/color-effect planning; the missing work was the final renderer-facing merge for modes 3/4/5.
+- This stays fully inside `emulation-gba-ppu`, follows the GBA bring-up order by continuing PPU behavior work, and closes the remaining display-mode scanline-output seam before machine-level bring-up.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- No prior dirty changes needed to be preserved or reconciled.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_bitmap_scanline_output.rs`.
+  - Reworked bitmap scanline composition to use the same resolved-candidate pattern already used by the mode 0/1/2 scanline outputs.
+  - Extended `GbaPpuBitmapScanlineOutputPixel` to expose the frontmost bitmap background, frontmost OBJ pixel, and resolved alpha-target-2 bitmap background while keeping the existing `bitmap_background_pixel()` accessor as an alias for the frontmost bitmap background.
+  - Added OBJ-over-BG2 ordering based on lower priority number with OBJ winning equal priority ties, plus OBJ alpha blending against lower visible bitmap targets or backdrop.
+  - Preserved backdrop-only and BG2-to-backdrop alpha behavior for bitmap modes while routing the work through the shared compositing-plan seam.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_bitmap_scanline_output_tests.rs`.
+  - Strengthened the existing bitmap/background assertions to cover the new output surface.
+  - Added tests for OBJ-over-bitmap priority ordering, OBJ alpha blending against lower visible bitmap targets, and semi-transparent OBJ fallback blending against backdrop when the lower bitmap target is transparent.
+
+Tests added or updated:
+- Added `gba_ppu_bitmap_scanline_output_tests::mode_3_object_pixels_take_priority_over_equal_priority_bitmap_backgrounds`.
+- Added `gba_ppu_bitmap_scanline_output_tests::alpha_blends_frontmost_mode_3_object_pixels_with_lower_visible_bitmap_targets`.
+- Added `gba_ppu_bitmap_scanline_output_tests::semi_transparent_mode_4_object_pixels_alpha_blend_with_backdrop_when_lower_bitmap_targets_are_transparent`.
+- Updated the existing bitmap scanline output tests to assert the new OBJ and alpha-target-2 accessors stay `None` when only BG2 or backdrop participate.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- `cargo test --workspace` still emits the existing `emulation-gba-ppu` warnings about unused internal helpers and narrowed internal surfaces. I did not expand this execution step into a cleanup pass because the current unit of work was bitmap scanline composition behavior.
+- No ADR was needed. The change stays inside the existing GBA PPU crate and matches the current dependency and placement rules.
+
+Next likely task:
+- Start carrying the now-complete scanline composition surface upward into the GBA machine/render path, or choose the next smallest PPU enabling seam that blocks machine-level frame production if repo state still prefers more PPU-only work.
