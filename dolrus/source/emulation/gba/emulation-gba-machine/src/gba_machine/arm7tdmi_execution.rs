@@ -3,7 +3,10 @@ use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, try_exec
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 
 use super::GbaMachine;
-use super::arm7tdmi_timing::{GbaMachineArm7tdmiFetchKind, arm_instruction_multiply_wait_cycle_count, thumb_instruction_multiply_wait_cycle_count};
+use super::arm7tdmi_timing::{
+    GbaMachineArm7tdmiFetchKind, arm_instruction_multiply_wait_cycle_count, arm_instruction_register_shift_wait_cycle_count,
+    thumb_instruction_multiply_wait_cycle_count, thumb_instruction_register_shift_wait_cycle_count,
+};
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
 
 impl GbaMachine {
@@ -33,23 +36,29 @@ impl GbaMachine {
             let (opcode_bits, execution_outcome): (u32, GbaMachineArm7tdmiInstructionExecutionOutcome) = match execution_mode {
                 ArmExecutionMode::Arm => {
                     let opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
-                    let multiply_wait_cycle_count = arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?;
+                    let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
+                    wait_cycle_count =
+                        accumulate_internal_wait_cycles(wait_cycle_count, arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)?;
                     let execution_outcome = try_execute_arm7tdmi_arm_opcode(register_file, memory, opcode_bits)?
                         .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
                         .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
-                    if let Some(multiply_wait_cycle_count) = multiply_wait_cycle_count {
-                        memory.record_prefetchable_wait_cycles(multiply_wait_cycle_count)?;
+                    if wait_cycle_count != 0 {
+                        memory.record_prefetchable_wait_cycles(wait_cycle_count)?;
                     }
                     (opcode_bits, execution_outcome)
                 }
                 ArmExecutionMode::Thumb => {
                     let opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?;
-                    let multiply_wait_cycle_count = thumb_instruction_multiply_wait_cycle_count(register_file, opcode_bits as u16)?;
+                    let mut wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits as u16).unwrap_or(0);
+                    wait_cycle_count = accumulate_internal_wait_cycles(
+                        wait_cycle_count,
+                        thumb_instruction_multiply_wait_cycle_count(register_file, opcode_bits as u16)?,
+                    )?;
                     let execution_outcome = try_execute_arm7tdmi_thumb_opcode(register_file, memory, opcode_bits as u16)?
                         .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
                         .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
-                    if let Some(multiply_wait_cycle_count) = multiply_wait_cycle_count {
-                        memory.record_prefetchable_wait_cycles(multiply_wait_cycle_count)?;
+                    if wait_cycle_count != 0 {
+                        memory.record_prefetchable_wait_cycles(wait_cycle_count)?;
                     }
                     (opcode_bits, execution_outcome)
                 }
@@ -100,6 +109,19 @@ fn advance_program_counter_for_sequential_execution(
         .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?
         .wrapping_add(execution_mode.instruction_width_bytes());
     register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, next_program_counter)
+}
+
+fn accumulate_internal_wait_cycles(
+    current_wait_cycle_count: u32,
+    additional_wait_cycle_count: Option<u32>,
+) -> Result<u32, DolrusError> {
+    let Some(additional_wait_cycle_count) = additional_wait_cycle_count else {
+        return Ok(current_wait_cycle_count);
+    };
+
+    current_wait_cycle_count
+        .checked_add(additional_wait_cycle_count)
+        .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI internal wait cycle count overflowed"))
 }
 
 fn unsupported_opcode_error(

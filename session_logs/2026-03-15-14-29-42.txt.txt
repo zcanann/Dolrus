@@ -1,0 +1,44 @@
+Session: 2026-03-15 14:29:42
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and the recent ARM7TDMI timing work.
+- Add the missing register-shift internal wait cycles inside `emulation-gba-machine` so ARM and Thumb instruction timing no longer treat register-controlled shifts as fetch-only instructions.
+
+Why this task was chosen:
+- The two requested session logs converged on the remaining ARM7TDMI instruction-internal timing gaps after the timing module split and multiply waits had landed.
+- The current repo state kept all recent work inside `emulation-gba-machine`, and register-shift waits were the next smallest timing primitive that fit that seam without inventing new architecture.
+- This directly unblocks later timing-sensitive GBA validation while staying aligned with `docs/architecture/gba-porting-order.md`, where machine-level timing belongs after the memory/MMIO path exists.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the work scoped to `emulation-gba-machine` timing and tests. No cross-layer placement changes or ADRs were needed.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/arm_opcode_condition.rs`.
+  - Extracted the shared ARM condition gate used by machine-local timing helpers so multiply and shift timing stay consistent.
+- Added `.../src/gba_machine/arm7tdmi_timing/shift_wait_cycles.rs`.
+  - Implemented ARM register-shift and Thumb register-shift internal wait-cycle detection using local machine-layer opcode classification.
+  - Added focused unit tests covering supported opcodes and condition-failed ARM cases.
+- Updated `.../src/gba_machine/arm7tdmi_timing/multiply_wait_cycles.rs`.
+  - Reused the shared ARM condition helper instead of keeping a duplicate condition decoder in the multiply helper.
+- Updated `.../src/gba_machine/arm7tdmi_timing.rs`.
+  - Declared and re-exported the new timing helper modules from the existing timing facade.
+- Updated `.../src/gba_machine/arm7tdmi_execution.rs`.
+  - Measured register-shift wait cycles before ARM and Thumb execution, merged them with the existing multiply waits, and recorded the combined prefetchable wait budget after successful execution.
+- Updated `.../src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Added ARM and Thumb execution tests proving register-shift instructions consume one extra internal cycle.
+  - Added an ARM condition-failed execution test proving those wait cycles are not charged when the opcode does not execute.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session only covered register-shift internal waits. The fuller Game Pak prefetch adjustment path is still conservative and does not yet model the mGBA-style current-fetch `N -> S` conversion from `GBAMemoryStall(...)`.
+- Because of that conservative prefetch model, single-cycle register-shift waits do not yet create visible ROM prefetch wins by themselves even though they are now accounted for correctly as prefetchable wait time.
+- No ADR was needed. The work stayed inside the existing GBA machine timing boundary and respected the dependency rules.
+
+Next likely task:
+- Continue the remaining ARM7TDMI timing refinement by porting the fuller Game Pak prefetch stall adjustment (`current N becomes S` and related overlap rules) so newly tracked short internal waits can influence ROM fetch timing more accurately.
