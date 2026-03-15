@@ -1,0 +1,66 @@
+Session: 2026-03-15 11:13:05
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current milestone path, the architecture docs, and the recent logs.
+- Add the first `emulation-gba-loader` crate so callers can construct a ready-to-run `GbaMachine` from BIOS and/or cartridge bytes instead of manually staging media and calling the machine startup seam added in the last two sessions.
+
+Why this task was chosen:
+- The previous sessions established machine-owned BIOS boot initialization and a loader-facing startup coordinator that selects BIOS vs skip-BIOS boot, but there was still no GBA loader crate at all.
+- That missing crate meant future callers still had to know too much about machine internals: which media to stage, when to call `initialize_loaded_program_entry()`, and how to inspect BIOS/cartridge metadata.
+- A first byte-oriented loader crate fits the documented GBA porting order and stays inside emulation-layer boundaries without inventing file I/O, runtime policy, or broader reset architecture.
+- This is the smallest enabling unit that makes the machine startup seam usable by future loader/session/app work.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit added the new `emulation-gba-loader` crate, updated workspace membership, regenerated `Cargo.lock`, and added this session log.
+
+What was changed:
+- Updated `dolrus/Cargo.toml`.
+  - Added `source/emulation/gba/emulation-gba-loader` to the workspace members.
+  - Added the workspace dependency entry for `emulation-gba-loader`.
+- Added `dolrus/source/emulation/gba/emulation-gba-loader/Cargo.toml`.
+  - Declared the new loader crate with dependencies on the existing GBA machine, cartridge, and firmware crates.
+- Added `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`.
+  - Added `GbaProgramLoader::load_machine()`, which:
+    - validates that at least BIOS or cartridge media is present,
+    - inspects BIOS bytes through `emulation-gba-firmware`,
+    - inspects cartridge ROM bytes through `emulation-gba-cartridge`,
+    - constructs a fresh `GbaMachine`,
+    - stages the provided media into that machine, and
+    - calls `initialize_loaded_program_entry()` so the result is immediately ready to step.
+- Added `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_load_request.rs`.
+  - Added a small builder-style request type for optional BIOS and cartridge byte slices.
+- Added `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_loaded_machine.rs`.
+  - Added a wrapper that returns both the fully initialized `GbaMachine` and its load report in one value.
+- Added `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_load_report.rs`.
+  - Added the boot-path and metadata report returned by the loader.
+- Added `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_firmware_load_metadata.rs`.
+  - Added BIOS checksum/image-kind reporting based on existing firmware parsing.
+- Added `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_load_metadata.rs`.
+  - Added cartridge header/pristine-size/visible-size reporting based on existing cartridge normalization and header parsing.
+- Added `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`.
+  - Added coverage proving:
+    - BIOS+cartridge loading produces a ready machine that boots through BIOS and reports parsed metadata,
+    - cartridge-only loading produces skip-BIOS startup,
+    - empty requests are rejected explicitly, and
+    - invalid cartridge bytes fail before machine construction.
+- Updated `dolrus/Cargo.lock`.
+  - Recorded the new workspace crate.
+
+Tests added or updated:
+- Added loader crate tests for BIOS+cartridge loading, cartridge-only loading, empty-request rejection, and invalid-ROM rejection.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This first loader slice is intentionally byte-oriented. It does not add filesystem/path loading because the repo does not yet have the file-backed loader surface for that.
+- The new loader currently handles BIOS and cartridge media only. It does not yet define the multiboot/EWRAM payload staging surface that the machine boot coordinator can already preserve.
+- I kept the loader constructing a fresh `GbaMachine` instead of mutating arbitrary existing machines, because the repo does not yet expose a clean unload/reset contract for previously staged media.
+- No ADR was needed. The work stayed inside existing emulation-layer crates and followed the documented placement rules.
+
+Next likely task:
+- Extend `emulation-gba-loader` with the first explicit multiboot/EWRAM staging seam so loader callers can prepare skip-BIOS multiboot payloads without reaching through test-only or machine-private memory access paths.

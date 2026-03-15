@@ -1,0 +1,18 @@
+[package]
+name = "emulation-gba-loader"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+common-errors.workspace = true
+emulation-gba-cartridge.workspace = true
+emulation-gba-firmware.workspace = true
+emulation-gba-machine.workspace = true
+
+[dev-dependencies]
+emulation-arm-core.workspace = true
+
+[lib]
+path = "src/lib.rs"
