@@ -47,6 +47,7 @@ impl GbaPpuScanlineWindowSegment {
         self.control
     }
 
+    #[cfg(test)]
     pub fn contains_pixel(
         self,
         pixel: u16,
@@ -119,6 +120,7 @@ impl GbaPpuScanlineWindowLayout {
         &self.segments[..self.segment_count]
     }
 
+    #[cfg(test)]
     pub fn segment_containing_pixel(
         &self,
         pixel: u16,

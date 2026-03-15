@@ -65,14 +65,14 @@ pub use gba_ppu_display_status::GbaPpuDisplayStatus;
 pub use gba_ppu_mode_0_scanline_output::{GbaPpuMode0ScanlineOutput, GbaPpuMode0ScanlineOutputBackgroundPixel, GbaPpuMode0ScanlineOutputPixel};
 pub use gba_ppu_mode_1_scanline_output::{GbaPpuMode1ScanlineOutput, GbaPpuMode1ScanlineOutputBackgroundPixel, GbaPpuMode1ScanlineOutputPixel};
 pub use gba_ppu_object_pixel::{GbaPpuObjectMode, GbaPpuObjectPixel};
-pub use gba_ppu_scanline_backdrop_plan::{GbaPpuScanlineBackdropPlan, GbaPpuScanlineBackdropSegment};
-pub use gba_ppu_scanline_color_effect_plan::{GbaPpuScanlineColorEffectPlan, GbaPpuScanlineColorEffectSegment};
-pub use gba_ppu_scanline_compositing_plan::{GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan, GbaPpuScanlineCompositingSegment};
-pub use gba_ppu_scanline_layer_plan::{
+pub(crate) use gba_ppu_scanline_backdrop_plan::GbaPpuScanlineBackdropPlan;
+pub(crate) use gba_ppu_scanline_color_effect_plan::{GbaPpuScanlineColorEffectPlan, GbaPpuScanlineColorEffectSegment};
+pub(crate) use gba_ppu_scanline_compositing_plan::{GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan, GbaPpuScanlineCompositingSegment};
+pub(crate) use gba_ppu_scanline_layer_plan::{
     GbaPpuBackdropLayer, GbaPpuBackgroundLayer, GbaPpuBackgroundRenderKind, GbaPpuScanlineLayerPlan, GbaPpuScanlineLayerSegment,
 };
-pub use gba_ppu_scanline_preparation::{GbaPpuPreparedAffineBackground, GbaPpuPreparedWindow, GbaPpuScanlinePreparation, GbaPpuWindowHorizontalRange};
-pub use gba_ppu_scanline_visibility::{GbaPpuScanlineVisibility, GbaPpuScanlineVisibilitySegment};
-pub use gba_ppu_scanline_window_layout::{GbaPpuScanlineWindowLayout, GbaPpuScanlineWindowSegment};
+pub(crate) use gba_ppu_scanline_preparation::{GbaPpuPreparedAffineBackground, GbaPpuPreparedWindow, GbaPpuScanlinePreparation};
+pub(crate) use gba_ppu_scanline_visibility::{GbaPpuScanlineVisibility, GbaPpuScanlineVisibilitySegment};
+pub(crate) use gba_ppu_scanline_window_layout::{GbaPpuScanlineWindowLayout, GbaPpuScanlineWindowSegment};
 pub use gba_ppu_step_outcome::GbaPpuStepOutcome;
 pub use gba_ppu_text_background_pixel::GbaPpuTextBackgroundPixel;

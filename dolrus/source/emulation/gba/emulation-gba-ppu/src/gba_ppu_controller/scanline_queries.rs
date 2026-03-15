@@ -5,12 +5,17 @@ use emulation_gba_memory::GbaMemoryMap;
 use super::GbaPpuController;
 use crate::{
     GbaPpuAffineBackgroundPixel, GbaPpuAffineScanlineOutput, GbaPpuBitmapBackgroundPixel, GbaPpuBitmapScanlineOutput, GbaPpuMode0ScanlineOutput,
-    GbaPpuMode1ScanlineOutput, GbaPpuObjectPixel, GbaPpuScanlineBackdropPlan, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingPlan,
-    GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineWindowLayout, GbaPpuTextBackgroundPixel,
+    GbaPpuMode1ScanlineOutput, GbaPpuObjectPixel, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel,
+};
+
+#[cfg(test)]
+use crate::{
+    GbaPpuScanlineBackdropPlan, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan, GbaPpuScanlineVisibility,
+    GbaPpuScanlineWindowLayout,
 };
 
 impl GbaPpuController {
-    pub fn prepare_scanline(
+    pub(crate) fn prepare_scanline(
         &self,
         register_bank: &GbaIoRegisterBank,
     ) -> Result<GbaPpuScanlinePreparation, DolrusError> {
@@ -21,50 +26,61 @@ impl GbaPpuController {
         ))
     }
 
-    pub fn prepare_scanline_window_layout(
+    #[cfg(test)]
+    pub(crate) fn prepare_scanline_window_layout(
         &self,
         register_bank: &GbaIoRegisterBank,
     ) -> Result<GbaPpuScanlineWindowLayout, DolrusError> {
         Ok(self.prepare_scanline(register_bank)?.resolve_window_layout())
     }
 
-    pub fn prepare_scanline_visibility(
+    #[cfg(test)]
+    pub(crate) fn prepare_scanline_visibility(
         &self,
         register_bank: &GbaIoRegisterBank,
     ) -> Result<GbaPpuScanlineVisibility, DolrusError> {
         Ok(self.prepare_scanline(register_bank)?.resolve_visibility())
     }
 
-    pub fn prepare_scanline_layer_plan(
+    #[cfg(test)]
+    pub(crate) fn prepare_scanline_layer_plan(
         &self,
         register_bank: &GbaIoRegisterBank,
     ) -> Result<GbaPpuScanlineLayerPlan, DolrusError> {
         Ok(self.prepare_scanline(register_bank)?.resolve_layer_plan())
     }
 
-    pub fn prepare_scanline_compositing_plan(
+    #[cfg(test)]
+    pub(crate) fn prepare_scanline_compositing_plan(
         &self,
         register_bank: &GbaIoRegisterBank,
     ) -> Result<GbaPpuScanlineCompositingPlan, DolrusError> {
-        Ok(self.prepare_scanline(register_bank)?.resolve_compositing_plan())
+        Ok(self
+            .prepare_scanline(register_bank)?
+            .resolve_layer_plan()
+            .resolve_compositing_plan())
     }
 
-    pub fn prepare_scanline_color_effect_plan(
+    #[cfg(test)]
+    pub(crate) fn prepare_scanline_color_effect_plan(
         &self,
         register_bank: &GbaIoRegisterBank,
     ) -> Result<GbaPpuScanlineColorEffectPlan, DolrusError> {
         Ok(self
             .prepare_scanline(register_bank)?
+            .resolve_layer_plan()
             .resolve_color_effect_plan())
     }
 
-    pub fn prepare_scanline_backdrop_plan(
+    #[cfg(test)]
+    pub(crate) fn prepare_scanline_backdrop_plan(
         &self,
         register_bank: &GbaIoRegisterBank,
         backdrop_palette_color_value: u16,
     ) -> Result<GbaPpuScanlineBackdropPlan, DolrusError> {
         Ok(self
             .prepare_scanline(register_bank)?
+            .resolve_layer_plan()
             .resolve_backdrop_plan(backdrop_palette_color_value))
     }
 

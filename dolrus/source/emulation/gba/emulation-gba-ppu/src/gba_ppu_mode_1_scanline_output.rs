@@ -3,8 +3,8 @@ use emulation_gba_io::{GbaAffineBackgroundId, GbaBackgroundId, GbaBlendEffect};
 use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
-    GbaPpuAffineBackgroundPixel, GbaPpuColor, GbaPpuScanlineBackdropPlan, GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan,
-    GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel,
+    GbaPpuAffineBackgroundPixel, GbaPpuColor, GbaPpuObjectMode, GbaPpuObjectPixel, GbaPpuScanlineBackdropPlan, GbaPpuScanlineCompositingCandidate,
+    GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -87,6 +87,7 @@ impl GbaPpuMode1ScanlineOutputBackgroundPixel {
 pub struct GbaPpuMode1ScanlineOutputPixel {
     color: GbaPpuColor,
     frontmost_background: Option<GbaPpuMode1ScanlineOutputBackgroundPixel>,
+    frontmost_object: Option<GbaPpuObjectPixel>,
     backdrop_color: GbaPpuColor,
     alpha_target_2_background: Option<GbaPpuMode1ScanlineOutputBackgroundPixel>,
     alpha_blended_with_backdrop: bool,
@@ -97,6 +98,7 @@ impl GbaPpuMode1ScanlineOutputPixel {
         Self {
             color: GbaPpuColor::new(0),
             frontmost_background: None,
+            frontmost_object: None,
             backdrop_color: GbaPpuColor::new(0),
             alpha_target_2_background: None,
             alpha_blended_with_backdrop: false,
@@ -107,6 +109,7 @@ impl GbaPpuMode1ScanlineOutputPixel {
         Self {
             color: backdrop_color,
             frontmost_background: None,
+            frontmost_object: None,
             backdrop_color,
             alpha_target_2_background: None,
             alpha_blended_with_backdrop: false,
@@ -129,6 +132,30 @@ impl GbaPpuMode1ScanlineOutputPixel {
         Self {
             color,
             frontmost_background: Some(frontmost_background),
+            frontmost_object: None,
+            backdrop_color,
+            alpha_target_2_background,
+            alpha_blended_with_backdrop,
+        }
+    }
+
+    fn from_frontmost_object(
+        frontmost_object: GbaPpuObjectPixel,
+        backdrop_color: GbaPpuColor,
+        alpha_target_2_background: Option<GbaPpuMode1ScanlineOutputBackgroundPixel>,
+        alpha_blended_with_backdrop: bool,
+        alpha_target_2_color: Option<GbaPpuColor>,
+        alpha_coefficients: emulation_gba_io::GbaBlendAlphaCoefficients,
+    ) -> Self {
+        let color = match alpha_target_2_color {
+            Some(alpha_target_2_color) => alpha_target_2_color.alpha_blend(frontmost_object.color(), alpha_coefficients),
+            None => frontmost_object.color(),
+        };
+
+        Self {
+            color,
+            frontmost_background: None,
+            frontmost_object: Some(frontmost_object),
             backdrop_color,
             alpha_target_2_background,
             alpha_blended_with_backdrop,
@@ -141,6 +168,10 @@ impl GbaPpuMode1ScanlineOutputPixel {
 
     pub const fn frontmost_background(self) -> Option<GbaPpuMode1ScanlineOutputBackgroundPixel> {
         self.frontmost_background
+    }
+
+    pub const fn frontmost_object(self) -> Option<GbaPpuObjectPixel> {
+        self.frontmost_object
     }
 
     pub const fn backdrop_color(self) -> GbaPpuColor {
@@ -156,7 +187,7 @@ impl GbaPpuMode1ScanlineOutputPixel {
     }
 
     pub const fn uses_backdrop_only(self) -> bool {
-        self.frontmost_background.is_none()
+        self.frontmost_background.is_none() && self.frontmost_object.is_none()
     }
 }
 
@@ -277,6 +308,42 @@ fn resolve_mode_1_scanline_output_pixel(
         .copied()
         .next()
         .ok_or_else(|| DolrusError::new(format!("mode 1 scanline output resolved no visible candidate for pixel {pixel}")))?;
+    let frontmost_object = scanline_preparation.resolve_object_pixel_from_visibility(memory_map, layer_plan.visibility(), pixel)?;
+
+    if let Some(frontmost_object) =
+        frontmost_object.filter(|frontmost_object| object_pixel_is_frontmost_over_mode_1_candidate(*frontmost_object, frontmost_candidate))
+    {
+        if !object_pixel_can_alpha_blend(scanline_preparation, compositing_segment, frontmost_object) {
+            return Ok(GbaPpuMode1ScanlineOutputPixel::from_frontmost_object(
+                frontmost_object,
+                backdrop_color,
+                None,
+                false,
+                None,
+                scanline_preparation.blend_alpha_coefficients(),
+            ));
+        }
+
+        let alpha_target_2_candidate = resolved_candidates
+            .iter()
+            .flatten()
+            .copied()
+            .find(|candidate| candidate.target_2_color_effect_enabled());
+
+        return Ok(GbaPpuMode1ScanlineOutputPixel::from_frontmost_object(
+            frontmost_object,
+            backdrop_color,
+            alpha_target_2_candidate.and_then(GbaPpuResolvedMode1OutputCandidate::background),
+            alpha_target_2_candidate
+                .map(GbaPpuResolvedMode1OutputCandidate::background)
+                .flatten()
+                .is_none()
+                && alpha_target_2_candidate.is_some(),
+            alpha_target_2_candidate.map(GbaPpuResolvedMode1OutputCandidate::color),
+            scanline_preparation.blend_alpha_coefficients(),
+        ));
+    }
+
     let Some(frontmost_background) = frontmost_candidate.background() else {
         return Ok(GbaPpuMode1ScanlineOutputPixel::from_backdrop_color(backdrop_color));
     };
@@ -378,4 +445,29 @@ const fn alpha_effect_is_active(
 ) -> bool {
     matches!(blend_effect, GbaBlendEffect::Alpha)
         && !(blend_alpha_coefficients.target_1_coefficient() == 0x10 && blend_alpha_coefficients.target_2_coefficient() == 0)
+}
+
+const fn object_pixel_is_frontmost_over_mode_1_candidate(
+    object_pixel: GbaPpuObjectPixel,
+    frontmost_candidate: GbaPpuResolvedMode1OutputCandidate,
+) -> bool {
+    match frontmost_candidate.compositing_candidate {
+        GbaPpuScanlineCompositingCandidate::Background(background_layer) => {
+            if object_pixel.priority() != background_layer.priority() {
+                object_pixel.priority() < background_layer.priority()
+            } else {
+                true
+            }
+        }
+        GbaPpuScanlineCompositingCandidate::Backdrop(_) => true,
+    }
+}
+
+const fn object_pixel_can_alpha_blend(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    compositing_segment: crate::GbaPpuScanlineCompositingSegment,
+    object_pixel: GbaPpuObjectPixel,
+) -> bool {
+    alpha_effect_is_active(scanline_preparation.blend_control().effect(), scanline_preparation.blend_alpha_coefficients())
+        && (compositing_segment.object_target_1_color_effect_enabled() || matches!(object_pixel.mode(), GbaPpuObjectMode::SemiTransparent))
 }

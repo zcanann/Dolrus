@@ -1,0 +1,40 @@
+Session: 2026-03-14 23:05:20
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Inspect the recently touched GBA PPU area, the architecture docs, and the two latest session logs.
+- Remove unnecessary public/internal scanline-planning surface in `emulation-gba-ppu` that no other crate consumes and that would make future PPU refactors more expensive.
+
+Why this task was chosen:
+- The recent sessions have been building PPU scanline seams quickly, but the crate had started exporting internal preparation/planning types and controller helpers that only the crate's own unit tests used.
+- `rg` across `dolrus/source` showed no cross-crate consumers of the scanline planning types outside `emulation-gba-ppu`.
+- Tightening that surface is a controlled-burn change: it removes unstable API exposure and some dead convenience code without inventing new architecture or blocking the current object-composition porting path.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+  - Downgraded internal scanline planning/preparation re-exports from `pub` to `pub(crate)`.
+  - Kept public pixel/query/output seams exported.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/scanline_queries.rs`.
+  - Downgraded planning helper entrypoints to crate-private.
+  - Marked the unit-test-only planning helpers with `#[cfg(test)]`.
+  - Switched the test-only planning type imports to `#[cfg(test)]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_backdrop_plan.rs`.
+  - Removed unused backdrop-plan accessors and deleted unused preparation/visibility convenience builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_color_effect_plan.rs`.
+  - Removed unused production accessors and deleted unused preparation/visibility convenience builders.
+  - Restored the color-effect segment helpers that unit tests still need behind `#[cfg(test)]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_compositing_plan.rs`.
+  - Removed unused production accessors and deleted unused preparation/visibility convenience builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_window_layout.rs`.
+  - Kept `segment_containing_pixel(...)` and its helper only for unit tests via `#[cfg(test)]`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- `cargo test --workspace` still reports existing dead-code warnings inside `emulation-gba-ppu` for internal test-facing accessors on scanline preparation/plan types. This session intentionally stopped after one coherent API-surface burn instead of converting every remaining test-only accessor to `#[cfg(test)]` or deleting the rest of the internal introspection helpers.
+- No ADR was needed. This change stays within the existing dependency and placement rules and only narrows crate surface.
+
+Next likely task:
+- Continue the controlled burn on `emulation-gba-ppu` by converting or removing the remaining internal test-only accessors that still trigger dead-code warnings, or resume execution work by threading the object-aware final-composition path into mode 1 next now that the internal planning surface is less exposed.

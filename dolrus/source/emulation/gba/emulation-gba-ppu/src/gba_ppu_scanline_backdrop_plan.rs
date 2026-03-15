@@ -1,9 +1,6 @@
 use emulation_gba_io::{GbaBlendEffect, GbaWindowControlRegion};
 
-use crate::{
-    GbaPpuColor, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineColorEffectSegment, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan,
-    GbaPpuScanlinePreparation, GbaPpuScanlineVisibility,
-};
+use crate::{GbaPpuColor, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineColorEffectSegment, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan};
 
 const GBA_PPU_SCANLINE_BACKDROP_SEGMENT_COUNT: usize = 5;
 const GBA_PPU_EMPTY_BACKDROP_SEGMENT: GbaPpuScanlineBackdropSegment = GbaPpuScanlineBackdropSegment::empty();
@@ -45,20 +42,8 @@ impl GbaPpuScanlineBackdropSegment {
         }
     }
 
-    pub const fn start_pixel(self) -> u8 {
-        self.color_effect_segment.start_pixel()
-    }
-
-    pub const fn end_pixel(self) -> u8 {
-        self.color_effect_segment.end_pixel()
-    }
-
     pub const fn control_region(self) -> GbaWindowControlRegion {
         self.color_effect_segment.control_region()
-    }
-
-    pub const fn color_effect_segment(self) -> GbaPpuScanlineColorEffectSegment {
-        self.color_effect_segment
     }
 
     pub const fn backdrop_color(self) -> GbaPpuColor {
@@ -119,10 +104,6 @@ impl GbaPpuScanlineBackdropPlan {
         self.color_effect_plan.scanline()
     }
 
-    pub const fn color_effect_plan(self) -> GbaPpuScanlineColorEffectPlan {
-        self.color_effect_plan
-    }
-
     pub const fn blend_effect(self) -> GbaBlendEffect {
         self.color_effect_plan.blend_effect()
     }
@@ -174,26 +155,6 @@ impl GbaPpuScanlineCompositingPlan {
 }
 
 impl GbaPpuScanlineLayerPlan {
-    pub fn resolve_backdrop_plan(
-        self,
-        backdrop_palette_color_value: u16,
-    ) -> GbaPpuScanlineBackdropPlan {
-        self.resolve_color_effect_plan()
-            .resolve_backdrop_plan(backdrop_palette_color_value)
-    }
-}
-
-impl GbaPpuScanlineVisibility {
-    pub fn resolve_backdrop_plan(
-        self,
-        backdrop_palette_color_value: u16,
-    ) -> GbaPpuScanlineBackdropPlan {
-        self.resolve_color_effect_plan()
-            .resolve_backdrop_plan(backdrop_palette_color_value)
-    }
-}
-
-impl GbaPpuScanlinePreparation {
     pub fn resolve_backdrop_plan(
         self,
         backdrop_palette_color_value: u16,

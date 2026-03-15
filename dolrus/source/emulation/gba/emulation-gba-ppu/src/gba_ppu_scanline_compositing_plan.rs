@@ -1,8 +1,6 @@
 use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId, GbaBlendEffect, GbaWindowControlRegion};
 
-use crate::{
-    GbaPpuBackdropLayer, GbaPpuBackgroundLayer, GbaPpuScanlineLayerPlan, GbaPpuScanlineLayerSegment, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility,
-};
+use crate::{GbaPpuBackdropLayer, GbaPpuBackgroundLayer, GbaPpuScanlineLayerPlan, GbaPpuScanlineLayerSegment};
 
 const GBA_PPU_SCANLINE_COMPOSITING_SEGMENT_COUNT: usize = 5;
 const GBA_PPU_SCANLINE_COMPOSITING_CANDIDATE_COUNT: usize = GBA_BACKGROUND_COUNT + 1;
@@ -116,14 +114,6 @@ impl GbaPpuScanlineCompositingSegment {
         }
     }
 
-    pub const fn start_pixel(self) -> u8 {
-        self.start_pixel
-    }
-
-    pub const fn end_pixel(self) -> u8 {
-        self.end_pixel
-    }
-
     pub const fn control_region(self) -> GbaWindowControlRegion {
         self.control_region
     }
@@ -163,10 +153,6 @@ impl GbaPpuScanlineCompositingSegment {
 
     pub const fn object_target_1_color_effect_enabled(self) -> bool {
         self.object_target_1_color_effect_enabled
-    }
-
-    pub const fn object_target_2_color_effect_enabled(self) -> bool {
-        self.object_target_2_color_effect_enabled
     }
 
     pub fn contains_pixel(
@@ -235,18 +221,6 @@ impl GbaPpuScanlineCompositingPlan {
 impl GbaPpuScanlineLayerPlan {
     pub fn resolve_compositing_plan(self) -> GbaPpuScanlineCompositingPlan {
         GbaPpuScanlineCompositingPlan::from_layer_plan(self)
-    }
-}
-
-impl GbaPpuScanlineVisibility {
-    pub fn resolve_compositing_plan(self) -> GbaPpuScanlineCompositingPlan {
-        self.resolve_layer_plan().resolve_compositing_plan()
-    }
-}
-
-impl GbaPpuScanlinePreparation {
-    pub fn resolve_compositing_plan(self) -> GbaPpuScanlineCompositingPlan {
-        self.resolve_layer_plan().resolve_compositing_plan()
     }
 }
 

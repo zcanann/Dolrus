@@ -1,9 +1,6 @@
 use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBlendAlphaCoefficients, GbaBlendEffect, GbaBrightnessCoefficient};
 
-use crate::{
-    GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan, GbaPpuScanlineCompositingSegment, GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation,
-    GbaPpuScanlineVisibility,
-};
+use crate::{GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan, GbaPpuScanlineCompositingSegment, GbaPpuScanlineLayerPlan};
 
 const GBA_PPU_SCANLINE_COLOR_EFFECT_SEGMENT_COUNT: usize = 5;
 const GBA_PPU_SCANLINE_COLOR_EFFECT_CANDIDATE_COUNT: usize = GBA_BACKGROUND_COUNT + 1;
@@ -59,24 +56,8 @@ impl GbaPpuScanlineColorEffectSegment {
         }
     }
 
-    pub const fn start_pixel(self) -> u8 {
-        self.compositing_segment.start_pixel()
-    }
-
-    pub const fn end_pixel(self) -> u8 {
-        self.compositing_segment.end_pixel()
-    }
-
     pub const fn control_region(self) -> emulation_gba_io::GbaWindowControlRegion {
         self.compositing_segment.control_region()
-    }
-
-    pub const fn compositing_segment(self) -> GbaPpuScanlineCompositingSegment {
-        self.compositing_segment
-    }
-
-    pub const fn candidate_count(self) -> usize {
-        self.compositing_segment.candidate_count()
     }
 
     pub fn candidate(
@@ -84,10 +65,6 @@ impl GbaPpuScanlineColorEffectSegment {
         candidate_index: usize,
     ) -> Option<GbaPpuScanlineCompositingCandidate> {
         self.compositing_segment.candidate(candidate_index)
-    }
-
-    pub fn candidates(&self) -> impl Iterator<Item = GbaPpuScanlineCompositingCandidate> + '_ {
-        self.compositing_segment.candidates()
     }
 
     pub fn frontmost_candidate(self) -> Option<GbaPpuScanlineCompositingCandidate> {
@@ -98,16 +75,19 @@ impl GbaPpuScanlineColorEffectSegment {
         self.compositing_segment.backdrop_candidate()
     }
 
+    #[cfg(test)]
+    pub const fn candidate_count(self) -> usize {
+        self.compositing_segment.candidate_count()
+    }
+
+    #[cfg(test)]
     pub const fn objects_visible(self) -> bool {
         self.compositing_segment.objects_visible()
     }
 
+    #[cfg(test)]
     pub const fn object_target_1_color_effect_enabled(self) -> bool {
         self.compositing_segment.object_target_1_color_effect_enabled()
-    }
-
-    pub const fn object_target_2_color_effect_enabled(self) -> bool {
-        self.compositing_segment.object_target_2_color_effect_enabled()
     }
 
     pub fn alpha_target_2_candidate_index(
@@ -128,10 +108,12 @@ impl GbaPpuScanlineColorEffectSegment {
         self.candidate(alpha_target_2_candidate_index)
     }
 
+    #[cfg(test)]
     pub fn object_alpha_target_2_candidate_index(self) -> Option<usize> {
         self.object_alpha_target_2_candidate_index
     }
 
+    #[cfg(test)]
     pub fn object_alpha_target_2_candidate(self) -> Option<GbaPpuScanlineCompositingCandidate> {
         let object_alpha_target_2_candidate_index = self.object_alpha_target_2_candidate_index?;
         self.candidate(object_alpha_target_2_candidate_index)
@@ -181,10 +163,6 @@ impl GbaPpuScanlineColorEffectPlan {
         self.compositing_plan.scanline()
     }
 
-    pub const fn compositing_plan(self) -> GbaPpuScanlineCompositingPlan {
-        self.compositing_plan
-    }
-
     pub const fn blend_effect(self) -> GbaBlendEffect {
         self.compositing_plan.blend_effect()
     }
@@ -209,10 +187,6 @@ impl GbaPpuScanlineColorEffectPlan {
         alpha_effect_is_active(self.blend_effect(), self.blend_alpha_coefficients())
     }
 
-    pub const fn segment_count(self) -> usize {
-        self.segment_count
-    }
-
     pub fn segments(&self) -> &[GbaPpuScanlineColorEffectSegment] {
         &self.segments[..self.segment_count]
     }
@@ -235,18 +209,6 @@ impl GbaPpuScanlineCompositingPlan {
 }
 
 impl GbaPpuScanlineLayerPlan {
-    pub fn resolve_color_effect_plan(self) -> GbaPpuScanlineColorEffectPlan {
-        self.resolve_compositing_plan().resolve_color_effect_plan()
-    }
-}
-
-impl GbaPpuScanlineVisibility {
-    pub fn resolve_color_effect_plan(self) -> GbaPpuScanlineColorEffectPlan {
-        self.resolve_compositing_plan().resolve_color_effect_plan()
-    }
-}
-
-impl GbaPpuScanlinePreparation {
     pub fn resolve_color_effect_plan(self) -> GbaPpuScanlineColorEffectPlan {
         self.resolve_compositing_plan().resolve_color_effect_plan()
     }
