@@ -1,0 +1,40 @@
+Session: 2026-03-15 16:46:04
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch/control-transfer timing seam.
+- Add the missing ROM-origin `BX` regression in `emulation-gba-machine` for the ARM-to-Thumb execution-mode-switching direction.
+
+Why this task was chosen:
+- The two most recent session logs stayed in the same `emulation-gba-machine` seam and explicitly pointed at the remaining `BX` direction after the Thumb-to-ARM case landed.
+- `docs/architecture/dependency-rules.md` kept this work inside deterministic GBA emulation in the existing machine crate, so no new crate placement or architecture decisions were needed.
+- This was the next smallest enabling regression because it completes the symmetric Game Pak prefetch coverage for execution-mode-switching branch-exchange control transfers without broadening scope beyond the active timing seam.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the session scoped to `dolrus/source/emulation/gba/emulation-gba-machine` and did not move code across crates or layers.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_arm_game_pak_branch_exchange_to_thumb_prefetch_test_machine`.
+  - The builder executes an ARM `LDR r1, [r0]` from Game Pak ROM to bank prefetch credit, then executes `BX r3` from the next ROM word and lands in a Thumb target at `0x0800_0020`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `arm_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfer_when_switching_to_thumb_mode`.
+  - The regression confirms:
+    - under `WAITCNT = 0x0404`, the prefetch-source ARM load costs `14` cycles, `BX` costs `13` cycles, and the Thumb target step costs `3` cycles;
+    - under `WAITCNT = 0x4404`, the prefetch-source ARM load drops to `13` cycles and the prefetched `BX` drops to `8` cycles;
+    - the Thumb target step remains `3` cycles in both cases, proving that the already-banked ARM Game Pak prefetch credit does not leak across the `BX` control transfer into the refilled Thumb pipeline.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfer_when_switching_to_thumb_mode -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was regression-focused only. No production timing or execution logic changed.
+- No ADR was needed. The work stayed in the current `emulation-gba-machine` seam and matched the placement rules in `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue through the remaining ROM-origin Game Pak prefetch/control-transfer families in the same machine-level timing seam, prioritizing any still-uncovered ARM or Thumb branch/control-transfer shapes that can consume banked prefetch credit before a refill.

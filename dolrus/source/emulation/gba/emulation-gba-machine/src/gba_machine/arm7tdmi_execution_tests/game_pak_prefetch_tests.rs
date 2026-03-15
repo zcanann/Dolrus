@@ -2,11 +2,11 @@ use emulation_arm_core::ArmExecutionMode;
 
 use super::super::GbaMachine;
 use super::execution_test_support::{
-    build_arm_game_pak_halfword_load_program_counter_prefetch_test_machine, build_arm_game_pak_iwram_load_multiple_prefetch_test_machine,
-    build_arm_game_pak_literal_load_test_machine, build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine,
-    build_arm_game_pak_load_program_counter_prefetch_test_machine, build_arm_game_pak_multiply_prefetch_test_machine, build_arm_game_pak_prefetch_test_machine,
-    build_arm_game_pak_register_shift_prefetch_test_machine, build_arm_game_pak_signed_byte_load_program_counter_prefetch_test_machine,
-    build_arm_game_pak_signed_halfword_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_branch_exchange_to_thumb_prefetch_test_machine, build_arm_game_pak_halfword_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_iwram_load_multiple_prefetch_test_machine, build_arm_game_pak_literal_load_test_machine,
+    build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine, build_arm_game_pak_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_multiply_prefetch_test_machine, build_arm_game_pak_prefetch_test_machine, build_arm_game_pak_register_shift_prefetch_test_machine,
+    build_arm_game_pak_signed_byte_load_program_counter_prefetch_test_machine, build_arm_game_pak_signed_halfword_load_program_counter_prefetch_test_machine,
     build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine, build_thumb_game_pak_branch_exchange_to_arm_prefetch_test_machine,
     build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine, build_thumb_game_pak_literal_load_test_machine,
     build_thumb_game_pak_pop_program_counter_prefetch_test_machine, build_thumb_game_pak_prefetch_test_machine, execute_instruction_cycle_counts,
@@ -230,6 +230,87 @@ fn arm_game_pak_prefetch_does_not_carry_across_special_load_multiple_program_cou
     assert_eq!(prefetched_target_step.instruction_address(), 0x0800_0020);
     assert_eq!(prefetched_target_step.opcode_bits(), 0x0000_2207);
     assert_eq!(prefetched_target_step.cycle_count(), 3);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfer_when_switching_to_thumb_mode() {
+    let mut baseline_machine = build_arm_game_pak_branch_exchange_to_thumb_prefetch_test_machine(0x0404);
+    let baseline_prefetch_source_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let baseline_branch_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let baseline_target_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(baseline_prefetch_source_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(baseline_prefetch_source_step.instruction_address(), 0x0800_0000);
+    assert_eq!(baseline_prefetch_source_step.opcode_bits(), 0xE590_1000);
+    assert_eq!(baseline_prefetch_source_step.cycle_count(), 14);
+    assert_eq!(
+        baseline_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        0xCAFE_BABE
+    );
+    assert_eq!(baseline_branch_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(baseline_branch_step.instruction_address(), 0x0800_0004);
+    assert_eq!(baseline_branch_step.opcode_bits(), 0xE12F_FF13);
+    assert_eq!(baseline_branch_step.cycle_count(), 13);
+    assert_eq!(
+        baseline_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        ArmExecutionMode::Thumb
+    );
+    assert_eq!(baseline_target_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(baseline_target_step.instruction_address(), 0x0800_0020);
+    assert_eq!(baseline_target_step.opcode_bits(), 0x0000_2505);
+    assert_eq!(baseline_target_step.cycle_count(), 3);
+    assert_eq!(
+        baseline_machine
+            .arm7tdmi_register_file()
+            .read_register(5)
+            .unwrap(),
+        5
+    );
+
+    let mut prefetched_machine = build_arm_game_pak_branch_exchange_to_thumb_prefetch_test_machine(0x4404);
+    let prefetched_prefetch_source_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_branch_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_target_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(prefetched_prefetch_source_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_prefetch_source_step.instruction_address(), 0x0800_0000);
+    assert_eq!(prefetched_prefetch_source_step.opcode_bits(), 0xE590_1000);
+    assert_eq!(prefetched_prefetch_source_step.cycle_count(), 13);
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        0xCAFE_BABE
+    );
+    assert_eq!(prefetched_branch_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_branch_step.instruction_address(), 0x0800_0004);
+    assert_eq!(prefetched_branch_step.opcode_bits(), 0xE12F_FF13);
+    assert_eq!(prefetched_branch_step.cycle_count(), 8);
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        ArmExecutionMode::Thumb
+    );
+    assert_eq!(prefetched_target_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(prefetched_target_step.instruction_address(), 0x0800_0020);
+    assert_eq!(prefetched_target_step.opcode_bits(), 0x0000_2505);
+    assert_eq!(prefetched_target_step.cycle_count(), 3);
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .read_register(5)
+            .unwrap(),
+        5
+    );
 }
 
 #[test]
