@@ -1,5 +1,6 @@
 use common_types::FrameIndex;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_input::{GBA_KEY_MASK, GbaKey};
@@ -1724,6 +1725,99 @@ fn services_immediate_dma_transfers_through_the_machine_memory_map() {
 }
 
 #[test]
+fn machine_step_services_pending_immediate_dma_before_executing_the_next_instruction() {
+    let mut machine = GbaMachine::new().unwrap();
+    let dma_channel_id = GbaDmaChannelId::Dma0;
+    let instruction_address = 0x0200_0300;
+    let source_address = 0x0200_0100;
+    let destination_address = 0x0300_0100;
+
+    write_word(&mut machine, source_address, 0x5566_7788);
+    write_word(&mut machine, instruction_address, 0xE594_6000);
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .dma_controller
+                .write_source_address(register_bank, dma_channel_id, source_address)?;
+            machine
+                .dma_controller
+                .write_destination_address(register_bank, dma_channel_id, destination_address)?;
+            machine
+                .dma_controller
+                .write_transfer_unit_count(register_bank, dma_channel_id, 1)?;
+            machine
+                .dma_controller
+                .write_control(register_bank, dma_channel_id, 0x8400)
+        })
+        .unwrap();
+
+    initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(4, destination_address))
+        .unwrap();
+
+    let step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 0x5566_7788);
+    assert_eq!(
+        machine
+            .memory_map
+            .load(destination_address, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x5566_7788
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn machine_step_services_cpu_triggered_immediate_dma_before_the_following_instruction() {
+    let mut machine = GbaMachine::new().unwrap();
+    let dma_channel_id = GbaDmaChannelId::Dma0;
+    let instruction_address = 0x0200_0400;
+    let source_address = 0x0200_0200;
+    let destination_address = 0x0300_0200;
+    let (source_lower_register_offset, _) = dma_channel_id.source_register_offsets();
+    let (destination_lower_register_offset, _) = dma_channel_id.destination_register_offsets();
+    let dma_count_register_address = GBA_IO_START_ADDRESS + u32::from(dma_channel_id.transfer_unit_count_register_offset());
+
+    write_word(&mut machine, source_address, 0x89AB_CDEF);
+    write_word(&mut machine, instruction_address, 0xE581_0000);
+    write_word(&mut machine, instruction_address + 4, 0xE582_4000);
+    write_word(&mut machine, instruction_address + 8, 0xE583_5000);
+    write_word(&mut machine, instruction_address + 12, 0xE594_6000);
+
+    initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, source_address)?;
+            register_file.write_register(1, GBA_IO_START_ADDRESS + u32::from(source_lower_register_offset))?;
+            register_file.write_register(2, GBA_IO_START_ADDRESS + u32::from(destination_lower_register_offset))?;
+            register_file.write_register(3, dma_count_register_address)?;
+            register_file.write_register(4, destination_address)?;
+            register_file.write_register(5, 0x8400_0001)
+        })
+        .unwrap();
+
+    let step_outcome = machine.step(4).unwrap();
+
+    assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 4);
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 0x89AB_CDEF);
+    assert_eq!(
+        machine
+            .memory_map
+            .load(destination_address, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x89AB_CDEF
+    );
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
 fn services_hblank_activated_dma_transfers_through_the_machine_memory_map() {
     let mut machine = GbaMachine::new().unwrap();
     write_halfword(&mut machine, 0x0200_0040, 0x7B7B);
@@ -1923,6 +2017,16 @@ fn configure_dma_registers(
     machine
         .memory_map
         .with_io_register_bank(|register_bank| refresh_audio_dma_binding_for_channel(register_bank, audio_dma_bindings, channel_id))
+        .unwrap();
+}
+
+fn initialize_arm7tdmi_instruction_execution(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+) {
+    machine.arm7tdmi_execution_enabled = true;
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8))
         .unwrap();
 }
 

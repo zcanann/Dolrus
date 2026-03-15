@@ -1,0 +1,39 @@
+Session: 2026-03-15 13:14:21
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA milestone path, the architecture docs, and the recent logs.
+- Integrate immediate DMA servicing into normal `GbaMachine::step(...)` at DMA-priority instruction boundaries so active DMA no longer depends on explicit manual service calls outside the normal machine step path.
+
+Why this task was chosen:
+- The previous session explicitly called out full CPU/device timing interleaving as the next likely area, but repo state showed a smaller concrete blocker inside that space: immediate DMA could be activated through normal MMIO paths yet would not run during standard `GbaMachine::step(...)`.
+- That gap blocks future GBA porting work more directly than another round of meta timing scaffolding because real programs rely on DMA-visible memory updates during normal CPU execution.
+- The change fit the placement rules cleanly. It stayed entirely inside `emulation/gba/emulation-gba-machine` and used the existing DMA controller and machine-owned memory/MMIO seams rather than inventing a new runtime or session layer.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit changed only `emulation-gba-machine` code/tests and this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Replaced the raw ARM7TDMI instruction-count return with a small internal step outcome that tracks both executed instruction count and DMA transfers serviced during the CPU portion of machine stepping.
+  - Added a pre-instruction DMA service pass so already-active DMA channels run before the next CPU instruction in a normal machine step.
+  - Added a post-instruction DMA service pass after each executed ARM7TDMI instruction so CPU MMIO writes that enable immediate DMA are observed before the following instruction executes.
+  - Folded those DMA transfers into the normal `GbaMachineStepOutcome::serviced_dma_transfer_count()` total.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/tests.rs`.
+  - Added coverage proving a pending immediate DMA transfer is serviced before the next ARM instruction during `GbaMachine::step(...)`.
+  - Added coverage proving CPU MMIO stores that enable DMA during a step cause the DMA copy to complete before the following instruction reads the destination.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This does not add DMA cycle costs or waitstate-aware CPU/DMA interleaving yet. Active DMA now runs at instruction boundaries during normal stepping, but the current machine step still uses the temporary one-cycle/one-instruction CPU budget.
+- DMA is serviced to completion once active, so this removes the functional blocker without claiming final timing accuracy.
+- No ADR was needed. The change stayed within existing GBA machine boundaries and did not introduce new dependency direction.
+
+Next likely task:
+- Replace the temporary instruction-budget model with waitstate-aware ARM7TDMI cycle accounting so CPU execution, DMA priority, and device-visible time advance can be interleaved on a real cycle budget instead of flat instruction slots.

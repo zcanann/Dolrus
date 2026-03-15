@@ -12,7 +12,7 @@ impl GbaMachine {
         &mut self,
         elapsed_cycles: u32,
     ) -> Result<GbaMachineStepOutcome, DolrusError> {
-        let executed_arm7tdmi_instruction_count = execute_arm7tdmi_instruction_budget(self, elapsed_cycles)?;
+        let arm7tdmi_step_outcome = execute_arm7tdmi_instruction_budget(self, elapsed_cycles)?;
         let timer_step_outcome = {
             let timer_controller = &mut self.timer_controller;
             let memory_map = &mut self.memory_map;
@@ -38,8 +38,10 @@ impl GbaMachine {
             request_dma_timing(self, GbaDmaTransferTiming::HBlank, ppu_step_outcome.hblank_start_count())?;
         let (vblank_dma_activation_count, vblank_dma_transfer_count) =
             request_dma_timing(self, GbaDmaTransferTiming::VBlank, ppu_step_outcome.vblank_entry_count())?;
-        let serviced_dma_transfer_count = audio_dma_transfer_count
-            .checked_add(hblank_dma_transfer_count)
+        let serviced_dma_transfer_count = arm7tdmi_step_outcome
+            .serviced_dma_transfer_count
+            .checked_add(audio_dma_transfer_count)
+            .and_then(|count| count.checked_add(hblank_dma_transfer_count))
             .and_then(|count| count.checked_add(vblank_dma_transfer_count))
             .ok_or_else(|| DolrusError::new("gba machine step serviced DMA transfer count overflowed"))?;
         let completed_frame_handoff_count = ppu_step_outcome.vblank_entry_count();
@@ -54,7 +56,7 @@ impl GbaMachine {
         };
 
         let mut step_outcome = GbaMachineStepOutcome::new(ppu_step_outcome, timer_step_outcome, audio_step_outcome, serial_step_outcome);
-        step_outcome.record_executed_arm7tdmi_instructions(executed_arm7tdmi_instruction_count);
+        step_outcome.record_executed_arm7tdmi_instructions(arm7tdmi_step_outcome.executed_instruction_count);
         if let Some(latest_completed_frame_index) = latest_completed_frame_index {
             step_outcome.record_completed_frame_handoffs(completed_frame_handoff_count, latest_completed_frame_index);
         }
@@ -73,21 +75,44 @@ impl GbaMachine {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct GbaMachineArm7tdmiStepOutcome {
+    executed_instruction_count: u32,
+    serviced_dma_transfer_count: u32,
+}
+
 fn execute_arm7tdmi_instruction_budget(
     machine: &mut GbaMachine,
     elapsed_cycles: u32,
-) -> Result<u32, DolrusError> {
-    if !machine.arm7tdmi_execution_enabled || elapsed_cycles == 0 {
-        return Ok(0);
+) -> Result<GbaMachineArm7tdmiStepOutcome, DolrusError> {
+    let mut step_outcome = GbaMachineArm7tdmiStepOutcome::default();
+    if elapsed_cycles == 0 {
+        return Ok(step_outcome);
+    }
+
+    step_outcome.serviced_dma_transfer_count = step_outcome
+        .serviced_dma_transfer_count
+        .checked_add(machine.service_all_pending_dma_transfers()?)
+        .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed before instruction execution"))?;
+    if !machine.arm7tdmi_execution_enabled {
+        return Ok(step_outcome);
     }
 
     // Until ARM7TDMI timing is interleaved with device waitstates, treat each elapsed cycle as one instruction slot.
     let instruction_step_budget = elapsed_cycles as usize;
     for _instruction_step_index in 0..instruction_step_budget {
         machine.execute_next_arm7tdmi_instruction()?;
+        step_outcome.executed_instruction_count = step_outcome
+            .executed_instruction_count
+            .checked_add(1)
+            .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during machine stepping"))?;
+        step_outcome.serviced_dma_transfer_count = step_outcome
+            .serviced_dma_transfer_count
+            .checked_add(machine.service_all_pending_dma_transfers()?)
+            .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed after instruction execution"))?;
     }
 
-    Ok(elapsed_cycles)
+    Ok(step_outcome)
 }
 
 fn request_audio_dma_refills(
