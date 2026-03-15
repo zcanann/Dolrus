@@ -1,0 +1,37 @@
+Session: 2026-03-15 15:40:27
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Inspect the recent `emulation-gba-machine` ARM7TDMI timing seam for unnecessary code that exposes the wrong architecture boundary.
+- Remove test-only/public mutation shortcuts from `GbaMachine` and tighten related ARM7TDMI instruction-step visibilities so future work stays inside the machine-owned execution seam.
+
+Why this task was chosen:
+- The two most recent session logs both worked in the same `emulation-gba-machine` ARM7TDMI timing seam.
+- Those sessions increased the amount of machine-local timing behavior, which made the remaining public mutation helpers on `GbaMachine` a sharper architecture hazard.
+- `with_arm7tdmi_register_file_mut` and `with_arm7tdmi_memory` were externally visible even though production code did not use them. They let callers bypass the machine-owned execution path and poke CPU or raw memory state directly.
+- Tightening that seam is a controlled-burn task that removes unnecessary API surface without inventing new architecture or disrupting the current GBA timing work.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the burn scoped to `emulation-gba-machine` internals and did not move crates or add ADRs.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+  - Marked `with_arm7tdmi_register_file_mut` as `#[cfg(test)] pub(crate)` so it no longer exists in non-test builds and is no longer a public mutation seam on `GbaMachine`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Marked `with_arm7tdmi_memory` as `#[cfg(test)] pub(crate)` for the same reason.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`.
+  - Narrowed `GbaMachineArm7tdmiInstructionExecutionOutcome`, `GbaMachineArm7tdmiInstructionStep`, and their internal helpers to crate-local visibility.
+  - This keeps ARM7TDMI instruction-step plumbing explicitly machine-internal instead of looking like a reusable public surface.
+
+Verification:
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally removed exposure rather than behavior. No timing logic changed.
+- No ADR was needed. The work stayed inside `emulation-gba-machine` and aligned with `docs/architecture/dependency-rules.md`.
+- The machine still exposes read-only ARM7TDMI register access through `arm7tdmi_register_file()`, which is currently used by higher layers and tests. I left that seam intact.
+
+Next likely task:
+- Return to the active ARM7TDMI timing seam and validate block-transfer program-counter load variants (`ARM LDM ... ,pc` / `Thumb POP {...,pc}`) against mGBA-style timing now that the public mutation shortcuts are out of the way.

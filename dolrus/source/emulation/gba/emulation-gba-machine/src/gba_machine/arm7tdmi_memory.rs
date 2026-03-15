@@ -39,7 +39,8 @@ pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
 }
 
 impl GbaMachine {
-    pub fn with_arm7tdmi_memory<ResultValue>(
+    #[cfg(test)]
+    pub(crate) fn with_arm7tdmi_memory<ResultValue>(
         &mut self,
         callback: impl FnOnce(&mut dyn Arm7tdmiMemory) -> Result<ResultValue, DolrusError>,
     ) -> Result<ResultValue, DolrusError> {

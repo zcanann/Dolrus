@@ -21,7 +21,8 @@ impl GbaMachine {
         &self.arm7tdmi_register_file
     }
 
-    pub fn with_arm7tdmi_register_file_mut<ResultValue>(
+    #[cfg(test)]
+    pub(crate) fn with_arm7tdmi_register_file_mut<ResultValue>(
         &mut self,
         callback: impl FnOnce(&mut ArmRegisterFile) -> Result<ResultValue, DolrusError>,
     ) -> Result<ResultValue, DolrusError> {
