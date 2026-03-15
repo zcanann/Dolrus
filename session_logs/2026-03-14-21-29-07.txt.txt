@@ -1,0 +1,42 @@
+Session: 2026-03-14 21:29:07
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add the first bitmap-mode scanline output seam in `emulation-gba-ppu`, using the existing BG2 bitmap fetch work plus the scanline backdrop/color-effect planning chain.
+
+Why this task was chosen:
+- The two most recent sessions had already established the controller-owned affine scanline state and a per-pixel BG2 bitmap fetch seam for modes 3, 4, and 5.
+- Repo state still stopped at metadata/planning layers for compositing; there was no API that answered the next practical question of “what color does this scanline pixel resolve to right now?”
+- In bitmap modes 3, 4, and 5 the candidate set is intentionally narrow under the current architecture, so the smallest coherent next step was to resolve full scanline output for BG2 bitmap pixels over backdrop fallback and the existing color-effect rules instead of inventing a general renderer too early.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_bitmap_scanline_output.rs`.
+- Added `GbaPpuBitmapScanlineOutput` and `GbaPpuBitmapScanlineOutputPixel`, which:
+  - build a 240-pixel scanline output only for display modes 3, 4, and 5,
+  - read backdrop palette entry 0 through `GbaMemoryMap`,
+  - reuse the existing scanline layer, color-effect, and backdrop plans instead of duplicating segment/window logic,
+  - resolve each pixel to either a BG2 bitmap sample or backdrop fallback,
+  - alpha-blend the frontmost BG2 bitmap pixel against backdrop when the current scanline color-effect plan marks backdrop as the next target-2 candidate.
+- Extended `GbaPpuScanlinePreparation` with `resolve_bitmap_scanline_output(...)`.
+- Extended `GbaPpuController` with `resolve_bitmap_scanline_output(...)` so callers can resolve scanline output directly from `GbaMemoryMap`.
+- Refactored `gba_ppu_bitmap_background_pixel.rs` so scanline output can reuse a precomputed `GbaPpuScanlineLayerPlan` instead of rebuilding the layer plan for every pixel.
+- Exported the new bitmap scanline output types from the crate root.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_bitmap_scanline_output_tests.rs`.
+
+Tests added or updated:
+- Added `gba_ppu_bitmap_scanline_output_tests::resolves_mode_4_scanline_pixels_to_bitmap_or_backdrop_based_on_palette_zero_transparency`.
+- Added `gba_ppu_bitmap_scanline_output_tests::alpha_blends_mode_3_bitmap_pixels_with_backdrop_when_bg2_targets_backdrop`.
+- Added `gba_ppu_bitmap_scanline_output_tests::uses_variant_backdrop_colors_for_out_of_bounds_mode_5_pixels_in_effect_enabled_window_segments`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now has a real bitmap-mode scanline output seam instead of only per-segment compositing metadata.
+- Bitmap modes 3, 4, and 5 can now resolve final per-pixel colors for the current scanline using BG2 bitmap sampling, backdrop fallback, window-controlled backdrop variants, and backdrop alpha blending.
+- The next rendering task can build from `resolve_bitmap_scanline_output(...)` instead of manually re-deriving backdrop or color-effect behavior.
+
+Next likely task:
+- Extend the scanline output path beyond bitmap-only modes by adding the next pixel-resolution seam needed for affine/text backgrounds, so the same output API can grow into a broader GBA scanline renderer without bypassing the existing scanline planning layers.

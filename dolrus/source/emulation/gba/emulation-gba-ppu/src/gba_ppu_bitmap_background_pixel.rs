@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 use emulation_gba_io::{GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBlendEffect};
 use emulation_gba_memory::GbaMemoryMap;
 
-use crate::{GbaPpuBackgroundRenderKind, GbaPpuColor, GbaPpuScanlinePreparation};
+use crate::{GbaPpuBackgroundRenderKind, GbaPpuColor, GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation};
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: u16 = 240;
 const GBA_PPU_BITMAP_MODE_3_WIDTH: i32 = 240;
@@ -45,11 +45,20 @@ impl GbaPpuScanlinePreparation {
         memory_map: &GbaMemoryMap,
         pixel: u16,
     ) -> Result<Option<GbaPpuBitmapBackgroundPixel>, DolrusError> {
+        let layer_plan = self.resolve_layer_plan();
+        self.resolve_bitmap_background_pixel_from_layer_plan(memory_map, layer_plan, pixel)
+    }
+
+    pub(crate) fn resolve_bitmap_background_pixel_from_layer_plan(
+        self,
+        memory_map: &GbaMemoryMap,
+        layer_plan: GbaPpuScanlineLayerPlan,
+        pixel: u16,
+    ) -> Result<Option<GbaPpuBitmapBackgroundPixel>, DolrusError> {
         if pixel >= GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT {
             return Ok(None);
         }
 
-        let layer_plan = self.resolve_layer_plan();
         let Some(layer_segment) = layer_plan.segment_containing_pixel(pixel) else {
             return Ok(None);
         };

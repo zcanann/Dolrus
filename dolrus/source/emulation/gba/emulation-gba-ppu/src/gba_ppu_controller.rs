@@ -13,8 +13,8 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use crate::gba_ppu_affine_background_state::GbaPpuAffineBackgroundState;
 use crate::{
-    GbaPpuBitmapBackgroundPixel, GbaPpuDisplayStatus, GbaPpuScanlineBackdropPlan, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingPlan,
-    GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineWindowLayout, GbaPpuStepOutcome,
+    GbaPpuBitmapBackgroundPixel, GbaPpuBitmapScanlineOutput, GbaPpuDisplayStatus, GbaPpuScanlineBackdropPlan, GbaPpuScanlineColorEffectPlan,
+    GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineWindowLayout, GbaPpuStepOutcome,
 };
 
 const GBA_PPU_HDRAW_CYCLE_COUNT: u32 = 1008;
@@ -212,6 +212,16 @@ impl GbaPpuController {
         memory_map.with_io_register_bank(|register_bank| {
             self.prepare_scanline(register_bank)?
                 .resolve_bitmap_background_pixel(memory_map, pixel)
+        })
+    }
+
+    pub fn resolve_bitmap_scanline_output(
+        &self,
+        memory_map: &GbaMemoryMap,
+    ) -> Result<Option<GbaPpuBitmapScanlineOutput>, DolrusError> {
+        memory_map.with_io_register_bank(|register_bank| {
+            self.prepare_scanline(register_bank)?
+                .resolve_bitmap_scanline_output(memory_map)
         })
     }
 
