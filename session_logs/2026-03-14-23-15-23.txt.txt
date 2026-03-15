@@ -1,0 +1,40 @@
+Session: 2026-03-14 23:15:23
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Extend mode 2 affine scanline output so the renderer-facing API merges frontmost OBJ pixels into final composition, including priority ordering and alpha-blend fallback behavior.
+
+Why this task was chosen:
+- The two most recent execution logs had just finished object-aware final composition for mode 0 and mode 1 and explicitly identified `resolve_affine_scanline_output(...)` as the next reusable seam.
+- Repo state confirmed that `emulation-gba-ppu` already had object visibility/object-pixel resolution and mode 2 affine background candidate resolution; the missing behavior was only the final composition merge for the public scanline output API.
+- This stays fully inside `emulation-gba-ppu`, follows the documented GBA porting order by continuing PPU behavior work, and unblocks carrying the same object-aware composition pattern into bitmap scanline outputs later.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- No prior dirty changes needed to be preserved or reconciled.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_affine_scanline_output.rs`.
+  - Extended `GbaPpuAffineScanlineOutputPixel` to report a frontmost OBJ pixel in addition to affine backgrounds and backdrop data.
+  - Added a mode-2 object composition path that uses the existing object visibility resolver, chooses OBJ over affine backgrounds on lower priority numbers or equal priority, and preserves backdrop fallback behavior.
+  - Added object alpha-blend handling that mirrors the existing mode-0/mode-1 seam: normal OBJ pixels require target-1 enablement, while semi-transparent OBJ pixels force alpha evaluation against lower visible affine targets or backdrop.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_affine_scanline_output_tests.rs`.
+  - Added tests for OBJ-over-affine priority ordering, OBJ alpha blending against lower visible affine targets, and semi-transparent OBJ fallback blending against backdrop when lower affine targets are transparent.
+  - Corrected the mode-2 OBJ alpha test blend-control setup so OBJ is target 1 and BG2 is target 2.
+
+Tests added or updated:
+- Added `gba_ppu_affine_scanline_output_tests::mode_2_object_pixels_take_priority_over_equal_priority_affine_backgrounds`.
+- Added `gba_ppu_affine_scanline_output_tests::alpha_blends_frontmost_mode_2_object_pixels_with_lower_visible_affine_targets`.
+- Added `gba_ppu_affine_scanline_output_tests::semi_transparent_mode_2_object_pixels_alpha_blend_with_backdrop_when_lower_affine_targets_are_transparent`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- `cargo test --workspace` still emits the existing `emulation-gba-ppu` warnings about unused internal helpers and narrowed internal surfaces. Those warnings predate or sit adjacent to this session's work; I did not expand this execution step into another cleanup pass.
+- No ADR was needed. The change stays inside the existing GBA PPU crate and matches the current dependency and placement rules.
+
+Next likely task:
+- Apply the same object-aware final-composition pattern to `resolve_bitmap_scanline_output(...)` so bitmap modes also consume the existing OBJ visibility path and alpha-target fallback chain.
