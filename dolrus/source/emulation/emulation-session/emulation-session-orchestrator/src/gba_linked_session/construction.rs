@@ -9,23 +9,27 @@ impl GbaLinkedSession {
         session_id: SessionId,
         machine_count: usize,
     ) -> Result<Self, DolrusError> {
-        if machine_count == 0 || machine_count > GBA_LINKED_MAX_MACHINE_COUNT {
-            return Err(DolrusError::new(format!(
-                "gba linked session supports 1..={GBA_LINKED_MAX_MACHINE_COUNT} attached machines, but {machine_count} were requested"
-            )));
+        let mut machines = Vec::with_capacity(machine_count);
+        for _machine_index in 0..machine_count {
+            machines.push(GbaMachine::new()?);
         }
 
-        let mut machines = Vec::with_capacity(machine_count);
-        let mut topology_summary = SessionTopologySummary::new(session_id);
-        for machine_index in 0..machine_count {
-            machines.push(GbaMachine::new()?);
-            topology_summary.attach_console(ConsoleHandle::new(session_id, machine_index as u8, ConsoleKind::GameBoyAdvance));
+        Self::from_machines(session_id, machines)
+    }
+
+    pub fn from_machines(
+        session_id: SessionId,
+        machines: Vec<GbaMachine>,
+    ) -> Result<Self, DolrusError> {
+        let machine_count = machines.len();
+        if machine_count == 0 || machine_count > GBA_LINKED_MAX_MACHINE_COUNT {
+            return Err(invalid_machine_count_error(machine_count));
         }
 
         let mut session = Self {
             machines,
             tracked_inflight_transfer_mode: None,
-            topology_summary,
+            topology_summary: build_topology_summary(session_id, machine_count),
         };
         session.synchronize_topology()?;
 
@@ -69,4 +73,22 @@ impl GbaLinkedSession {
 
         Ok(())
     }
+}
+
+fn build_topology_summary(
+    session_id: SessionId,
+    machine_count: usize,
+) -> SessionTopologySummary {
+    let mut topology_summary = SessionTopologySummary::new(session_id);
+    for machine_index in 0..machine_count {
+        topology_summary.attach_console(ConsoleHandle::new(session_id, machine_index as u8, ConsoleKind::GameBoyAdvance));
+    }
+
+    topology_summary
+}
+
+fn invalid_machine_count_error(machine_count: usize) -> DolrusError {
+    DolrusError::new(format!(
+        "gba linked session supports 1..={GBA_LINKED_MAX_MACHINE_COUNT} attached machines, but {machine_count} were requested"
+    ))
 }

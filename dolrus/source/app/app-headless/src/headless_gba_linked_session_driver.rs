@@ -2,6 +2,7 @@ use std::mem;
 
 use common_errors::DolrusError;
 use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
+use emulation_gba_loader::{GbaProgramLoadRequest, GbaProgramLoader};
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest};
 use emulation_session_types::SessionId;
 
@@ -139,10 +140,29 @@ impl HeadlessGbaLinkedSessionDriver {
         session_id: SessionId,
         machine_count: usize,
     ) -> Result<Self, DolrusError> {
-        Ok(Self {
-            linked_session: Box::new(GbaLinkedSession::new(session_id, machine_count)?),
+        Ok(Self::from_linked_session(GbaLinkedSession::new(session_id, machine_count)?))
+    }
+
+    pub fn from_linked_session(linked_session: GbaLinkedSession) -> Self {
+        Self {
+            linked_session: Box::new(linked_session),
             queued_completed_frame_publications: Vec::new(),
-        })
+        }
+    }
+
+    pub fn from_program_load_requests(
+        session_id: SessionId,
+        machine_load_requests: &[GbaProgramLoadRequest<'_>],
+    ) -> Result<Self, DolrusError> {
+        let machines = machine_load_requests
+            .iter()
+            .map(|machine_load_request| {
+                let (machine, _load_report) = GbaProgramLoader::load_machine(*machine_load_request)?.into_parts();
+                Ok(machine)
+            })
+            .collect::<Result<Vec<_>, DolrusError>>()?;
+
+        Ok(Self::from_linked_session(GbaLinkedSession::from_machines(session_id, machines)?))
     }
 
     pub fn linked_session(&self) -> &GbaLinkedSession {
@@ -256,12 +276,66 @@ impl HeadlessGbaLinkedSessionDriver {
 #[cfg(test)]
 mod tests {
     use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
+    use emulation_gba_loader::GbaProgramLoadRequest;
     use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
     use super::HeadlessGbaLinkedSessionDriver;
 
     const GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * 160;
+    const GBA_MULTIBOOT_ENTRY_ADDRESS: u32 = 0x0200_00C0;
     const GBA_NEXT_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * (68 + 160);
+
+    #[test]
+    fn from_program_load_requests_builds_a_driver_from_explicit_multiboot_media() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-load-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let session_id = SessionId(89);
+                let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+                let mut driver = HeadlessGbaLinkedSessionDriver::from_program_load_requests(
+                    session_id,
+                    &[GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes)],
+                )
+                .unwrap();
+
+                assert_eq!(
+                    driver
+                        .linked_session()
+                        .topology_summary()
+                        .console_handles()
+                        .len(),
+                    1
+                );
+                assert_eq!(
+                    driver.linked_session().topology_summary().console_handles()[0],
+                    ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
+                );
+                assert_eq!(
+                    driver
+                        .linked_session()
+                        .machine(0)
+                        .unwrap()
+                        .serial_port_state()
+                        .unwrap()
+                        .connected_device_count(),
+                    0
+                );
+
+                let instruction_step = driver
+                    .linked_session_mut()
+                    .machine_mut(0)
+                    .unwrap()
+                    .execute_next_arm7tdmi_instruction()
+                    .unwrap();
+
+                assert_eq!(instruction_step.instruction_address(), GBA_MULTIBOOT_ENTRY_ADDRESS);
+                assert_eq!(instruction_step.opcode_bits(), 0xE3A0_0001);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 
     #[test]
     fn step_queues_completed_frame_publications_until_the_owner_drains_them() {

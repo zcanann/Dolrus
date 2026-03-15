@@ -1,0 +1,50 @@
+Session: 2026-03-15 11:34:19
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA milestone path, the architecture docs, and the recent logs.
+- Add the first session-level caller for the new explicit GBA loader seam so linked sessions and the owner-facing headless driver can start from prebuilt machines instead of only blank `GbaMachine::new()` instances.
+
+Why this task was chosen:
+- The previous EXECUTION session added explicit multiboot EWRAM staging to `emulation-gba-machine` and `emulation-gba-loader`, but no session-level code could consume that seam yet.
+- `GbaLinkedSession` still only built blank machines internally, which meant linked-session bring-up, Game Boy Player work, and owner-facing headless flows still had no supported path to start from BIOS/cartridge/multiboot media.
+- Adding a loader-friendly linked-session construction seam is the next smallest enabling task because it reuses existing loader and machine behavior without inventing new session architecture or media/file APIs.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit changed the linked-session construction path, the headless driver construction path, the app-headless dependency list/lockfile, and added this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs`.
+  - Added `GbaLinkedSession::from_machines(session_id, machines)` so callers can attach prebuilt GBA machines to a linked session.
+  - Kept the existing count validation and topology synchronization rules shared between the blank-machine and prebuilt-machine construction paths.
+  - Refactored topology-summary building and invalid-count error construction into focused helpers so `new()` and `from_machines()` share the same behavior.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Added focused coverage proving `from_machines()` still tracks handles correctly and rewires serial multiplayer topology for prebuilt machines.
+- Updated `dolrus/source/app/app-headless/Cargo.toml`.
+  - Added the `emulation-gba-loader` workspace dependency so the owner-facing headless driver can build sessions from explicit load requests.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `HeadlessGbaLinkedSessionDriver::from_linked_session()` so callers can wrap an already-constructed linked session.
+  - Added `HeadlessGbaLinkedSessionDriver::from_program_load_requests()` so callers can build a linked session directly from `GbaProgramLoadRequest` values via `GbaProgramLoader`.
+  - Kept `HeadlessGbaLinkedSessionDriver::new()` as the blank-machine convenience constructor by delegating it through the new shared construction path.
+  - Added a focused test that loads an explicit multiboot payload through `GbaProgramLoader`, constructs a linked session through the headless driver, verifies topology wiring, and confirms the first executed instruction still comes from `0x0200_00C0`.
+  - Ran that multiboot-driver test on an explicit 8 MiB thread stack, matching the headless runner’s existing emulation-thread pattern after the default test thread overflowed its stack during the first attempt.
+- Updated `dolrus/Cargo.lock`.
+  - Recorded the new `app-headless -> emulation-gba-loader` dependency edge.
+
+Tests added or updated:
+- Added linked-session construction coverage for `GbaLinkedSession::from_machines()`.
+- Added headless-driver coverage for `HeadlessGbaLinkedSessionDriver::from_program_load_requests()` with an explicit multiboot payload.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The new headless-driver load path intentionally consumes `GbaProgramLoadRequest` values into machines only; it does not yet surface per-console `GbaProgramLoadReport` metadata back to the caller.
+- This work stayed inside existing placement rules: machine loading remains GBA emulation logic, session wiring remains in `emulation-session`, and the owner-facing driver is the first app-layer caller of the loader seam.
+- No ADR was needed. The change reused the documented layering and did not introduce a new architecture decision.
+
+Next likely task:
+- Surface per-console load reports or boot-path metadata through the linked-session/headless-driver APIs so owner-facing callers can inspect which attached GBAs booted via BIOS, cartridge skip-BIOS, or explicit multiboot.
