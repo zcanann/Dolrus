@@ -1,0 +1,58 @@
+Session: 2026-03-14 19:27:23
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Add a typed BG2/BG3 affine background register seam and route those MMIO registers through the GBA PPU controller so future affine scanline work can consume typed coefficients and reference points instead of raw halfwords.
+
+Why this task was chosen:
+- The previous session had already established typed `BGxHOFS`/`BGxVOFS` ownership, and repo state showed that the next adjacent video-owned register surface was the affine block from `BG2PA` through `BG3Y_HI`.
+- Local mGBA reference code showed that these registers are still PPU/video-owned, with full-width affine coefficients and sign-extended 28-bit reference points composed from two halfwords.
+- Dolrus already had partial scaffolding here: a few affine offsets and reset defaults existed, but there was no typed IO/PPU/machine seam, which meant future affine renderer work would otherwise fall back to raw MMIO access.
+- This stayed inside `emulation-gba-io`, `emulation-gba-ppu`, and `emulation-gba-machine`, which matches the dependency rules and does not invent new architecture.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-io/src/gba_affine_background.rs`.
+- Introduced:
+  - `GbaAffineBackgroundId` for BG2/BG3-only affine register ownership.
+  - `GbaAffineBackgroundParameterComponent` for `PA`/`PB`/`PC`/`PD`.
+  - `GbaAffineBackgroundParameter`, a typed wrapper over affine coefficient halfwords.
+  - `GbaAffineBackgroundReferenceAxis` and `GbaAffineBackgroundReferenceHalfword` for `X`/`Y` and low/high reference-register routing.
+  - `GbaAffineBackgroundReferencePoint`, a typed wrapper that exposes both the raw 32-bit register image and the sign-extended 28-bit internal coordinate value.
+- Added the missing affine register offsets in `emulation-gba-io`:
+  - `BG2PB`, `BG2PC`, `BG2X_LO`, `BG2X_HI`, `BG2Y_LO`, `BG2Y_HI`
+  - `BG3PB`, `BG3PC`, `BG3X_LO`, `BG3X_HI`, `BG3Y_LO`, `BG3Y_HI`
+- Extended `GbaIoRegisterBank` with:
+  - `affine_background_parameter_register(...)`
+  - `affine_background_reference_register(...)`
+- Extended `emulation-gba-ppu` so the controller now:
+  - reads typed affine parameters,
+  - reads typed affine reference points,
+  - writes typed affine parameters,
+  - writes affine reference low/high halfwords and re-reads the typed composed reference point,
+  - accepts the full affine MMIO block in its halfword dispatch (`BG2PA`..`BG3Y_HI`).
+- Updated machine ARM7TDMI MMIO routing so affine background registers are recognized as PPU-owned MMIO.
+
+Tests added or updated:
+- Added `gba_affine_background::tests::maps_affine_background_parameter_registers_across_components`.
+- Added `gba_affine_background::tests::maps_affine_background_reference_registers_across_axes_and_halfwords`.
+- Added `gba_affine_background::tests::decodes_signed_affine_background_fields_needed_by_future_ppu_work`.
+- Added `gba_io_register_bank_tests::preserves_affine_background_parameter_and_reference_point_register_bits`.
+- Added `gba_ppu_controller_tests::bg2pb_mmio_writes_route_through_the_ppu_controller_and_preserve_signed_affine_coefficients`.
+- Added `gba_ppu_controller_tests::bg3x_reference_mmio_writes_route_through_the_ppu_controller_and_sign_extend_the_internal_coordinate`.
+- Expanded `gba_machine::arm7tdmi_memory::tests` so the PPU MMIO recognizer now covers affine parameter and reference registers.
+- Added `gba_machine::tests::cpu_memory_view_exposes_typed_bg2pb_fields_after_split_byte_writes`.
+- Added `gba_machine::tests::cpu_memory_view_exposes_typed_bg3x_fields_after_split_byte_writes`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a typed affine-background seam shared by IO, PPU, and machine MMIO routing instead of leaving `BG2PA`..`BG3Y_HI` as anonymous raw halfwords.
+- CPU byte writes to affine parameter and reference registers now flow through the PPU-owned MMIO path and preserve both the raw register image and the sign-extended internal reference-point interpretation used by mGBA.
+- This unblocks the next affine PPU bring-up step without first having to reintroduce offsets, ownership checks, or sign-extension logic.
+- I did not add an ADR. This remained inside existing GBA IO/PPU/machine responsibilities defined by the dependency rules.
+
+Next likely task:
+- Continue the GBA PPU register bring-up with the next adjacent video-owned seam after affine backgrounds, likely typed windowing/blending register ownership (`WIN0H`..`BLDY`) through the same IO -> PPU -> machine boundary, unless repo state reveals a smaller affine-consumer step that now makes more sense.

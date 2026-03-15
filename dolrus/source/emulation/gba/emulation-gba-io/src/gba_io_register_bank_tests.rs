@@ -7,7 +7,8 @@ use crate::{
     GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
     GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET,
     GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
-    GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaBackgroundId, GbaBackgroundOffsetAxis,
+    GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaAffineBackgroundId,
+    GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaAffineBackgroundReferenceHalfword, GbaBackgroundId, GbaBackgroundOffsetAxis,
     GbaIoRegisterBank,
 };
 
@@ -238,6 +239,44 @@ fn masks_background_offset_registers_to_the_visible_nine_bits() {
             .pixel_offset(),
         0x01CD
     );
+}
+
+#[test]
+fn preserves_affine_background_parameter_and_reference_point_register_bits() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(
+            u32::from(GbaAffineBackgroundId::Background2.parameter_register_offset(GbaAffineBackgroundParameterComponent::Pb)),
+            0xFF80,
+        )
+        .unwrap();
+    register_bank
+        .write_halfword(
+            u32::from(
+                GbaAffineBackgroundId::Background3.reference_register_offset(GbaAffineBackgroundReferenceAxis::X, GbaAffineBackgroundReferenceHalfword::Low),
+            ),
+            0x4567,
+        )
+        .unwrap();
+    register_bank
+        .write_halfword(
+            u32::from(
+                GbaAffineBackgroundId::Background3.reference_register_offset(GbaAffineBackgroundReferenceAxis::X, GbaAffineBackgroundReferenceHalfword::High),
+            ),
+            0x8ABC,
+        )
+        .unwrap();
+
+    let affine_parameter = register_bank.affine_background_parameter_register(GbaAffineBackgroundId::Background2, GbaAffineBackgroundParameterComponent::Pb);
+    let reference_point = register_bank.affine_background_reference_register(GbaAffineBackgroundId::Background3, GbaAffineBackgroundReferenceAxis::X);
+
+    assert_eq!(affine_parameter.raw_value(), 0xFF80);
+    assert_eq!(affine_parameter.signed_value(), -128);
+    assert_eq!(reference_point.raw_register_value(), 0x8ABC_4567);
+    assert_eq!(reference_point.high_halfword(), 0x8ABC);
+    assert_eq!(reference_point.low_halfword(), 0x4567);
+    assert_eq!(reference_point.sign_extended_value(), 0xFABC_4567u32 as i32);
 }
 
 #[test]

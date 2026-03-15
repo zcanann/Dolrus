@@ -2,8 +2,13 @@ use common_errors::DolrusError;
 use emulation_gba_io::{
     GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG0HOFS_OFFSET, GBA_IO_REGISTER_BG0VOFS_OFFSET, GBA_IO_REGISTER_BG1CNT_OFFSET,
     GBA_IO_REGISTER_BG1HOFS_OFFSET, GBA_IO_REGISTER_BG1VOFS_OFFSET, GBA_IO_REGISTER_BG2CNT_OFFSET, GBA_IO_REGISTER_BG2HOFS_OFFSET,
-    GBA_IO_REGISTER_BG2VOFS_OFFSET, GBA_IO_REGISTER_BG3CNT_OFFSET, GBA_IO_REGISTER_BG3HOFS_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET,
-    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaIoRegisterBank,
+    GBA_IO_REGISTER_BG2PA_OFFSET, GBA_IO_REGISTER_BG2PB_OFFSET, GBA_IO_REGISTER_BG2PC_OFFSET, GBA_IO_REGISTER_BG2PD_OFFSET, GBA_IO_REGISTER_BG2VOFS_OFFSET,
+    GBA_IO_REGISTER_BG2X_HI_OFFSET, GBA_IO_REGISTER_BG2X_LO_OFFSET, GBA_IO_REGISTER_BG2Y_HI_OFFSET, GBA_IO_REGISTER_BG2Y_LO_OFFSET,
+    GBA_IO_REGISTER_BG3CNT_OFFSET, GBA_IO_REGISTER_BG3HOFS_OFFSET, GBA_IO_REGISTER_BG3PA_OFFSET, GBA_IO_REGISTER_BG3PB_OFFSET, GBA_IO_REGISTER_BG3PC_OFFSET,
+    GBA_IO_REGISTER_BG3PD_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET, GBA_IO_REGISTER_BG3X_HI_OFFSET, GBA_IO_REGISTER_BG3X_LO_OFFSET,
+    GBA_IO_REGISTER_BG3Y_HI_OFFSET, GBA_IO_REGISTER_BG3Y_LO_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GbaAffineBackgroundId,
+    GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaAffineBackgroundReferenceHalfword, GbaBackgroundId, GbaBackgroundOffsetAxis,
+    GbaIoRegisterBank,
 };
 
 use super::GbaPpuController;
@@ -55,6 +60,142 @@ impl GbaPpuController {
             GBA_IO_REGISTER_BG3VOFS_OFFSET => self
                 .write_background_offset(register_bank, GbaBackgroundId::Background3, GbaBackgroundOffsetAxis::Vertical, value)
                 .map(|background_offset| background_offset.raw_value()),
+            GBA_IO_REGISTER_BG2PA_OFFSET => self
+                .write_affine_background_parameter(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundParameterComponent::Pa,
+                    value,
+                )
+                .map(|affine_parameter| affine_parameter.raw_value()),
+            GBA_IO_REGISTER_BG2PB_OFFSET => self
+                .write_affine_background_parameter(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundParameterComponent::Pb,
+                    value,
+                )
+                .map(|affine_parameter| affine_parameter.raw_value()),
+            GBA_IO_REGISTER_BG2PC_OFFSET => self
+                .write_affine_background_parameter(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundParameterComponent::Pc,
+                    value,
+                )
+                .map(|affine_parameter| affine_parameter.raw_value()),
+            GBA_IO_REGISTER_BG2PD_OFFSET => self
+                .write_affine_background_parameter(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundParameterComponent::Pd,
+                    value,
+                )
+                .map(|affine_parameter| affine_parameter.raw_value()),
+            GBA_IO_REGISTER_BG2X_LO_OFFSET => self
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundReferenceAxis::X,
+                    GbaAffineBackgroundReferenceHalfword::Low,
+                    value,
+                )
+                .map(|reference_point| reference_point.halfword(GbaAffineBackgroundReferenceHalfword::Low)),
+            GBA_IO_REGISTER_BG2X_HI_OFFSET => self
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundReferenceAxis::X,
+                    GbaAffineBackgroundReferenceHalfword::High,
+                    value,
+                )
+                .map(|reference_point| reference_point.halfword(GbaAffineBackgroundReferenceHalfword::High)),
+            GBA_IO_REGISTER_BG2Y_LO_OFFSET => self
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundReferenceAxis::Y,
+                    GbaAffineBackgroundReferenceHalfword::Low,
+                    value,
+                )
+                .map(|reference_point| reference_point.halfword(GbaAffineBackgroundReferenceHalfword::Low)),
+            GBA_IO_REGISTER_BG2Y_HI_OFFSET => self
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundReferenceAxis::Y,
+                    GbaAffineBackgroundReferenceHalfword::High,
+                    value,
+                )
+                .map(|reference_point| reference_point.halfword(GbaAffineBackgroundReferenceHalfword::High)),
+            GBA_IO_REGISTER_BG3PA_OFFSET => self
+                .write_affine_background_parameter(
+                    register_bank,
+                    GbaAffineBackgroundId::Background3,
+                    GbaAffineBackgroundParameterComponent::Pa,
+                    value,
+                )
+                .map(|affine_parameter| affine_parameter.raw_value()),
+            GBA_IO_REGISTER_BG3PB_OFFSET => self
+                .write_affine_background_parameter(
+                    register_bank,
+                    GbaAffineBackgroundId::Background3,
+                    GbaAffineBackgroundParameterComponent::Pb,
+                    value,
+                )
+                .map(|affine_parameter| affine_parameter.raw_value()),
+            GBA_IO_REGISTER_BG3PC_OFFSET => self
+                .write_affine_background_parameter(
+                    register_bank,
+                    GbaAffineBackgroundId::Background3,
+                    GbaAffineBackgroundParameterComponent::Pc,
+                    value,
+                )
+                .map(|affine_parameter| affine_parameter.raw_value()),
+            GBA_IO_REGISTER_BG3PD_OFFSET => self
+                .write_affine_background_parameter(
+                    register_bank,
+                    GbaAffineBackgroundId::Background3,
+                    GbaAffineBackgroundParameterComponent::Pd,
+                    value,
+                )
+                .map(|affine_parameter| affine_parameter.raw_value()),
+            GBA_IO_REGISTER_BG3X_LO_OFFSET => self
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background3,
+                    GbaAffineBackgroundReferenceAxis::X,
+                    GbaAffineBackgroundReferenceHalfword::Low,
+                    value,
+                )
+                .map(|reference_point| reference_point.halfword(GbaAffineBackgroundReferenceHalfword::Low)),
+            GBA_IO_REGISTER_BG3X_HI_OFFSET => self
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background3,
+                    GbaAffineBackgroundReferenceAxis::X,
+                    GbaAffineBackgroundReferenceHalfword::High,
+                    value,
+                )
+                .map(|reference_point| reference_point.halfword(GbaAffineBackgroundReferenceHalfword::High)),
+            GBA_IO_REGISTER_BG3Y_LO_OFFSET => self
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background3,
+                    GbaAffineBackgroundReferenceAxis::Y,
+                    GbaAffineBackgroundReferenceHalfword::Low,
+                    value,
+                )
+                .map(|reference_point| reference_point.halfword(GbaAffineBackgroundReferenceHalfword::Low)),
+            GBA_IO_REGISTER_BG3Y_HI_OFFSET => self
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background3,
+                    GbaAffineBackgroundReferenceAxis::Y,
+                    GbaAffineBackgroundReferenceHalfword::High,
+                    value,
+                )
+                .map(|reference_point| reference_point.halfword(GbaAffineBackgroundReferenceHalfword::High)),
             GBA_IO_REGISTER_DISPSTAT_OFFSET => self
                 .write_display_status(register_bank, value)
                 .map(|display_status| display_status.raw_value()),

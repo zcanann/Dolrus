@@ -1,7 +1,9 @@
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
-    GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG0HOFS_OFFSET, GBA_IO_REGISTER_BG2CNT_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET,
-    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaIoRegisterBank,
+    GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG0HOFS_OFFSET, GBA_IO_REGISTER_BG2CNT_OFFSET, GBA_IO_REGISTER_BG2PB_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET,
+    GBA_IO_REGISTER_BG3X_HI_OFFSET, GBA_IO_REGISTER_BG3X_LO_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IF_OFFSET,
+    GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBackgroundOffsetAxis,
+    GbaIoRegisterBank,
 };
 
 use crate::{GbaPpuController, GbaPpuDisplayStatus};
@@ -236,4 +238,54 @@ fn bg3vofs_mmio_writes_route_through_the_ppu_controller_and_preserve_the_visible
         0x01CD
     );
     assert_eq!(background_offset.pixel_offset(), 0x01CD);
+}
+
+#[test]
+fn bg2pb_mmio_writes_route_through_the_ppu_controller_and_preserve_signed_affine_coefficients() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let affine_parameter_value = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_BG2PB_OFFSET, 0xFF80)
+        .unwrap();
+    let affine_parameter = ppu_controller
+        .read_affine_background_parameter(&register_bank, GbaAffineBackgroundId::Background2, GbaAffineBackgroundParameterComponent::Pb)
+        .unwrap();
+
+    assert_eq!(affine_parameter_value, 0xFF80);
+    assert_eq!(
+        register_bank
+            .affine_background_parameter_register(GbaAffineBackgroundId::Background2, GbaAffineBackgroundParameterComponent::Pb,)
+            .raw_value(),
+        0xFF80
+    );
+    assert_eq!(affine_parameter.signed_value(), -128);
+}
+
+#[test]
+fn bg3x_reference_mmio_writes_route_through_the_ppu_controller_and_sign_extend_the_internal_coordinate() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let reference_lower_halfword = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_BG3X_LO_OFFSET, 0x4567)
+        .unwrap();
+    let reference_upper_halfword = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_BG3X_HI_OFFSET, 0x8ABC)
+        .unwrap();
+    let reference_point = ppu_controller
+        .read_affine_background_reference(&register_bank, GbaAffineBackgroundId::Background3, GbaAffineBackgroundReferenceAxis::X)
+        .unwrap();
+
+    assert_eq!(reference_lower_halfword, 0x4567);
+    assert_eq!(reference_upper_halfword, 0x8ABC);
+    assert_eq!(
+        register_bank
+            .affine_background_reference_register(GbaAffineBackgroundId::Background3, GbaAffineBackgroundReferenceAxis::X)
+            .raw_register_value(),
+        0x8ABC_4567
+    );
+    assert_eq!(reference_point.high_halfword(), 0x8ABC);
+    assert_eq!(reference_point.low_halfword(), 0x4567);
+    assert_eq!(reference_point.sign_extended_value(), 0xFABC_4567u32 as i32);
 }

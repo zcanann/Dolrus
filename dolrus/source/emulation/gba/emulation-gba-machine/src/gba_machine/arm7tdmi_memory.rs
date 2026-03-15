@@ -11,7 +11,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
     GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_TM1CNT_HI_OFFSET,
     GBA_IO_REGISTER_TM1CNT_LO_OFFSET, GBA_IO_REGISTER_TM2CNT_HI_OFFSET, GBA_IO_REGISTER_TM2CNT_LO_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET,
-    GBA_IO_REGISTER_TM3CNT_LO_OFFSET, GbaBackgroundId,
+    GBA_IO_REGISTER_TM3CNT_LO_OFFSET, GbaAffineBackgroundId, GbaBackgroundId,
 };
 use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_ppu::GbaPpuController;
@@ -285,13 +285,15 @@ fn is_ppu_mmio_register_offset(register_offset: u16) -> bool {
     matches!(register_offset, GBA_IO_REGISTER_DISPCNT_OFFSET | GBA_IO_REGISTER_DISPSTAT_OFFSET)
         || GbaBackgroundId::from_control_register_offset(register_offset).is_some()
         || GbaBackgroundId::from_offset_register_offset(register_offset).is_some()
+        || GbaAffineBackgroundId::from_parameter_register_offset(register_offset).is_some()
+        || GbaAffineBackgroundId::from_reference_register_offset(register_offset).is_some()
 }
 
 #[cfg(test)]
 mod tests {
     use emulation_gba_io::{
-        GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG0HOFS_OFFSET, GBA_IO_REGISTER_BG3CNT_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET,
-        GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET,
+        GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG0HOFS_OFFSET, GBA_IO_REGISTER_BG2PB_OFFSET, GBA_IO_REGISTER_BG3CNT_OFFSET,
+        GBA_IO_REGISTER_BG3VOFS_OFFSET, GBA_IO_REGISTER_BG3X_HI_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET,
     };
 
     use super::is_ppu_mmio_register_offset;
@@ -304,6 +306,8 @@ mod tests {
         assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_BG3CNT_OFFSET));
         assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_BG0HOFS_OFFSET));
         assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_BG3VOFS_OFFSET));
+        assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_BG2PB_OFFSET));
+        assert!(is_ppu_mmio_register_offset(GBA_IO_REGISTER_BG3X_HI_OFFSET));
     }
 }
 

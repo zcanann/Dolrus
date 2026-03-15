@@ -4,12 +4,14 @@ use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_input::{GBA_KEY_MASK, GbaKey};
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
-    GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG2VOFS_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET,
-    GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_JOYCNT_OFFSET,
-    GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
-    GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMLT_SEND_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET,
-    GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
-    GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GbaBackgroundId, GbaBackgroundOffsetAxis,
+    GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG2PB_OFFSET, GBA_IO_REGISTER_BG2VOFS_OFFSET, GBA_IO_REGISTER_BG3X_HI_OFFSET,
+    GBA_IO_REGISTER_BG3X_LO_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET,
+    GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET,
+    GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET,
+    GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMLT_SEND_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET,
+    GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET,
+    GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent,
+    GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBackgroundOffsetAxis,
 };
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_gba_timers::GbaTimerId;
@@ -262,6 +264,84 @@ fn cpu_memory_view_exposes_typed_bg2vofs_fields_after_split_byte_writes() {
 
             assert_eq!(background_offset.raw_value(), 0x01CD);
             assert_eq!(background_offset.pixel_offset(), 0x01CD);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_exposes_typed_bg2pb_fields_after_split_byte_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG2PB_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x80,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG2PB_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xFF,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BG2PB_OFFSET), 0xFF80);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            let affine_parameter =
+                register_bank.affine_background_parameter_register(GbaAffineBackgroundId::Background2, GbaAffineBackgroundParameterComponent::Pb);
+
+            assert_eq!(affine_parameter.raw_value(), 0xFF80);
+            assert_eq!(affine_parameter.signed_value(), -128);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_exposes_typed_bg3x_fields_after_split_byte_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG3X_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x67,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG3X_LO_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x45,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG3X_HI_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xBC,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG3X_HI_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x8A,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BG3X_LO_OFFSET), 0x4567);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BG3X_HI_OFFSET), 0x8ABC);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            let reference_point = register_bank.affine_background_reference_register(GbaAffineBackgroundId::Background3, GbaAffineBackgroundReferenceAxis::X);
+
+            assert_eq!(reference_point.raw_register_value(), 0x8ABC_4567);
+            assert_eq!(reference_point.high_halfword(), 0x8ABC);
+            assert_eq!(reference_point.low_halfword(), 0x4567);
+            assert_eq!(reference_point.sign_extended_value(), 0xFABC_4567u32 as i32);
             Ok(())
         })
         .unwrap();

@@ -3,8 +3,9 @@ mod register_write_dispatch;
 use common_errors::DolrusError;
 use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
 use emulation_gba_io::{
-    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GbaBackgroundControl, GbaBackgroundId, GbaBackgroundOffset, GbaBackgroundOffsetAxis,
-    GbaDisplayControl, GbaIoRegisterBank,
+    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameter,
+    GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaAffineBackgroundReferenceHalfword, GbaAffineBackgroundReferencePoint,
+    GbaBackgroundControl, GbaBackgroundId, GbaBackgroundOffset, GbaBackgroundOffsetAxis, GbaDisplayControl, GbaIoRegisterBank,
 };
 
 use crate::{GbaPpuDisplayStatus, GbaPpuStepOutcome};
@@ -64,6 +65,24 @@ impl GbaPpuController {
         axis: GbaBackgroundOffsetAxis,
     ) -> Result<GbaBackgroundOffset, DolrusError> {
         Ok(register_bank.background_offset_register(background_id, axis))
+    }
+
+    pub fn read_affine_background_parameter(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        background_id: GbaAffineBackgroundId,
+        component: GbaAffineBackgroundParameterComponent,
+    ) -> Result<GbaAffineBackgroundParameter, DolrusError> {
+        Ok(register_bank.affine_background_parameter_register(background_id, component))
+    }
+
+    pub fn read_affine_background_reference(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        background_id: GbaAffineBackgroundId,
+        axis: GbaAffineBackgroundReferenceAxis,
+    ) -> Result<GbaAffineBackgroundReferencePoint, DolrusError> {
+        Ok(register_bank.affine_background_reference_register(background_id, axis))
     }
 
     pub fn read_display_control(
@@ -144,6 +163,32 @@ impl GbaPpuController {
     ) -> Result<GbaBackgroundOffset, DolrusError> {
         register_bank.write_halfword(u32::from(background_id.offset_register_offset(axis)), background_offset_value)?;
         self.read_background_offset(register_bank, background_id, axis)
+    }
+
+    pub fn write_affine_background_parameter(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        background_id: GbaAffineBackgroundId,
+        component: GbaAffineBackgroundParameterComponent,
+        affine_parameter_value: u16,
+    ) -> Result<GbaAffineBackgroundParameter, DolrusError> {
+        register_bank.write_halfword(u32::from(background_id.parameter_register_offset(component)), affine_parameter_value)?;
+        self.read_affine_background_parameter(register_bank, background_id, component)
+    }
+
+    pub fn write_affine_background_reference_halfword(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        background_id: GbaAffineBackgroundId,
+        axis: GbaAffineBackgroundReferenceAxis,
+        halfword: GbaAffineBackgroundReferenceHalfword,
+        affine_reference_halfword_value: u16,
+    ) -> Result<GbaAffineBackgroundReferencePoint, DolrusError> {
+        register_bank.write_halfword(
+            u32::from(background_id.reference_register_offset(axis, halfword)),
+            affine_reference_halfword_value,
+        )?;
+        self.read_affine_background_reference(register_bank, background_id, axis)
     }
 
     pub fn write_display_status(

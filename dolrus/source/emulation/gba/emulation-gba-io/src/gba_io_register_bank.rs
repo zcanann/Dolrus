@@ -6,7 +6,11 @@ use crate::{
     GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
     GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GBA_IO_REGISTER_WINDOW_BYTE_COUNT,
 };
-use crate::{GbaBackgroundControl, GbaBackgroundId, GbaBackgroundOffset, GbaBackgroundOffsetAxis, GbaDisplayControl};
+use crate::{
+    GbaAffineBackgroundId, GbaAffineBackgroundParameter, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis,
+    GbaAffineBackgroundReferenceHalfword, GbaAffineBackgroundReferencePoint, GbaBackgroundControl, GbaBackgroundId, GbaBackgroundOffset,
+    GbaBackgroundOffsetAxis, GbaDisplayControl,
+};
 
 const GBA_IO_SKIP_BIOS_VCOUNT_VALUE: u16 = 0x007E;
 
@@ -44,6 +48,25 @@ impl GbaIoRegisterBank {
         axis: GbaBackgroundOffsetAxis,
     ) -> GbaBackgroundOffset {
         GbaBackgroundOffset::new(self.read_halfword_unchecked(background_id.offset_register_offset(axis)))
+    }
+
+    pub fn affine_background_parameter_register(
+        &self,
+        background_id: GbaAffineBackgroundId,
+        component: GbaAffineBackgroundParameterComponent,
+    ) -> GbaAffineBackgroundParameter {
+        GbaAffineBackgroundParameter::new(self.read_halfword_unchecked(background_id.parameter_register_offset(component)))
+    }
+
+    pub fn affine_background_reference_register(
+        &self,
+        background_id: GbaAffineBackgroundId,
+        axis: GbaAffineBackgroundReferenceAxis,
+    ) -> GbaAffineBackgroundReferencePoint {
+        let lower_halfword = self.read_halfword_unchecked(background_id.reference_register_offset(axis, GbaAffineBackgroundReferenceHalfword::Low));
+        let upper_halfword = self.read_halfword_unchecked(background_id.reference_register_offset(axis, GbaAffineBackgroundReferenceHalfword::High));
+
+        GbaAffineBackgroundReferencePoint::new(u32::from(lower_halfword) | (u32::from(upper_halfword) << 16))
     }
 
     pub fn display_control_register(&self) -> GbaDisplayControl {
