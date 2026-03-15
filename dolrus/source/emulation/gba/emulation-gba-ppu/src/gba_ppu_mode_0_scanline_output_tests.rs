@@ -1,0 +1,168 @@
+use emulation_gba_io::{GbaBackgroundId, GbaBlendAlphaCoefficients};
+use emulation_gba_memory::GbaMemoryMap;
+
+use crate::{GbaPpuColor, GbaPpuController};
+
+#[test]
+fn resolves_mode_0_scanline_pixels_by_priority_across_text_layers_then_backdrop() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0F00)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0400)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background1, 0x0501)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background2, 0x0602)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background3, 0x0703)?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(0, 0x4210).unwrap();
+    memory_map.write_palette_entry(1, 0x001F).unwrap();
+    memory_map.write_palette_entry(2, 0x03E0).unwrap();
+    memory_map.write_palette_entry(3, 0x7C00).unwrap();
+    memory_map.write_palette_entry(4, 0x1234).unwrap();
+    memory_map.write_video_ram_halfword(0x2000, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x2800, 0x0001).unwrap();
+    memory_map.write_video_ram_halfword(0x3000, 0x0002).unwrap();
+    memory_map.write_video_ram_halfword(0x3800, 0x0003).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0001).unwrap();
+    memory_map.write_video_ram_halfword(0x0020, 0x0020).unwrap();
+    memory_map.write_video_ram_halfword(0x0042, 0x0300).unwrap();
+    memory_map.write_video_ram_halfword(0x0062, 0x4000).unwrap();
+
+    let scanline_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+    let background_0_pixel = scanline_output.pixel(0).unwrap();
+    let background_1_pixel = scanline_output.pixel(1).unwrap();
+    let background_2_pixel = scanline_output.pixel(2).unwrap();
+    let background_3_pixel = scanline_output.pixel(3).unwrap();
+    let backdrop_pixel = scanline_output.pixel(4).unwrap();
+
+    assert_eq!(scanline_output.scanline(), 0);
+    assert_eq!(background_0_pixel.color(), GbaPpuColor::new(0x001F));
+    assert_eq!(
+        background_0_pixel
+            .frontmost_background()
+            .unwrap()
+            .background_id(),
+        GbaBackgroundId::Background0
+    );
+    assert!(!background_0_pixel.alpha_blended_with_backdrop());
+    assert!(!background_0_pixel.uses_backdrop_only());
+
+    assert_eq!(background_1_pixel.color(), GbaPpuColor::new(0x03E0));
+    assert_eq!(
+        background_1_pixel
+            .frontmost_background()
+            .unwrap()
+            .background_id(),
+        GbaBackgroundId::Background1
+    );
+
+    assert_eq!(background_2_pixel.color(), GbaPpuColor::new(0x7C00));
+    assert_eq!(
+        background_2_pixel
+            .frontmost_background()
+            .unwrap()
+            .background_id(),
+        GbaBackgroundId::Background2
+    );
+
+    assert_eq!(background_3_pixel.color(), GbaPpuColor::new(0x1234));
+    assert_eq!(
+        background_3_pixel
+            .frontmost_background()
+            .unwrap()
+            .background_id(),
+        GbaBackgroundId::Background3
+    );
+
+    assert_eq!(backdrop_pixel.color(), GbaPpuColor::new(0x4210));
+    assert_eq!(backdrop_pixel.backdrop_color(), GbaPpuColor::new(0x4210));
+    assert!(backdrop_pixel.uses_backdrop_only());
+}
+
+#[test]
+fn alpha_blends_frontmost_mode_0_text_pixels_with_lower_visible_text_targets() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0300)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0400)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background1, 0x0501)?;
+            ppu_controller.write_blend_control(register_bank, 0x0241)?;
+            ppu_controller.write_blend_alpha_coefficients(register_bank, 0x0808)?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(0, 0x4210).unwrap();
+    memory_map.write_palette_entry(1, 0x001F).unwrap();
+    memory_map.write_palette_entry(2, 0x03E0).unwrap();
+    memory_map.write_video_ram_halfword(0x2000, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x2800, 0x0001).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0001).unwrap();
+    memory_map.write_video_ram_halfword(0x0020, 0x0002).unwrap();
+
+    let scanline_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+    let blended_pixel = scanline_output.pixel(0).unwrap();
+
+    assert_eq!(blended_pixel.frontmost_background().unwrap().background_id(), GbaBackgroundId::Background0);
+    assert_eq!(
+        blended_pixel
+            .alpha_target_2_background()
+            .unwrap()
+            .background_id(),
+        GbaBackgroundId::Background1
+    );
+    assert!(!blended_pixel.alpha_blended_with_backdrop());
+    assert_eq!(
+        blended_pixel.color(),
+        GbaPpuColor::new(0x03E0).alpha_blend(GbaPpuColor::new(0x001F), GbaBlendAlphaCoefficients::new(0x0808))
+    );
+}
+
+#[test]
+fn alpha_blends_frontmost_mode_0_text_pixels_with_backdrop_when_lower_text_targets_are_transparent() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0300)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0400)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background1, 0x0501)?;
+            ppu_controller.write_blend_control(register_bank, 0x2241)?;
+            ppu_controller.write_blend_alpha_coefficients(register_bank, 0x0808)?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(0, 0x4210).unwrap();
+    memory_map.write_palette_entry(1, 0x001F).unwrap();
+    memory_map.write_video_ram_halfword(0x2000, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x2800, 0x0001).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0001).unwrap();
+    memory_map.write_video_ram_halfword(0x0020, 0x0000).unwrap();
+
+    let scanline_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+    let blended_pixel = scanline_output.pixel(0).unwrap();
+
+    assert_eq!(blended_pixel.frontmost_background().unwrap().background_id(), GbaBackgroundId::Background0);
+    assert_eq!(blended_pixel.alpha_target_2_background(), None);
+    assert!(blended_pixel.alpha_blended_with_backdrop());
+    assert_eq!(
+        blended_pixel.color(),
+        GbaPpuColor::new(0x4210).alpha_blend(GbaPpuColor::new(0x001F), GbaBlendAlphaCoefficients::new(0x0808))
+    );
+}
