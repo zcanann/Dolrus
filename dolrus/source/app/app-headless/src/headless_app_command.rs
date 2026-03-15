@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_session_types::SessionId;
 
+use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -15,6 +16,7 @@ pub enum HeadlessAppCommand {
     RunGbaLinkedSession {
         configuration: HeadlessGbaLinkedSessionRunConfiguration,
         output_detail: HeadlessAppOutputDetail,
+        program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles,
     },
 }
 
@@ -24,6 +26,7 @@ impl HeadlessAppCommand {
             return Ok(Self::RunGbaLinkedSession {
                 configuration: HeadlessGbaLinkedSessionRunConfiguration::default(),
                 output_detail: HeadlessAppOutputDetail::SummaryOnly,
+                program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             });
         };
 
@@ -41,7 +44,7 @@ impl HeadlessAppCommand {
         let default_step_batch_configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(1);
 
         format!(
-            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N] [--detailed-report]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N] [--detailed-report]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nDetailed reports append one line per completed-frame publication and serviced JoyBus host command, including a stable frame digest for diffing.\n\nNo command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
+            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--detailed-report]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--detailed-report]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nDetailed reports append one line per completed-frame publication, serviced JoyBus host command, and loaded-program boot report, including a stable frame digest for diffing.\n\nIf any media-loading option is used, provide at least one BIOS, cartridge ROM, or multiboot file for every configured console index from 0 to gba-count-1. If --gba-count is omitted, it expands to the highest configured console index + 1.\n\nWithout media flags, no command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
             default_configuration.session_id().0,
             default_configuration.machine_count(),
             default_configuration.elapsed_cycles_per_step(),
@@ -76,6 +79,8 @@ impl HeadlessAppCommand {
     ) -> Result<Self, DolrusError> {
         let mut argument_index = 0;
         let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
+        let mut program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default();
+        let mut machine_count_was_explicitly_set = false;
 
         while argument_index < arguments.len() {
             let flag = &arguments[argument_index];
@@ -93,6 +98,7 @@ impl HeadlessAppCommand {
                 }
                 "--gba-count" => {
                     configuration = configuration.with_machine_count(parse_usize_argument(arguments, value_index, "GBA count", "--gba-count")?);
+                    machine_count_was_explicitly_set = true;
                     argument_index += 2;
                 }
                 "--cycles-per-step" => {
@@ -114,13 +120,37 @@ impl HeadlessAppCommand {
                         configuration.with_target_session_step_count(parse_usize_argument(arguments, value_index, "session step count", "--session-steps")?);
                     argument_index += 2;
                 }
+                "--bios-file" => {
+                    let (console_index, bios_file_path) = parse_console_indexed_path_argument(arguments, value_index, "BIOS file", "--bios-file")?;
+                    program_load_files = program_load_files.with_bios_file_path(console_index, bios_file_path)?;
+                    argument_index += 2;
+                }
+                "--cartridge-rom-file" => {
+                    let (console_index, cartridge_rom_file_path) =
+                        parse_console_indexed_path_argument(arguments, value_index, "cartridge ROM file", "--cartridge-rom-file")?;
+                    program_load_files = program_load_files.with_cartridge_rom_file_path(console_index, cartridge_rom_file_path)?;
+                    argument_index += 2;
+                }
+                "--multiboot-ewram-file" => {
+                    let (console_index, multiboot_ewram_payload_file_path) =
+                        parse_console_indexed_path_argument(arguments, value_index, "multiboot EWRAM payload file", "--multiboot-ewram-file")?;
+                    program_load_files = program_load_files.with_multiboot_ewram_payload_file_path(console_index, multiboot_ewram_payload_file_path)?;
+                    argument_index += 2;
+                }
                 _ => {
                     return Err(DolrusError::new(format!("app-headless does not recognize option '{}'", flag)));
                 }
             }
         }
 
-        Ok(Self::RunGbaLinkedSession { configuration, output_detail })
+        configuration = finalize_machine_count_from_program_load_files(configuration, machine_count_was_explicitly_set, &program_load_files)?;
+        program_load_files.validate_for_machine_count(configuration.machine_count())?;
+
+        Ok(Self::RunGbaLinkedSession {
+            configuration,
+            output_detail,
+            program_load_files,
+        })
     }
 }
 
@@ -147,6 +177,30 @@ fn run_mode_target_description(
         ) => target_session_step_count,
         _ => 0,
     }
+}
+
+fn finalize_machine_count_from_program_load_files(
+    mut configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    machine_count_was_explicitly_set: bool,
+    program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+) -> Result<HeadlessGbaLinkedSessionRunConfiguration, DolrusError> {
+    let Some(highest_configured_console_index) = program_load_files.highest_configured_console_index() else {
+        return Ok(configuration);
+    };
+
+    let required_machine_count = highest_configured_console_index + 1;
+    if configuration.machine_count() >= required_machine_count {
+        return Ok(configuration);
+    }
+
+    if machine_count_was_explicitly_set {
+        return Err(DolrusError::new(format!(
+            "app-headless expected --gba-count to be at least {required_machine_count} because media files were configured for GBA console {highest_configured_console_index}"
+        )));
+    }
+
+    configuration = configuration.with_machine_count(required_machine_count);
+    Ok(configuration)
 }
 
 fn parse_u64_argument(
@@ -194,11 +248,46 @@ fn parse_usize_argument(
         .map_err(|error| DolrusError::new(format!("app-headless could not parse {value_name} '{}' after {flag}: {error}", raw_value)))
 }
 
+fn parse_console_indexed_path_argument(
+    arguments: &[String],
+    value_index: usize,
+    value_name: &str,
+    flag: &str,
+) -> Result<(usize, String), DolrusError> {
+    let raw_value = arguments
+        .get(value_index)
+        .ok_or_else(|| DolrusError::new(format!("app-headless expected a {value_name} after {flag}")))?;
+
+    let Some((console_index_text, file_path)) = raw_value.split_once('=') else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=PATH form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+
+    if file_path.is_empty() {
+        return Err(DolrusError::new(format!(
+            "app-headless expected a path after the console index in '{}' for {flag}",
+            raw_value
+        )));
+    }
+
+    let console_index = console_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the GBA console index '{}' before {flag}: {error}",
+            console_index_text
+        ))
+    })?;
+
+    Ok((console_index, file_path.to_owned()))
+}
+
 #[cfg(test)]
 mod tests {
     use emulation_session_types::SessionId;
 
     use super::{HeadlessAppCommand, HeadlessAppOutputDetail};
+    use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
     use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 
     #[test]
@@ -210,6 +299,7 @@ mod tests {
             HeadlessAppCommand::RunGbaLinkedSession {
                 configuration: HeadlessGbaLinkedSessionRunConfiguration::default(),
                 output_detail: HeadlessAppOutputDetail::SummaryOnly,
+                program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             }
         );
     }
@@ -240,6 +330,7 @@ mod tests {
                     .with_elapsed_cycles_per_step(4096)
                     .with_target_completed_frame_publication_count(3),
                 output_detail: HeadlessAppOutputDetail::DetailedReport,
+                program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             }
         );
     }
@@ -270,6 +361,7 @@ mod tests {
                     .with_elapsed_cycles_per_step(0)
                     .with_target_session_step_count(5),
                 output_detail: HeadlessAppOutputDetail::DetailedReport,
+                program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             }
         );
     }
@@ -299,5 +391,56 @@ mod tests {
         let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
 
         assert_eq!(error.message(), "app-headless does not recognize option '--session-steps'");
+    }
+
+    #[test]
+    fn parse_gba_linked_run_command_accepts_per_console_media_files() {
+        let arguments = vec![
+            "gba-linked-run".to_owned(),
+            "--completed-frame-publications".to_owned(),
+            "0".to_owned(),
+            "--bios-file".to_owned(),
+            "0=C:\\roms\\gba_bios.bin".to_owned(),
+            "--cartridge-rom-file".to_owned(),
+            "1=C:\\roms\\game.gba".to_owned(),
+            "--multiboot-ewram-file".to_owned(),
+            "2=C:\\roms\\payload.mb".to_owned(),
+            "--detailed-report".to_owned(),
+        ];
+
+        let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+        assert_eq!(
+            command,
+            HeadlessAppCommand::RunGbaLinkedSession {
+                configuration: HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_machine_count(3)
+                    .with_target_completed_frame_publication_count(0),
+                output_detail: HeadlessAppOutputDetail::DetailedReport,
+                program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                    .with_bios_file_path(0, "C:\\roms\\gba_bios.bin")
+                    .unwrap()
+                    .with_cartridge_rom_file_path(1, "C:\\roms\\game.gba")
+                    .unwrap()
+                    .with_multiboot_ewram_payload_file_path(2, "C:\\roms\\payload.mb",)
+                    .unwrap(),
+            }
+        );
+    }
+
+    #[test]
+    fn parse_rejects_sparse_media_file_configurations() {
+        let arguments = vec![
+            "gba-linked-run".to_owned(),
+            "--cartridge-rom-file".to_owned(),
+            "1=C:\\roms\\game.gba".to_owned(),
+        ];
+
+        let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+        assert_eq!(
+            error.message(),
+            "app-headless requires at least one BIOS, cartridge ROM, or multiboot file for every configured GBA console when media loading is requested; missing console indices: 0"
+        );
     }
 }

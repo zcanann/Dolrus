@@ -1,0 +1,54 @@
+Session: 2026-03-15 12:02:32
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA milestone path, the architecture docs, and the recent logs.
+- Add the smallest owner-facing media-loading command surface in `app-headless` so BIOS, skip-BIOS cartridge, and multiboot requests can be supplied from the CLI and flow through the existing linked-session driver, run outcome, and output formatter path.
+
+Why this task was chosen:
+- The previous two sessions completed the internal data path: program load requests could build loaded linked sessions, per-console `GbaProgramLoadReport` values were preserved through session construction, and the headless run outcome/output formatter could now report them.
+- The remaining gap was owner-facing. `app-headless` still always ran a blank linked session from `main.rs`, so there was no supported CLI path for actually exercising the new loader/reporting seam.
+- Adding the CLI media-loading surface was the next smallest enabling task because it stayed entirely inside `app-headless`, reused the existing loader/session APIs, and directly prepared future headless bring-up work without inventing new runtime architecture.
+
+Repo-state decision:
+- The workspace was not clean at the start of this session.
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`, `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`, and `session_logs/2026-03-15-11-54-17.txt.txt` were already present as uncommitted carry-forward work from the immediately previous session.
+- I kept those changes and built the CLI media-loading path on top of them because they matched the recent handoff and were the necessary prerequisite seam for this unit.
+
+What was changed:
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Extended `HeadlessAppCommand::RunGbaLinkedSession` with owner-facing per-console program-load file configuration.
+  - Added `--bios-file CONSOLE=PATH`, `--cartridge-rom-file CONSOLE=PATH`, and `--multiboot-ewram-file CONSOLE=PATH` for both `gba-linked-run` and `gba-linked-step-batch`.
+  - Auto-expanded `--gba-count` to the highest configured console index + 1 when media flags were provided without an explicit console count.
+  - Rejected sparse media configurations and explicit `--gba-count` values that were too small for the configured console indices.
+  - Updated help text to describe the new media-loading rules and output behavior.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`.
+  - Added a dedicated app-layer helper for per-console BIOS/cartridge/multiboot file paths.
+  - Added validation that loaded headless runs include at least one media file for every configured console index when media loading is requested.
+  - Added on-demand file loading into owned byte buffers and conversion into borrowed `GbaProgramLoadRequest` values for the existing loader seam.
+  - Added focused tests for sparse/duplicate media configuration rejection.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Refactored the command execution path into `run_headless_app_with_arguments()` so the owner-facing behavior is directly testable.
+  - Routed runs with configured media files through `HeadlessGbaLinkedSessionDriver::from_program_load_requests()` and the existing driver-based runner path.
+  - Kept blank runs on the existing blank-session runner path.
+  - Added an end-to-end temp-file test that loads BIOS, cartridge ROM, and multiboot files from disk and verifies the final formatted output reports `Bios`, `SkipBios`, and `Multiboot` boot paths.
+- Preserved and carried forward the previous session's uncommitted `headless_gba_linked_session_runner.rs` and `headless_gba_linked_session_output_formatter.rs` changes so the new CLI path had a complete owner-facing report/output seam.
+
+Tests added or updated:
+- Added command parser coverage for per-console media file flags and sparse media rejection.
+- Added helper-module coverage for duplicate media rejection and sparse machine coverage validation.
+- Added an end-to-end headless app test that exercises CLI parsing, file loading, loaded driver construction, runner execution, and formatted load-report output.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The current owner-facing media-loading path requires at least one media file for every configured console when any media-loading flag is used.
+- That limitation comes from the existing linked-session construction seam: `app-headless` can currently construct fully blank linked sessions or fully loader-backed linked sessions, but not a mixed session with some blank consoles and some loaded consoles through a single supported constructor.
+- No ADR was needed. The change stayed in the app layer, used the documented emulation-layer loader/session seams, and did not introduce new dependency direction.
+
+Next likely task:
+- Add the smallest mixed linked-session construction seam so `app-headless` can build sessions with a combination of blank and loaded GBA consoles, then relax the CLI validation to allow sparse media specifications where unspecified consoles intentionally stay blank.

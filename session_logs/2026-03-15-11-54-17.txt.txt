@@ -1,0 +1,49 @@
+Session: 2026-03-15 11:54:17
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA milestone path, the architecture docs, and the recent logs.
+- Surface preserved per-console GBA loader reports through the headless run outcome and owner-facing output formatter so loaded linked sessions can report BIOS, skip-BIOS cartridge, and multiboot boot paths without reaching back into the driver/session internals.
+
+Why this task was chosen:
+- The previous two sessions preserved `GbaProgramLoadReport` values through `GbaLinkedSession` and `HeadlessGbaLinkedSessionDriver`, but the runner/outcome/formatter path still dropped that metadata.
+- That made the new loader seam incomplete from the owner-facing side: blank runs worked, but loaded linked-session runs still had no supported output path for telling which attached GBA booted via BIOS, skip-BIOS cartridge startup, or explicit multiboot.
+- Threading those reports through `app-headless` is the next smallest enabling task because it stays inside the existing app-layer seam, does not invent new runtime architecture, and directly prepares future CLI media-loading work to reuse the same output path.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit changed only `app-headless` runner/formatter code and added this session log.
+
+What was changed:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added per-console `GbaProgramLoadReport` storage to `HeadlessGbaLinkedSessionRunOutcome`, along with focused accessors for session id, report count, per-console lookups, and iteration over reported consoles.
+  - Added `run_gba_linked_session_driver_on_emulation_thread(configuration, linked_session_driver)` so already-loaded linked sessions can flow through the same owner-facing run outcome path.
+  - Refactored the existing blank-session runner through a shared `run_gba_linked_session_with_driver()` helper.
+  - Added validation that the provided driver matches the requested session id and attached-console count before running, so the driver-based path cannot silently ignore configuration drift.
+  - Collected cloned machine load reports from the driver into the run outcome after execution.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Added summary reporting for the number of attached program load reports.
+  - Added detailed `load-report ...` lines ahead of frame and JoyBus detail lines.
+  - Formatted firmware metadata as image-kind plus checksum and cartridge metadata as compact title/code/maker/ROM-size/header-check details.
+  - Kept blank linked-session output unchanged apart from the new summary count: runs with no load reports and no frame/JoyBus detail still end with `report-detail none`.
+- Added focused tests in the runner and formatter modules.
+  - Verified that a loaded linked session preserves BIOS and multiboot reports through the runner outcome.
+  - Verified that a configuration/session mismatch is rejected in the shared driver-based run helper.
+  - Verified that detailed owner-facing output lists BIOS, skip-BIOS cartridge, and multiboot load-report lines for a loaded three-console session.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Verification note:
+- The first test run failed because one formatter test depended on `emulation-gba-cartridge` without adding a new dev-dependency, and because `Option::cloned` was ambiguous in the runner helper.
+- I replaced the test-only cartridge checksum call with a local checksum helper and made the report-cloning closure explicit, then reran the full workspace successfully.
+
+Residual notes:
+- The public CLI still only builds blank linked sessions. This session prepared the outcome/formatter seam so future CLI media/path parsing can reuse it instead of inventing a parallel reporting path.
+- The new runner validation only applies to the driver-based path; the existing blank-session constructor already derives its driver directly from the configuration and therefore cannot drift.
+- No ADR was needed. The change stayed inside the documented app/emulation boundaries and did not introduce new crate placement or dependency direction.
+
+Next likely task:
+- Add the smallest owner-facing media-loading command surface in `app-headless` so BIOS/cartridge/multiboot requests can be supplied from the CLI and automatically flow through the new runner/output reporting path.

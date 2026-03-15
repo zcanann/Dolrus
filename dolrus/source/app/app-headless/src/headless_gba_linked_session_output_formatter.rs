@@ -1,6 +1,7 @@
 use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
+use emulation_gba_loader::{GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
 use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
-use emulation_session_types::ConsoleKind;
+use emulation_session_types::{ConsoleKind, SessionId};
 
 use crate::headless_app_command::HeadlessAppOutputDetail;
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionServicedJoybusCommand;
@@ -39,9 +40,10 @@ fn format_run_summary(
     };
 
     format!(
-        "{}. GBA consoles: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}.",
+        "{}. GBA consoles: {}. Program load reports: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}.",
         run_label,
         run_outcome.attached_console_count(),
+        run_outcome.machine_load_report_count(),
         run_outcome.completed_frame_publication_count(),
         run_outcome.serviced_joybus_command_count(),
         run_outcome.blocked_on_joybus_host_work_count(),
@@ -55,6 +57,9 @@ fn format_run_summary(
 fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> Vec<String> {
     let mut detail_lines = Vec::new();
 
+    for (console_index, machine_load_report) in run_outcome.machine_load_reports() {
+        detail_lines.push(format_machine_load_report_line(run_outcome.session_id(), console_index, machine_load_report));
+    }
     for completed_frame_publication in run_outcome.completed_frame_publications() {
         detail_lines.push(format_completed_frame_publication_line(completed_frame_publication));
     }
@@ -63,6 +68,21 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
     }
 
     detail_lines
+}
+
+fn format_machine_load_report_line(
+    session_id: SessionId,
+    console_index: usize,
+    machine_load_report: &GbaProgramLoadReport,
+) -> String {
+    format!(
+        "load-report session={} console={} kind=GameBoyAdvance boot={} firmware={} cartridge={}",
+        session_id.0,
+        console_index,
+        format!("{:?}", machine_load_report.boot_path()),
+        format_firmware_metadata(machine_load_report.firmware_metadata()),
+        format_cartridge_metadata(machine_load_report.cartridge_metadata()),
+    )
 }
 
 fn format_completed_frame_publication_line(completed_frame_publication: &GbaLinkedSessionCompletedFramePublication) -> String {
@@ -101,6 +121,33 @@ fn format_console_kind(console_kind: ConsoleKind) -> &'static str {
         ConsoleKind::GameCube => "GameCube",
         ConsoleKind::Wii => "Wii",
         ConsoleKind::GameBoyAdvance => "GameBoyAdvance",
+    }
+}
+
+fn format_firmware_metadata(firmware_metadata: Option<&GbaFirmwareLoadMetadata>) -> String {
+    match firmware_metadata {
+        Some(firmware_metadata) => {
+            format!("{:?}(checksum=0x{:08X})", firmware_metadata.image_kind(), firmware_metadata.bios_checksum())
+        }
+        None => "none".to_owned(),
+    }
+}
+
+fn format_cartridge_metadata(cartridge_metadata: Option<&GbaCartridgeLoadMetadata>) -> String {
+    match cartridge_metadata {
+        Some(cartridge_metadata) => {
+            let cartridge_header = cartridge_metadata.header();
+            format!(
+                "{}(code={},maker={},pristine_rom_bytes={},visible_rom_bytes={},header_check={})",
+                cartridge_header.game_title_text(),
+                cartridge_header.game_code_text(),
+                cartridge_header.maker_code_text(),
+                cartridge_metadata.pristine_rom_byte_count(),
+                cartridge_metadata.visible_rom_byte_count(),
+                if cartridge_header.has_valid_complement_check() { "valid" } else { "invalid" }
+            )
+        }
+        None => "none".to_owned(),
     }
 }
 
@@ -168,10 +215,15 @@ fn digest_byte(
 #[cfg(test)]
 mod tests {
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
+    use emulation_gba_loader::GbaProgramLoadRequest;
+    use emulation_session_types::SessionId;
 
     use super::{format_gba_linked_session_run_output, format_joybus_command, format_joybus_response};
     use crate::headless_app_command::HeadlessAppOutputDetail;
-    use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_on_emulation_thread};
+    use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
+    use crate::headless_gba_linked_session_runner::{
+        HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread, run_gba_linked_session_on_emulation_thread,
+    };
 
     #[test]
     fn summary_only_output_stays_single_line() {
@@ -184,6 +236,7 @@ mod tests {
         );
 
         assert!(!formatted_output.contains('\n'));
+        assert!(formatted_output.contains("Program load reports: 0."));
         assert!(formatted_output.contains("Blocked JoyBus waits: 0."));
     }
 
@@ -220,6 +273,53 @@ mod tests {
     }
 
     #[test]
+    fn detailed_output_lists_machine_load_report_lines_for_loaded_sessions() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-output-load-report-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let session_id = SessionId(91);
+                let bios_bytes = vec![0u8; 0x0000_4000];
+                let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+                let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+                let driver = HeadlessGbaLinkedSessionDriver::from_program_load_requests(
+                    session_id,
+                    &[
+                        GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes),
+                        GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes),
+                        GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes),
+                    ],
+                )
+                .unwrap();
+                let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(3)
+                    .with_target_completed_frame_publication_count(0);
+                let run_outcome = run_gba_linked_session_driver_on_emulation_thread(configuration, driver).unwrap();
+
+                let formatted_output = format_gba_linked_session_run_output(
+                    configuration.run_mode(),
+                    HeadlessAppOutputDetail::DetailedReport,
+                    &run_outcome,
+                );
+
+                assert!(formatted_output.contains("Program load reports: 3."));
+                assert!(formatted_output.contains(
+                    "\nload-report session=91 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(checksum=0x00000000) cartridge=none"
+                ));
+                assert!(formatted_output.contains(
+                    "\nload-report session=91 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                ));
+                assert!(formatted_output.contains(
+                    "\nload-report session=91 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"
+                ));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn joybus_command_and_response_formatters_are_compact_and_diffable() {
         assert_eq!(
             format_joybus_command(GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 }),
@@ -229,5 +329,30 @@ mod tests {
             format_joybus_response(GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status: 0x3A }),
             "ReceiveStatus(0x3A)"
         );
+    }
+
+    fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+        let mut rom_bytes = vec![0xFF; rom_byte_count];
+
+        rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
+        rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+        rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+        rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+        rom_bytes[0x00B2] = 0x96;
+        rom_bytes[0x00B3] = 0x00;
+        rom_bytes[0x00B4] = 0x00;
+        rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
+        rom_bytes[0x00BC] = 3;
+        rom_bytes[0x00BD] = compute_test_cartridge_complement_check(&rom_bytes);
+
+        rom_bytes
+    }
+
+    fn compute_test_cartridge_complement_check(rom_bytes: &[u8]) -> u8 {
+        let header_sum = rom_bytes[0x00A0..=0x00BC]
+            .iter()
+            .fold(0u8, |running_sum, byte_value| running_sum.wrapping_add(*byte_value));
+
+        0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
     }
 }
