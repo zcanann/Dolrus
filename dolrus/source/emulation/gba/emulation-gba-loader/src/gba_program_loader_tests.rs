@@ -58,10 +58,49 @@ fn loads_a_skip_bios_machine_when_only_a_cartridge_is_present() {
 }
 
 #[test]
+fn loads_a_multiboot_machine_when_only_an_explicit_ewram_payload_is_present() {
+    let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+    let mut loaded_machine = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes)).unwrap();
+
+    assert_eq!(loaded_machine.load_report().boot_path(), GbaMachineBootPath::Multiboot);
+    assert!(loaded_machine.load_report().firmware_metadata().is_none());
+    assert!(loaded_machine.load_report().cartridge_metadata().is_none());
+    assert_eq!(
+        loaded_machine
+            .machine()
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0200_00C8
+    );
+
+    let instruction_step = loaded_machine
+        .machine_mut()
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(instruction_step.instruction_address(), 0x0200_00C0);
+    assert_eq!(instruction_step.opcode_bits(), 0xE3A0_0001);
+}
+
+#[test]
 fn rejects_requests_that_do_not_supply_any_boot_media() {
     let load_error = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new()).unwrap_err();
 
-    assert_eq!(load_error.message(), "gba program loader requires BIOS bytes, cartridge ROM bytes, or both");
+    assert_eq!(
+        load_error.message(),
+        "gba program loader requires BIOS bytes, cartridge ROM bytes, or multiboot EWRAM payload bytes"
+    );
+}
+
+#[test]
+fn rejects_empty_multiboot_payload_requests() {
+    let empty_multiboot_payload_bytes = [];
+
+    let load_error =
+        GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&empty_multiboot_payload_bytes)).unwrap_err();
+
+    assert_eq!(load_error.message(), "gba multiboot payload requires at least one byte");
 }
 
 #[test]

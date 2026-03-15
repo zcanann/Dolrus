@@ -7,19 +7,21 @@ use crate::{GbaMachineBootPath, GbaMachineVisibleFrame};
 
 const GBA_BIOS_ENTRY_ADDRESS: u32 = 0x0000_0000;
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
-const GBA_MULTIBOOT_ENTRY_ADDRESS: u32 = GBA_EWRAM_START_ADDRESS + 0x0000_00C0;
-const GBA_MULTIBOOT_DETECTION_ADDRESS: u32 = GBA_EWRAM_START_ADDRESS + 0x0000_0030;
+const GBA_EWRAM_BYTE_COUNT: usize = 0x0004_0000;
 const GBA_GAME_PAK_ENTRY_ADDRESS: u32 = 0x0800_0000;
+const GBA_MULTIBOOT_ENTRY_OFFSET: u32 = 0x0000_00C0;
+const GBA_MULTIBOOT_ENTRY_ADDRESS: u32 = GBA_EWRAM_START_ADDRESS + GBA_MULTIBOOT_ENTRY_OFFSET;
+const GBA_MULTIBOOT_MAX_PAYLOAD_BYTE_COUNT: usize = GBA_EWRAM_BYTE_COUNT - GBA_MULTIBOOT_ENTRY_OFFSET as usize;
 const GBA_SYSTEM_STACK_POINTER: u32 = 0x0300_7F00;
 const GBA_IRQ_STACK_POINTER: u32 = 0x0300_7FA0;
 const GBA_SUPERVISOR_STACK_POINTER: u32 = 0x0300_7FE0;
 
 impl GbaMachine {
-    /// Initializes the loaded machine entry path, selecting BIOS or skip-BIOS boot.
+    /// Initializes the loaded machine entry path, selecting BIOS, cartridge skip-BIOS, or multiboot boot.
     ///
     /// This currently resets machine-owned controller, IO, frame, and timing state while
-    /// preserving staged address-space contents such as loaded BIOS, cartridge ROM, and any
-    /// caller-prepared EWRAM multiboot payload.
+    /// preserving staged address-space contents such as loaded BIOS, cartridge ROM, and
+    /// explicitly staged multiboot payload bytes.
     pub fn initialize_loaded_program_entry(&mut self) -> Result<GbaMachineBootPath, DolrusError> {
         self.reset_boot_coordinator_state()?;
 
@@ -28,8 +30,19 @@ impl GbaMachine {
             return Ok(GbaMachineBootPath::Bios);
         }
 
-        self.initialize_skip_bios_boot_state()?;
-        Ok(GbaMachineBootPath::SkipBios)
+        if self.memory_map.cartridge_rom_loaded()? {
+            self.initialize_skip_bios_boot_state()?;
+            return Ok(GbaMachineBootPath::SkipBios);
+        }
+
+        if self.staged_multiboot_payload_byte_count == 0 {
+            return Err(DolrusError::new(
+                "gba machine cannot initialize a program entry without loaded BIOS firmware, cartridge ROM, or multiboot payload",
+            ));
+        }
+
+        self.initialize_multiboot_boot_state()?;
+        Ok(GbaMachineBootPath::Multiboot)
     }
 
     /// Initializes the ARM7TDMI register file for a fresh BIOS boot entry.
@@ -38,8 +51,54 @@ impl GbaMachine {
         Ok(())
     }
 
+    /// Stages a multiboot payload into EWRAM so the loader can boot it explicitly.
+    pub fn load_multiboot_payload_bytes(
+        &mut self,
+        payload_bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        if payload_bytes.is_empty() {
+            return Err(DolrusError::new("gba multiboot payload requires at least one byte"));
+        }
+        if payload_bytes.len() > GBA_MULTIBOOT_MAX_PAYLOAD_BYTE_COUNT {
+            return Err(DolrusError::new(format!(
+                "gba multiboot payload length {} exceeds the EWRAM staging capacity {}",
+                payload_bytes.len(),
+                GBA_MULTIBOOT_MAX_PAYLOAD_BYTE_COUNT,
+            )));
+        }
+
+        for (payload_byte_index, payload_byte) in payload_bytes.iter().enumerate() {
+            let payload_address = GBA_MULTIBOOT_ENTRY_ADDRESS
+                .checked_add(payload_byte_index as u32)
+                .ok_or_else(|| DolrusError::new("gba multiboot payload staging address overflowed"))?;
+            self.memory_map.write_u8(payload_address, *payload_byte)?;
+        }
+
+        if self.staged_multiboot_payload_byte_count > payload_bytes.len() {
+            for stale_payload_byte_index in payload_bytes.len()..self.staged_multiboot_payload_byte_count {
+                let stale_payload_address = GBA_MULTIBOOT_ENTRY_ADDRESS
+                    .checked_add(stale_payload_byte_index as u32)
+                    .ok_or_else(|| DolrusError::new("gba multiboot payload staging address overflowed"))?;
+                self.memory_map.write_u8(stale_payload_address, 0)?;
+            }
+        }
+
+        self.staged_multiboot_payload_byte_count = payload_bytes.len();
+        Ok(())
+    }
+
     fn initialize_skip_bios_boot_state(&mut self) -> Result<(), DolrusError> {
-        let entry_address = self.skip_bios_entry_address()?;
+        self.initialize_non_bios_boot_state(GBA_GAME_PAK_ENTRY_ADDRESS)
+    }
+
+    fn initialize_multiboot_boot_state(&mut self) -> Result<(), DolrusError> {
+        self.initialize_non_bios_boot_state(GBA_MULTIBOOT_ENTRY_ADDRESS)
+    }
+
+    fn initialize_non_bios_boot_state(
+        &mut self,
+        entry_address: u32,
+    ) -> Result<(), DolrusError> {
         self.arm7tdmi_register_file = build_boot_register_file(entry_address)?;
         self.ppu_controller.initialize_skip_bios_timing_state();
         self.memory_map.with_io_register_bank_mut(|register_bank| {
@@ -64,18 +123,6 @@ impl GbaMachine {
             register_bank.reset_to_power_on_defaults();
             Ok(())
         })
-    }
-
-    fn skip_bios_entry_address(&self) -> Result<u32, DolrusError> {
-        if self.memory_map.cartridge_rom_loaded()? {
-            return Ok(GBA_GAME_PAK_ENTRY_ADDRESS);
-        }
-
-        if self.memory_map.read_u8(GBA_MULTIBOOT_DETECTION_ADDRESS)? != 0 {
-            return Ok(GBA_MULTIBOOT_ENTRY_ADDRESS);
-        }
-
-        Ok(GBA_EWRAM_START_ADDRESS)
     }
 }
 

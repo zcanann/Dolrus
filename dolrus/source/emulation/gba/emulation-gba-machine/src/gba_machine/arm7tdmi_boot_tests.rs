@@ -5,7 +5,7 @@ use super::GbaMachine;
 use crate::GbaMachineBootPath;
 
 const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
-const GBA_EWRAM_MULTIBOOT_MARKER_ADDRESS: u32 = 0x0200_0030;
+const GBA_MULTIBOOT_ENTRY_ADDRESS: u32 = 0x0200_00C0;
 const GBA_PPU_HDRAW_CYCLE_COUNT: u32 = 1008;
 const GBA_SYSTEM_STACK_POINTER: u32 = 0x0300_7F00;
 const GBA_IRQ_STACK_POINTER: u32 = 0x0300_7FA0;
@@ -143,22 +143,65 @@ fn loaded_program_entry_uses_skip_bios_state_when_only_a_cartridge_is_loaded() {
 }
 
 #[test]
-fn loaded_program_entry_uses_the_multiboot_entry_address_when_no_bios_or_cartridge_is_loaded() {
+fn loaded_program_entry_uses_the_multiboot_entry_address_when_an_explicit_payload_is_staged() {
+    let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
     let mut machine = GbaMachine::new().unwrap();
     machine
-        .memory_map
-        .write_u8(GBA_EWRAM_MULTIBOOT_MARKER_ADDRESS, 0x01)
+        .load_multiboot_payload_bytes(&multiboot_payload_bytes)
         .unwrap();
+    machine.step(37).unwrap();
 
     let boot_path = machine.initialize_loaded_program_entry().unwrap();
 
-    assert_eq!(boot_path, GbaMachineBootPath::SkipBios);
+    assert_eq!(boot_path, GbaMachineBootPath::Multiboot);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
             .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
             .unwrap(),
-        0x0200_00C8
+        GBA_MULTIBOOT_ENTRY_ADDRESS + 0x8
+    );
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.vertical_count(), 0x007E);
+            assert_eq!(register_bank.post_boot_flag(), 0x01);
+            Ok(())
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), GBA_MULTIBOOT_ENTRY_ADDRESS);
+    assert_eq!(instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 1);
+}
+
+#[test]
+fn rejects_multiboot_payloads_that_do_not_fit_in_ewram() {
+    let oversized_payload_bytes = vec![0x00; 0x0004_0000 - 0x0000_00C0 + 1];
+    let mut machine = GbaMachine::new().unwrap();
+
+    let load_error = machine
+        .load_multiboot_payload_bytes(&oversized_payload_bytes)
+        .unwrap_err();
+
+    assert_eq!(
+        load_error.message(),
+        "gba multiboot payload length 261953 exceeds the EWRAM staging capacity 261952"
+    );
+}
+
+#[test]
+fn loaded_program_entry_rejects_startup_without_loaded_bios_cartridge_or_multiboot_media() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    let boot_error = machine.initialize_loaded_program_entry().unwrap_err();
+
+    assert_eq!(
+        boot_error.message(),
+        "gba machine cannot initialize a program entry without loaded BIOS firmware, cartridge ROM, or multiboot payload"
     );
 }
 

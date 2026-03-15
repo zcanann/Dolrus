@@ -1,0 +1,44 @@
+Session: 2026-03-15 11:18:36
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Inspect recent touched areas and repo state to find unnecessary code or tests actively getting in the way.
+- Remove the premature no-media GBA startup path that inferred a multiboot-style skip-BIOS entry from raw EWRAM state even though the new loader currently supports BIOS and cartridge media only.
+
+Why this task was chosen:
+- The last two sessions introduced `initialize_loaded_program_entry()` in `emulation-gba-machine` and then added the first `emulation-gba-loader` crate.
+- After that loader landed, the machine still contained an implicit fallback that treated a blank machine as bootable if tests wrote a marker byte into EWRAM.
+- That behavior was not reachable through the current loader surface, was only exercised by one machine test, and was effectively inventing a multiboot policy before the architecture has an explicit staging seam for multiboot payloads.
+- Removing that path is a high-leverage cleanup because it narrows the machine boot contract to the media types the repo actually supports today and prevents future callers from depending on hidden memory-state heuristics.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit changed only the GBA machine boot implementation, its focused boot test file, and added this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`.
+  - Removed the implicit EWRAM marker detection constants and the unused `skip_bios_entry_address()` helper.
+  - Tightened `GbaMachine::initialize_loaded_program_entry()` so it now:
+    - boots through BIOS when BIOS firmware is loaded,
+    - boots through skip-BIOS only when a cartridge ROM is loaded,
+    - returns an explicit error when neither supported boot medium is present.
+  - Kept the existing machine-owned state reset and skip-BIOS PPU/IO initialization behavior for cartridge boot.
+  - Removed the comment claiming the boot coordinator preserves a caller-prepared multiboot payload, because that seam does not exist yet in the supported API.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs`.
+  - Deleted the obsolete test that started the machine from a manually written EWRAM multiboot marker with no BIOS or cartridge media.
+  - Added focused coverage proving the machine now rejects startup without loaded BIOS firmware or cartridge ROM.
+
+Tests added or updated:
+- Replaced the obsolete no-media multiboot boot test with an explicit boot-media validation test in the GBA machine boot suite.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This was an intentional cleanup, not a behavior expansion. Explicit multiboot/EWRAM payload staging can still be added later, but it should come in through a first-class loader or machine-loading seam rather than hidden inspection of arbitrary RAM state.
+- No ADR was needed. The change removed unsupported behavior and tightened the existing machine/loader boundary without changing the documented layer rules.
+
+Next likely task:
+- Add the first explicit multiboot/EWRAM staging surface in `emulation-gba-loader` and `emulation-gba-machine`, then reintroduce multiboot startup through that explicit API instead of implicit no-media boot inference.

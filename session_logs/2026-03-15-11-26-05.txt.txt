@@ -1,0 +1,60 @@
+Session: 2026-03-15 11:26:05
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current milestone path, the architecture docs, and the recent logs.
+- Add an explicit multiboot EWRAM staging seam in the GBA machine and loader so skip-BIOS multiboot startup is supported through a first-class API instead of implicit RAM-state heuristics.
+
+Why this task was chosen:
+- The previous EXECUTION session added the first `emulation-gba-loader` crate, and the following CONTROLLED BURN session intentionally removed the hidden no-media multiboot boot heuristic from `emulation-gba-machine`.
+- That cleanup narrowed the machine boot contract correctly, but it also left no explicit caller-facing way to stage a multiboot payload. Future loader, session, or Game Boy Player work would otherwise need to reach through private memory state or reintroduce heuristics.
+- Adding an explicit loader/machine seam is the smallest enabling task that restores multiboot bring-up without inventing broader reset or filesystem architecture.
+
+Repo-state decision:
+- The workspace was not clean at the start of this session. It already contained the uncommitted 11:18 cleanup changes to `emulation-gba-machine` plus the corresponding session log.
+- I kept those changes and built directly on them because this task is the intended follow-up; reverting them would have reintroduced the unsupported implicit boot heuristic that the cleanup had just removed.
+- This unit changed the GBA loader request/loader tests, the GBA machine boot state/tests, and added this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Added `staged_multiboot_payload_byte_count` so explicit multiboot staging survives boot-state resets without depending on arbitrary RAM inspection.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`.
+  - Added `GbaMachine::load_multiboot_payload_bytes()`, which:
+    - rejects empty payloads,
+    - rejects payloads that exceed the EWRAM staging capacity,
+    - stages bytes into EWRAM starting at `0x0200_00C0`, and
+    - clears stale trailing bytes when a shorter payload replaces a longer one.
+  - Changed `initialize_loaded_program_entry()` to select boot sources in explicit priority order:
+    - BIOS firmware,
+    - cartridge skip-BIOS,
+    - explicit multiboot payload.
+  - Split non-BIOS boot initialization into a shared helper so cartridge and multiboot paths both reuse the same skip-BIOS-style PPU/IO initialization.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_boot_path.rs`.
+  - Added the new `GbaMachineBootPath::Multiboot` variant so callers can distinguish cartridge skip-BIOS from explicit multiboot startup.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_load_request.rs`.
+  - Added `with_multiboot_ewram_payload_bytes()` and the corresponding getter field.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`.
+  - Extended `load_machine()` to accept multiboot payload bytes, stage them through the machine API, and preserve the existing metadata inspection for BIOS and cartridge media.
+  - Updated the loader's missing-media error to mention multiboot payload bytes.
+- Updated test coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`
+  - Added coverage for explicit multiboot boot, oversized payload rejection, loader-level multiboot loading, and empty multiboot request rejection.
+
+Tests added or updated:
+- Added machine tests proving explicit multiboot staging boots from `0x0200_00C0` and that oversized payloads are rejected.
+- Added loader tests proving multiboot-only requests return a ready machine with `GbaMachineBootPath::Multiboot` and that empty payload requests fail explicitly.
+- Updated the machine no-media boot rejection test to reflect the new explicit boot-source contract.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The loader report still only exposes BIOS and cartridge metadata. Multiboot payload size stays internal for now; callers can still distinguish the path via `GbaMachineBootPath::Multiboot`.
+- BIOS still wins over explicit multiboot, and cartridge skip-BIOS still wins over multiboot when both are staged. This preserves the existing boot-selection order while keeping multiboot explicit.
+- No ADR was needed. The change stayed inside existing GBA emulation-layer boundaries and follows the placement rules in `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Add the first concrete caller that uses the explicit multiboot load request, likely in linked-session or Game Boy Player bring-up work, or extend the loader/report surface with dedicated multiboot metadata once a caller needs it.

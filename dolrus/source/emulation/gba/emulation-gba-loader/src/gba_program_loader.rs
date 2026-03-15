@@ -9,10 +9,12 @@ use crate::{GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaLoadedMachine,
 pub struct GbaProgramLoader;
 
 impl GbaProgramLoader {
-    /// Builds a fresh GBA machine from BIOS and cartridge bytes, then initializes its boot entry.
+    /// Builds a fresh GBA machine from BIOS, cartridge, and optional multiboot bytes, then initializes its boot entry.
     pub fn load_machine(load_request: GbaProgramLoadRequest<'_>) -> Result<GbaLoadedMachine, DolrusError> {
         if !load_request.has_boot_media() {
-            return Err(DolrusError::new("gba program loader requires BIOS bytes, cartridge ROM bytes, or both"));
+            return Err(DolrusError::new(
+                "gba program loader requires BIOS bytes, cartridge ROM bytes, or multiboot EWRAM payload bytes",
+            ));
         }
 
         let firmware_metadata = load_request
@@ -30,6 +32,9 @@ impl GbaProgramLoader {
         }
         if let Some(cartridge_rom_bytes) = load_request.cartridge_rom_bytes() {
             machine.load_cartridge_rom_bytes(cartridge_rom_bytes)?;
+        }
+        if let Some(multiboot_ewram_payload_bytes) = load_request.multiboot_ewram_payload_bytes() {
+            machine.load_multiboot_payload_bytes(multiboot_ewram_payload_bytes)?;
         }
 
         let boot_path = machine.initialize_loaded_program_entry()?;

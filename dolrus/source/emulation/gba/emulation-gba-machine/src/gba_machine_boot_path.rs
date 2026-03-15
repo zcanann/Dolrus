@@ -2,4 +2,5 @@
 pub enum GbaMachineBootPath {
     Bios,
     SkipBios,
+    Multiboot,
 }
