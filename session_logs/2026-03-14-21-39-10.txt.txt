@@ -1,0 +1,38 @@
+Session: 2026-03-14 21:39:10
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Clean up the recently touched GBA PPU area by splitting the oversized controller module before more bitmap/scanline work accumulates in the same file.
+
+Why this task was chosen:
+- The two most recent sessions both extended `emulation-gba-ppu`, specifically by adding bitmap pixel and scanline output seams that further increased the amount of behavior funneled through `GbaPpuController`.
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller.rs` had grown into a 500+ line mixed-responsibility file that combined MMIO register access, scanline planning helpers, timing/state stepping, and affine scanline-state maintenance.
+- Under the CODE CLEANUP RUNBOOK, the highest-leverage cleanup in the active area was to split that controller before the next rendering/porting task adds more responsibilities to the same file.
+
+What was changed:
+- Reworked `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller.rs` into a thin module root that now owns:
+  - submodule declarations,
+  - controller constants and phase state,
+  - the `GbaPpuController` struct,
+  - constructor/default wiring,
+  - shared affine-state reload helper logic.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/register_access.rs`, which now holds the controller's typed PPU/MMIO register read/write helpers.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/scanline_queries.rs`, which now holds scanline preparation and bitmap pixel/scanline query entry points.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/timing.rs`, which now holds display-status handling, phase stepping, IRQ generation, and affine scanline-state advancement.
+- Left `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs` functionally unchanged at the public API level after evaluating a surface-tightening pass. Making the scanline/planning seams crate-private caused a large dead-code warning spike in non-test builds, so the structural split was kept without narrowing those public seams in this session.
+
+Tests added or updated:
+- No new tests were needed. Existing PPU controller, scanline planning, bitmap pixel, bitmap scanline output, machine, and linked-session tests exercised the refactored code paths.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The GBA PPU controller is no longer a monolithic mixed-responsibility file.
+- The next bitmap/text/affine rendering task can add controller-facing scanline functionality in a dedicated submodule instead of growing a single controller file further.
+- The crate’s behavior and current public API remained stable while the internal file/module boundaries improved.
+
+Next likely task:
+- Continue cleanup in the same active area by evaluating whether the scanline planning types should move behind a dedicated internal or testing-oriented boundary, or proceed with the next rendering seam on top of the now-split controller structure.

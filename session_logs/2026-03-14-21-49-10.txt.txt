@@ -1,0 +1,47 @@
+Session: 2026-03-14 21:49:10
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Extend the new GBA PPU pixel-resolution seam beyond bitmap-only modes by adding tiled affine background pixel fetching for BG2/BG3 in display modes 1 and 2.
+
+Why this task was chosen:
+- The most recent EXECUTION session added bitmap-mode scanline output, and its own follow-up explicitly called out the next missing seam as affine/text pixel resolution.
+- The follow-up cleanup session had already split `GbaPpuController`, which removed the immediate structural blocker in the active PPU area.
+- Under the current PPU architecture, affine tiled backgrounds are the smallest meaningful step beyond bitmap modes because they reuse the existing affine scanline state, scanline preparation, and per-segment layer planning without requiring a full multi-layer renderer yet.
+
+Repo-state decision:
+- The run started with uncommitted prior-session PPU cleanup changes in `emulation-gba-ppu` plus the `2026-03-14-21-39-10.txt.txt` session log.
+- I kept those changes because they are coherent with the current active area, the workspace tests pass with them, and the new affine work depends on the split controller module layout they introduced.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_affine_background_pixel.rs`.
+- Added `GbaPpuAffineBackgroundPixel` and `GbaPpuScanlinePreparation::resolve_affine_background_pixel(...)`, which:
+  - resolve BG2/BG3 affine-tile pixels in modes 1 and 2,
+  - use the existing scanline layer plan to respect display-mode and window visibility filtering,
+  - convert current affine scanline state plus mosaic anchors into source coordinates,
+  - apply affine background wraparound rules from `BG2CNT/BG3CNT`,
+  - fetch affine tile-map bytes plus 256-color tile data from VRAM,
+  - treat palette index 0 as transparent,
+  - apply brighten/darken variant colors when the segment’s color-effect state marks the affine layer as target 1.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_affine_source_coordinates.rs` so bitmap and affine paths share the same affine/mosaic coordinate math instead of duplicating it.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_bitmap_background_pixel.rs` to use the shared affine source-coordinate helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/scanline_queries.rs` to expose `GbaPpuController::resolve_affine_background_pixel(...)`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs` to declare/export the new affine pixel seam and its tests.
+
+Tests added or updated:
+- Added `gba_ppu_affine_background_pixel_tests::resolves_mode_2_bg3_affine_pixels_with_wraparound_and_variant_color`.
+- Added `gba_ppu_affine_background_pixel_tests::mode_1_affine_background_pixels_use_tile_palette_entries_and_treat_zero_as_transparent`.
+- Added `gba_ppu_affine_background_pixel_tests::affine_background_pixels_use_mosaic_anchors_current_scanline_state_and_non_wrapping_bounds`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now has a Rust-native affine tiled background pixel seam for BG2/BG3 instead of stopping at bitmap-only pixel output.
+- The crate can now answer “what color does this affine BG layer produce at this screen pixel right now?” while reusing the existing scanline planning and current-reference state instead of bypassing them.
+- The next renderer-facing step can build on explicit bitmap and affine pixel resolvers rather than inventing per-mode fetch logic inside a future scanline compositor.
+
+Next likely task:
+- Build the next scanline output seam on top of the bitmap and affine pixel resolvers, starting with affine/tiled background candidate resolution for modes 1 and 2 before attempting full text-background support.

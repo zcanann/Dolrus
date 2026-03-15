@@ -1,4 +1,6 @@
+mod gba_ppu_affine_background_pixel;
 mod gba_ppu_affine_background_state;
+mod gba_ppu_affine_source_coordinates;
 mod gba_ppu_bitmap_background_pixel;
 mod gba_ppu_bitmap_scanline_output;
 mod gba_ppu_color;
@@ -13,6 +15,8 @@ mod gba_ppu_scanline_visibility;
 mod gba_ppu_scanline_window_layout;
 mod gba_ppu_step_outcome;
 
+#[cfg(test)]
+mod gba_ppu_affine_background_pixel_tests;
 #[cfg(test)]
 mod gba_ppu_bitmap_background_pixel_tests;
 #[cfg(test)]
@@ -36,6 +40,7 @@ mod gba_ppu_scanline_visibility_tests;
 #[cfg(test)]
 mod gba_ppu_scanline_window_layout_tests;
 
+pub use gba_ppu_affine_background_pixel::GbaPpuAffineBackgroundPixel;
 pub use gba_ppu_bitmap_background_pixel::GbaPpuBitmapBackgroundPixel;
 pub use gba_ppu_bitmap_scanline_output::{GbaPpuBitmapScanlineOutput, GbaPpuBitmapScanlineOutputPixel};
 pub use gba_ppu_color::GbaPpuColor;
