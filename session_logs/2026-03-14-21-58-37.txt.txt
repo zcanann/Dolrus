@@ -1,0 +1,39 @@
+Session: 2026-03-14 21:58:37
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add the next renderer-facing GBA PPU seam by resolving mode-2 affine scanline output from the existing affine pixel fetchers plus the scanline compositing/backdrop planning chain.
+
+Why this task was chosen:
+- The most recent EXECUTION session added per-pixel affine tiled background fetching for BG2/BG3, but there was still no scanline output API that consumed those fetchers.
+- The current PPU architecture already had layer planning, compositing candidate ordering, color-effect metadata, and backdrop planning, so the highest-leverage next step was to connect those pieces into actual per-pixel output instead of adding more metadata.
+- Full mixed text+affine rendering for mode 1 would have required inventing text-background pixel behavior in the same session. Mode 2 is the smallest coherent output seam that fully exercises affine priority, transparency, and alpha blending without conflicting with the documented placement rules.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_affine_scanline_output.rs`.
+- Added `GbaPpuAffineScanlineOutput`, `GbaPpuAffineScanlineOutputPixel`, and `GbaPpuAffineScanlineOutputBackgroundPixel`, which:
+  - resolve full 240-pixel scanline output for display mode 2,
+  - reuse the existing layer/compositing/backdrop planning chain rather than duplicating segment and window logic,
+  - walk actual per-pixel affine candidates in priority order so transparent/out-of-bounds BG2/BG3 pixels fall through to the next visible candidate or backdrop,
+  - alpha-blend the resolved frontmost affine pixel against the next lower visible target-2 candidate instead of relying only on metadata ordering, which lets transparent affine layers fall through to backdrop correctly.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/scanline_queries.rs` to expose `GbaPpuController::resolve_affine_scanline_output(...)`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs` to declare/export the new affine scanline output seam and its tests.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_affine_scanline_output_tests.rs`.
+
+Tests added or updated:
+- Added `gba_ppu_affine_scanline_output_tests::resolves_mode_2_affine_scanline_pixels_by_priority_then_lower_visible_layers_then_backdrop`.
+- Added `gba_ppu_affine_scanline_output_tests::alpha_blends_frontmost_mode_2_affine_pixels_with_lower_visible_affine_targets`.
+- Added `gba_ppu_affine_scanline_output_tests::alpha_blends_frontmost_mode_2_affine_pixels_with_backdrop_when_lower_affine_targets_are_transparent`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now has a real affine scanline output seam for mode 2 instead of stopping at per-pixel fetch helpers and candidate metadata.
+- The crate can now answer “what final color does this mode-2 affine scanline pixel produce right now?” while respecting affine-layer priority, transparency, backdrop fallback, and alpha blending across actual visible candidates.
+- This gives future renderer work a concrete output surface for affine-only modes without forcing text-background behavior into the same session.
+
+Next likely task:
+- Add the next missing pixel-resolution seam for text backgrounds so the scanline output path can expand from bitmap-only and affine-only modes into mixed mode-1 rendering without bypassing the current planning chain.

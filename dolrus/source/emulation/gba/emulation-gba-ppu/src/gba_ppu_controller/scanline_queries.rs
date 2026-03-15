@@ -4,8 +4,9 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use super::GbaPpuController;
 use crate::{
-    GbaPpuAffineBackgroundPixel, GbaPpuBitmapBackgroundPixel, GbaPpuBitmapScanlineOutput, GbaPpuScanlineBackdropPlan, GbaPpuScanlineColorEffectPlan,
-    GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineWindowLayout,
+    GbaPpuAffineBackgroundPixel, GbaPpuAffineScanlineOutput, GbaPpuBitmapBackgroundPixel, GbaPpuBitmapScanlineOutput, GbaPpuScanlineBackdropPlan,
+    GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility,
+    GbaPpuScanlineWindowLayout,
 };
 
 impl GbaPpuController {
@@ -97,6 +98,16 @@ impl GbaPpuController {
         memory_map.with_io_register_bank(|register_bank| {
             self.prepare_scanline(register_bank)?
                 .resolve_bitmap_scanline_output(memory_map)
+        })
+    }
+
+    pub fn resolve_affine_scanline_output(
+        &self,
+        memory_map: &GbaMemoryMap,
+    ) -> Result<Option<GbaPpuAffineScanlineOutput>, DolrusError> {
+        memory_map.with_io_register_bank(|register_bank| {
+            self.prepare_scanline(register_bank)?
+                .resolve_affine_scanline_output(memory_map)
         })
     }
 }
