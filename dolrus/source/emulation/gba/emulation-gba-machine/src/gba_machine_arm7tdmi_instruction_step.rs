@@ -10,6 +10,32 @@ pub enum GbaMachineArm7tdmiInstructionExecutionOutcome {
     Thumb(Arm7tdmiThumbOpcodeExecutionOutcome),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct GbaMachineArm7tdmiBlockTransferTiming {
+    load_operation: bool,
+    transfer_word_count: u8,
+}
+
+impl GbaMachineArm7tdmiBlockTransferTiming {
+    const fn new(
+        load_operation: bool,
+        transfer_word_count: u8,
+    ) -> Self {
+        Self {
+            load_operation,
+            transfer_word_count,
+        }
+    }
+
+    pub(crate) const fn load_operation(self) -> bool {
+        self.load_operation
+    }
+
+    pub(crate) const fn transfer_word_count(self) -> u8 {
+        self.transfer_word_count
+    }
+}
+
 impl GbaMachineArm7tdmiInstructionExecutionOutcome {
     pub const fn writes_program_counter(&self) -> bool {
         match self {
@@ -38,6 +64,41 @@ impl GbaMachineArm7tdmiInstructionExecutionOutcome {
             ),
         }
     }
+
+    pub(crate) fn block_transfer_timing(&self) -> Option<GbaMachineArm7tdmiBlockTransferTiming> {
+        match self {
+            Self::Arm(Arm7tdmiArmOpcodeExecutionOutcome::BlockDataTransfer(block_data_transfer_execution_outcome)) => {
+                match block_data_transfer_execution_outcome {
+                    Arm7tdmiArmBlockDataTransferExecutionOutcome::ConditionFailed => None,
+                    Arm7tdmiArmBlockDataTransferExecutionOutcome::StoreMultiple { register_list, .. } => Some(GbaMachineArm7tdmiBlockTransferTiming::new(
+                        false,
+                        effective_block_transfer_word_count(*register_list),
+                    )),
+                    Arm7tdmiArmBlockDataTransferExecutionOutcome::LoadMultiple { register_list, .. } => Some(GbaMachineArm7tdmiBlockTransferTiming::new(
+                        true,
+                        effective_block_transfer_word_count(*register_list),
+                    )),
+                }
+            }
+            Self::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::BlockDataTransfer(block_data_transfer_execution_outcome)) => {
+                match block_data_transfer_execution_outcome {
+                    Arm7tdmiThumbBlockDataTransferExecutionOutcome::StoreMultiple { register_list, .. } => Some(GbaMachineArm7tdmiBlockTransferTiming::new(
+                        false,
+                        effective_block_transfer_word_count(*register_list),
+                    )),
+                    Arm7tdmiThumbBlockDataTransferExecutionOutcome::LoadMultiple { register_list, .. } => Some(GbaMachineArm7tdmiBlockTransferTiming::new(
+                        true,
+                        effective_block_transfer_word_count(*register_list),
+                    )),
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
+fn effective_block_transfer_word_count(register_list: u16) -> u8 {
+    if register_list == 0 { 16 } else { register_list.count_ones() as u8 }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -88,5 +149,51 @@ impl GbaMachineArm7tdmiInstructionStep {
     #[cfg(test)]
     pub const fn execution_outcome(&self) -> GbaMachineArm7tdmiInstructionExecutionOutcome {
         self.execution_outcome
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use emulation_arm_arm7tdmi::{
+        Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmBlockDataTransferProgramCounterLoad, Arm7tdmiArmOpcodeExecutionOutcome,
+        Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbOpcodeExecutionOutcome,
+    };
+    use emulation_arm_core::{ArmExecutionMode, ArmProgramStatusRegister};
+
+    use super::{GbaMachineArm7tdmiBlockTransferTiming, GbaMachineArm7tdmiInstructionExecutionOutcome};
+
+    #[test]
+    fn reports_empty_arm_block_transfer_lists_as_sixteen_word_transfers() {
+        let block_transfer_timing = GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::BlockDataTransfer(
+            Arm7tdmiArmBlockDataTransferExecutionOutcome::LoadMultiple {
+                register_list: 0,
+                base_writeback: None,
+                used_user_register_bank: false,
+                restored_program_status_register: Some(ArmProgramStatusRegister::from_bits(0x0000_001F)),
+                loaded_program_counter: Some(Arm7tdmiArmBlockDataTransferProgramCounterLoad {
+                    target_instruction_address: 0x0800_0100,
+                    target_execution_mode: ArmExecutionMode::Arm,
+                }),
+            },
+        ))
+        .block_transfer_timing();
+
+        assert_eq!(block_transfer_timing, Some(GbaMachineArm7tdmiBlockTransferTiming::new(true, 16)));
+    }
+
+    #[test]
+    fn reports_thumb_store_multiple_transfer_sizes_from_the_register_list() {
+        let block_transfer_timing = GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::BlockDataTransfer(
+            Arm7tdmiThumbBlockDataTransferExecutionOutcome::StoreMultiple {
+                register_list: 0x0036,
+                base_writeback: Arm7tdmiThumbBlockDataTransferBaseWriteback {
+                    register_index: 7,
+                    value: 0x0300_0018,
+                },
+            },
+        ))
+        .block_transfer_timing();
+
+        assert_eq!(block_transfer_timing, Some(GbaMachineArm7tdmiBlockTransferTiming::new(false, 4)));
     }
 }

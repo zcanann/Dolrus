@@ -166,6 +166,20 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             .with_io_register_bank(|register_bank| instruction_cycle_counter.record_data_access_fetch_penalty(register_bank))
     }
 
+    pub(crate) fn record_block_data_transfer_timing_correction(
+        &mut self,
+        load_operation: bool,
+        transfer_word_count: u8,
+    ) -> Result<(), DolrusError> {
+        let Some(instruction_cycle_counter) = self.instruction_cycle_counter.as_mut() else {
+            return Ok(());
+        };
+
+        self.memory_map.with_io_register_bank(|register_bank| {
+            instruction_cycle_counter.record_block_data_transfer_timing_correction(register_bank, load_operation, transfer_word_count)
+        })
+    }
+
     fn store_byte(
         &mut self,
         address: u32,

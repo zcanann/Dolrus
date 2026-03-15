@@ -1,0 +1,44 @@
+Session: 2026-03-15 15:24:23
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and the recent ARM7TDMI timing work.
+- Port mGBA-style ARM7TDMI block-transfer timing inside `emulation-gba-machine` so `LDM/STM`, `LDMIA/STMIA`, and empty-register-list multiple transfers stop using the generic first-access timing model.
+
+Why this task was chosen:
+- The two most recent session logs both ended in the same seam: ARM7TDMI timing inside `emulation-gba-machine`, specifically the remaining multi-access families after literal-load and prefetch-carry refinements.
+- Reviewing the local mGBA sources showed that block transfers do not use the same body timing as generic single load/store families. mGBA routes them through `GBALoadMultiple`/`GBAStoreMultiple`, which effectively uses sequential word bodies plus a load-only terminal cycle and special empty-register-list handling.
+- The current machine timing counted block transfers as one non-sequential access followed by generic sequential continuations, which left Game Pak `LDM/STM` cadence too conservative and severely under-timed empty-register-list multiple transfers.
+- The work stays inside `emulation-gba-machine`, matches the existing machine-local timing seam, and directly unblocks later ROM cadence, DMA, and broader machine-step validation.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the work scoped to `emulation-gba-machine` timing and execution tests. No crate moves or ADRs were needed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`.
+  - Added machine-local block-transfer timing classification so execution outcomes can report load/store multiple timing corrections and treat empty register lists as effective 16-word transfers.
+- Updated `.../src/gba_machine/arm7tdmi_execution.rs`.
+  - Applied the new block-transfer timing correction before the existing post-data-access fetch-penalty path.
+- Updated `.../src/gba_machine/arm7tdmi_memory.rs`.
+  - Added a forwarding helper so the execution path can ask the timing counter to rewrite block-transfer body timing.
+- Updated `.../src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Tracked the first data-access region and accumulated actual data-body cycles for the current instruction.
+  - Added block-transfer correction logic that rewrites the recorded body to the mGBA form for ARM/Thumb multiple transfers, including empty-register-list effective 16-word bodies.
+  - Added timing-layer tests covering ARM Game Pak load/store multiple timing, Thumb Game Pak store multiple timing, and empty Thumb load-multiple timing.
+- Updated `.../src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Added machine-level ARM and Thumb Game Pak load-multiple tests proving the corrected cycle counts flow through real opcode execution.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session corrected total block-transfer cycle counts and empty-register-list effective transfer sizes inside the machine timing seam.
+- I did not refactor Game Pak prefetch banking for non-ROM block loads in the same pass. The machine now reports corrected total cycles, but a future follow-up should verify whether non-ROM `LDM/POP` overlap banking needs the same body rewrite instead of the current per-access accumulation.
+- No ADR was needed. The work stayed in `emulation-gba-machine` and respected `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue ARM7TDMI timing refinement by checking whether non-ROM block-load prefetch overlap needs to be rewritten to the same mGBA block-body model, then validate program-counter load variants (`POP {..,pc}` / ARM `LDM ... ,pc`) against reference timing in the same machine-local seam.

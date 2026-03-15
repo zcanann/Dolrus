@@ -50,7 +50,9 @@ pub(crate) struct GbaMachineArm7tdmiInstructionCycleCounter {
     current_execution_mode: ArmExecutionMode,
     current_instruction_address: u32,
     current_instruction_fetch_can_convert_nonsequential_to_sequential: bool,
+    data_access_cycle_count: u32,
     fetch_kind: GbaMachineArm7tdmiFetchKind,
+    first_data_access: Option<GbaMachineArm7tdmiRecordedAccess>,
     game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     instruction_fetch_pending: bool,
     previous_data_access: Option<GbaMachineArm7tdmiRecordedAccess>,
@@ -68,7 +70,9 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             current_execution_mode: execution_mode,
             current_instruction_address: instruction_address,
             current_instruction_fetch_can_convert_nonsequential_to_sequential: false,
+            data_access_cycle_count: 0,
             fetch_kind,
+            first_data_access: None,
             game_pak_prefetch_state,
             instruction_fetch_pending: true,
             previous_data_access: None,
@@ -118,6 +122,8 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         self.accumulate_cycle_count(refill_cycle_count)?;
         self.instruction_fetch_pending = false;
         self.current_instruction_fetch_can_convert_nonsequential_to_sequential = false;
+        self.data_access_cycle_count = 0;
+        self.first_data_access = None;
         self.game_pak_prefetch_state = None;
         self.previous_data_access = None;
 
@@ -158,6 +164,56 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         ));
 
         self.accumulate_cycle_count(fetch_penalty_cycle_count)
+    }
+
+    pub(crate) fn record_block_data_transfer_timing_correction(
+        &mut self,
+        register_bank: &GbaIoRegisterBank,
+        load_operation: bool,
+        transfer_word_count: u8,
+    ) -> Result<(), DolrusError> {
+        let Some(first_data_access) = self.first_data_access else {
+            return Ok(());
+        };
+
+        let representative_address = first_data_access.region_representative_address();
+        let access_source = if load_operation {
+            GbaMachineArm7tdmiAccessSource::DataLoad
+        } else {
+            GbaMachineArm7tdmiAccessSource::DataStore
+        };
+        let nonsequential_access_cycle_count = access_cycle_count(
+            register_bank,
+            representative_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            access_source,
+            GbaMachineArm7tdmiAccessKind::NonSequential,
+        );
+        let sequential_access_cycle_count = access_cycle_count(
+            register_bank,
+            representative_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            access_source,
+            GbaMachineArm7tdmiAccessKind::Sequential,
+        );
+        let desired_body_cycle_count = desired_block_data_transfer_body_cycle_count(
+            nonsequential_access_cycle_count,
+            sequential_access_cycle_count,
+            u32::from(transfer_word_count),
+            load_operation,
+        )?;
+
+        if desired_body_cycle_count > self.data_access_cycle_count {
+            self.accumulate_cycle_count(desired_body_cycle_count - self.data_access_cycle_count)?;
+        } else if desired_body_cycle_count < self.data_access_cycle_count {
+            self.total_cycle_count = self
+                .total_cycle_count
+                .checked_sub(self.data_access_cycle_count - desired_body_cycle_count)
+                .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle count underflowed while correcting block-transfer timing"))?;
+        }
+        self.data_access_cycle_count = desired_body_cycle_count;
+
+        Ok(())
     }
 
     pub(crate) const fn finish(self) -> GbaMachineArm7tdmiInstructionTimingOutcome {
@@ -209,7 +265,15 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             self.previous_data_access = None;
         } else {
             self.record_game_pak_prefetch_overlap_from_data_access(register_bank, address, access_cycle_count)?;
-            self.previous_data_access = Some(GbaMachineArm7tdmiRecordedAccess::new(address, access_width)?);
+            self.data_access_cycle_count = self
+                .data_access_cycle_count
+                .checked_add(access_cycle_count)
+                .ok_or_else(|| DolrusError::new("GBA ARM7TDMI data-access cycle count overflowed"))?;
+            let recorded_access = GbaMachineArm7tdmiRecordedAccess::new(address, access_width)?;
+            if self.first_data_access.is_none() {
+                self.first_data_access = Some(recorded_access);
+            }
+            self.previous_data_access = Some(recorded_access);
         }
 
         Ok(())
@@ -423,6 +487,28 @@ fn additional_prefetched_halfword_count_from_overlap(
     prefetched_halfword_count
 }
 
+fn desired_block_data_transfer_body_cycle_count(
+    nonsequential_access_cycle_count: u32,
+    sequential_access_cycle_count: u32,
+    transfer_word_count: u32,
+    load_operation: bool,
+) -> Result<u32, DolrusError> {
+    let repeated_sequential_body_cycle_count = transfer_word_count
+        .checked_add(1)
+        .and_then(|word_count| word_count.checked_mul(sequential_access_cycle_count))
+        .and_then(|cycle_count| cycle_count.checked_sub(nonsequential_access_cycle_count))
+        .ok_or_else(|| DolrusError::new("GBA ARM7TDMI block-transfer body cycle count overflowed"))?;
+
+    if !load_operation {
+        return Ok(repeated_sequential_body_cycle_count);
+    }
+
+    repeated_sequential_body_cycle_count
+        .checked_sub(transfer_word_count)
+        .and_then(|cycle_count| cycle_count.checked_add(1))
+        .ok_or_else(|| DolrusError::new("GBA ARM7TDMI block-transfer load cycle count overflowed"))
+}
+
 #[cfg(test)]
 mod tests {
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
@@ -525,5 +611,114 @@ mod tests {
             timing_outcome.game_pak_prefetch_state(),
             Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0004, 1)),
         );
+    }
+
+    #[test]
+    fn corrects_arm_game_pak_store_multiple_cycles_to_the_mgba_block_transfer_body() {
+        let mut register_bank = GbaIoRegisterBank::new();
+        register_bank
+            .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0414)
+            .unwrap();
+        let mut cycle_counter =
+            GbaMachineArm7tdmiInstructionCycleCounter::new(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0200_0000, ArmExecutionMode::Arm, None);
+
+        cycle_counter
+            .record_load(&register_bank, 0x0200_0000, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_store(&register_bank, 0x0800_0100, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_store(&register_bank, 0x0800_0104, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_block_data_transfer_timing_correction(&register_bank, false, 2)
+            .unwrap();
+        cycle_counter
+            .record_data_access_fetch_penalty(&register_bank)
+            .unwrap();
+
+        assert_eq!(cycle_counter.finish().total_cycle_count(), 14);
+    }
+
+    #[test]
+    fn corrects_arm_game_pak_load_multiple_cycles_to_the_mgba_block_transfer_body() {
+        let mut register_bank = GbaIoRegisterBank::new();
+        register_bank
+            .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0414)
+            .unwrap();
+        let mut cycle_counter =
+            GbaMachineArm7tdmiInstructionCycleCounter::new(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0200_0000, ArmExecutionMode::Arm, None);
+
+        cycle_counter
+            .record_load(&register_bank, 0x0200_0000, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_load(&register_bank, 0x0800_0100, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_load(&register_bank, 0x0800_0104, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_block_data_transfer_timing_correction(&register_bank, true, 2)
+            .unwrap();
+        cycle_counter
+            .record_data_access_fetch_penalty(&register_bank)
+            .unwrap();
+
+        assert_eq!(cycle_counter.finish().total_cycle_count(), 15);
+    }
+
+    #[test]
+    fn corrects_thumb_game_pak_store_multiple_cycles_to_keep_the_thumb_post_penalty() {
+        let mut register_bank = GbaIoRegisterBank::new();
+        register_bank
+            .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0414)
+            .unwrap();
+        let mut cycle_counter =
+            GbaMachineArm7tdmiInstructionCycleCounter::new(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0200_0000, ArmExecutionMode::Thumb, None);
+
+        cycle_counter
+            .record_load(&register_bank, 0x0200_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap();
+        cycle_counter
+            .record_store(&register_bank, 0x0800_0100, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_store(&register_bank, 0x0800_0104, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_block_data_transfer_timing_correction(&register_bank, false, 2)
+            .unwrap();
+        cycle_counter
+            .record_data_access_fetch_penalty(&register_bank)
+            .unwrap();
+
+        assert_eq!(cycle_counter.finish().total_cycle_count(), 11);
+    }
+
+    #[test]
+    fn corrects_empty_thumb_game_pak_load_multiple_lists_to_the_effective_sixteen_word_body() {
+        let mut register_bank = GbaIoRegisterBank::new();
+        register_bank
+            .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0414)
+            .unwrap();
+        let mut cycle_counter =
+            GbaMachineArm7tdmiInstructionCycleCounter::new(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0200_0000, ArmExecutionMode::Thumb, None);
+
+        cycle_counter
+            .record_load(&register_bank, 0x0200_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap();
+        cycle_counter
+            .record_load(&register_bank, 0x0800_0100, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_block_data_transfer_timing_correction(&register_bank, true, 16)
+            .unwrap();
+        cycle_counter
+            .record_data_access_fetch_penalty(&register_bank)
+            .unwrap();
+
+        assert_eq!(cycle_counter.finish().total_cycle_count(), 68);
     }
 }

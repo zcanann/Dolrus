@@ -64,6 +64,10 @@ impl GbaMachine {
                 }
             };
 
+            if let Some(block_transfer_timing) = execution_outcome.block_transfer_timing() {
+                memory.record_block_data_transfer_timing_correction(block_transfer_timing.load_operation(), block_transfer_timing.transfer_word_count())?;
+            }
+
             if execution_outcome.requires_data_access_fetch_penalty() {
                 memory.record_data_access_fetch_penalty()?;
             }
