@@ -44,7 +44,7 @@ impl HeadlessAppCommand {
         let default_step_batch_configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(1);
 
         format!(
-            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--detailed-report]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--detailed-report]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nDetailed reports append one line per completed-frame publication, serviced JoyBus host command, and loaded-program boot report, including a stable frame digest for diffing.\n\nIf any media-loading option is used, provide at least one BIOS, cartridge ROM, or multiboot file for every configured console index from 0 to gba-count-1. If --gba-count is omitted, it expands to the highest configured console index + 1.\n\nWithout media flags, no command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
+            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--detailed-report]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--detailed-report]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nDetailed reports append one line per completed-frame publication, serviced JoyBus host command, and loaded-program boot report, including a stable frame digest for diffing.\n\nIf any media-loading option is used, only the configured console indices are loaded; unspecified consoles remain blank. If --gba-count is omitted, it expands to the highest configured console index + 1.\n\nWithout media flags, no command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
             default_configuration.session_id().0,
             default_configuration.machine_count(),
             default_configuration.elapsed_cycles_per_step(),
@@ -429,9 +429,31 @@ mod tests {
     }
 
     #[test]
-    fn parse_rejects_sparse_media_file_configurations() {
+    fn parse_allows_sparse_media_file_configurations() {
         let arguments = vec![
             "gba-linked-run".to_owned(),
+            "--cartridge-rom-file".to_owned(),
+            "1=C:\\roms\\game.gba".to_owned(),
+        ];
+
+        assert_eq!(
+            HeadlessAppCommand::parse(&arguments).unwrap(),
+            HeadlessAppCommand::RunGbaLinkedSession {
+                configuration: HeadlessGbaLinkedSessionRunConfiguration::default().with_machine_count(2),
+                output_detail: HeadlessAppOutputDetail::SummaryOnly,
+                program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                    .with_cartridge_rom_file_path(1, "C:\\roms\\game.gba")
+                    .unwrap(),
+            }
+        );
+    }
+
+    #[test]
+    fn parse_rejects_explicit_gba_count_that_is_too_small_for_media_flags() {
+        let arguments = vec![
+            "gba-linked-run".to_owned(),
+            "--gba-count".to_owned(),
+            "1".to_owned(),
             "--cartridge-rom-file".to_owned(),
             "1=C:\\roms\\game.gba".to_owned(),
         ];
@@ -440,7 +462,7 @@ mod tests {
 
         assert_eq!(
             error.message(),
-            "app-headless requires at least one BIOS, cartridge ROM, or multiboot file for every configured GBA console when media loading is requested; missing console indices: 0"
+            "app-headless expected --gba-count to be at least 2 because media files were configured for GBA console 1"
         );
     }
 }

@@ -1,0 +1,49 @@
+Session: 2026-03-15 12:10:21
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA milestone path, the architecture docs, and the recent logs.
+- Add mixed blank/loaded linked-session construction for GBA runs so sparse CLI media specifications no longer have to fabricate dense per-console media coverage.
+
+Why this task was chosen:
+- The previous two sessions completed the loader-reporting path through `app-headless`, but the owner-facing CLI still required dense media because the linked-session constructor only supported either all blank consoles or all loader-backed consoles.
+- That made sparse real-world setups impossible, even though the run outcome and formatter already supported optional per-console load reports.
+- Adding a mixed construction seam was the next smallest enabling task because it stayed within the documented `emulation-session` and `app-headless` boundaries, removed an artificial CLI limitation, and prepared future linked-session bring-up work without inventing new runtime architecture.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit changed only the GBA linked-session construction seam in `emulation-session-orchestrator`, the corresponding `app-headless` driver/CLI file-loading path, and this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs`.
+  - Added `GbaLinkedSession::from_optional_loaded_machines(session_id, Vec<Option<GbaLoadedMachine>>)` so linked sessions can mix loader-backed and blank GBA consoles while preserving per-console load reports only for loaded machines.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Added coverage for a three-console mixed session with BIOS-loaded, blank, and multiboot consoles, including topology synchronization and sparse load-report preservation.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `from_optional_loaded_machines()` and `from_optional_program_load_requests()` so `app-headless` can build mixed linked sessions from sparse per-console media requests.
+  - Added focused test coverage for a mixed driver with blank middle-console topology.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`.
+  - Relaxed machine-count validation so sparse media configurations are allowed as long as configured console indices stay within `--gba-count`.
+  - Changed file loading to produce per-console optional program-load slots instead of requiring every console to have media.
+  - Added focused tests covering sparse validation and sparse slot preservation.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Kept `--gba-count` auto-expansion to the highest configured media index + 1.
+  - Removed the dense-media rejection path so sparse CLI media flags now parse successfully.
+  - Updated help text to explain that unspecified consoles remain blank.
+  - Added coverage for sparse media acceptance and explicit `--gba-count` underflow rejection.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Routed media-backed runs through the new optional-request driver path.
+  - Updated the end-to-end headless test to verify a mixed three-console session with a blank middle console produces only the expected sparse load-report lines.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Sparse media now means “load only the explicitly configured consoles and leave the rest blank,” which matches the app-layer behavior and the linked-session report model.
+- No ADR was needed. The change stayed inside the documented emulation/app layer boundaries and did not introduce new dependency direction.
+
+Next likely task:
+- Add the next smallest owner-facing control surface for linked GBA sessions beyond media loading, likely deterministic per-console JoyBus/input scripting so mixed loaded/blank sessions can exercise more of the existing link/session behavior without reaching into test-only APIs.

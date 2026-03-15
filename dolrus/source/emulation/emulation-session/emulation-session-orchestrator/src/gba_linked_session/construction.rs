@@ -42,6 +42,30 @@ impl GbaLinkedSession {
         Self::from_machine_parts(session_id, machines, machine_load_reports)
     }
 
+    pub fn from_optional_loaded_machines(
+        session_id: SessionId,
+        optional_loaded_machines: Vec<Option<GbaLoadedMachine>>,
+    ) -> Result<Self, DolrusError> {
+        let mut machines = Vec::with_capacity(optional_loaded_machines.len());
+        let mut machine_load_reports = Vec::with_capacity(optional_loaded_machines.len());
+
+        for optional_loaded_machine in optional_loaded_machines {
+            match optional_loaded_machine {
+                Some(loaded_machine) => {
+                    let (machine, load_report) = loaded_machine.into_parts();
+                    machines.push(machine);
+                    machine_load_reports.push(Some(load_report));
+                }
+                None => {
+                    machines.push(GbaMachine::new()?);
+                    machine_load_reports.push(None);
+                }
+            }
+        }
+
+        Self::from_machine_parts(session_id, machines, machine_load_reports)
+    }
+
     pub fn machine(
         &self,
         console_index: usize,

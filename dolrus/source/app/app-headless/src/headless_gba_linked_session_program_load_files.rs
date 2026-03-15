@@ -76,35 +76,22 @@ impl HeadlessGbaLinkedSessionProgramLoadFiles {
             )));
         }
 
-        let missing_console_indices = (0..machine_count)
-            .filter(|console_index| match self.machine_program_load_files.get(*console_index) {
-                Some(machine_program_load_files) => !machine_program_load_files.has_boot_media(),
-                None => true,
-            })
-            .collect::<Vec<_>>();
-
-        if !missing_console_indices.is_empty() {
-            return Err(DolrusError::new(format!(
-                "app-headless requires at least one BIOS, cartridge ROM, or multiboot file for every configured GBA console when media loading is requested; missing console indices: {}",
-                format_console_index_list(&missing_console_indices)
-            )));
-        }
-
         Ok(())
     }
 
-    pub fn load_program_requests(
+    pub fn load_program_request_slots(
         &self,
         machine_count: usize,
-    ) -> Result<Vec<HeadlessOwnedGbaProgramLoadRequest>, DolrusError> {
+    ) -> Result<Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>, DolrusError> {
         self.validate_for_machine_count(machine_count)?;
 
         (0..machine_count)
             .map(|console_index| {
                 self.machine_program_load_files
                     .get(console_index)
-                    .ok_or_else(|| DolrusError::new(format!("app-headless expected configured media files for GBA console {console_index}")))?
-                    .load_program_request(console_index)
+                    .filter(|machine_program_load_files| machine_program_load_files.has_boot_media())
+                    .map(|machine_program_load_files| machine_program_load_files.load_program_request(console_index))
+                    .transpose()
             })
             .collect()
     }
@@ -266,30 +253,21 @@ fn read_program_load_file(
     })
 }
 
-fn format_console_index_list(console_indices: &[usize]) -> String {
-    console_indices
-        .iter()
-        .map(|console_index| console_index.to_string())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
     use super::HeadlessGbaLinkedSessionProgramLoadFiles;
 
     #[test]
-    fn validate_for_machine_count_rejects_sparse_media_configurations() {
+    fn validate_for_machine_count_allows_sparse_media_configurations() {
         let program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default()
             .with_cartridge_rom_file_path(1, "C:/roms/test.gba")
             .unwrap();
 
-        let validation_error = program_load_files.validate_for_machine_count(2).unwrap_err();
-
-        assert_eq!(
-            validation_error.message(),
-            "app-headless requires at least one BIOS, cartridge ROM, or multiboot file for every configured GBA console when media loading is requested; missing console indices: 0"
-        );
+        program_load_files.validate_for_machine_count(2).unwrap();
     }
 
     #[test]
@@ -301,5 +279,45 @@ mod tests {
             .unwrap_err();
 
         assert_eq!(validation_error.message(), "app-headless received multiple BIOS file entries for GBA console 0");
+    }
+
+    #[test]
+    fn load_program_request_slots_preserves_blank_console_slots() {
+        let temporary_directory = create_temporary_media_directory("program-load-slots");
+        let cartridge_rom_file_path = temporary_directory.join("test.gba");
+
+        fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let program_load_slots = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+            .with_cartridge_rom_file_path(1, cartridge_rom_file_path.display().to_string())
+            .unwrap()
+            .load_program_request_slots(2)
+            .unwrap();
+
+        assert_eq!(program_load_slots.len(), 2);
+        assert!(program_load_slots[0].is_none());
+        assert!(program_load_slots[1].is_some());
+        assert!(
+            program_load_slots[1]
+                .as_ref()
+                .unwrap()
+                .as_program_load_request()
+                .cartridge_rom_bytes()
+                .is_some()
+        );
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    fn create_temporary_media_directory(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_directory = std::env::temp_dir().join(format!("dolrus-app-headless-program-files-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+        if temporary_directory.exists() {
+            fs::remove_dir_all(&temporary_directory).unwrap();
+        }
+        fs::create_dir_all(&temporary_directory).unwrap();
+
+        temporary_directory
     }
 }

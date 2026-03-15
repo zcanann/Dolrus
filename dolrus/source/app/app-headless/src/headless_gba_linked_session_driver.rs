@@ -157,6 +157,16 @@ impl HeadlessGbaLinkedSessionDriver {
         Ok(Self::from_linked_session(GbaLinkedSession::from_loaded_machines(session_id, loaded_machines)?))
     }
 
+    pub fn from_optional_loaded_machines(
+        session_id: SessionId,
+        optional_loaded_machines: Vec<Option<GbaLoadedMachine>>,
+    ) -> Result<Self, DolrusError> {
+        Ok(Self::from_linked_session(GbaLinkedSession::from_optional_loaded_machines(
+            session_id,
+            optional_loaded_machines,
+        )?))
+    }
+
     pub fn from_program_load_requests(
         session_id: SessionId,
         machine_load_requests: &[GbaProgramLoadRequest<'_>],
@@ -167,6 +177,22 @@ impl HeadlessGbaLinkedSessionDriver {
             .collect::<Result<Vec<_>, DolrusError>>()?;
 
         Self::from_loaded_machines(session_id, loaded_machines)
+    }
+
+    pub fn from_optional_program_load_requests(
+        session_id: SessionId,
+        machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
+    ) -> Result<Self, DolrusError> {
+        let optional_loaded_machines = machine_load_requests
+            .iter()
+            .map(|machine_load_request| {
+                (*machine_load_request)
+                    .map(GbaProgramLoader::load_machine)
+                    .transpose()
+            })
+            .collect::<Result<Vec<_>, DolrusError>>()?;
+
+        Self::from_optional_loaded_machines(session_id, optional_loaded_machines)
     }
 
     pub fn linked_session(&self) -> &GbaLinkedSession {
@@ -352,6 +378,62 @@ mod tests {
 
                 assert_eq!(instruction_step.instruction_address(), GBA_MULTIBOOT_ENTRY_ADDRESS);
                 assert_eq!(instruction_step.opcode_bits(), 0xE3A0_0001);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn from_optional_program_load_requests_builds_a_mixed_driver_with_blank_consoles() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-mixed-load-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let session_id = SessionId(90);
+                let bios_bytes = vec![0u8; 0x0000_4000];
+                let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+                let driver = HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(
+                    session_id,
+                    &[
+                        Some(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)),
+                        None,
+                        Some(GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes)),
+                    ],
+                )
+                .unwrap();
+
+                assert_eq!(
+                    driver
+                        .linked_session()
+                        .topology_summary()
+                        .console_handles()
+                        .len(),
+                    3
+                );
+                assert_eq!(
+                    driver
+                        .linked_session()
+                        .machine(0)
+                        .unwrap()
+                        .serial_port_state()
+                        .unwrap()
+                        .connected_device_count(),
+                    2
+                );
+                assert_eq!(
+                    driver
+                        .linked_session()
+                        .machine(1)
+                        .unwrap()
+                        .serial_port_state()
+                        .unwrap()
+                        .connected_device_count(),
+                    2
+                );
+                assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Bios);
+                assert!(driver.machine_load_report(1).unwrap().is_none());
+                assert_eq!(driver.machine_load_report(2).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
             })
             .unwrap()
             .join()

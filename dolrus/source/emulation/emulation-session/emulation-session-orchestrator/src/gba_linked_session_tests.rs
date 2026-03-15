@@ -124,6 +124,63 @@ fn from_loaded_machines_preserves_per_console_load_reports_and_synchronizes_mult
 }
 
 #[test]
+fn from_optional_loaded_machines_preserves_sparse_load_reports_and_builds_blank_consoles() {
+    std::thread::Builder::new()
+        .name("emulation-session-mixed-loaded-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(94);
+            let bios_bytes = vec![0u8; 0x0000_4000];
+            let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+            let session = GbaLinkedSession::from_optional_loaded_machines(
+                session_id,
+                vec![
+                    Some(GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)).unwrap()),
+                    None,
+                    Some(GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes)).unwrap()),
+                ],
+            )
+            .unwrap();
+
+            let topology_summary = session.topology_summary();
+            let machine_0_state = session.machine(0).unwrap().serial_port_state().unwrap();
+            let machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+            let machine_2_state = session.machine(2).unwrap().serial_port_state().unwrap();
+
+            assert_eq!(topology_summary.session_id(), session_id);
+            assert_eq!(topology_summary.console_handles().len(), 3);
+            assert_eq!(machine_0_state.multiplayer_device_id(), 0);
+            assert_eq!(machine_0_state.connected_device_count(), 2);
+            assert_eq!(machine_1_state.multiplayer_device_id(), 1);
+            assert_eq!(machine_1_state.connected_device_count(), 2);
+            assert_eq!(machine_2_state.multiplayer_device_id(), 2);
+            assert_eq!(machine_2_state.connected_device_count(), 2);
+            assert_eq!(session.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Bios);
+            assert!(
+                session
+                    .machine_load_report(0)
+                    .unwrap()
+                    .unwrap()
+                    .firmware_metadata()
+                    .is_some()
+            );
+            assert!(session.machine_load_report(1).unwrap().is_none());
+            assert_eq!(session.machine_load_report(2).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
+            assert!(
+                session
+                    .machine_load_report(2)
+                    .unwrap()
+                    .unwrap()
+                    .cartridge_metadata()
+                    .is_none()
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn step_clears_multiplayer_readiness_when_attached_modes_diverge() {
     let session_id = SessionId(24);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
