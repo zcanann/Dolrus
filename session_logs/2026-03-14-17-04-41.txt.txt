@@ -1,0 +1,37 @@
+Session: 2026-03-14 17:04:41
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Bind pending Game Boy Player JoyBus host-command requests to packet execution inside `emulation-session-orchestrator` so future transport code can route raw packets to the exact pending request they are meant to satisfy.
+
+Why this task was chosen:
+- The two most recent session logs both pointed toward a host-owned or GC-side transport adapter as the next step after adding the typed Game Boy Player JoyBus seam and then the raw packet exchange seam.
+- Repo state does not yet include a GC/GBA interconnect crate or other concrete transport boundary to own a real cross-device adapter, and inventing one here would exceed the architecture docs.
+- The smallest enabling task was to tighten the existing session-owned seam so pending host requests can be serviced through request-bound packet helpers instead of only loose `console_index + packet` routing.
+
+What was changed:
+- Extended `gba_linked_session_game_boy_player_joybus.rs` with request-bound helpers:
+  - `GbaLinkedSession::execute_pending_game_boy_player_joybus_command()`
+  - `GbaLinkedSession::execute_pending_game_boy_player_joybus_command_packet()`
+- Added validation before request-bound execution to ensure:
+  - the incoming typed or raw Game Boy Player JoyBus command matches the surfaced pending request, and
+  - the request is still current on that console at execution time instead of having been cleared or changed.
+- Left the existing generic console-index-based packet execution seam in place so future transport code can still build broader routing on top without losing the lower-level escape hatch.
+
+Tests added or updated:
+- Added a regression proving a pending JoyBus `Transfer` request can be serviced through the new request-bound packet helper and then the linked session resumes stepping normally.
+- Added a regression proving a mismatched Game Boy Player JoyBus packet is rejected without consuming the pending JoyBus host work.
+- Added a regression proving a stale request is rejected after the host work has already been serviced.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Pending Game Boy Player JoyBus host work is now bound to explicit request objects at the session seam instead of only raw console indices.
+- This gives future GC-side or host-owned transport code a safer handoff: route an incoming packet to a surfaced request, validate it matches, and receive the encoded response packet back.
+- I did not add an ADR. This was an incremental safety and routing improvement inside the existing `emulation-session-orchestrator` and `emulation-gba-link` responsibilities.
+
+Next likely task:
+- Add the first actual GC-side or host-owned transport adapter once there is a concrete crate boundary for that transport, using the new request-bound packet helpers to map incoming Game Boy Player JoyBus packets onto surfaced pending host requests.
