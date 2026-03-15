@@ -5,7 +5,7 @@ use emulation_gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge}
 use emulation_gba_firmware::GbaFirmware;
 use emulation_gba_io::{
     GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET,
-    GBA_IO_REGISTER_JOYSTAT_OFFSET, GbaIoRegisterBank,
+    GBA_IO_REGISTER_JOYSTAT_OFFSET, GbaDisplayControl, GbaIoRegisterBank,
 };
 
 use crate::gba_dma_memory_view::GbaDmaMemoryView;
@@ -218,7 +218,7 @@ impl GbaMemoryMap {
                 let io_register_bank = io_register_bank_device
                     .as_io_register_bank_mut()
                     .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))?;
-                let mut dma_memory_view = GbaDmaMemoryView::new(detached_bus, io_register_bank.display_control() & 0x0007);
+                let mut dma_memory_view = GbaDmaMemoryView::new(detached_bus, io_register_bank.display_control_register());
 
                 callback(io_register_bank, &mut dma_memory_view)
             })
@@ -299,25 +299,25 @@ impl GbaMemoryMap {
         &self,
         address: u32,
     ) -> Result<bool, DolrusError> {
-        gba_vram_access_policy::vram_byte_store_is_writable(address, self.current_display_mode()?)
+        gba_vram_access_policy::vram_byte_store_is_writable(address, self.current_display_control()?)
     }
 
     fn vram_aligned_store_is_writable(
         &self,
         address: u32,
     ) -> Result<bool, DolrusError> {
-        gba_vram_access_policy::vram_aligned_store_is_writable(address, self.current_display_mode()?)
+        gba_vram_access_policy::vram_aligned_store_is_writable(address, self.current_display_control()?)
     }
 
     fn vram_reads_as_zero(
         &self,
         address: u32,
     ) -> Result<bool, DolrusError> {
-        gba_vram_access_policy::vram_reads_as_zero(address, self.current_display_mode()?)
+        gba_vram_access_policy::vram_reads_as_zero(address, self.current_display_control()?)
     }
 
-    fn current_display_mode(&self) -> Result<u16, DolrusError> {
-        self.with_io_register_bank(|register_bank| Ok(register_bank.display_control() & 0x0007))
+    fn current_display_control(&self) -> Result<GbaDisplayControl, DolrusError> {
+        self.with_io_register_bank(|register_bank| Ok(register_bank.display_control_register()))
     }
 
     fn write_repeated_byte_to_aligned_halfword(

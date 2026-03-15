@@ -1,0 +1,49 @@
+Session: 2026-03-14 18:48:30
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Establish a typed `DISPCNT`/display-control seam and route `DISPCNT` MMIO ownership through the PPU controller so later renderer-facing GBA PPU work has a stable register boundary instead of raw bit-twiddling spread across crates.
+
+Why this task was chosen:
+- The two most recent session logs finished the GBA video-memory substrate in `emulation-gba-memory` and explicitly pointed to the next likely seam as typed display-control or renderer-facing PPU register behavior.
+- Repo state showed that `DISPSTAT` already had a controller-owned PPU boundary, but `DISPCNT` still existed only as raw `u16` reads, with memory code pulling mode bits directly out of the IO bank.
+- That was the smallest enabling task that fit the porting order and dependency guardrails: the work stayed inside `emulation-gba-io`, `emulation-gba-ppu`, `emulation-gba-memory`, and the GBA machine MMIO router, without inventing rendering architecture ahead of time.
+- Local mGBA headers and video code confirmed the concrete `DISPCNT` bit layout and the fields that future PPU and memory work will need.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-io/src/gba_display_control.rs`.
+- Introduced `GbaDisplayControl`, a typed wrapper over `DISPCNT`, with helpers for:
+  - display mode and bitmap-mode detection,
+  - frame select,
+  - forced blank,
+  - HBlank interval free,
+  - OBJ character mapping mode,
+  - BG/OBJ/window enable bits.
+- Extended `GbaIoRegisterBank` with `display_control_register()` so downstream GBA crates can consume a typed `DISPCNT` value without duplicating bit masks.
+- Updated `emulation-gba-ppu` so the controller now:
+  - reads `DISPCNT` as `GbaDisplayControl`,
+  - writes `DISPCNT` through a dedicated `write_display_control()` method,
+  - accepts `DISPCNT` in its MMIO halfword dispatch alongside `DISPSTAT`.
+- Updated the machine ARM7TDMI MMIO routing so `DISPCNT` is now treated as a PPU-owned display register, matching the existing `DISPSTAT` ownership model.
+- Refactored `emulation-gba-memory` VRAM access policy and the detached DMA memory view to consume `GbaDisplayControl` instead of raw mode bits.
+
+Tests added or updated:
+- Added `gba_display_control::tests::decodes_display_control_flags_needed_by_memory_and_ppu_work`.
+- Added `gba_display_control::tests::recognizes_the_bitmap_mode_boundary`.
+- Added `gba_ppu_controller_tests::dispcnt_mmio_writes_route_through_the_ppu_controller`.
+- Added `gba_machine::arm7tdmi_memory::tests::recognizes_both_ppu_owned_display_register_offsets`.
+- Added `gba_machine::tests::cpu_memory_view_exposes_typed_dispcnt_bits_after_split_byte_writes`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a typed, reusable `DISPCNT` seam shared by IO, memory, and PPU code instead of hard-coded mode masks living only in memory paths.
+- `DISPCNT` MMIO ownership now matches the intended PPU boundary, which gives later display-register behavior and renderer wiring a stable place to grow.
+- Existing VRAM and DMA video-memory policy now consume that typed seam, so the next PPU task can build on explicit display-control semantics rather than re-decoding raw register bits again.
+- I did not add an ADR. This was a local register-boundary improvement inside existing GBA IO/PPU/memory responsibilities.
+
+Next likely task:
+- Continue within `emulation-gba-ppu` by porting the next renderer-facing display-register behavior that depends on `DISPCNT`, likely the first concrete BG/OBJ enable interpretation or forced-blank-visible behavior that now has a typed control seam behind it.

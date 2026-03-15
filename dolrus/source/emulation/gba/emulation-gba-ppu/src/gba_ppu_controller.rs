@@ -2,7 +2,7 @@ mod register_write_dispatch;
 
 use common_errors::DolrusError;
 use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
-use emulation_gba_io::{GBA_IO_REGISTER_DISPSTAT_OFFSET, GbaIoRegisterBank};
+use emulation_gba_io::{GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GbaDisplayControl, GbaIoRegisterBank};
 
 use crate::{GbaPpuDisplayStatus, GbaPpuStepOutcome};
 
@@ -46,6 +46,14 @@ impl Default for GbaPpuController {
 }
 
 impl GbaPpuController {
+    pub fn read_display_control(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaDisplayControl, DolrusError> {
+        let raw_display_control = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET))?;
+        Ok(GbaDisplayControl::new(raw_display_control))
+    }
+
     pub fn new() -> Self {
         Self {
             remaining_phase_cycle_count: GbaPpuHorizontalPhase::HDraw.cycle_count(),
@@ -87,6 +95,15 @@ impl GbaPpuController {
         }
 
         Ok(step_outcome)
+    }
+
+    pub fn write_display_control(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        display_control_value: u16,
+    ) -> Result<GbaDisplayControl, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET), display_control_value)?;
+        self.read_display_control(register_bank)
     }
 
     pub fn write_display_status(

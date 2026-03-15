@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::BusDevice;
+use emulation_gba_io::GbaDisplayControl;
 
 use crate::gba_vram_access_policy;
 
@@ -11,15 +12,15 @@ const GBA_VRAM_END_ADDRESS: u32 = 0x06FF_FFFF;
 
 pub(crate) struct GbaDmaMemoryView<'memory> {
     detached_bus: &'memory mut dyn BusDevice,
-    display_mode: u16,
+    display_control: GbaDisplayControl,
 }
 
 impl<'memory> GbaDmaMemoryView<'memory> {
     pub(crate) fn new(
         detached_bus: &'memory mut dyn BusDevice,
-        display_mode: u16,
+        display_control: GbaDisplayControl,
     ) -> Self {
-        Self { detached_bus, display_mode }
+        Self { detached_bus, display_control }
     }
 
     fn read_u8(
@@ -29,7 +30,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         if is_io_address(address) {
             return Err(detached_io_access_error(address));
         }
-        if is_vram_address(address) && gba_vram_access_policy::vram_reads_as_zero(address, self.display_mode)? {
+        if is_vram_address(address) && gba_vram_access_policy::vram_reads_as_zero(address, self.display_control)? {
             return Ok(0);
         }
 
@@ -75,7 +76,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         aligned_address: u32,
         value: u16,
     ) -> Result<(), DolrusError> {
-        if is_vram_address(aligned_address) && !gba_vram_access_policy::vram_aligned_store_is_writable(aligned_address, self.display_mode)? {
+        if is_vram_address(aligned_address) && !gba_vram_access_policy::vram_aligned_store_is_writable(aligned_address, self.display_control)? {
             return Ok(());
         }
 
@@ -89,7 +90,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         aligned_address: u32,
         value: u32,
     ) -> Result<(), DolrusError> {
-        if is_vram_address(aligned_address) && !gba_vram_access_policy::vram_aligned_store_is_writable(aligned_address, self.display_mode)? {
+        if is_vram_address(aligned_address) && !gba_vram_access_policy::vram_aligned_store_is_writable(aligned_address, self.display_control)? {
             return Ok(());
         }
 

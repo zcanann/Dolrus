@@ -1,3 +1,4 @@
+use crate::GbaDisplayControl;
 use crate::gba_io_register_bank_write_rules::{
     GBA_IO_DISPSTAT_MASK, GBA_IO_INTERRUPT_MASK, GBA_IO_KEYINPUT_MASK, GBA_IO_POSTFLG_MASK, GBA_IO_RCNT_MASK, GBA_IO_SERIAL_CONTROL_MASK, GBA_IO_VCOUNT_MASK,
 };
@@ -32,6 +33,10 @@ impl GbaIoRegisterBank {
 
     pub fn display_control(&self) -> u16 {
         self.read_halfword_unchecked(GBA_IO_REGISTER_DISPCNT_OFFSET)
+    }
+
+    pub fn display_control_register(&self) -> GbaDisplayControl {
+        GbaDisplayControl::new(self.display_control())
     }
 
     pub fn display_status(&self) -> u16 {
