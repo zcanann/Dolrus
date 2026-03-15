@@ -1,0 +1,40 @@
+Session: 2026-03-15 16:18:16
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage cleanup task from repo state and the active GBA machine timing seam.
+- Split the oversized `emulation-gba-machine` ARM7TDMI execution test module into focused files so future timing and porting work can continue in the current seam without piling into one monolith.
+
+Why this task was chosen:
+- The two most recent session logs both stayed in the same active seam: ARM7TDMI execution timing inside `emulation-gba-machine`.
+- The most recently touched file in that seam, `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`, had grown into a large mixed-responsibility test module spanning basic execution, Game Pak timing, prefetch behavior, and wait-cycle coverage.
+- This cleanup stays inside the current GBA machine crate, respects `docs/architecture/dependency-rules.md`, and directly reduces friction for the next timing-focused porting work instead of inventing new architecture.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the session scoped to `emulation-gba-machine` test structure and did not change production timing logic or move code across crate boundaries.
+
+What was changed:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs` with module declarations only.
+- Added focused test modules under `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/`:
+  - `basic_execution_tests.rs`
+  - `control_transfer_tests.rs`
+  - `game_pak_transfer_timing_tests.rs`
+  - `game_pak_prefetch_tests.rs`
+  - `instruction_wait_cycle_tests.rs`
+  - `execution_test_support.rs`
+- Moved the shared ROM builders, memory write helpers, and repeated step-execution helpers into `execution_test_support.rs`.
+- Collapsed the repeated `execute_two_*`, `execute_three_*`, and `execute_four_*` helpers into a single const-generic `execute_instruction_cycle_counts` helper to keep the new test files smaller and reduce duplication.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was structural cleanup only. It did not change machine behavior, timing math, or test expectations.
+- No ADR was needed. The work stayed inside the existing `emulation-gba-machine` crate and matched the placement and file rules in `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue in the same ARM7TDMI timing seam by adding the next missing ROM-origin program-counter-load regressions, especially the remaining halfword or signed transfer variants, now that the execution tests are split into focused files.

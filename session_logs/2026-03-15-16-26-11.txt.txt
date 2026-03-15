@@ -1,0 +1,45 @@
+Session: 2026-03-15 16:26:11
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state and the active GBA ARM7TDMI timing seam.
+- Add machine-level regressions for ROM-origin ARM mode-3 program-counter loads so the split `emulation-gba-machine` execution tests cover the remaining `LDRH` / `LDRSB` / `LDRSH` control-transfer family through the GBA machine timing path.
+
+Why this task was chosen:
+- The recent session logs stayed in the same seam: ARM7TDMI execution timing in `emulation-gba-machine`.
+- The latest execution log explicitly pointed at the remaining non-block ARM program-counter load family, especially halfword or signed transfer variants, as the next likely validation gap.
+- This work stays inside `emulation-gba-machine`, respects `docs/architecture/dependency-rules.md`, and tightens timing coverage around an existing seam without inventing new architecture.
+
+Repo-state decision:
+- The workspace was already dirty at the start of this session.
+- I kept the uncommitted `arm7tdmi_execution_tests` split and the `session_logs/2026-03-15-16-18-16.txt.txt` handoff from the prior session, treated them as intentional carryover, and layered this session's work on top.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added BIOS-backed mode-3 program-counter load machine builders for:
+    - `LDRH pc, [r0]`
+    - `LDRSB pc, [r0]`
+    - `LDRSH pc, [r0]`
+  - The builders execute from Game Pak ROM, read their target from IWRAM, and refill into a BIOS target instruction so the control-transfer path stays machine-level and executable.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added:
+    - `arm_game_pak_prefetch_reduces_halfword_program_counter_load_fetch_before_a_bios_control_transfer_refill`
+    - `arm_game_pak_prefetch_reduces_signed_byte_program_counter_load_fetch_before_a_bios_control_transfer_refill`
+    - `arm_game_pak_prefetch_reduces_signed_halfword_program_counter_load_fetch_before_a_bios_control_transfer_refill`
+  - Added a shared assertion helper for the new mode-3 program-counter load cases.
+  - The regressions confirm the current ROM-origin fetch drops from `11` cycles to `10` cycles with Game Pak prefetch enabled, while the refilled BIOS target step remains `1` cycle in both cases.
+- No production timing logic changed in this session.
+  - The new coverage confirmed the existing machine timing path already handles these mode-3 control-transfer cases correctly.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_prefetch_reduces -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was regression-focused. It did not change machine behavior, only expanded timing coverage for the remaining ARM mode-3 program-counter load family.
+- No ADR was needed. The work stayed in the current `emulation-gba-machine` seam and matched the existing architecture and placement rules.
+
+Next likely task:
+- Continue in the same timing seam by checking whether any ROM-origin ARM or Thumb program-counter write families still lack machine-level prefetch coverage, with priority on cases that can exercise a real post-transfer target without inventing new boot or memory architecture.
