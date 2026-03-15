@@ -1,0 +1,47 @@
+Session: 2026-03-14 20:25:33
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add the next GBA PPU scanline consumer seam after visibility by snapshotting background register state into scanline preparation and exposing a typed per-segment layer plan for later fetch/compositing work.
+
+Why this task was chosen:
+- The previous two sessions had already established a narrow scanline pipeline in `emulation-gba-ppu`: preparation, then ordered window layout, then per-segment visibility and color-effect eligibility.
+- Repo state still lacked the next surface a future renderer pass would actually need: typed background metadata joined with those visibility segments, so later code would otherwise have to re-read `BGCNT`, scroll, affine, and blend state repeatedly.
+- Local mGBA reference flow in `mgba/src/gba/renderers/video-software.c` resolves windowed visibility and then prepares per-window background flags before drawing, so this was the next smallest coherent step toward real scanline composition without inventing new architecture.
+- The work stayed fully inside `emulation-gba-ppu`, reused existing `emulation-gba-io` types, and respected the dependency rules by keeping deterministic hardware behavior in the emulation layer.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_layer_plan.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_layer_plan_tests.rs`.
+- Extended `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_preparation.rs` to snapshot:
+  - per-background `BGCNT`,
+  - per-background horizontal and vertical scroll offsets,
+  - affine matrix/reference state for BG2 and BG3 through a new `GbaPpuPreparedAffineBackground` type.
+- Extended `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_preparation_tests.rs` with background/affine snapshot coverage.
+- Extended `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller.rs` with `prepare_scanline_layer_plan(...)`.
+- Re-exported the new layer-plan and prepared-affine types from `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+- The new scanline layer-plan seam now:
+  - consumes the existing `GbaPpuScanlineVisibility` surface instead of rebuilding window and blend gating,
+  - resolves per-segment visible background layers into typed descriptors with render kind (`Text`, `Affine`, `BitmapMode3/4/5`),
+  - carries through background priority and scroll state from `BGCNT` and `BGxHOFS/BGxVOFS`,
+  - attaches affine matrix/reference state only to affine-mode background layers,
+  - exposes per-layer target-1/target-2 color-effect eligibility and whether a segment should use the brightened/darkened palette variant,
+  - exposes backdrop layer effect metadata alongside the existing object visibility/effect gating.
+
+Tests added or updated:
+- Added `gba_ppu_scanline_layer_plan_tests::builds_per_segment_background_layer_metadata_from_visibility_and_background_state`.
+- Added `gba_ppu_scanline_layer_plan_tests::resolves_bitmap_mode_layer_kind_and_filters_unsupported_backgrounds`.
+- Added `gba_ppu_scanline_preparation_tests::snapshots_background_control_scroll_and_affine_state_for_later_scanline_work`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now exposes a first renderer-facing scanline layer plan instead of stopping at raw visibility booleans.
+- Future PPU work can start from typed per-segment background descriptors and backdrop effect metadata without re-decoding background mode, priority, scroll, affine, and blend state.
+- I did not add an ADR. This was an implementation seam inside the existing PPU crate boundary.
+
+Next likely task:
+- Continue the PPU bring-up by adding the next consumer of `GbaPpuScanlineLayerPlan`, most likely a first background/backdrop candidate selection or compositing-preparation pass that orders visible layers by priority and starts resolving top/second pixel candidates before any full pixel fetch path lands.

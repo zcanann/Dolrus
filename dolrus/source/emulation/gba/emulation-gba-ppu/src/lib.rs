@@ -1,5 +1,6 @@
 mod gba_ppu_controller;
 mod gba_ppu_display_status;
+mod gba_ppu_scanline_layer_plan;
 mod gba_ppu_scanline_preparation;
 mod gba_ppu_scanline_visibility;
 mod gba_ppu_scanline_window_layout;
@@ -7,6 +8,8 @@ mod gba_ppu_step_outcome;
 
 #[cfg(test)]
 mod gba_ppu_controller_tests;
+#[cfg(test)]
+mod gba_ppu_scanline_layer_plan_tests;
 #[cfg(test)]
 mod gba_ppu_scanline_preparation_tests;
 #[cfg(test)]
@@ -16,7 +19,10 @@ mod gba_ppu_scanline_window_layout_tests;
 
 pub use gba_ppu_controller::GbaPpuController;
 pub use gba_ppu_display_status::GbaPpuDisplayStatus;
-pub use gba_ppu_scanline_preparation::{GbaPpuPreparedWindow, GbaPpuScanlinePreparation, GbaPpuWindowHorizontalRange};
+pub use gba_ppu_scanline_layer_plan::{
+    GbaPpuBackdropLayer, GbaPpuBackgroundLayer, GbaPpuBackgroundRenderKind, GbaPpuScanlineLayerPlan, GbaPpuScanlineLayerSegment,
+};
+pub use gba_ppu_scanline_preparation::{GbaPpuPreparedAffineBackground, GbaPpuPreparedWindow, GbaPpuScanlinePreparation, GbaPpuWindowHorizontalRange};
 pub use gba_ppu_scanline_visibility::{GbaPpuScanlineVisibility, GbaPpuScanlineVisibilitySegment};
 pub use gba_ppu_scanline_window_layout::{GbaPpuScanlineWindowLayout, GbaPpuScanlineWindowSegment};
 pub use gba_ppu_step_outcome::GbaPpuStepOutcome;

@@ -1,10 +1,62 @@
 use emulation_gba_io::{
-    GBA_BACKGROUND_COUNT, GbaBackgroundId, GbaBlendAlphaCoefficients, GbaBlendControl, GbaBrightnessCoefficient, GbaDisplayControl, GbaIoRegisterBank,
-    GbaMosaicControl, GbaWindowBounds, GbaWindowControl, GbaWindowControlRegion, GbaWindowId,
+    GBA_BACKGROUND_COUNT, GbaAffineBackgroundId, GbaAffineBackgroundParameter, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis,
+    GbaAffineBackgroundReferencePoint, GbaBackgroundControl, GbaBackgroundId, GbaBackgroundOffset, GbaBackgroundOffsetAxis, GbaBlendAlphaCoefficients,
+    GbaBlendControl, GbaBrightnessCoefficient, GbaDisplayControl, GbaIoRegisterBank, GbaMosaicControl, GbaWindowBounds, GbaWindowControl,
+    GbaWindowControlRegion, GbaWindowId,
 };
 
 const GBA_PPU_DEFAULT_WINDOW_CONTROL_RAW_VALUE: u8 = 0x3F;
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: u8 = 240;
+const GBA_PPU_DEFAULT_BACKGROUND_CONTROL: GbaBackgroundControl = GbaBackgroundControl::new(0);
+const GBA_PPU_DEFAULT_BACKGROUND_OFFSET: GbaBackgroundOffset = GbaBackgroundOffset::new(0);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaPpuPreparedAffineBackground {
+    pa: GbaAffineBackgroundParameter,
+    pb: GbaAffineBackgroundParameter,
+    pc: GbaAffineBackgroundParameter,
+    pd: GbaAffineBackgroundParameter,
+    x_reference: GbaAffineBackgroundReferencePoint,
+    y_reference: GbaAffineBackgroundReferencePoint,
+}
+
+impl GbaPpuPreparedAffineBackground {
+    fn from_register_bank(
+        register_bank: &GbaIoRegisterBank,
+        background_id: GbaAffineBackgroundId,
+    ) -> Self {
+        Self {
+            pa: register_bank.affine_background_parameter_register(background_id, GbaAffineBackgroundParameterComponent::Pa),
+            pb: register_bank.affine_background_parameter_register(background_id, GbaAffineBackgroundParameterComponent::Pb),
+            pc: register_bank.affine_background_parameter_register(background_id, GbaAffineBackgroundParameterComponent::Pc),
+            pd: register_bank.affine_background_parameter_register(background_id, GbaAffineBackgroundParameterComponent::Pd),
+            x_reference: register_bank.affine_background_reference_register(background_id, GbaAffineBackgroundReferenceAxis::X),
+            y_reference: register_bank.affine_background_reference_register(background_id, GbaAffineBackgroundReferenceAxis::Y),
+        }
+    }
+
+    pub fn parameter(
+        self,
+        component: GbaAffineBackgroundParameterComponent,
+    ) -> GbaAffineBackgroundParameter {
+        match component {
+            GbaAffineBackgroundParameterComponent::Pa => self.pa,
+            GbaAffineBackgroundParameterComponent::Pb => self.pb,
+            GbaAffineBackgroundParameterComponent::Pc => self.pc,
+            GbaAffineBackgroundParameterComponent::Pd => self.pd,
+        }
+    }
+
+    pub fn reference(
+        self,
+        axis: GbaAffineBackgroundReferenceAxis,
+    ) -> GbaAffineBackgroundReferencePoint {
+        match axis {
+            GbaAffineBackgroundReferenceAxis::X => self.x_reference,
+            GbaAffineBackgroundReferenceAxis::Y => self.y_reference,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaPpuWindowHorizontalRange {
@@ -130,6 +182,11 @@ pub struct GbaPpuScanlinePreparation {
     scanline: u16,
     display_control: GbaDisplayControl,
     background_rendering_enabled: [bool; GBA_BACKGROUND_COUNT],
+    background_controls: [GbaBackgroundControl; GBA_BACKGROUND_COUNT],
+    background_horizontal_offsets: [GbaBackgroundOffset; GBA_BACKGROUND_COUNT],
+    background_vertical_offsets: [GbaBackgroundOffset; GBA_BACKGROUND_COUNT],
+    affine_background_2: GbaPpuPreparedAffineBackground,
+    affine_background_3: GbaPpuPreparedAffineBackground,
     object_rendering_enabled: bool,
     window_0: GbaPpuPreparedWindow,
     window_1: GbaPpuPreparedWindow,
@@ -148,6 +205,9 @@ impl GbaPpuScanlinePreparation {
         let scanline = register_bank.vertical_count();
         let display_control = register_bank.display_control_register();
         let windowing_enabled = display_control.window_0_enabled() || display_control.window_1_enabled() || display_control.object_window_enabled();
+        let mut background_controls = [GBA_PPU_DEFAULT_BACKGROUND_CONTROL; GBA_BACKGROUND_COUNT];
+        let mut background_horizontal_offsets = [GBA_PPU_DEFAULT_BACKGROUND_OFFSET; GBA_BACKGROUND_COUNT];
+        let mut background_vertical_offsets = [GBA_PPU_DEFAULT_BACKGROUND_OFFSET; GBA_BACKGROUND_COUNT];
 
         let window_0_control = register_bank.window_control_register(GbaWindowControlRegion::Window0);
         let window_1_control = register_bank.window_control_register(GbaWindowControlRegion::Window1);
@@ -158,12 +218,20 @@ impl GbaPpuScanlinePreparation {
         for background_id in GbaBackgroundId::ALL {
             background_rendering_enabled[background_id.index()] =
                 display_control.background_enabled(background_id) && background_supported_in_display_mode(display_control.display_mode(), background_id);
+            background_controls[background_id.index()] = register_bank.background_control_register(background_id);
+            background_horizontal_offsets[background_id.index()] = register_bank.background_offset_register(background_id, GbaBackgroundOffsetAxis::Horizontal);
+            background_vertical_offsets[background_id.index()] = register_bank.background_offset_register(background_id, GbaBackgroundOffsetAxis::Vertical);
         }
 
         Self {
             scanline,
             display_control,
             background_rendering_enabled,
+            background_controls,
+            background_horizontal_offsets,
+            background_vertical_offsets,
+            affine_background_2: GbaPpuPreparedAffineBackground::from_register_bank(register_bank, GbaAffineBackgroundId::Background2),
+            affine_background_3: GbaPpuPreparedAffineBackground::from_register_bank(register_bank, GbaAffineBackgroundId::Background3),
             object_rendering_enabled: display_control.objects_enabled(),
             window_0: GbaPpuPreparedWindow::new(
                 display_control.window_0_enabled(),
@@ -207,6 +275,34 @@ impl GbaPpuScanlinePreparation {
         background_id: GbaBackgroundId,
     ) -> bool {
         self.background_rendering_enabled[background_id.index()]
+    }
+
+    pub fn background_control(
+        self,
+        background_id: GbaBackgroundId,
+    ) -> GbaBackgroundControl {
+        self.background_controls[background_id.index()]
+    }
+
+    pub fn background_offset(
+        self,
+        background_id: GbaBackgroundId,
+        axis: GbaBackgroundOffsetAxis,
+    ) -> GbaBackgroundOffset {
+        match axis {
+            GbaBackgroundOffsetAxis::Horizontal => self.background_horizontal_offsets[background_id.index()],
+            GbaBackgroundOffsetAxis::Vertical => self.background_vertical_offsets[background_id.index()],
+        }
+    }
+
+    pub fn affine_background(
+        self,
+        background_id: GbaAffineBackgroundId,
+    ) -> GbaPpuPreparedAffineBackground {
+        match background_id {
+            GbaAffineBackgroundId::Background2 => self.affine_background_2,
+            GbaAffineBackgroundId::Background3 => self.affine_background_3,
+        }
     }
 
     pub const fn object_rendering_enabled(self) -> bool {

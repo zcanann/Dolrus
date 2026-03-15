@@ -1,5 +1,6 @@
 use emulation_gba_io::{
-    GBA_IO_REGISTER_WININ_OFFSET, GBA_IO_REGISTER_WINOUT_OFFSET, GbaBackgroundId, GbaBlendEffect, GbaColorEffectTarget, GbaIoRegisterBank,
+    GBA_IO_REGISTER_WININ_OFFSET, GBA_IO_REGISTER_WINOUT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent,
+    GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaBlendEffect, GbaColorEffectTarget, GbaIoRegisterBank,
     GbaWindowControlRegion, GbaWindowId,
 };
 
@@ -149,4 +150,165 @@ fn reports_background_rendering_availability_for_each_display_mode() {
     assert!(!mode_5_preparation.background_rendering_enabled(GbaBackgroundId::Background1));
     assert!(mode_5_preparation.background_rendering_enabled(GbaBackgroundId::Background2));
     assert!(!mode_5_preparation.background_rendering_enabled(GbaBackgroundId::Background3));
+}
+
+#[test]
+fn snapshots_background_control_scroll_and_affine_state_for_later_scanline_work() {
+    let ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    ppu_controller
+        .write_background_control(&mut register_bank, GbaBackgroundId::Background0, 0x8281)
+        .unwrap();
+    ppu_controller
+        .write_background_control(&mut register_bank, GbaBackgroundId::Background2, 0xE203)
+        .unwrap();
+    ppu_controller
+        .write_background_offset(&mut register_bank, GbaBackgroundId::Background0, GbaBackgroundOffsetAxis::Horizontal, 0x0134)
+        .unwrap();
+    ppu_controller
+        .write_background_offset(&mut register_bank, GbaBackgroundId::Background0, GbaBackgroundOffsetAxis::Vertical, 0x00AB)
+        .unwrap();
+    ppu_controller
+        .write_background_offset(&mut register_bank, GbaBackgroundId::Background2, GbaBackgroundOffsetAxis::Horizontal, 0x01CD)
+        .unwrap();
+    ppu_controller
+        .write_background_offset(&mut register_bank, GbaBackgroundId::Background2, GbaBackgroundOffsetAxis::Vertical, 0x01EF)
+        .unwrap();
+    ppu_controller
+        .write_affine_background_parameter(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundParameterComponent::Pa,
+            0x0100,
+        )
+        .unwrap();
+    ppu_controller
+        .write_affine_background_parameter(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundParameterComponent::Pb,
+            0xFF80,
+        )
+        .unwrap();
+    ppu_controller
+        .write_affine_background_parameter(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundParameterComponent::Pc,
+            0x0020,
+        )
+        .unwrap();
+    ppu_controller
+        .write_affine_background_parameter(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundParameterComponent::Pd,
+            0x0080,
+        )
+        .unwrap();
+    ppu_controller
+        .write_affine_background_reference_halfword(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundReferenceAxis::X,
+            emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+            0x4567,
+        )
+        .unwrap();
+    ppu_controller
+        .write_affine_background_reference_halfword(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundReferenceAxis::X,
+            emulation_gba_io::GbaAffineBackgroundReferenceHalfword::High,
+            0x0123,
+        )
+        .unwrap();
+    ppu_controller
+        .write_affine_background_reference_halfword(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundReferenceAxis::Y,
+            emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+            0x89AB,
+        )
+        .unwrap();
+    ppu_controller
+        .write_affine_background_reference_halfword(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundReferenceAxis::Y,
+            emulation_gba_io::GbaAffineBackgroundReferenceHalfword::High,
+            0x0FED,
+        )
+        .unwrap();
+
+    let scanline_preparation = ppu_controller.prepare_scanline(&register_bank).unwrap();
+    let affine_background = scanline_preparation.affine_background(GbaAffineBackgroundId::Background2);
+
+    assert_eq!(
+        scanline_preparation
+            .background_control(GbaBackgroundId::Background0)
+            .priority(),
+        1
+    );
+    assert!(
+        scanline_preparation
+            .background_control(GbaBackgroundId::Background0)
+            .uses_256_color_tiles()
+    );
+    assert_eq!(
+        scanline_preparation
+            .background_control(GbaBackgroundId::Background2)
+            .screen_base_block(),
+        2
+    );
+    assert!(
+        scanline_preparation
+            .background_control(GbaBackgroundId::Background2)
+            .wraparound_enabled()
+    );
+    assert_eq!(
+        scanline_preparation
+            .background_offset(GbaBackgroundId::Background0, GbaBackgroundOffsetAxis::Horizontal)
+            .pixel_offset(),
+        0x0134
+    );
+    assert_eq!(
+        scanline_preparation
+            .background_offset(GbaBackgroundId::Background0, GbaBackgroundOffsetAxis::Vertical)
+            .pixel_offset(),
+        0x00AB
+    );
+    assert_eq!(
+        scanline_preparation
+            .background_offset(GbaBackgroundId::Background2, GbaBackgroundOffsetAxis::Horizontal)
+            .pixel_offset(),
+        0x01CD
+    );
+    assert_eq!(
+        affine_background
+            .parameter(GbaAffineBackgroundParameterComponent::Pb)
+            .signed_value(),
+        -128
+    );
+    assert_eq!(
+        affine_background
+            .parameter(GbaAffineBackgroundParameterComponent::Pc)
+            .signed_value(),
+        32
+    );
+    assert_eq!(
+        affine_background
+            .reference(GbaAffineBackgroundReferenceAxis::X)
+            .raw_register_value(),
+        0x0123_4567
+    );
+    assert_eq!(
+        affine_background
+            .reference(GbaAffineBackgroundReferenceAxis::Y)
+            .raw_register_value(),
+        0x0FED_89AB
+    );
 }
