@@ -5,6 +5,8 @@ use emulation_gba_io::{
     GbaWindowControlRegion, GbaWindowId,
 };
 
+use crate::gba_ppu_affine_background_state::GbaPpuAffineBackgroundState;
+
 const GBA_PPU_DEFAULT_WINDOW_CONTROL_RAW_VALUE: u8 = 0x3F;
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: u8 = 240;
 const GBA_PPU_DEFAULT_BACKGROUND_CONTROL: GbaBackgroundControl = GbaBackgroundControl::new(0);
@@ -18,12 +20,15 @@ pub struct GbaPpuPreparedAffineBackground {
     pd: GbaAffineBackgroundParameter,
     x_reference: GbaAffineBackgroundReferencePoint,
     y_reference: GbaAffineBackgroundReferencePoint,
+    current_x_reference: GbaAffineBackgroundReferencePoint,
+    current_y_reference: GbaAffineBackgroundReferencePoint,
 }
 
 impl GbaPpuPreparedAffineBackground {
     fn from_register_bank(
         register_bank: &GbaIoRegisterBank,
         background_id: GbaAffineBackgroundId,
+        affine_background_state: GbaPpuAffineBackgroundState,
     ) -> Self {
         Self {
             pa: register_bank.affine_background_parameter_register(background_id, GbaAffineBackgroundParameterComponent::Pa),
@@ -32,6 +37,8 @@ impl GbaPpuPreparedAffineBackground {
             pd: register_bank.affine_background_parameter_register(background_id, GbaAffineBackgroundParameterComponent::Pd),
             x_reference: register_bank.affine_background_reference_register(background_id, GbaAffineBackgroundReferenceAxis::X),
             y_reference: register_bank.affine_background_reference_register(background_id, GbaAffineBackgroundReferenceAxis::Y),
+            current_x_reference: affine_background_state.current_reference(GbaAffineBackgroundReferenceAxis::X),
+            current_y_reference: affine_background_state.current_reference(GbaAffineBackgroundReferenceAxis::Y),
         }
     }
 
@@ -54,6 +61,16 @@ impl GbaPpuPreparedAffineBackground {
         match axis {
             GbaAffineBackgroundReferenceAxis::X => self.x_reference,
             GbaAffineBackgroundReferenceAxis::Y => self.y_reference,
+        }
+    }
+
+    pub fn current_reference(
+        self,
+        axis: GbaAffineBackgroundReferenceAxis,
+    ) -> GbaAffineBackgroundReferencePoint {
+        match axis {
+            GbaAffineBackgroundReferenceAxis::X => self.current_x_reference,
+            GbaAffineBackgroundReferenceAxis::Y => self.current_y_reference,
         }
     }
 }
@@ -201,7 +218,11 @@ pub struct GbaPpuScanlinePreparation {
 }
 
 impl GbaPpuScanlinePreparation {
-    pub(crate) fn from_register_bank(register_bank: &GbaIoRegisterBank) -> Self {
+    pub(crate) fn from_register_bank(
+        register_bank: &GbaIoRegisterBank,
+        affine_background_2_state: GbaPpuAffineBackgroundState,
+        affine_background_3_state: GbaPpuAffineBackgroundState,
+    ) -> Self {
         let scanline = register_bank.vertical_count();
         let display_control = register_bank.display_control_register();
         let windowing_enabled = display_control.window_0_enabled() || display_control.window_1_enabled() || display_control.object_window_enabled();
@@ -230,8 +251,16 @@ impl GbaPpuScanlinePreparation {
             background_controls,
             background_horizontal_offsets,
             background_vertical_offsets,
-            affine_background_2: GbaPpuPreparedAffineBackground::from_register_bank(register_bank, GbaAffineBackgroundId::Background2),
-            affine_background_3: GbaPpuPreparedAffineBackground::from_register_bank(register_bank, GbaAffineBackgroundId::Background3),
+            affine_background_2: GbaPpuPreparedAffineBackground::from_register_bank(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                affine_background_2_state,
+            ),
+            affine_background_3: GbaPpuPreparedAffineBackground::from_register_bank(
+                register_bank,
+                GbaAffineBackgroundId::Background3,
+                affine_background_3_state,
+            ),
             object_rendering_enabled: display_control.objects_enabled(),
             window_0: GbaPpuPreparedWindow::new(
                 display_control.window_0_enabled(),

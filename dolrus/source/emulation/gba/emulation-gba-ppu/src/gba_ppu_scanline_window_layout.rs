@@ -1,4 +1,4 @@
-use emulation_gba_io::{GbaIoRegisterBank, GbaWindowControl, GbaWindowControlRegion, GbaWindowId};
+use emulation_gba_io::{GbaWindowControl, GbaWindowControlRegion, GbaWindowId};
 
 use crate::{GbaPpuPreparedWindow, GbaPpuScanlinePreparation};
 
@@ -105,10 +105,6 @@ impl GbaPpuScanlineWindowLayout {
             segments,
             segment_count,
         }
-    }
-
-    pub fn from_register_bank(register_bank: &GbaIoRegisterBank) -> Self {
-        Self::from_scanline_preparation(GbaPpuScanlinePreparation::from_register_bank(register_bank))
     }
 
     pub const fn scanline(self) -> u16 {

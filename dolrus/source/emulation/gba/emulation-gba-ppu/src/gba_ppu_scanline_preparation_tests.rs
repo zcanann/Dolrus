@@ -154,7 +154,7 @@ fn reports_background_rendering_availability_for_each_display_mode() {
 
 #[test]
 fn snapshots_background_control_scroll_and_affine_state_for_later_scanline_work() {
-    let ppu_controller = GbaPpuController::new();
+    let mut ppu_controller = GbaPpuController::new();
     let mut register_bank = GbaIoRegisterBank::new();
 
     ppu_controller
@@ -307,7 +307,19 @@ fn snapshots_background_control_scroll_and_affine_state_for_later_scanline_work(
     );
     assert_eq!(
         affine_background
+            .current_reference(GbaAffineBackgroundReferenceAxis::X)
+            .raw_register_value(),
+        0x0123_4567
+    );
+    assert_eq!(
+        affine_background
             .reference(GbaAffineBackgroundReferenceAxis::Y)
+            .raw_register_value(),
+        0x0FED_89AB
+    );
+    assert_eq!(
+        affine_background
+            .current_reference(GbaAffineBackgroundReferenceAxis::Y)
             .raw_register_value(),
         0x0FED_89AB
     );

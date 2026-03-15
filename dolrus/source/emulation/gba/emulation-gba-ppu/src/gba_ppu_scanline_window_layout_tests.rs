@@ -1,6 +1,6 @@
 use emulation_gba_io::{GBA_IO_REGISTER_WININ_OFFSET, GBA_IO_REGISTER_WINOUT_OFFSET, GbaIoRegisterBank, GbaWindowAxis, GbaWindowControlRegion, GbaWindowId};
 
-use crate::{GbaPpuController, GbaPpuScanlineWindowLayout};
+use crate::GbaPpuController;
 
 #[test]
 fn resolves_scanline_window_segments_with_win0_priority_over_win1() {
@@ -115,7 +115,9 @@ fn resolves_wrapping_window_ranges_into_edge_segments() {
         .unwrap();
     register_bank.set_vertical_count_value(20);
 
-    let window_layout = GbaPpuScanlineWindowLayout::from_register_bank(&register_bank);
+    let window_layout = ppu_controller
+        .prepare_scanline_window_layout(&register_bank)
+        .unwrap();
     let segments = window_layout.segments();
 
     assert_eq!(window_layout.segment_count(), 3);

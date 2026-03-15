@@ -1,4 +1,4 @@
-use emulation_gba_io::{GbaBlendEffect, GbaIoRegisterBank, GbaWindowControlRegion};
+use emulation_gba_io::{GbaBlendEffect, GbaWindowControlRegion};
 
 use crate::{
     GbaPpuColor, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineColorEffectSegment, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan,
@@ -113,13 +113,6 @@ impl GbaPpuScanlineBackdropPlan {
             segments,
             segment_count,
         }
-    }
-
-    pub fn from_register_bank(
-        register_bank: &GbaIoRegisterBank,
-        backdrop_palette_color_value: u16,
-    ) -> Self {
-        Self::from_color_effect_plan(GbaPpuScanlineColorEffectPlan::from_register_bank(register_bank), backdrop_palette_color_value)
     }
 
     pub const fn scanline(self) -> u16 {

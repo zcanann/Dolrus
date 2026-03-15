@@ -1,6 +1,6 @@
 use emulation_gba_io::{GBA_IO_REGISTER_WININ_OFFSET, GBA_IO_REGISTER_WINOUT_OFFSET, GbaIoRegisterBank, GbaWindowAxis, GbaWindowControlRegion, GbaWindowId};
 
-use crate::{GbaPpuColor, GbaPpuController, GbaPpuScanlineBackdropPlan};
+use crate::{GbaPpuColor, GbaPpuController};
 
 #[test]
 fn resolves_per_segment_backdrop_colors_from_palette_entry_zero_and_window_color_effect_state() {
@@ -92,7 +92,9 @@ fn keeps_backdrop_on_the_normal_palette_when_alpha_blending_is_selected() {
         .write_brightness_coefficient(&mut register_bank, 0x0008)
         .unwrap();
 
-    let backdrop_plan = GbaPpuScanlineBackdropPlan::from_register_bank(&register_bank, 0x4210);
+    let backdrop_plan = ppu_controller
+        .prepare_scanline_backdrop_plan(&register_bank, 0x4210)
+        .unwrap();
     let full_segment = backdrop_plan.segment_containing_pixel(120).unwrap();
 
     assert_eq!(backdrop_plan.blend_effect(), emulation_gba_io::GbaBlendEffect::Alpha);

@@ -290,6 +290,165 @@ fn bg3x_reference_mmio_writes_route_through_the_ppu_controller_and_sign_extend_t
     assert_eq!(reference_point.high_halfword(), 0x8ABC);
     assert_eq!(reference_point.low_halfword(), 0x4567);
     assert_eq!(reference_point.sign_extended_value(), 0xFABC_4567u32 as i32);
+
+    let affine_background = ppu_controller
+        .prepare_scanline(&register_bank)
+        .unwrap()
+        .affine_background(GbaAffineBackgroundId::Background3);
+
+    assert_eq!(
+        affine_background
+            .current_reference(GbaAffineBackgroundReferenceAxis::X)
+            .raw_register_value(),
+        0x8ABC_4567
+    );
+}
+
+#[test]
+fn advances_affine_scanline_state_for_visible_bg2_lines_and_reloads_at_frame_start() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    ppu_controller
+        .write_display_control(&mut register_bank, 0x0403)
+        .unwrap();
+    ppu_controller
+        .write_affine_background_parameter(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundParameterComponent::Pb,
+            0x0010,
+        )
+        .unwrap();
+    ppu_controller
+        .write_affine_background_parameter(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundParameterComponent::Pd,
+            0xFFE0,
+        )
+        .unwrap();
+    ppu_controller
+        .write_affine_background_reference_halfword(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundReferenceAxis::X,
+            emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+            0x1000,
+        )
+        .unwrap();
+    ppu_controller
+        .write_affine_background_reference_halfword(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundReferenceAxis::Y,
+            emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+            0x2000,
+        )
+        .unwrap();
+
+    ppu_controller
+        .step(&mut register_bank, GBA_PPU_SCANLINE_CYCLE_COUNT)
+        .unwrap();
+    let affine_background = ppu_controller
+        .prepare_scanline(&register_bank)
+        .unwrap()
+        .affine_background(GbaAffineBackgroundId::Background2);
+
+    assert_eq!(register_bank.vertical_count(), 1);
+    assert_eq!(
+        affine_background
+            .current_reference(GbaAffineBackgroundReferenceAxis::X)
+            .sign_extended_value(),
+        0x0000_1010
+    );
+    assert_eq!(
+        affine_background
+            .current_reference(GbaAffineBackgroundReferenceAxis::Y)
+            .sign_extended_value(),
+        0x0000_1FE0
+    );
+
+    ppu_controller
+        .step(&mut register_bank, GBA_PPU_SCANLINE_CYCLE_COUNT * 227)
+        .unwrap();
+    let frame_start_affine_background = ppu_controller
+        .prepare_scanline(&register_bank)
+        .unwrap()
+        .affine_background(GbaAffineBackgroundId::Background2);
+
+    assert_eq!(register_bank.vertical_count(), 0);
+    assert_eq!(
+        frame_start_affine_background
+            .current_reference(GbaAffineBackgroundReferenceAxis::X)
+            .sign_extended_value(),
+        0x0000_1000
+    );
+    assert_eq!(
+        frame_start_affine_background
+            .current_reference(GbaAffineBackgroundReferenceAxis::Y)
+            .sign_extended_value(),
+        0x0000_2000
+    );
+}
+
+#[test]
+fn bg2x_reference_writes_reload_the_current_affine_scanline_state_mid_frame() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    ppu_controller
+        .write_display_control(&mut register_bank, 0x0403)
+        .unwrap();
+    ppu_controller
+        .write_affine_background_parameter(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundParameterComponent::Pb,
+            0x0004,
+        )
+        .unwrap();
+    ppu_controller
+        .write_affine_background_reference_halfword(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundReferenceAxis::X,
+            emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+            0x0010,
+        )
+        .unwrap();
+
+    ppu_controller
+        .step(&mut register_bank, GBA_PPU_SCANLINE_CYCLE_COUNT)
+        .unwrap();
+    ppu_controller
+        .write_affine_background_reference_halfword(
+            &mut register_bank,
+            GbaAffineBackgroundId::Background2,
+            GbaAffineBackgroundReferenceAxis::X,
+            emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+            0x00A0,
+        )
+        .unwrap();
+
+    let affine_background = ppu_controller
+        .prepare_scanline(&register_bank)
+        .unwrap()
+        .affine_background(GbaAffineBackgroundId::Background2);
+
+    assert_eq!(register_bank.vertical_count(), 1);
+    assert_eq!(
+        affine_background
+            .reference(GbaAffineBackgroundReferenceAxis::X)
+            .sign_extended_value(),
+        0x0000_00A0
+    );
+    assert_eq!(
+        affine_background
+            .current_reference(GbaAffineBackgroundReferenceAxis::X)
+            .sign_extended_value(),
+        0x0000_00A0
+    );
 }
 
 #[test]

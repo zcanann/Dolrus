@@ -1,3 +1,4 @@
+mod gba_ppu_affine_background_state;
 mod gba_ppu_color;
 mod gba_ppu_controller;
 mod gba_ppu_display_status;

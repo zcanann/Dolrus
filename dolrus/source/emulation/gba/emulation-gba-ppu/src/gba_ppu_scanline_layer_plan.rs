@@ -1,6 +1,6 @@
 use emulation_gba_io::{
     GBA_BACKGROUND_COUNT, GbaAffineBackgroundId, GbaBackgroundControl, GbaBackgroundId, GbaBackgroundOffset, GbaBlendEffect, GbaColorEffectTarget,
-    GbaIoRegisterBank, GbaWindowControlRegion,
+    GbaWindowControlRegion,
 };
 
 use crate::{GbaPpuPreparedAffineBackground, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineVisibilitySegment};
@@ -240,10 +240,6 @@ impl GbaPpuScanlineLayerPlan {
             segments,
             segment_count,
         }
-    }
-
-    pub fn from_register_bank(register_bank: &GbaIoRegisterBank) -> Self {
-        Self::from_visibility(GbaPpuScanlineVisibility::from_register_bank(register_bank))
     }
 
     pub const fn scanline(self) -> u16 {

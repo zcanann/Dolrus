@@ -1,6 +1,6 @@
 use emulation_gba_io::{GbaBackgroundId, GbaIoRegisterBank};
 
-use crate::{GbaPpuController, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingCandidate};
+use crate::{GbaPpuController, GbaPpuScanlineCompositingCandidate};
 
 #[test]
 fn builds_alpha_target_2_fallback_chain_for_segment_candidates_and_object_pixels() {
@@ -164,7 +164,9 @@ fn treats_pass_through_alpha_coefficients_as_no_target_2_work() {
         .write_blend_alpha_coefficients(&mut register_bank, 0x0010)
         .unwrap();
 
-    let color_effect_plan = GbaPpuScanlineColorEffectPlan::from_register_bank(&register_bank);
+    let color_effect_plan = ppu_controller
+        .prepare_scanline_color_effect_plan(&register_bank)
+        .unwrap();
     let full_segment = color_effect_plan.segment_containing_pixel(120).unwrap();
 
     assert_eq!(color_effect_plan.blend_effect(), emulation_gba_io::GbaBlendEffect::Alpha);

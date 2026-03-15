@@ -3,11 +3,11 @@ use emulation_gba_io::{
     GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaIoRegisterBank, GbaWindowAxis, GbaWindowControlRegion, GbaWindowId,
 };
 
-use crate::{GbaPpuBackgroundRenderKind, GbaPpuController, GbaPpuScanlineLayerPlan};
+use crate::{GbaPpuBackgroundRenderKind, GbaPpuController};
 
 #[test]
 fn builds_per_segment_background_layer_metadata_from_visibility_and_background_state() {
-    let ppu_controller = GbaPpuController::new();
+    let mut ppu_controller = GbaPpuController::new();
     let mut register_bank = GbaIoRegisterBank::new();
 
     ppu_controller
@@ -228,7 +228,9 @@ fn resolves_bitmap_mode_layer_kind_and_filters_unsupported_backgrounds() {
         .write_blend_control(&mut register_bank, 0x00A4)
         .unwrap();
 
-    let layer_plan = GbaPpuScanlineLayerPlan::from_register_bank(&register_bank);
+    let layer_plan = ppu_controller
+        .prepare_scanline_layer_plan(&register_bank)
+        .unwrap();
     let full_segment = layer_plan.segments()[0];
     let background_2 = full_segment
         .background_layer(GbaBackgroundId::Background2)

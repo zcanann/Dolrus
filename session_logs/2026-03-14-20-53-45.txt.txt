@@ -1,0 +1,44 @@
+Session: 2026-03-14 20:53:45
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Remove redundant GBA PPU scanline-plan construction paths that were duplicating the controller-driven scanline pipeline.
+
+Why this task was chosen:
+- The two most recent sessions built a staged PPU scanline pipeline in `emulation-gba-ppu`: preparation, window layout, visibility, layer planning, compositing, color-effect planning, and backdrop planning.
+- Repo state still exposed a second entry path into that pipeline through public `from_register_bank(...)` constructors on multiple plan types. Those constructors re-scanned raw MMIO state, were only used by crate-local tests, and duplicated the controller/preparation seam that newer work was already standardizing on.
+- For upcoming pixel-fetch and renderer work, keeping multiple construction paths would encourage bypassing the controller-owned scanline seam and make future timing/state integration harder to enforce.
+- Removing those duplicate constructors was a narrow controlled-burn change: it deleted unnecessary API surface without inventing new architecture, stayed entirely inside the emulation layer, and aligned the PPU crate with the existing typed scanline chain.
+
+What was changed:
+- Removed public `from_register_bank(...)` constructors from:
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_window_layout.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_visibility.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_layer_plan.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_compositing_plan.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_color_effect_plan.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_backdrop_plan.rs`
+- Updated the affected tests to construct those plans through `GbaPpuController::prepare_scanline_*` instead of the deleted convenience constructors:
+  - `gba_ppu_scanline_window_layout_tests.rs`
+  - `gba_ppu_scanline_visibility_tests.rs`
+  - `gba_ppu_scanline_layer_plan_tests.rs`
+  - `gba_ppu_scanline_color_effect_plan_tests.rs`
+  - `gba_ppu_scanline_backdrop_plan_tests.rs`
+- Removed now-unused `GbaIoRegisterBank` and plan-type imports caused by the API contraction.
+
+Tests added or updated:
+- No new test cases were added.
+- Existing scanline-plan tests were updated to validate the same behavior through the controller seam rather than the removed direct constructors.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now has one explicit public path for scanline-plan construction: the controller/preparation pipeline that matches the current bring-up direction.
+- The staged plan types still resolve cleanly from earlier stages, but they no longer expose redundant raw-register constructors that encouraged bypassing the intended seam.
+- I did not add an ADR. This was an internal API-surface cleanup within an existing crate boundary, not a new architectural decision.
+
+Next likely task:
+- Continue the PPU bring-up by adding the first real pixel candidate or background fetch seam on top of `prepare_scanline_backdrop_plan(...)`, now that the staged scanline pipeline has a single public construction path.

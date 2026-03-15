@@ -3,7 +3,7 @@ use emulation_gba_io::{
     GbaWindowControlRegion, GbaWindowId,
 };
 
-use crate::{GbaPpuController, GbaPpuScanlineVisibility};
+use crate::GbaPpuController;
 
 #[test]
 fn resolves_per_segment_visibility_and_color_effect_eligibility_from_window_controls() {
@@ -102,7 +102,9 @@ fn falls_back_to_full_visibility_segment_and_still_applies_display_mode_limits()
         .write_blend_control(&mut register_bank, 0x00A5)
         .unwrap();
 
-    let scanline_visibility = GbaPpuScanlineVisibility::from_register_bank(&register_bank);
+    let scanline_visibility = ppu_controller
+        .prepare_scanline_visibility(&register_bank)
+        .unwrap();
 
     assert_eq!(scanline_visibility.segment_count(), 1);
     assert!(!scanline_visibility.preparation().windowing_enabled());

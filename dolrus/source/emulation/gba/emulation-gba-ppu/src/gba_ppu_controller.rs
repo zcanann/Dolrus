@@ -10,6 +10,7 @@ use emulation_gba_io::{
     GbaMosaicControl, GbaWindowAxis, GbaWindowBounds, GbaWindowControl, GbaWindowControlRegion, GbaWindowId,
 };
 
+use crate::gba_ppu_affine_background_state::GbaPpuAffineBackgroundState;
 use crate::{
     GbaPpuDisplayStatus, GbaPpuScanlineBackdropPlan, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan,
     GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineWindowLayout, GbaPpuStepOutcome,
@@ -46,6 +47,8 @@ impl GbaPpuHorizontalPhase {
 pub struct GbaPpuController {
     remaining_phase_cycle_count: u32,
     phase: GbaPpuHorizontalPhase,
+    affine_background_2_state: GbaPpuAffineBackgroundState,
+    affine_background_3_state: GbaPpuAffineBackgroundState,
 }
 
 impl Default for GbaPpuController {
@@ -146,7 +149,11 @@ impl GbaPpuController {
         &self,
         register_bank: &GbaIoRegisterBank,
     ) -> Result<GbaPpuScanlinePreparation, DolrusError> {
-        Ok(GbaPpuScanlinePreparation::from_register_bank(register_bank))
+        Ok(GbaPpuScanlinePreparation::from_register_bank(
+            register_bank,
+            self.affine_background_2_state,
+            self.affine_background_3_state,
+        ))
     }
 
     pub fn prepare_scanline_window_layout(
@@ -200,6 +207,8 @@ impl GbaPpuController {
         Self {
             remaining_phase_cycle_count: GbaPpuHorizontalPhase::HDraw.cycle_count(),
             phase: GbaPpuHorizontalPhase::HDraw,
+            affine_background_2_state: GbaPpuAffineBackgroundState::new(),
+            affine_background_3_state: GbaPpuAffineBackgroundState::new(),
         }
     }
 
@@ -281,7 +290,7 @@ impl GbaPpuController {
     }
 
     pub fn write_affine_background_reference_halfword(
-        &self,
+        &mut self,
         register_bank: &mut GbaIoRegisterBank,
         background_id: GbaAffineBackgroundId,
         axis: GbaAffineBackgroundReferenceAxis,
@@ -292,6 +301,7 @@ impl GbaPpuController {
             u32::from(background_id.reference_register_offset(axis, halfword)),
             affine_reference_halfword_value,
         )?;
+        self.reload_affine_background_state(register_bank, background_id);
         self.read_affine_background_reference(register_bank, background_id, axis)
     }
 
@@ -394,12 +404,14 @@ impl GbaPpuController {
     }
 
     fn enter_hdraw(
-        &self,
+        &mut self,
         register_bank: &mut GbaIoRegisterBank,
         step_outcome: &mut GbaPpuStepOutcome,
     ) -> Result<(), DolrusError> {
-        let next_vertical_count = (register_bank.vertical_count() + 1) % GBA_PPU_TOTAL_SCANLINE_COUNT;
+        let previous_vertical_count = register_bank.vertical_count();
+        let next_vertical_count = (previous_vertical_count + 1) % GBA_PPU_TOTAL_SCANLINE_COUNT;
         register_bank.set_vertical_count_value(next_vertical_count);
+        self.advance_affine_background_state_for_next_scanline(register_bank, previous_vertical_count, next_vertical_count);
 
         let mut display_status = self.read_display_status(register_bank)?.with_in_hblank(false);
         let vcounter_previously_matched = display_status.vcounter_matched();
@@ -427,5 +439,58 @@ impl GbaPpuController {
 
         register_bank.set_display_status_value(display_status.raw_value());
         Ok(())
+    }
+
+    fn advance_affine_background_state_for_next_scanline(
+        &mut self,
+        register_bank: &GbaIoRegisterBank,
+        previous_vertical_count: u16,
+        next_vertical_count: u16,
+    ) {
+        if next_vertical_count == 0 {
+            self.reload_affine_background_state(register_bank, GbaAffineBackgroundId::Background2);
+            self.reload_affine_background_state(register_bank, GbaAffineBackgroundId::Background3);
+            return;
+        }
+
+        if previous_vertical_count >= GBA_PPU_VISIBLE_SCANLINE_COUNT {
+            return;
+        }
+
+        let display_control = register_bank.display_control_register();
+        if display_control.background_2_enabled() && background_supports_affine_scanline_state(display_control, GbaAffineBackgroundId::Background2) {
+            self.affine_background_2_state
+                .advance_to_next_scanline(register_bank, GbaAffineBackgroundId::Background2);
+        }
+        if display_control.background_3_enabled() && background_supports_affine_scanline_state(display_control, GbaAffineBackgroundId::Background3) {
+            self.affine_background_3_state
+                .advance_to_next_scanline(register_bank, GbaAffineBackgroundId::Background3);
+        }
+    }
+
+    fn reload_affine_background_state(
+        &mut self,
+        register_bank: &GbaIoRegisterBank,
+        background_id: GbaAffineBackgroundId,
+    ) {
+        match background_id {
+            GbaAffineBackgroundId::Background2 => self
+                .affine_background_2_state
+                .reload_from_register_bank(register_bank, background_id),
+            GbaAffineBackgroundId::Background3 => self
+                .affine_background_3_state
+                .reload_from_register_bank(register_bank, background_id),
+        }
+    }
+}
+
+const fn background_supports_affine_scanline_state(
+    display_control: GbaDisplayControl,
+    background_id: GbaAffineBackgroundId,
+) -> bool {
+    match (display_control.display_mode(), background_id) {
+        (1 | 2 | 3 | 4 | 5, GbaAffineBackgroundId::Background2) => true,
+        (2, GbaAffineBackgroundId::Background3) => true,
+        _ => false,
     }
 }

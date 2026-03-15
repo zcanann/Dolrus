@@ -1,4 +1,4 @@
-use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId, GbaBlendEffect, GbaIoRegisterBank, GbaWindowControlRegion};
+use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId, GbaBlendEffect, GbaWindowControlRegion};
 
 use crate::{
     GbaPpuBackdropLayer, GbaPpuBackgroundLayer, GbaPpuScanlineLayerPlan, GbaPpuScanlineLayerSegment, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility,
@@ -199,10 +199,6 @@ impl GbaPpuScanlineCompositingPlan {
             segments,
             segment_count,
         }
-    }
-
-    pub fn from_register_bank(register_bank: &GbaIoRegisterBank) -> Self {
-        Self::from_layer_plan(GbaPpuScanlineLayerPlan::from_register_bank(register_bank))
     }
 
     pub const fn scanline(self) -> u16 {

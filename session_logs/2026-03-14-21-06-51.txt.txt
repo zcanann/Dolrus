@@ -1,0 +1,43 @@
+Session: 2026-03-14 21:06:51
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add the missing GBA PPU affine scanline state needed to unblock accurate bitmap/affine pixel fetch work.
+
+Why this task was chosen:
+- The recent PPU sessions had already built the staged scanline planning chain through backdrop resolution, and the most obvious next step was real bitmap/background pixel fetch work.
+- Repo state showed that `emulation-gba-ppu` still only snapshotted BG2/BG3 affine reference registers, not the internal per-scanline affine current point that mGBA advances across visible lines and reloads at frame start.
+- Without that state, any mode 1/2/3/4/5 BG2/BG3 pixel fetch seam would either mis-handle scanlines beyond the initial reference point or invent behavior not supported by the current docs.
+- The smallest enabling task was therefore to add controller-owned affine scanline state inside the PPU crate, keep it in the emulation layer, and expose it through the existing scanline preparation seam.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_affine_background_state.rs`.
+- Extended `GbaPpuController` in `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller.rs` to:
+  - own BG2 and BG3 affine current-reference state,
+  - reload that state immediately when BG2X/BG2Y/BG3X/BG3Y MMIO reference halfwords are written,
+  - advance the current references across visible scanlines using PB/PD,
+  - reload both affine states from register references when the frame wraps back to scanline 0.
+- Extended `GbaPpuPreparedAffineBackground` and `GbaPpuScanlinePreparation` in `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_preparation.rs` so scanline consumers can read both:
+  - the raw BGxX/BGxY register reference values via `reference(...)`, and
+  - the current per-scanline affine reference values via `current_reference(...)`.
+- Added `mod gba_ppu_affine_background_state;` to `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+- Updated existing PPU tests that now need a mutable controller because BGx reference writes mutate controller-owned scanline state.
+
+Tests added or updated:
+- Extended `gba_ppu_scanline_preparation_tests::snapshots_background_control_scroll_and_affine_state_for_later_scanline_work` to assert the new `current_reference(...)` values.
+- Extended `gba_ppu_controller_tests::bg3x_reference_mmio_writes_route_through_the_ppu_controller_and_sign_extend_the_internal_coordinate` to assert that MMIO reference writes also update the current affine scanline state.
+- Added `gba_ppu_controller_tests::advances_affine_scanline_state_for_visible_bg2_lines_and_reloads_at_frame_start`.
+- Added `gba_ppu_controller_tests::bg2x_reference_writes_reload_the_current_affine_scanline_state_mid_frame`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now has the controller-owned affine scanline state needed for correct BG2/BG3 bitmap/affine sampling beyond the initial reference-register snapshot.
+- The next bitmap/background fetch task can consume `current_reference(...)` from `GbaPpuScanlinePreparation` instead of guessing scanline-relative affine coordinates.
+- I kept the pre-existing uncommitted 20:53 PPU cleanup changes and their session log because they are part of the same active scanline-planning series and do not conflict with this enabling task.
+
+Next likely task:
+- Add the first real BG2 bitmap pixel-fetch/candidate-resolution seam for modes 3/4/5 on top of the existing backdrop and color-effect plans, now using the new current affine scanline references instead of raw BGxX/BGxY register snapshots.
