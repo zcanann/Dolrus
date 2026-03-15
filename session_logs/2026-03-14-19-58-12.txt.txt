@@ -1,0 +1,42 @@
+Session: 2026-03-14 19:58:12
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add a first GBA PPU scanline-preparation seam that turns the already-typed display/window/color-effect MMIO state into effective per-scanline state for future renderer and scanline porting work.
+
+Why this task was chosen:
+- The two most recent sessions had already typed the missing PPU-owned windowing and blending registers and then cleaned up the ARM7TDMI MMIO ownership boundary, but `emulation-gba-ppu` still only exposed raw register reads and writes.
+- Local mGBA reference code in `mgba/src/gba/renderers/video-software.c` uses a distinct per-scanline window preparation step before drawing, so introducing a Rust-native preparation surface is the next smallest consumer seam that directly unblocks future scanline rendering work.
+- This stayed fully inside `emulation-gba-ppu` while consuming existing `emulation-gba-io` types, so it respected the dependency rules and did not invent any new architecture.
+- The worktree already contained the previous session's uncommitted `arm7tdmi_memory` cleanup plus its session log. I kept that work because it matched the recorded handoff, fit the same GBA MMIO bring-up area, and still passed workspace verification.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_preparation.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_preparation_tests.rs`.
+- Extended `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller.rs` with `prepare_scanline(...)`.
+- Re-exported the new preparation types from `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+- The new scanline-preparation seam now:
+  - snapshots the active scanline, display control, mosaic state, and blend state,
+  - derives mode-aware background availability so future scanline logic can ask which BGs are actually renderable in the current display mode,
+  - derives per-scanline window activity from `WIN0V`/`WIN1V`,
+  - ports mGBA-style horizontal window clamp and wrap handling from `WIN0H`/`WIN1H`,
+  - exposes the effective default window control as full visibility when no windowing is enabled, instead of forcing future code to rediscover mGBA's `WINOUT` fallback behavior,
+  - preserves access to the typed outside-window and object-window control regions for later color-effect and OBJ window work.
+
+Tests added or updated:
+- Added `gba_ppu_scanline_preparation_tests::prepares_window_activity_and_effective_ranges_for_the_active_scanline`.
+- Added `gba_ppu_scanline_preparation_tests::falls_back_to_full_visibility_when_windowing_is_disabled`.
+- Added `gba_ppu_scanline_preparation_tests::reports_background_rendering_availability_for_each_display_mode`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now has a first consumer-facing scanline preparation surface instead of only raw typed MMIO wrappers.
+- Future scanline and renderer work can start from `GbaPpuScanlinePreparation` to reason about active windows, effective default window control, and blend/mosaic state without re-reading and re-decoding raw MMIO registers in multiple places.
+- I did not add an ADR. This was a local PPU implementation seam within existing crate boundaries.
+
+Next likely task:
+- Continue the PPU bring-up by using `GbaPpuScanlinePreparation` to build the next real consumer layer, most likely scanline window segmentation or the first background/object visibility pass that applies window controls and color-effect eligibility before any pixel pipeline work lands.

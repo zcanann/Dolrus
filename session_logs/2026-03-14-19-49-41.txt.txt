@@ -1,0 +1,43 @@
+Session: 2026-03-14 19:49:41
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Split the GBA machine ARM7TDMI MMIO routing helpers out of the growing `arm7tdmi_memory.rs` file so future GBA register bring-up work lands in focused files instead of one mixed memory-view/ownership/addressing module.
+
+Why this task was chosen:
+- The two most recent session logs both extended GBA PPU MMIO ownership, and repo state showed that each new register seam was enlarging `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+- That file had accumulated three distinct responsibilities in one place: the ARM7TDMI memory view, IO address translation helpers, and the machine-owned MMIO ownership table for audio/DMA/input/PPU/serial/timers.
+- Cleaning that boundary now directly unblocks future GBA IO and PPU porting by making new controller-owned register seams land in dedicated routing helpers instead of expanding a monolithic dispatch file.
+- This stayed entirely inside `emulation-gba-machine`, so it respected the dependency rules and did not require inventing any new architecture.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory/io_register_addressing.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory/mmio_ownership.rs`.
+- Reduced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs` to:
+  - module wiring for the new helper files,
+  - the ARM7TDMI memory-view struct,
+  - byte/halfword/word store flow,
+  - controller dispatch for already-classified MMIO writes.
+- Moved the local IO register offset conversion and halfword-advance overflow logic into `io_register_addressing.rs`.
+- Moved the machine-owned MMIO classification table, DMA channel mapping helper, audio FIFO word-write recognition, and PPU/audio/input/serial/timer ownership checks into `mmio_ownership.rs`.
+
+Tests added or updated:
+- Added `io_register_addressing::tests::converts_io_addresses_to_local_halfword_offsets`.
+- Added `io_register_addressing::tests::rejects_addresses_outside_the_16_bit_io_window`.
+- Added `io_register_addressing::tests::reports_overflow_when_advancing_past_the_final_halfword_address`.
+- Added `mmio_ownership::tests::classifies_machine_owned_mmio_offsets_by_controller`.
+- Moved the existing PPU ownership coverage into `mmio_ownership::tests::recognizes_all_ppu_owned_display_register_offsets`.
+- Added `mmio_ownership::tests::leaves_detached_or_read_only_io_offsets_unowned`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- The ARM7TDMI memory view now has a narrower responsibility boundary, while MMIO ownership classification and IO address math live in focused helper files with their own tests.
+- Future GBA register bring-up sessions can extend controller ownership in `mmio_ownership.rs` without also editing the memory-view implementation.
+- No ADR was added. This was a cleanup inside an existing crate boundary rather than an architectural decision.
+
+Next likely task:
+- Continue cleanup in the same recent-touch area by extracting the next fast-growing GBA routing table, most likely the PPU halfword write dispatch, into smaller surfaces grouped by display/background/affine/window-color-effect ownership before additional register seams land there.

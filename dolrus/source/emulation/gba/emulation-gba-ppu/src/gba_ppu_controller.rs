@@ -10,7 +10,7 @@ use emulation_gba_io::{
     GbaMosaicControl, GbaWindowAxis, GbaWindowBounds, GbaWindowControl, GbaWindowControlRegion, GbaWindowId,
 };
 
-use crate::{GbaPpuDisplayStatus, GbaPpuStepOutcome};
+use crate::{GbaPpuDisplayStatus, GbaPpuScanlinePreparation, GbaPpuStepOutcome};
 
 const GBA_PPU_HDRAW_CYCLE_COUNT: u32 = 1008;
 const GBA_PPU_HBLANK_CYCLE_COUNT: u32 = 224;
@@ -137,6 +137,13 @@ impl GbaPpuController {
         register_bank: &GbaIoRegisterBank,
     ) -> Result<GbaDisplayControl, DolrusError> {
         Ok(register_bank.display_control_register())
+    }
+
+    pub fn prepare_scanline(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaPpuScanlinePreparation, DolrusError> {
+        Ok(GbaPpuScanlinePreparation::from_register_bank(register_bank))
     }
 
     pub fn new() -> Self {
