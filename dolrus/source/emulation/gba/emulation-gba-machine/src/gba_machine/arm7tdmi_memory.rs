@@ -17,13 +17,18 @@ use mmio_ownership::{
     machine_owned_mmio_halfword_kind_for_register_offset,
 };
 
-use super::{GbaMachine, dma_audio_binding::refresh_audio_dma_binding_for_channel};
+use super::{
+    GbaMachine,
+    arm7tdmi_timing::{GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter},
+    dma_audio_binding::refresh_audio_dma_binding_for_channel,
+};
 
 pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     audio_controller: &'machine mut GbaAudioController,
     audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
     dma_controller: &'machine mut GbaDmaController,
     input_controller: &'machine mut GbaInputController,
+    instruction_cycle_counter: Option<GbaMachineArm7tdmiInstructionCycleCounter>,
     memory_map: &'machine mut GbaMemoryMap,
     ppu_controller: &'machine mut GbaPpuController,
     serial_controller: &'machine mut GbaSerialController,
@@ -47,6 +52,7 @@ impl GbaMachine {
             audio_dma_bindings: &mut self.audio_dma_bindings,
             dma_controller: &mut self.dma_controller,
             input_controller: &mut self.input_controller,
+            instruction_cycle_counter: None,
             memory_map: &mut self.memory_map,
             ppu_controller: &mut self.ppu_controller,
             serial_controller: &mut self.serial_controller,
@@ -63,7 +69,9 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
-        self.memory_map.load(address, access_width)
+        let loaded_value = self.memory_map.load(address, access_width)?;
+        self.record_load_timing(address, access_width)?;
+        Ok(loaded_value)
     }
 
     fn store(
@@ -91,11 +99,27 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
                 self.store_halfword(aligned_address, u16::from_le_bytes([byte_0, byte_1]))?;
                 self.store_halfword(next_halfword_address(aligned_address)?, u16::from_le_bytes([byte_2, byte_3]))
             }
-        }
+        }?;
+
+        self.record_store_timing(address, access_width)
     }
 }
 
 impl GbaMachineArm7tdmiMemoryView<'_> {
+    pub(crate) fn begin_instruction_cycle_counting(
+        &mut self,
+        fetch_kind: GbaMachineArm7tdmiFetchKind,
+    ) {
+        self.instruction_cycle_counter = Some(GbaMachineArm7tdmiInstructionCycleCounter::new(fetch_kind));
+    }
+
+    pub(crate) fn finish_instruction_cycle_counting(&mut self) -> Result<u32, DolrusError> {
+        self.instruction_cycle_counter
+            .take()
+            .map(GbaMachineArm7tdmiInstructionCycleCounter::total_cycle_count)
+            .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle counting was not initialized"))
+    }
+
     fn store_byte(
         &mut self,
         address: u32,
@@ -197,5 +221,35 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         let register_offset = local_io_register_offset(aligned_address)?;
         self.memory_map
             .with_io_register_bank(|register_bank| register_bank.read_halfword(u32::from(register_offset)))
+    }
+
+    fn record_load_timing(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<(), DolrusError> {
+        let Some(instruction_cycle_counter) = self.instruction_cycle_counter.as_mut() else {
+            return Ok(());
+        };
+
+        self.memory_map
+            .with_io_register_bank(|register_bank| instruction_cycle_counter.record_load(register_bank, address, access_width))?;
+
+        Ok(())
+    }
+
+    fn record_store_timing(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<(), DolrusError> {
+        let Some(instruction_cycle_counter) = self.instruction_cycle_counter.as_mut() else {
+            return Ok(());
+        };
+
+        self.memory_map
+            .with_io_register_bank(|register_bank| instruction_cycle_counter.record_store(register_bank, address, access_width))?;
+
+        Ok(())
     }
 }

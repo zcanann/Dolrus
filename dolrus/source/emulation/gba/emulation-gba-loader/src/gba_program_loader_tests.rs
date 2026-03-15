@@ -74,13 +74,25 @@ fn loads_a_multiboot_machine_when_only_an_explicit_ewram_payload_is_present() {
         0x0200_00C8
     );
 
-    let instruction_step = loaded_machine
-        .machine_mut()
-        .execute_next_arm7tdmi_instruction()
-        .unwrap();
+    let step_outcome = loaded_machine.machine_mut().step(1).unwrap();
 
-    assert_eq!(instruction_step.instruction_address(), 0x0200_00C0);
-    assert_eq!(instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(
+        loaded_machine
+            .machine()
+            .arm7tdmi_register_file()
+            .read_register(0)
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        loaded_machine
+            .machine()
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0200_00CC
+    );
 }
 
 #[test]

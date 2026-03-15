@@ -9,8 +9,8 @@ use crate::{
 use crate::{
     GbaAffineBackgroundId, GbaAffineBackgroundParameter, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis,
     GbaAffineBackgroundReferenceHalfword, GbaAffineBackgroundReferencePoint, GbaBackgroundControl, GbaBackgroundId, GbaBackgroundOffset,
-    GbaBackgroundOffsetAxis, GbaBlendAlphaCoefficients, GbaBlendControl, GbaBrightnessCoefficient, GbaDisplayControl, GbaMosaicControl, GbaWindowAxis,
-    GbaWindowBounds, GbaWindowControl, GbaWindowControlRegion, GbaWindowId,
+    GbaBackgroundOffsetAxis, GbaBlendAlphaCoefficients, GbaBlendControl, GbaBrightnessCoefficient, GbaDisplayControl, GbaMosaicControl, GbaWaitstateControl,
+    GbaWindowAxis, GbaWindowBounds, GbaWindowControl, GbaWindowControlRegion, GbaWindowId,
 };
 
 const GBA_IO_SKIP_BIOS_VCOUNT_VALUE: u16 = 0x007E;
@@ -196,5 +196,9 @@ impl GbaIoRegisterBank {
 
     pub fn waitstate_control(&self) -> u16 {
         self.read_halfword_unchecked(GBA_IO_REGISTER_WAITCNT_OFFSET)
+    }
+
+    pub fn waitstate_control_register(&self) -> GbaWaitstateControl {
+        GbaWaitstateControl::new(self.waitstate_control())
     }
 }

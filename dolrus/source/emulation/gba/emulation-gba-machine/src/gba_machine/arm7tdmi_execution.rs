@@ -3,7 +3,8 @@ use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, try_exec
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 
 use super::GbaMachine;
-use crate::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
+use super::arm7tdmi_timing::GbaMachineArm7tdmiFetchKind;
+use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
 
 impl GbaMachine {
     pub const fn arm7tdmi_register_file(&self) -> &ArmRegisterFile {
@@ -17,10 +18,16 @@ impl GbaMachine {
         callback(&mut self.arm7tdmi_register_file)
     }
 
-    pub fn execute_next_arm7tdmi_instruction(&mut self) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
-        self.with_arm7tdmi_execution_context(|register_file, memory| {
+    pub(crate) fn execute_next_arm7tdmi_instruction(&mut self) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
+        let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
+            GbaMachineArm7tdmiFetchKind::Sequential
+        } else {
+            GbaMachineArm7tdmiFetchKind::NonSequential
+        };
+        let instruction_step = self.with_arm7tdmi_execution_context(|register_file, memory| {
             let execution_mode = register_file.program_status_register().execution_mode();
             let instruction_address = instruction_address_for_execution(register_file, execution_mode)?;
+            memory.begin_instruction_cycle_counting(fetch_kind);
 
             let (opcode_bits, execution_outcome): (u32, GbaMachineArm7tdmiInstructionExecutionOutcome) = match execution_mode {
                 ArmExecutionMode::Arm => {
@@ -42,14 +49,19 @@ impl GbaMachine {
             if !execution_outcome.writes_program_counter() {
                 advance_program_counter_for_sequential_execution(register_file, execution_mode)?;
             }
+            let cycle_count = memory.finish_instruction_cycle_counting()?;
 
             Ok(GbaMachineArm7tdmiInstructionStep::new(
+                cycle_count,
                 execution_mode,
                 instruction_address,
                 opcode_bits,
                 execution_outcome,
             ))
-        })
+        })?;
+        self.arm7tdmi_next_instruction_fetch_is_sequential = !instruction_step.writes_program_counter();
+
+        Ok(instruction_step)
     }
 }
 

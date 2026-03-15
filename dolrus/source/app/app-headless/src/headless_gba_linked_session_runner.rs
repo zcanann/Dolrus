@@ -522,7 +522,10 @@ fn apply_joybus_bootstrap_before_run(
     joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
 ) -> Result<(), DolrusError> {
     for console_index in joybus_bootstrap.console_indexes() {
-        linked_session_driver.execute_arm7tdmi_instruction_steps(*console_index, HeadlessGbaLinkedSessionJoybusBootstrap::boot_instruction_step_count())?;
+        linked_session_driver.step_machine_until_executed_arm7tdmi_instruction_count(
+            *console_index,
+            HeadlessGbaLinkedSessionJoybusBootstrap::boot_instruction_step_count() as u32,
+        )?;
     }
 
     Ok(())

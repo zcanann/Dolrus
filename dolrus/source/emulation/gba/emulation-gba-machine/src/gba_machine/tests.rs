@@ -1802,10 +1802,10 @@ fn machine_step_services_cpu_triggered_immediate_dma_before_the_following_instru
         })
         .unwrap();
 
-    let step_outcome = machine.step(4).unwrap();
+    let (executed_instruction_count, serviced_dma_transfer_count) = step_machine_until_executed_arm7tdmi_instruction_count(&mut machine, 4);
 
-    assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 4);
-    assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
+    assert_eq!(executed_instruction_count, 4);
+    assert_eq!(serviced_dma_transfer_count, 1);
     assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 0x89AB_CDEF);
     assert_eq!(
         machine
@@ -2067,4 +2067,25 @@ fn read_io_halfword(
     register_offset: u16,
 ) -> u16 {
     read_halfword(machine, 0x0400_0000 + u32::from(register_offset))
+}
+
+fn step_machine_until_executed_arm7tdmi_instruction_count(
+    machine: &mut GbaMachine,
+    target_instruction_count: u32,
+) -> (u32, u32) {
+    let mut executed_instruction_count = 0u32;
+    let mut serviced_dma_transfer_count = 0u32;
+
+    for _step_index in 0..256 {
+        if executed_instruction_count >= target_instruction_count {
+            break;
+        }
+
+        let step_outcome = machine.step(1).unwrap();
+        executed_instruction_count += step_outcome.executed_arm7tdmi_instruction_count();
+        serviced_dma_transfer_count += step_outcome.serviced_dma_transfer_count();
+    }
+
+    assert_eq!(executed_instruction_count, target_instruction_count);
+    (executed_instruction_count, serviced_dma_transfer_count)
 }

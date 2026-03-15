@@ -1,0 +1,63 @@
+Session: 2026-03-15 13:39:41
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA milestone path, the architecture docs, and the recent logs.
+- Replace the temporary one-cycle/one-instruction ARM7TDMI machine stepping placeholder with conservative waitstate-aware cycle accounting that still fits the current GBA machine architecture.
+
+Why this task was chosen:
+- The two most recent logs converged on the same blocker: `GbaMachine::step(...)` was still spending CPU time as raw instruction slots instead of a real cycle budget.
+- That placeholder was already leaking into owner-facing bootstrap code and session-level tests, so leaving it in place would make later DMA/timer/serial/loader work validate against the wrong stepping contract.
+- The change fit the dependency rules cleanly. The timing model stayed inside `emulation/gba/emulation-gba-machine` and `emulation-gba-io`, which are the right places for deterministic console timing and typed register decoding, without inventing new runtime or app-layer abstractions.
+
+Repo-state decision:
+- The workspace was not clean at the start of this session. It still contained the previous uncommitted direct-ARM-stepping cleanup work plus its session log.
+- I kept that work instead of reverting it. The prior cleanup aligned with the architecture docs, matched the recent session log, and the combined tree verified successfully after this timing change.
+- This unit therefore includes both the carried-forward cleanup changes and the new timing work as one coherent commit candidate.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-io/src/gba_waitstate_control.rs`.
+  - Introduced typed `WAITCNT` decoding for SRAM and Game Pak waitstates using the local mGBA waitstate tables as the reference.
+  - Added unit tests covering default and non-default slot decoding.
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/lib.rs` and `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank.rs`.
+  - Exported the new waitstate types.
+  - Added a typed `waitstate_control_register()` accessor alongside the existing raw accessor.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing.rs`.
+  - Implemented conservative per-access ARM7TDMI cycle accounting for instruction fetches, data loads, and data stores.
+  - Classified accesses by region and sequential/non-sequential behavior and charged cycles from typed `WAITCNT` plus the current simplified access model.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Added persistent ARM7TDMI cycle-overrun and next-fetch-sequential machine state so CPU work can span multiple `step(...)` calls.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`.
+  - Reset the new ARM7TDMI timing state on BIOS boot, skip-BIOS boot, multiboot boot, and full boot-coordinator resets.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Threaded per-instruction cycle counting through the concrete ARM7TDMI memory view so every CPU-visible memory access can contribute to the machine step budget.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+  - Began instruction timing before opcode fetch, finalized timing after execution, and recorded whether the next fetch should be treated as sequential.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`.
+  - Stored the per-instruction cycle count on the internal instruction-step detail object and exposed the data needed by machine stepping/tests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Replaced the flat instruction-slot loop with cycle-budget stepping that carries instruction overrun forward to later machine steps.
+  - Kept DMA servicing at instruction boundaries so the earlier DMA integration still runs on the new budgeted CPU seam.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Relaxed the JoyBus bootstrap helper so one-cycle steps may legitimately execute zero ARM7TDMI instructions while cycle debt drains.
+  - Added a large zero-progress guard so the bootstrap still fails loudly if machine stepping truly stalls.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`, `.../arm7tdmi_boot_tests.rs`, `.../tests.rs`, `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`, and the already-dirty loader/app-headless/session files.
+  - Rebased tests away from the removed one-cycle/one-instruction assumption.
+  - Added assertions for the new per-instruction cycle counts and used repeated one-cycle stepping where the architecture now requires accumulated CPU budget.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-io` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This timing pass is intentionally conservative. It now honors memory-region waitstates and `WAITCNT`, but it is still not a full mGBA-style ARM pipeline/prefetch model.
+- Internal instruction timing details such as multiply timing, register-shift penalties, and exact control-transfer pipeline refill costs are still approximated.
+- No ADR was needed. The change stayed within existing GBA IO/machine boundaries and did not change layer direction.
+
+Next likely task:
+- Refine the ARM7TDMI timing model from “observed memory accesses plus cycle debt” toward instruction-internal and control-transfer timing, especially pipeline refill/prefetch behavior for Game Pak execution so later timer/serial/DMA bring-up can validate against tighter cycle accuracy.

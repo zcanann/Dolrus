@@ -187,9 +187,9 @@ fn machine_step_executes_loaded_multiboot_instructions_once_the_program_entry_is
         .unwrap();
     machine.initialize_loaded_program_entry().unwrap();
 
-    let step_outcome = machine.step(2).unwrap();
+    let executed_instruction_count = step_machine_until_executed_arm7tdmi_instruction_count(&mut machine, 2);
 
-    assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 2);
+    assert_eq!(executed_instruction_count, 2);
     assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 3);
     assert_eq!(
         machine
@@ -273,4 +273,23 @@ fn compute_header_complement_check(rom_bytes: &[u8]) -> u8 {
         .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
 
     0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
+}
+
+fn step_machine_until_executed_arm7tdmi_instruction_count(
+    machine: &mut GbaMachine,
+    target_instruction_count: u32,
+) -> u32 {
+    let mut executed_instruction_count = 0u32;
+
+    for _step_index in 0..128 {
+        if executed_instruction_count >= target_instruction_count {
+            break;
+        }
+
+        let step_outcome = machine.step(1).unwrap();
+        executed_instruction_count += step_outcome.executed_arm7tdmi_instruction_count();
+    }
+
+    assert_eq!(executed_instruction_count, target_instruction_count);
+    executed_instruction_count
 }

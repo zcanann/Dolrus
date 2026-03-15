@@ -6,6 +6,8 @@ use emulation_gba_loader::{GbaLoadedMachine, GbaProgramLoadReport, GbaProgramLoa
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest};
 use emulation_session_types::SessionId;
 
+const GBA_ARM7TDMI_BOOTSTRAP_ZERO_PROGRESS_STEP_LIMIT: u32 = 1_000_000;
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionStepReport {
     blocked_on_joybus_host_work: bool,
@@ -215,13 +217,42 @@ impl HeadlessGbaLinkedSessionDriver {
             .set_pressed_keys(console_index, pressed_keys_mask)
     }
 
-    pub fn execute_arm7tdmi_instruction_steps(
+    pub(crate) fn step_machine_until_executed_arm7tdmi_instruction_count(
         &mut self,
         console_index: usize,
-        instruction_step_count: usize,
+        target_instruction_count: u32,
     ) -> Result<(), DolrusError> {
-        self.linked_session
-            .execute_arm7tdmi_instruction_steps(console_index, instruction_step_count)
+        let machine = self.linked_session.machine_mut(console_index)?;
+        let mut executed_instruction_count = 0u32;
+        let mut consecutive_zero_progress_step_count = 0u32;
+
+        while executed_instruction_count < target_instruction_count {
+            let step_outcome = machine.step(1)?;
+            let executed_instruction_count_this_step = step_outcome.executed_arm7tdmi_instruction_count();
+            if executed_instruction_count_this_step == 0 {
+                consecutive_zero_progress_step_count = consecutive_zero_progress_step_count
+                    .checked_add(1)
+                    .ok_or_else(|| DolrusError::new("app-headless ARM7TDMI bootstrap zero-progress step count overflowed"))?;
+                if consecutive_zero_progress_step_count > GBA_ARM7TDMI_BOOTSTRAP_ZERO_PROGRESS_STEP_LIMIT {
+                    return Err(DolrusError::new(format!(
+                        "app-headless could not bootstrap GBA console {console_index} because machine stepping made no ARM7TDMI progress for {} one-cycle steps",
+                        GBA_ARM7TDMI_BOOTSTRAP_ZERO_PROGRESS_STEP_LIMIT
+                    )));
+                }
+                continue;
+            }
+            consecutive_zero_progress_step_count = 0;
+            executed_instruction_count = executed_instruction_count
+                .checked_add(executed_instruction_count_this_step)
+                .ok_or_else(|| DolrusError::new("app-headless ARM7TDMI bootstrap instruction count overflowed"))?;
+            if executed_instruction_count > target_instruction_count {
+                return Err(DolrusError::new(format!(
+                    "app-headless expected exactly {target_instruction_count} ARM7TDMI bootstrap instructions for GBA console {console_index}, but machine stepping executed {executed_instruction_count}"
+                )));
+            }
+        }
+
+        Ok(())
     }
 
     pub fn execute_game_boy_player_joybus_command_packet(
@@ -347,7 +378,6 @@ mod tests {
     use super::HeadlessGbaLinkedSessionDriver;
 
     const GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * 160;
-    const GBA_MULTIBOOT_ENTRY_ADDRESS: u32 = 0x0200_00C0;
     const GBA_NEXT_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * (68 + 160);
 
     #[test]
@@ -396,15 +426,24 @@ mod tests {
                         .is_none()
                 );
 
-                let instruction_step = driver
+                let step_outcome = driver
                     .linked_session_mut()
                     .machine_mut(0)
                     .unwrap()
-                    .execute_next_arm7tdmi_instruction()
+                    .step(1)
                     .unwrap();
 
-                assert_eq!(instruction_step.instruction_address(), GBA_MULTIBOOT_ENTRY_ADDRESS);
-                assert_eq!(instruction_step.opcode_bits(), 0xE3A0_0001);
+                assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 1);
+                assert_eq!(
+                    driver
+                        .linked_session()
+                        .machine(0)
+                        .unwrap()
+                        .arm7tdmi_register_file()
+                        .read_register(0)
+                        .unwrap(),
+                    1
+                );
             })
             .unwrap()
             .join()

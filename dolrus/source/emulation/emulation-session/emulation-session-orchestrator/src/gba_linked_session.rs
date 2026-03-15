@@ -1,4 +1,3 @@
-mod arm7tdmi_execution;
 mod construction;
 mod frame_publication;
 mod keypad;

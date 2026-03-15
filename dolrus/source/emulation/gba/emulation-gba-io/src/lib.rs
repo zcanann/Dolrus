@@ -9,6 +9,7 @@ mod gba_io_register_bank_access;
 mod gba_io_register_bank_reset;
 mod gba_io_register_bank_write_rules;
 mod gba_mosaic_control;
+mod gba_waitstate_control;
 mod gba_window;
 
 #[cfg(test)]
@@ -25,4 +26,5 @@ pub use gba_display_control::GbaDisplayControl;
 pub use gba_io_register::*;
 pub use gba_io_register_bank::GbaIoRegisterBank;
 pub use gba_mosaic_control::GbaMosaicControl;
+pub use gba_waitstate_control::{GbaGamePakWaitstateSlot, GbaWaitstateControl};
 pub use gba_window::{GbaWindowAxis, GbaWindowBounds, GbaWindowControl, GbaWindowControlRegion, GbaWindowId};

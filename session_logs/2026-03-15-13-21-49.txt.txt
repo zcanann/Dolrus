@@ -1,0 +1,51 @@
+Session: 2026-03-15 13:21:49
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Inspect recent touched GBA machine/session/app-headless areas and remove unnecessary code that was still bypassing the normal machine-step architecture.
+- Stop after one coherent unit of work and write a session log.
+
+Why this task was chosen:
+- The last two sessions moved GBA execution and immediate DMA into normal `GbaMachine::step(...)`, but repo state still exposed a public/session-level ARM7TDMI instruction stepping seam that let callers bypass the normal machine step path.
+- That seam was already only serving owner/bootstrap code and tests. Keeping it public in `emulation-gba-machine` and `emulation-session-orchestrator` preserved an unrealistic control path that would keep future callers from exercising the architecture we are trying to stabilize.
+- This fit the dependency rules cleanly. The burn removed lower-level bypass surface area instead of inventing new layering, and it kept owner-facing JoyBus bootstrap behavior inside `app-headless`.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit changed only GBA machine/session/app-headless Rust files plus this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`.
+  - Removed the public re-export of `GbaMachineArm7tdmiInstructionStep` and `GbaMachineArm7tdmiInstructionExecutionOutcome` so external crates no longer consume the direct instruction-step surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+  - Narrowed `GbaMachine::execute_next_arm7tdmi_instruction(...)` to `pub(crate)` and switched its type import to the private module path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`.
+  - Marked the instruction-step detail getters as test-only, since the detailed step object is now internal test instrumentation instead of public API.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Removed the now-unnecessary `arm7tdmi_execution` module hookup.
+- Deleted `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/arm7tdmi_execution.rs`.
+  - Removed `GbaLinkedSession::execute_arm7tdmi_instruction_steps(...)`, which had been a direct session-level ARM stepping bypass.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Removed the test that existed only to preserve the deleted session-level direct stepping seam.
+  - Kept the normal session-step test that proves loaded multiboot programs still reach JoyBus mode through standard stepping.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Replaced the public direct ARM instruction stepping helper with a crate-local helper that repeatedly calls `GbaMachine::step(1)` until the requested ARM7TDMI instruction count has actually executed.
+  - Added progress/overflow guards so JoyBus bootstrap fails loudly if one-cycle machine steps stop making forward progress.
+  - Updated the multiboot load test to validate normal machine stepping instead of calling the direct instruction helper.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Rebased JoyBus bootstrap on the new driver helper so owner-facing bootstrap still works without reaching into the deleted session-level ARM execution path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`.
+  - Switched multiboot verification from direct instruction execution to `machine.step(1)`, so the loader test now validates the normal machine-step entry path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This burn intentionally did not remove the crate-local `execute_next_arm7tdmi_instruction(...)` helper, because internal machine tests still use the detailed instruction metadata. The public/session-level bypasses are what were removed.
+- App-headless JoyBus bootstrap now advances through normal machine stepping one cycle at a time until the expected instruction count is observed. That is more architecture-aligned than the old direct CPU poke, but it still sits on top of the temporary one-cycle stepping model.
+- No ADR was needed. The change reduced surface area and dependency confusion without changing layer direction.
+
+Next likely task:
+- Replace the temporary one-cycle ARM7TDMI stepping budget in `GbaMachine::step(...)` with waitstate-aware cycle accounting so normal machine stepping, DMA priority, and owner-facing bootstrap all rely on a more realistic timing model instead of instruction-count approximations.

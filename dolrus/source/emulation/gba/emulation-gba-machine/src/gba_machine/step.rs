@@ -90,6 +90,13 @@ fn execute_arm7tdmi_instruction_budget(
         return Ok(step_outcome);
     }
 
+    if machine.arm7tdmi_cycle_overrun >= elapsed_cycles {
+        machine.arm7tdmi_cycle_overrun -= elapsed_cycles;
+        return Ok(step_outcome);
+    }
+    let mut available_cycles = elapsed_cycles - machine.arm7tdmi_cycle_overrun;
+    machine.arm7tdmi_cycle_overrun = 0;
+
     step_outcome.serviced_dma_transfer_count = step_outcome
         .serviced_dma_transfer_count
         .checked_add(machine.service_all_pending_dma_transfers()?)
@@ -98,10 +105,11 @@ fn execute_arm7tdmi_instruction_budget(
         return Ok(step_outcome);
     }
 
-    // Until ARM7TDMI timing is interleaved with device waitstates, treat each elapsed cycle as one instruction slot.
-    let instruction_step_budget = elapsed_cycles as usize;
-    for _instruction_step_index in 0..instruction_step_budget {
-        machine.execute_next_arm7tdmi_instruction()?;
+    while available_cycles != 0 {
+        let instruction_step = machine.execute_next_arm7tdmi_instruction()?;
+        if instruction_step.cycle_count() == 0 {
+            return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle instruction"));
+        }
         step_outcome.executed_instruction_count = step_outcome
             .executed_instruction_count
             .checked_add(1)
@@ -110,6 +118,13 @@ fn execute_arm7tdmi_instruction_budget(
             .serviced_dma_transfer_count
             .checked_add(machine.service_all_pending_dma_transfers()?)
             .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed after instruction execution"))?;
+
+        if instruction_step.cycle_count() > available_cycles {
+            machine.arm7tdmi_cycle_overrun = instruction_step.cycle_count() - available_cycles;
+            available_cycles = 0;
+        } else {
+            available_cycles -= instruction_step.cycle_count();
+        }
     }
 
     Ok(step_outcome)

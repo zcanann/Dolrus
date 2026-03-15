@@ -1,7 +1,7 @@
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::GbaMachine;
-use crate::GbaMachineArm7tdmiInstructionExecutionOutcome;
+use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionExecutionOutcome;
 
 #[test]
 fn executes_next_arm_instruction_and_advances_the_biased_program_counter() {
@@ -17,6 +17,7 @@ fn executes_next_arm_instruction_and_advances_the_biased_program_counter() {
     assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
     assert_eq!(instruction_step.instruction_address(), instruction_address);
     assert_eq!(instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_eq!(instruction_step.cycle_count(), 6);
     assert!(matches!(
         instruction_step.execution_outcome(),
         GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(_)
@@ -50,6 +51,7 @@ fn executes_next_thumb_instruction_and_advances_the_biased_program_counter() {
     assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Thumb);
     assert_eq!(instruction_step.instruction_address(), instruction_address);
     assert_eq!(instruction_step.opcode_bits(), 0x0000_21AB);
+    assert_eq!(instruction_step.cycle_count(), 3);
     assert!(matches!(
         instruction_step.execution_outcome(),
         GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(_)
@@ -82,6 +84,7 @@ fn executes_arm_loads_through_the_machine_memory_map() {
 
     assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
     assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.cycle_count(), 13);
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x1357_9BDF);
     assert_eq!(
         machine
