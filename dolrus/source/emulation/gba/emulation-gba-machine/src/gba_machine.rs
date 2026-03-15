@@ -1,6 +1,7 @@
 mod arm7tdmi_execution;
 mod arm7tdmi_memory;
 mod audio_dma_request;
+mod boot;
 mod dma_audio_binding;
 mod dma_destination_store;
 mod dma_service;
@@ -10,6 +11,8 @@ mod serial;
 mod step;
 mod visible_frame;
 
+#[cfg(test)]
+mod arm7tdmi_boot_tests;
 #[cfg(test)]
 mod arm7tdmi_execution_tests;
 #[cfg(test)]

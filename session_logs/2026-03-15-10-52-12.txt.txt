@@ -1,0 +1,49 @@
+Session: 2026-03-15 10:52:12
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current milestone path, the architecture docs, and the recent logs.
+- Add the first explicit BIOS boot initialization seam in `emulation-gba-machine` so future reset/loader work can start the ARM7TDMI from a canonical GBA power-on register state instead of requiring ad-hoc PC/register setup in tests and callers.
+
+Why this task was chosen:
+- The immediately previous session added single-instruction ARM7TDMI execution through machine-owned memory, but `emulation-gba-machine` still had no canonical boot entry state.
+- Integrating CPU execution directly into `GbaMachine::step(elapsed_cycles)` would have required inventing timing behavior that the current docs do not lock down yet.
+- A contained BIOS boot seam unblocks future reset/boot and loader work inside the machine layer without crossing dependency boundaries or forcing new scheduling architecture.
+- mGBA’s `GBAReset` stack-pointer setup provided a clear reference behavior to port into Dolrus-style APIs.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit only changed `emulation-gba-machine` source files and added this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Added the new internal `boot` module.
+  - Added a dedicated boot-focused test module alongside the existing instruction-execution tests.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`.
+  - Added `GbaMachine::initialize_bios_boot_state()`.
+  - Built a canonical ARM7TDMI BIOS-entry register file using mGBA-compatible stack pointer values:
+    - System SP = `0x03007F00`
+    - IRQ SP = `0x03007FA0`
+    - Supervisor SP = `0x03007FE0`
+  - Initialized the machine-owned PC to the BIOS entry address with the ARM pipeline bias already applied, so the first machine fetch occurs at `0x00000000` through the existing execution seam.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs`.
+  - Added a focused test proving `initialize_bios_boot_state()` resets dirty register state, leaves the CPU in ARM/System mode, and configures the System/IRQ/Supervisor stack banks to the mGBA reset values.
+  - Added a focused test proving a loaded BIOS image executes its first instruction immediately after boot initialization through `execute_next_arm7tdmi_instruction()`.
+
+Tests added or updated:
+- Added BIOS boot register-bank coverage in `arm7tdmi_boot_tests.rs`.
+- Added first-instruction BIOS fetch/execution coverage in `arm7tdmi_boot_tests.rs`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This work intentionally stops at BIOS boot register initialization. It does not yet reset or synchronize the rest of the machine timing state around a skip-BIOS path.
+- I did not add a skip-BIOS initializer here because reproducing mGBA’s `POSTFLG`/`VCOUNT`/video-timing bootstrap correctly would require coordinated PPU timing state, not just CPU register setup.
+- I also did not wire this boot seam into `GbaMachine::step(elapsed_cycles)`. The machine still requires an explicit boot initialization call before meaningful CPU execution work begins.
+- No ADR was needed. The work stayed inside `emulation/gba/emulation-gba-machine` and reused existing ARM core abstractions.
+
+Next likely task:
+- Add a machine-level reset/boot coordinator that composes this BIOS boot register initialization with the first explicit PPU/IO timing bootstrap, or add the first loader-facing machine entry API that selects between BIOS boot and a later skip-BIOS path once the timing state can be represented cleanly.
