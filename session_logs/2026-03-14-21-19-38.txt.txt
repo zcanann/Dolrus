@@ -1,0 +1,48 @@
+Session: 2026-03-14 21:19:38
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add the first real GBA BG2 bitmap pixel-fetch seam for modes 3, 4, and 5 inside `emulation-gba-ppu`, using the controller-owned affine scanline state added in the previous session.
+
+Why this task was chosen:
+- The two most recent sessions had already converged the PPU crate onto one controller-driven scanline preparation pipeline and then added the affine current-reference state needed for per-scanline BG2/BG3 work.
+- Repo state still had no actual bitmap/background pixel fetch path in `emulation-gba-ppu`, which meant the next renderer/compositing task would have needed to guess VRAM access behavior, frame-page selection, or per-pixel affine coordinates.
+- The smallest coherent implementation slice was therefore to resolve one visible bitmap BG2 pixel at a time for display modes 3, 4, and 5, while staying inside the emulation layer and reusing the existing window/layer/effect planning chain.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_bitmap_background_pixel.rs`.
+- Added `GbaPpuBitmapBackgroundPixel` plus `GbaPpuScanlinePreparation::resolve_bitmap_background_pixel(...)`, which:
+  - gates fetches through the existing scanline layer plan so BG2 visibility still respects display mode and window controls,
+  - uses the prepared BG2 affine current reference plus PA/PB/PC/PD to compute bitmap source coordinates,
+  - applies BG mosaic anchor behavior for bitmap modes,
+  - fetches mode 3 and mode 5 direct-color pixels from VRAM,
+  - fetches mode 4 indexed pixels from the selected frame page and resolves them through palette RAM,
+  - treats mode 4 palette index 0 as transparent,
+  - applies brighten/darken variant colors when the current scanline segment already marked BG2 as variant-colored.
+- Added `GbaPpuController::resolve_bitmap_background_pixel(...)` so callers can resolve a BG2 bitmap pixel directly from `GbaMemoryMap` without managing a second register-bank source.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_bitmap_background_pixel_tests.rs`.
+- Extended `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs` with narrow local-memory helpers used by the PPU seam:
+  - `read_video_ram_byte(...)`
+  - `read_video_ram_halfword(...)`
+  - `write_video_ram_byte(...)`
+  - `write_video_ram_halfword(...)`
+  - `write_palette_entry(...)`
+- Added `emulation-gba-memory` as a dependency of `emulation-gba-ppu` and exported the new bitmap pixel type from the crate root.
+
+Tests added or updated:
+- Added `gba_ppu_bitmap_background_pixel_tests::resolves_mode_3_bitmap_pixels_from_current_affine_coordinates_and_variant_color`.
+- Added `gba_ppu_bitmap_background_pixel_tests::mode_4_uses_the_selected_frame_and_treats_palette_entry_zero_as_transparent`.
+- Added `gba_ppu_bitmap_background_pixel_tests::mode_5_uses_scanline_affine_state_mosaic_anchors_and_mode_bounds`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now has a real VRAM/palette-backed BG2 bitmap fetch seam for modes 3/4/5 instead of only metadata/planning objects.
+- The new seam consumes the controller-owned affine current-reference state from the prior session, so bitmap fetches now line up with per-scanline affine progression and mosaic anchoring instead of using raw BG2X/BG2Y snapshots.
+- The next renderer/compositing work can build on `resolve_bitmap_background_pixel(...)` rather than starting with ad hoc VRAM decoding logic.
+
+Next likely task:
+- Extend the same pixel-resolution path into a scanline-level compositing/output seam so frontmost candidates can resolve to actual per-pixel colors instead of only ordered metadata, starting with BG2 bitmap pixels over the existing backdrop/color-effect plans.

@@ -37,6 +37,7 @@ const GBA_PALETTE_RAM_ENTRY_COUNT: usize = GBA_PALETTE_RAM_BYTE_COUNT / 2;
 
 const GBA_VRAM_START_ADDRESS: u32 = 0x0600_0000;
 const GBA_VRAM_END_ADDRESS: u32 = 0x06FF_FFFF;
+const GBA_VRAM_BYTE_COUNT: u32 = 0x0001_8000;
 
 const GBA_OAM_START_ADDRESS: u32 = 0x0700_0000;
 const GBA_OAM_END_ADDRESS: u32 = 0x07FF_FFFF;
@@ -200,6 +201,61 @@ impl GbaMemoryMap {
         let upper_byte = self.read_u8(offset_address(palette_entry_address, 1)?)?;
 
         Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+    }
+
+    pub fn write_palette_entry(
+        &mut self,
+        palette_entry_index: usize,
+        value: u16,
+    ) -> Result<(), DolrusError> {
+        if palette_entry_index >= GBA_PALETTE_RAM_ENTRY_COUNT {
+            return Err(DolrusError::new(format!(
+                "gba palette entry index {palette_entry_index} is out of range; valid entries are 0..{}",
+                GBA_PALETTE_RAM_ENTRY_COUNT
+            )));
+        }
+
+        let palette_entry_address = GBA_PALETTE_RAM_START_ADDRESS + (palette_entry_index as u32 * 2);
+        let [lower_byte, upper_byte] = value.to_le_bytes();
+        self.mapped_bus.write_u8(palette_entry_address, lower_byte)?;
+        self.mapped_bus
+            .write_u8(offset_address(palette_entry_address, 1)?, upper_byte)
+    }
+
+    pub fn read_video_ram_byte(
+        &self,
+        byte_offset: u32,
+    ) -> Result<u8, DolrusError> {
+        self.read_u8(video_ram_address(byte_offset)?)
+    }
+
+    pub fn read_video_ram_halfword(
+        &self,
+        byte_offset: u32,
+    ) -> Result<u16, DolrusError> {
+        let aligned_byte_offset = byte_offset & !1;
+        let video_ram_address = video_ram_address(aligned_byte_offset)?;
+        let lower_byte = self.read_u8(video_ram_address)?;
+        let upper_byte = self.read_u8(offset_address(video_ram_address, 1)?)?;
+
+        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+    }
+
+    pub fn write_video_ram_byte(
+        &mut self,
+        byte_offset: u32,
+        value: u8,
+    ) -> Result<(), DolrusError> {
+        self.write_u8(video_ram_address(byte_offset)?, value)
+    }
+
+    pub fn write_video_ram_halfword(
+        &mut self,
+        byte_offset: u32,
+        value: u16,
+    ) -> Result<(), DolrusError> {
+        let aligned_byte_offset = byte_offset & !1;
+        self.store_halfword_aligned(video_ram_address(aligned_byte_offset)?, value)
     }
 
     pub fn with_io_register_bank<ResultValue>(
@@ -528,6 +584,17 @@ fn offset_address(
     base_address
         .checked_add(offset)
         .ok_or_else(|| DolrusError::new(format!("GBA memory address 0x{base_address:08X} overflowed by 0x{offset:08X}")))
+}
+
+fn video_ram_address(byte_offset: u32) -> Result<u32, DolrusError> {
+    if byte_offset >= GBA_VRAM_BYTE_COUNT {
+        return Err(DolrusError::new(format!(
+            "gba video RAM byte offset 0x{byte_offset:08X} is out of range; valid offsets are 0x00000000..0x{:08X}",
+            GBA_VRAM_BYTE_COUNT - 1
+        )));
+    }
+
+    offset_address(GBA_VRAM_START_ADDRESS, byte_offset)
 }
 
 #[cfg(test)]

@@ -9,11 +9,12 @@ use emulation_gba_io::{
     GbaBackgroundOffset, GbaBackgroundOffsetAxis, GbaBlendAlphaCoefficients, GbaBlendControl, GbaBrightnessCoefficient, GbaDisplayControl, GbaIoRegisterBank,
     GbaMosaicControl, GbaWindowAxis, GbaWindowBounds, GbaWindowControl, GbaWindowControlRegion, GbaWindowId,
 };
+use emulation_gba_memory::GbaMemoryMap;
 
 use crate::gba_ppu_affine_background_state::GbaPpuAffineBackgroundState;
 use crate::{
-    GbaPpuDisplayStatus, GbaPpuScanlineBackdropPlan, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan,
-    GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineWindowLayout, GbaPpuStepOutcome,
+    GbaPpuBitmapBackgroundPixel, GbaPpuDisplayStatus, GbaPpuScanlineBackdropPlan, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingPlan,
+    GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineWindowLayout, GbaPpuStepOutcome,
 };
 
 const GBA_PPU_HDRAW_CYCLE_COUNT: u32 = 1008;
@@ -201,6 +202,17 @@ impl GbaPpuController {
         Ok(self
             .prepare_scanline(register_bank)?
             .resolve_backdrop_plan(backdrop_palette_color_value))
+    }
+
+    pub fn resolve_bitmap_background_pixel(
+        &self,
+        memory_map: &GbaMemoryMap,
+        pixel: u16,
+    ) -> Result<Option<GbaPpuBitmapBackgroundPixel>, DolrusError> {
+        memory_map.with_io_register_bank(|register_bank| {
+            self.prepare_scanline(register_bank)?
+                .resolve_bitmap_background_pixel(memory_map, pixel)
+        })
     }
 
     pub fn new() -> Self {
