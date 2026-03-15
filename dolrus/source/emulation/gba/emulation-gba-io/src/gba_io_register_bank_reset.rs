@@ -11,6 +11,11 @@ const GBA_IO_SOUNDBIAS_RESET_VALUE: u16 = 0x0200;
 const GBA_IO_AFFINE_IDENTITY_RESET_VALUE: u16 = 0x0100;
 
 impl GbaIoRegisterBank {
+    pub fn reset_to_power_on_defaults(&mut self) {
+        self.bytes.fill(0);
+        self.initialize_reset_values();
+    }
+
     pub(crate) fn initialize_reset_values(&mut self) {
         self.write_halfword_unchecked(GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_DISPCNT_RESET_VALUE);
         self.write_halfword_unchecked(GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_RCNT_RESET_VALUE);

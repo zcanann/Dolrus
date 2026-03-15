@@ -70,6 +70,27 @@ fn marks_skip_bios_postboot_state_without_touching_other_registers() {
 }
 
 #[test]
+fn resetting_to_power_on_defaults_clears_runtime_io_state() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), 0x1234)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_DISPSTAT_OFFSET), 0x0930)
+        .unwrap();
+    register_bank.mark_skipped_bios_boot();
+
+    register_bank.reset_to_power_on_defaults();
+
+    assert_eq!(register_bank.display_control_register().raw_value(), 0x0080);
+    assert_eq!(register_bank.display_status(), 0x0000);
+    assert_eq!(register_bank.interrupt_enable(), 0x0000);
+    assert_eq!(register_bank.vertical_count(), 0x0000);
+    assert_eq!(register_bank.post_boot_flag(), 0x00);
+}
+
+#[test]
 fn applies_masks_to_keypad_interrupt_waitstate_and_ime_registers() {
     let mut register_bank = GbaIoRegisterBank::new();
 

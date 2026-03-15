@@ -1,3 +1,4 @@
+mod boot;
 mod register_access;
 mod register_write_dispatch;
 mod scanline_queries;

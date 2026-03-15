@@ -32,6 +32,26 @@ fn enters_hblank_after_one_visible_hdraw_interval() {
 }
 
 #[test]
+fn skip_bios_timing_state_starts_midway_through_scanline_0x7e() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    register_bank.mark_skipped_bios_boot();
+    ppu_controller.initialize_skip_bios_timing_state();
+
+    let pre_hblank_outcome = ppu_controller.step(&mut register_bank, 116).unwrap();
+
+    assert_eq!(pre_hblank_outcome.hblank_start_count(), 0);
+    assert_eq!(register_bank.vertical_count(), 0x007E);
+
+    let hblank_outcome = ppu_controller.step(&mut register_bank, 1).unwrap();
+    let display_status = ppu_controller.read_display_status(&register_bank).unwrap();
+
+    assert_eq!(hblank_outcome.hblank_start_count(), 1);
+    assert!(display_status.in_hblank());
+    assert_eq!(register_bank.vertical_count(), 0x007E);
+}
+
+#[test]
 fn advances_to_the_next_scanline_and_matches_vcounter_on_hdraw_entry() {
     let mut ppu_controller = GbaPpuController::new();
     let mut register_bank = GbaIoRegisterBank::new();

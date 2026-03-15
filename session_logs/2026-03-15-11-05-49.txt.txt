@@ -1,0 +1,75 @@
+Session: 2026-03-15 11:05:49
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current milestone path, the architecture docs, and the recent logs.
+- Add the first loader-facing GBA machine startup coordinator that selects BIOS boot vs skip-BIOS boot from loaded media and initializes the skip-BIOS PPU timing seam needed for future loader/reset work.
+
+Why this task was chosen:
+- The previous two sessions established CPU instruction execution and a BIOS-entry register initializer, but there was still no machine-level API that a future loader could call to begin execution from the correct startup path.
+- A full machine reset policy is not cleanly representable yet because the current repo does not have the loader/multiboot ownership surface that would decide which staged memory contents should survive startup coordination.
+- The next smallest enabling task was therefore a loader-facing startup coordinator that resets machine-owned controller/IO/timing state, preserves staged address-space contents, and selects BIOS vs skip-BIOS entry without inventing broader architecture.
+- mGBA provided a clear reference for the skip-BIOS entry address selection and the post-skip-BIOS video timing alignment.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit changed GBA machine, PPU, IO, and memory source files plus this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`.
+  - Added `GbaMachine::initialize_loaded_program_entry()`, which:
+    - resets machine-owned controller, IO, frame, and timing state,
+    - preserves staged memory contents such as loaded BIOS, cartridge ROM, and caller-prepared EWRAM,
+    - chooses BIOS boot when firmware is loaded,
+    - otherwise chooses skip-BIOS boot.
+  - Added skip-BIOS entry address selection using mGBA-style priority:
+    - cartridge ROM at `0x08000000`,
+    - multiboot EWRAM entry at `0x020000C0` when `0x02000030 != 0`,
+    - plain EWRAM entry at `0x02000000` otherwise.
+  - Reused the existing ARM/System boot register setup for both BIOS and skip-BIOS entry addresses.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_boot_path.rs`.
+  - Added `GbaMachineBootPath` so callers can observe whether startup selected `Bios` or `SkipBios`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`.
+  - Re-exported `GbaMachineBootPath`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs`.
+  - Added coverage proving:
+    - BIOS-loaded startup chooses BIOS boot and resets machine-owned runtime state,
+    - cartridge-only startup chooses skip-BIOS and aligns the PPU to the 117-cycle mid-scanline state,
+    - no-BIOS/no-cartridge startup uses the multiboot EWRAM entry address when the EWRAM marker is present.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/boot.rs`.
+  - Added `GbaPpuController::initialize_skip_bios_timing_state()` to represent mGBA's post-skip-BIOS HDraw position.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller.rs`.
+  - Registered the new boot-focused PPU module.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller_tests.rs`.
+  - Added focused coverage proving the skip-BIOS timing state starts scanline `0x7E` partway through HDraw and reaches HBlank after the expected remaining cycles.
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_reset.rs`.
+  - Added `reset_to_power_on_defaults()` so machine startup can restore canonical visible IO defaults without rebuilding the memory map.
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank.rs`.
+  - Routed construction through the shared reset helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_tests.rs`.
+  - Added coverage proving the reset helper clears runtime IO state back to power-on defaults.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_device.rs`.
+  - Added immutable firmware/cartridge accessors needed for machine startup media queries.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Added `bios_loaded()` and `cartridge_rom_loaded()` so higher machine code can choose the correct startup path without reaching through crate internals.
+  - Added focused tests covering those loaded-media queries.
+
+Tests added or updated:
+- Added GBA machine startup-selection tests for BIOS, skip-BIOS cartridge boot, and multiboot EWRAM boot.
+- Added a GBA PPU skip-BIOS timing test.
+- Added GBA IO reset-to-defaults coverage.
+- Added GBA memory map media-presence coverage.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This is intentionally a loader-facing startup coordinator, not a full address-space reset implementation. It preserves staged memory contents because the repo does not yet define the machine/loader ownership boundary for multiboot payloads and other preloaded memory.
+- The new skip-BIOS timing seam only covers the current documented need: the post-skip-BIOS PPU position used to start machine stepping at the right scanline cadence.
+- I did not add a broader boot-policy enum beyond `GbaMachineBootPath`; startup still auto-selects BIOS when firmware is loaded and otherwise falls back to skip-BIOS.
+- No ADR was needed. The work stayed inside existing GBA emulation crates and followed the documented layer boundaries.
+
+Next likely task:
+- Wire `emulation-gba-loader` or the next machine/loader seam to call `initialize_loaded_program_entry()` after staging BIOS/ROM/multiboot payloads, or add the first explicit boot-policy surface once the loader crate can represent when a loaded BIOS should still skip its intro.

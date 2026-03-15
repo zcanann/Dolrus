@@ -152,6 +152,14 @@ impl GbaMemoryMap {
         cartridge.load_rom_bytes(rom_bytes)
     }
 
+    pub fn bios_loaded(&self) -> Result<bool, DolrusError> {
+        Ok(self.firmware()?.bios_loaded())
+    }
+
+    pub fn cartridge_rom_loaded(&self) -> Result<bool, DolrusError> {
+        Ok(self.cartridge()?.rom_loaded())
+    }
+
     pub fn read_u8(
         &self,
         address: u32,
@@ -384,10 +392,24 @@ impl GbaMemoryMap {
             .ok_or_else(|| DolrusError::new("gba firmware handle is missing from the GBA memory map"))
     }
 
+    fn firmware(&self) -> Result<&GbaFirmware, DolrusError> {
+        self.mapped_bus
+            .device(self.firmware_handle)
+            .and_then(GbaMemoryDevice::as_firmware)
+            .ok_or_else(|| DolrusError::new("gba firmware handle is missing from the GBA memory map"))
+    }
+
     fn cartridge_mut(&mut self) -> Result<&mut GbaCartridge, DolrusError> {
         self.mapped_bus
             .device_mut(self.cartridge_handle)
             .and_then(GbaMemoryDevice::as_cartridge_mut)
+            .ok_or_else(|| DolrusError::new("gba cartridge handle is missing from the GBA memory map"))
+    }
+
+    fn cartridge(&self) -> Result<&GbaCartridge, DolrusError> {
+        self.mapped_bus
+            .device(self.cartridge_handle)
+            .and_then(GbaMemoryDevice::as_cartridge)
             .ok_or_else(|| DolrusError::new("gba cartridge handle is missing from the GBA memory map"))
     }
 
@@ -656,6 +678,24 @@ mod tests {
 
         assert_eq!(write_error.message(), "gba firmware BIOS is read-only at local address 0x00000000");
         assert_eq!(memory_map.read_u8(0x0000_0000).unwrap(), 0x7F);
+    }
+
+    #[test]
+    fn reports_loaded_bios_and_cartridge_presence() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let mut bios_bytes = [0u8; GBA_FIRMWARE_BIOS_BYTE_COUNT];
+        bios_bytes[0x0000..0x0004].copy_from_slice(&GBA_OFFICIAL_BIOS_CHECKSUM.to_le_bytes());
+
+        assert!(!memory_map.bios_loaded().unwrap());
+        assert!(!memory_map.cartridge_rom_loaded().unwrap());
+
+        memory_map.load_bios_bytes(&bios_bytes).unwrap();
+        memory_map
+            .load_cartridge_rom_bytes(&build_test_cartridge_rom(0x0002_0000))
+            .unwrap();
+
+        assert!(memory_map.bios_loaded().unwrap());
+        assert!(memory_map.cartridge_rom_loaded().unwrap());
     }
 
     #[test]

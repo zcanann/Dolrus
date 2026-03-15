@@ -17,11 +17,25 @@ pub enum GbaMemoryDevice {
 }
 
 impl GbaMemoryDevice {
+    pub(crate) fn as_cartridge(&self) -> Option<&GbaCartridge> {
+        match self {
+            Self::Cartridge(cartridge) => Some(cartridge),
+            Self::Firmware(_) | Self::IoRegisterBank(_) | Self::MemoryRegion(_) | Self::VideoRam(_) => None,
+        }
+    }
+
     pub(crate) fn as_cartridge_mut(&mut self) -> Option<&mut GbaCartridge> {
         match self {
             Self::Firmware(_) | Self::IoRegisterBank(_) | Self::VideoRam(_) => None,
             Self::Cartridge(cartridge) => Some(cartridge),
             Self::MemoryRegion(_) => None,
+        }
+    }
+
+    pub(crate) fn as_firmware(&self) -> Option<&GbaFirmware> {
+        match self {
+            Self::Firmware(firmware) => Some(firmware),
+            Self::IoRegisterBank(_) | Self::Cartridge(_) | Self::MemoryRegion(_) | Self::VideoRam(_) => None,
         }
     }
 

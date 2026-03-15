@@ -32,7 +32,7 @@ impl GbaIoRegisterBank {
             bytes: [0; GBA_IO_REGISTER_WINDOW_BYTE_COUNT],
         };
 
-        register_bank.initialize_reset_values();
+        register_bank.reset_to_power_on_defaults();
         register_bank
     }
 
