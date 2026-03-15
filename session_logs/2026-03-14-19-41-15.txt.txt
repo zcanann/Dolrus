@@ -1,0 +1,71 @@
+Session: 2026-03-14 19:41:15
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Add a typed GBA PPU seam for the missing windowing and blending MMIO block (`WIN0H`..`BLDY`) so future scanline/window/color-effect work can consume decoded register state instead of raw halfwords.
+
+Why this task was chosen:
+- The two most recent sessions had already established typed ownership for `DISPCNT`, `BGxCNT`, `BGxHOFS`/`BGxVOFS`, and the affine BG2/BG3 block, which left the next adjacent PPU-owned region from mGBA still completely raw.
+- Repo state showed that `emulation-gba-io`, `emulation-gba-ppu`, and `emulation-gba-machine` still had no constants, typed wrappers, or MMIO ownership for `WIN0H`..`BLDY`.
+- Local mGBA reference code (`mgba/src/gba/io.c`, `mgba/src/gba/video.c`, and `mgba/include/mgba/internal/gba/video.h`) confirmed the register map, masks, and decoded fields needed for window control, mosaic sizing, and blend coefficients.
+- This stayed inside existing GBA IO/PPU/machine boundaries from the dependency rules and directly unblocks later PPU scanline, window, and color-effect bring-up.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-io/src/gba_window.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-io/src/gba_mosaic_control.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-io/src/gba_color_effect.rs`.
+- Added the missing video register offsets in `emulation-gba-io`:
+  - `WIN0H`, `WIN1H`, `WIN0V`, `WIN1V`, `WININ`, `WINOUT`, `MOSAIC`, `BLDCNT`, `BLDALPHA`, `BLDY`.
+- Introduced typed IO wrappers for:
+  - window bounds (`GbaWindowId`, `GbaWindowAxis`, `GbaWindowBounds`),
+  - per-region window visibility/blend control (`GbaWindowControlRegion`, `GbaWindowControl`),
+  - mosaic sizing (`GbaMosaicControl`),
+  - blend control/effect targets (`GbaBlendControl`, `GbaBlendEffect`, `GbaColorEffectTarget`),
+  - alpha blend coefficients and brightness coefficient (`GbaBlendAlphaCoefficients`, `GbaBrightnessCoefficient`).
+- Extended `GbaIoRegisterBank` with typed accessors for the new window, mosaic, and color-effect registers.
+- Extended IO write rules so:
+  - `WININ` and `WINOUT` mask to `0x3F3F`,
+  - `BLDCNT` masks to `0x3FFF`,
+  - `BLDALPHA` masks to `0x1F1F`,
+  - `BLDY` masks to `0x001F`,
+  - while `WIN0H`/`WIN1H`/`WIN0V`/`WIN1V` and `MOSAIC` preserve their full raw register images.
+- Extended `emulation-gba-ppu` so the controller now:
+  - reads typed window bounds,
+  - reads typed per-region window controls,
+  - reads typed mosaic and color-effect state,
+  - writes all of `WIN0H`..`BLDY` through the PPU MMIO halfword dispatch.
+- Updated machine ARM7TDMI MMIO routing so windowing and blending registers are recognized as PPU-owned MMIO.
+
+Tests added or updated:
+- Added `gba_window::tests::maps_window_bound_registers_across_axes`.
+- Added `gba_window::tests::maps_window_control_regions_to_their_register_bytes`.
+- Added `gba_window::tests::decodes_window_bounds_and_visible_layer_bits_needed_by_future_ppu_work`.
+- Added `gba_mosaic_control::tests::decodes_mosaic_sizes_and_effective_spans`.
+- Added `gba_color_effect::tests::decodes_blend_control_targets_and_effects_used_by_future_ppu_work`.
+- Added `gba_color_effect::tests::clamps_effective_color_effect_coefficients_to_the_hardware_limit`.
+- Added `gba_io_register_bank_tests::preserves_window_register_bits_and_masks_window_control_bytes`.
+- Added `gba_io_register_bank_tests::preserves_mosaic_and_color_effect_register_bits_with_effective_coefficients`.
+- Added `gba_ppu_controller_tests` coverage for:
+  - `WIN0H`,
+  - `WINOUT`,
+  - `MOSAIC`,
+  - `BLDCNT`,
+  - `BLDALPHA`,
+  - `BLDY`.
+- Expanded `gba_machine::arm7tdmi_memory::tests` so the PPU MMIO recognizer now covers the new windowing/blending register surface.
+- Added `gba_machine::tests::cpu_memory_view_exposes_typed_window_fields_after_split_byte_writes`.
+- Added `gba_machine::tests::cpu_memory_view_exposes_typed_color_effect_fields_after_split_byte_writes`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now has a typed windowing and blending seam shared across IO, PPU, and machine MMIO routing instead of leaving `WIN0H`..`BLDY` as anonymous raw halfwords.
+- CPU byte writes to those registers now flow through the PPU-owned MMIO path and preserve the masked register image plus the decoded state that later PPU work will consume.
+- Blend coefficient wrappers preserve the raw visible register bits while exposing the clamped effective coefficients that future renderer logic will need.
+- I did not add an ADR. This stayed inside the established GBA IO/PPU/machine responsibilities from the dependency rules.
+
+Next likely task:
+- Continue the GBA PPU register bring-up with the remaining PPU-owned oddities around this surface, most likely the `GREENSWAP`/video edge cases and then a first consumer step that starts using the newly typed windowing/color-effect state in scanline preparation rather than only owning the MMIO seam.

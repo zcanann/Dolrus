@@ -9,7 +9,8 @@ use crate::{
 use crate::{
     GbaAffineBackgroundId, GbaAffineBackgroundParameter, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis,
     GbaAffineBackgroundReferenceHalfword, GbaAffineBackgroundReferencePoint, GbaBackgroundControl, GbaBackgroundId, GbaBackgroundOffset,
-    GbaBackgroundOffsetAxis, GbaDisplayControl,
+    GbaBackgroundOffsetAxis, GbaBlendAlphaCoefficients, GbaBlendControl, GbaBrightnessCoefficient, GbaDisplayControl, GbaMosaicControl, GbaWindowAxis,
+    GbaWindowBounds, GbaWindowControl, GbaWindowControlRegion, GbaWindowId,
 };
 
 const GBA_IO_SKIP_BIOS_VCOUNT_VALUE: u16 = 0x007E;
@@ -71,6 +72,38 @@ impl GbaIoRegisterBank {
 
     pub fn display_control_register(&self) -> GbaDisplayControl {
         GbaDisplayControl::new(self.read_halfword_unchecked(GBA_IO_REGISTER_DISPCNT_OFFSET))
+    }
+
+    pub fn window_bounds_register(
+        &self,
+        window_id: GbaWindowId,
+        axis: GbaWindowAxis,
+    ) -> GbaWindowBounds {
+        GbaWindowBounds::new(self.read_halfword_unchecked(window_id.bounds_register_offset(axis)))
+    }
+
+    pub fn window_control_register(
+        &self,
+        region: GbaWindowControlRegion,
+    ) -> GbaWindowControl {
+        let raw_register_value = self.read_halfword_unchecked(region.register_offset());
+        GbaWindowControl::new((raw_register_value >> region.bit_shift()) as u8)
+    }
+
+    pub fn mosaic_control_register(&self) -> GbaMosaicControl {
+        GbaMosaicControl::new(self.read_halfword_unchecked(crate::GBA_IO_REGISTER_MOSAIC_OFFSET))
+    }
+
+    pub fn blend_control_register(&self) -> GbaBlendControl {
+        GbaBlendControl::new(self.read_halfword_unchecked(crate::GBA_IO_REGISTER_BLDCNT_OFFSET))
+    }
+
+    pub fn blend_alpha_coefficients_register(&self) -> GbaBlendAlphaCoefficients {
+        GbaBlendAlphaCoefficients::new(self.read_halfword_unchecked(crate::GBA_IO_REGISTER_BLDALPHA_OFFSET))
+    }
+
+    pub fn brightness_coefficient_register(&self) -> GbaBrightnessCoefficient {
+        GbaBrightnessCoefficient::new(self.read_halfword_unchecked(crate::GBA_IO_REGISTER_BLDY_OFFSET))
     }
 
     pub fn display_status(&self) -> u16 {

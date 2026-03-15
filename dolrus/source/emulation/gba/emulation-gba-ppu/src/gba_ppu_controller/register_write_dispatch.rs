@@ -6,9 +6,11 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_BG2X_HI_OFFSET, GBA_IO_REGISTER_BG2X_LO_OFFSET, GBA_IO_REGISTER_BG2Y_HI_OFFSET, GBA_IO_REGISTER_BG2Y_LO_OFFSET,
     GBA_IO_REGISTER_BG3CNT_OFFSET, GBA_IO_REGISTER_BG3HOFS_OFFSET, GBA_IO_REGISTER_BG3PA_OFFSET, GBA_IO_REGISTER_BG3PB_OFFSET, GBA_IO_REGISTER_BG3PC_OFFSET,
     GBA_IO_REGISTER_BG3PD_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET, GBA_IO_REGISTER_BG3X_HI_OFFSET, GBA_IO_REGISTER_BG3X_LO_OFFSET,
-    GBA_IO_REGISTER_BG3Y_HI_OFFSET, GBA_IO_REGISTER_BG3Y_LO_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GbaAffineBackgroundId,
-    GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaAffineBackgroundReferenceHalfword, GbaBackgroundId, GbaBackgroundOffsetAxis,
-    GbaIoRegisterBank,
+    GBA_IO_REGISTER_BG3Y_HI_OFFSET, GBA_IO_REGISTER_BG3Y_LO_OFFSET, GBA_IO_REGISTER_BLDALPHA_OFFSET, GBA_IO_REGISTER_BLDCNT_OFFSET,
+    GBA_IO_REGISTER_BLDY_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_MOSAIC_OFFSET, GBA_IO_REGISTER_WIN0H_OFFSET,
+    GBA_IO_REGISTER_WIN0V_OFFSET, GBA_IO_REGISTER_WIN1H_OFFSET, GBA_IO_REGISTER_WIN1V_OFFSET, GBA_IO_REGISTER_WININ_OFFSET, GBA_IO_REGISTER_WINOUT_OFFSET,
+    GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaAffineBackgroundReferenceHalfword, GbaBackgroundId,
+    GbaBackgroundOffsetAxis, GbaIoRegisterBank, GbaWindowAxis, GbaWindowId,
 };
 
 use super::GbaPpuController;
@@ -196,6 +198,32 @@ impl GbaPpuController {
                     value,
                 )
                 .map(|reference_point| reference_point.halfword(GbaAffineBackgroundReferenceHalfword::High)),
+            GBA_IO_REGISTER_WIN0H_OFFSET => self
+                .write_window_bounds(register_bank, GbaWindowId::Window0, GbaWindowAxis::Horizontal, value)
+                .map(|window_bounds| window_bounds.raw_value()),
+            GBA_IO_REGISTER_WIN1H_OFFSET => self
+                .write_window_bounds(register_bank, GbaWindowId::Window1, GbaWindowAxis::Horizontal, value)
+                .map(|window_bounds| window_bounds.raw_value()),
+            GBA_IO_REGISTER_WIN0V_OFFSET => self
+                .write_window_bounds(register_bank, GbaWindowId::Window0, GbaWindowAxis::Vertical, value)
+                .map(|window_bounds| window_bounds.raw_value()),
+            GBA_IO_REGISTER_WIN1V_OFFSET => self
+                .write_window_bounds(register_bank, GbaWindowId::Window1, GbaWindowAxis::Vertical, value)
+                .map(|window_bounds| window_bounds.raw_value()),
+            GBA_IO_REGISTER_WININ_OFFSET => self.write_window_control_register(register_bank, GBA_IO_REGISTER_WININ_OFFSET, value),
+            GBA_IO_REGISTER_WINOUT_OFFSET => self.write_window_control_register(register_bank, GBA_IO_REGISTER_WINOUT_OFFSET, value),
+            GBA_IO_REGISTER_MOSAIC_OFFSET => self
+                .write_mosaic_control(register_bank, value)
+                .map(|mosaic_control| mosaic_control.raw_value()),
+            GBA_IO_REGISTER_BLDCNT_OFFSET => self
+                .write_blend_control(register_bank, value)
+                .map(|blend_control| blend_control.raw_value()),
+            GBA_IO_REGISTER_BLDALPHA_OFFSET => self
+                .write_blend_alpha_coefficients(register_bank, value)
+                .map(|blend_alpha_coefficients| blend_alpha_coefficients.raw_value()),
+            GBA_IO_REGISTER_BLDY_OFFSET => self
+                .write_brightness_coefficient(register_bank, value)
+                .map(|brightness_coefficient| brightness_coefficient.raw_value()),
             GBA_IO_REGISTER_DISPSTAT_OFFSET => self
                 .write_display_status(register_bank, value)
                 .map(|display_status| display_status.raw_value()),

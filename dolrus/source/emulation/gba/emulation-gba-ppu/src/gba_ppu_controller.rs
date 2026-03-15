@@ -3,9 +3,11 @@ mod register_write_dispatch;
 use common_errors::DolrusError;
 use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
 use emulation_gba_io::{
-    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameter,
-    GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaAffineBackgroundReferenceHalfword, GbaAffineBackgroundReferencePoint,
-    GbaBackgroundControl, GbaBackgroundId, GbaBackgroundOffset, GbaBackgroundOffsetAxis, GbaDisplayControl, GbaIoRegisterBank,
+    GBA_IO_REGISTER_BLDALPHA_OFFSET, GBA_IO_REGISTER_BLDCNT_OFFSET, GBA_IO_REGISTER_BLDY_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET,
+    GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_MOSAIC_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameter, GbaAffineBackgroundParameterComponent,
+    GbaAffineBackgroundReferenceAxis, GbaAffineBackgroundReferenceHalfword, GbaAffineBackgroundReferencePoint, GbaBackgroundControl, GbaBackgroundId,
+    GbaBackgroundOffset, GbaBackgroundOffsetAxis, GbaBlendAlphaCoefficients, GbaBlendControl, GbaBrightnessCoefficient, GbaDisplayControl, GbaIoRegisterBank,
+    GbaMosaicControl, GbaWindowAxis, GbaWindowBounds, GbaWindowControl, GbaWindowControlRegion, GbaWindowId,
 };
 
 use crate::{GbaPpuDisplayStatus, GbaPpuStepOutcome};
@@ -83,6 +85,51 @@ impl GbaPpuController {
         axis: GbaAffineBackgroundReferenceAxis,
     ) -> Result<GbaAffineBackgroundReferencePoint, DolrusError> {
         Ok(register_bank.affine_background_reference_register(background_id, axis))
+    }
+
+    pub fn read_window_bounds(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        window_id: GbaWindowId,
+        axis: GbaWindowAxis,
+    ) -> Result<GbaWindowBounds, DolrusError> {
+        Ok(register_bank.window_bounds_register(window_id, axis))
+    }
+
+    pub fn read_window_control(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        region: GbaWindowControlRegion,
+    ) -> Result<GbaWindowControl, DolrusError> {
+        Ok(register_bank.window_control_register(region))
+    }
+
+    pub fn read_mosaic_control(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaMosaicControl, DolrusError> {
+        Ok(register_bank.mosaic_control_register())
+    }
+
+    pub fn read_blend_control(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaBlendControl, DolrusError> {
+        Ok(register_bank.blend_control_register())
+    }
+
+    pub fn read_blend_alpha_coefficients(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaBlendAlphaCoefficients, DolrusError> {
+        Ok(register_bank.blend_alpha_coefficients_register())
+    }
+
+    pub fn read_brightness_coefficient(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaBrightnessCoefficient, DolrusError> {
+        Ok(register_bank.brightness_coefficient_register())
     }
 
     pub fn read_display_control(
@@ -189,6 +236,63 @@ impl GbaPpuController {
             affine_reference_halfword_value,
         )?;
         self.read_affine_background_reference(register_bank, background_id, axis)
+    }
+
+    pub fn write_window_bounds(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        window_id: GbaWindowId,
+        axis: GbaWindowAxis,
+        bounds_value: u16,
+    ) -> Result<GbaWindowBounds, DolrusError> {
+        register_bank.write_halfword(u32::from(window_id.bounds_register_offset(axis)), bounds_value)?;
+        self.read_window_bounds(register_bank, window_id, axis)
+    }
+
+    pub fn write_window_control_register(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        register_offset: u16,
+        window_control_value: u16,
+    ) -> Result<u16, DolrusError> {
+        register_bank.write_halfword(u32::from(register_offset), window_control_value)?;
+        register_bank.read_halfword(u32::from(register_offset))
+    }
+
+    pub fn write_mosaic_control(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        mosaic_value: u16,
+    ) -> Result<GbaMosaicControl, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_MOSAIC_OFFSET), mosaic_value)?;
+        self.read_mosaic_control(register_bank)
+    }
+
+    pub fn write_blend_control(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        blend_control_value: u16,
+    ) -> Result<GbaBlendControl, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_BLDCNT_OFFSET), blend_control_value)?;
+        self.read_blend_control(register_bank)
+    }
+
+    pub fn write_blend_alpha_coefficients(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        blend_alpha_value: u16,
+    ) -> Result<GbaBlendAlphaCoefficients, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_BLDALPHA_OFFSET), blend_alpha_value)?;
+        self.read_blend_alpha_coefficients(register_bank)
+    }
+
+    pub fn write_brightness_coefficient(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+        brightness_value: u16,
+    ) -> Result<GbaBrightnessCoefficient, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_BLDY_OFFSET), brightness_value)?;
+        self.read_brightness_coefficient(register_bank)
     }
 
     pub fn write_display_status(

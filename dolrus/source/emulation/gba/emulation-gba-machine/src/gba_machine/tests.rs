@@ -5,13 +5,15 @@ use emulation_gba_input::{GBA_KEY_MASK, GbaKey};
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
     GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG2PB_OFFSET, GBA_IO_REGISTER_BG2VOFS_OFFSET, GBA_IO_REGISTER_BG3X_HI_OFFSET,
-    GBA_IO_REGISTER_BG3X_LO_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET,
-    GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET,
-    GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET,
-    GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMLT_SEND_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET,
-    GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET,
-    GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent,
-    GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBackgroundOffsetAxis,
+    GBA_IO_REGISTER_BG3X_LO_OFFSET, GBA_IO_REGISTER_BLDALPHA_OFFSET, GBA_IO_REGISTER_BLDCNT_OFFSET, GBA_IO_REGISTER_BLDY_OFFSET,
+    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET,
+    GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET,
+    GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET, GBA_IO_REGISTER_SIODATA32_LO_OFFSET,
+    GBA_IO_REGISTER_SIOMLT_SEND_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET,
+    GBA_IO_REGISTER_SIOMULTI3_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
+    GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_WIN1H_OFFSET, GBA_IO_REGISTER_WINOUT_OFFSET, GbaAffineBackgroundId,
+    GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaBlendEffect, GbaColorEffectTarget,
+    GbaWindowAxis, GbaWindowControlRegion, GbaWindowId,
 };
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_gba_timers::GbaTimerId;
@@ -342,6 +344,120 @@ fn cpu_memory_view_exposes_typed_bg3x_fields_after_split_byte_writes() {
             assert_eq!(reference_point.high_halfword(), 0x8ABC);
             assert_eq!(reference_point.low_halfword(), 0x4567);
             assert_eq!(reference_point.sign_extended_value(), 0xFABC_4567u32 as i32);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_exposes_typed_window_fields_after_split_byte_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WIN1H_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x34,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WIN1H_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xAB,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WINOUT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x55,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WINOUT_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xAA,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_WIN1H_OFFSET), 0xAB34);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_WINOUT_OFFSET), 0x2A15);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            let window_bounds = register_bank.window_bounds_register(GbaWindowId::Window1, GbaWindowAxis::Horizontal);
+            let outside_window_control = register_bank.window_control_register(GbaWindowControlRegion::OutsideWindow);
+            let object_window_control = register_bank.window_control_register(GbaWindowControlRegion::ObjectWindow);
+
+            assert_eq!(window_bounds.start_coordinate(), 0xAB);
+            assert_eq!(window_bounds.end_coordinate(), 0x34);
+            assert_eq!(outside_window_control.raw_value(), 0x15);
+            assert!(outside_window_control.background_enabled(GbaBackgroundId::Background0));
+            assert!(outside_window_control.background_enabled(GbaBackgroundId::Background2));
+            assert!(outside_window_control.objects_enabled());
+            assert_eq!(object_window_control.raw_value(), 0x2A);
+            assert!(object_window_control.background_enabled(GbaBackgroundId::Background1));
+            assert!(object_window_control.background_enabled(GbaBackgroundId::Background3));
+            assert!(object_window_control.color_effects_enabled());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_exposes_typed_color_effect_fields_after_split_byte_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BLDCNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xFF,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BLDCNT_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xFF,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BLDALPHA_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x1F,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BLDALPHA_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x1F,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BLDY_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x1F,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BLDY_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xAA,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BLDCNT_OFFSET), 0x3FFF);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BLDALPHA_OFFSET), 0x1F1F);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BLDY_OFFSET), 0x001F);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            let blend_control = register_bank.blend_control_register();
+            let blend_alpha = register_bank.blend_alpha_coefficients_register();
+            let brightness = register_bank.brightness_coefficient_register();
+
+            assert_eq!(blend_control.effect(), GbaBlendEffect::Darken);
+            assert!(blend_control.target_1_enabled(GbaColorEffectTarget::Object));
+            assert!(blend_control.target_2_enabled(GbaColorEffectTarget::Backdrop));
+            assert_eq!(blend_alpha.target_1_coefficient_raw(), 0x1F);
+            assert_eq!(blend_alpha.target_2_coefficient(), 0x10);
+            assert_eq!(brightness.raw_coefficient(), 0x1F);
+            assert_eq!(brightness.effective_coefficient(), 0x10);
             Ok(())
         })
         .unwrap();

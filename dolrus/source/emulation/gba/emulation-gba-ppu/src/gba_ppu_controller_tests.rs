@@ -1,9 +1,11 @@
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
     GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG0HOFS_OFFSET, GBA_IO_REGISTER_BG2CNT_OFFSET, GBA_IO_REGISTER_BG2PB_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET,
-    GBA_IO_REGISTER_BG3X_HI_OFFSET, GBA_IO_REGISTER_BG3X_LO_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IF_OFFSET,
-    GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBackgroundOffsetAxis,
-    GbaIoRegisterBank,
+    GBA_IO_REGISTER_BG3X_HI_OFFSET, GBA_IO_REGISTER_BG3X_LO_OFFSET, GBA_IO_REGISTER_BLDALPHA_OFFSET, GBA_IO_REGISTER_BLDCNT_OFFSET,
+    GBA_IO_REGISTER_BLDY_OFFSET, GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_MOSAIC_OFFSET,
+    GBA_IO_REGISTER_WIN0H_OFFSET, GBA_IO_REGISTER_WINOUT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent,
+    GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaBlendEffect, GbaColorEffectTarget, GbaIoRegisterBank, GbaWindowAxis,
+    GbaWindowControlRegion, GbaWindowId,
 };
 
 use crate::{GbaPpuController, GbaPpuDisplayStatus};
@@ -288,4 +290,124 @@ fn bg3x_reference_mmio_writes_route_through_the_ppu_controller_and_sign_extend_t
     assert_eq!(reference_point.high_halfword(), 0x8ABC);
     assert_eq!(reference_point.low_halfword(), 0x4567);
     assert_eq!(reference_point.sign_extended_value(), 0xFABC_4567u32 as i32);
+}
+
+#[test]
+fn win0h_mmio_writes_route_through_the_ppu_controller_and_expose_typed_window_bounds() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let window_bounds_value = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_WIN0H_OFFSET, 0xF00A)
+        .unwrap();
+    let window_bounds = ppu_controller
+        .read_window_bounds(&register_bank, GbaWindowId::Window0, GbaWindowAxis::Horizontal)
+        .unwrap();
+
+    assert_eq!(window_bounds_value, 0xF00A);
+    assert_eq!(
+        register_bank
+            .window_bounds_register(GbaWindowId::Window0, GbaWindowAxis::Horizontal)
+            .raw_value(),
+        0xF00A
+    );
+    assert_eq!(window_bounds.start_coordinate(), 0xF0);
+    assert_eq!(window_bounds.end_coordinate(), 0x0A);
+}
+
+#[test]
+fn winout_mmio_writes_route_through_the_ppu_controller_and_apply_window_control_visibility_masks() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let window_control_value = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_WINOUT_OFFSET, 0xAA55)
+        .unwrap();
+    let outside_window_control = ppu_controller
+        .read_window_control(&register_bank, GbaWindowControlRegion::OutsideWindow)
+        .unwrap();
+    let object_window_control = ppu_controller
+        .read_window_control(&register_bank, GbaWindowControlRegion::ObjectWindow)
+        .unwrap();
+
+    assert_eq!(window_control_value, 0x2A15);
+    assert_eq!(outside_window_control.raw_value(), 0x15);
+    assert!(outside_window_control.background_enabled(GbaBackgroundId::Background0));
+    assert!(outside_window_control.background_enabled(GbaBackgroundId::Background2));
+    assert!(outside_window_control.objects_enabled());
+    assert!(!outside_window_control.color_effects_enabled());
+    assert_eq!(object_window_control.raw_value(), 0x2A);
+    assert!(object_window_control.background_enabled(GbaBackgroundId::Background1));
+    assert!(object_window_control.background_enabled(GbaBackgroundId::Background3));
+    assert!(!object_window_control.objects_enabled());
+    assert!(object_window_control.color_effects_enabled());
+}
+
+#[test]
+fn mosaic_mmio_writes_route_through_the_ppu_controller_and_expose_effective_spans() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let mosaic_value = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_MOSAIC_OFFSET, 0x3210)
+        .unwrap();
+    let mosaic_control = ppu_controller.read_mosaic_control(&register_bank).unwrap();
+
+    assert_eq!(mosaic_value, 0x3210);
+    assert_eq!(mosaic_control.background_horizontal_span(), 1);
+    assert_eq!(mosaic_control.background_vertical_span(), 2);
+    assert_eq!(mosaic_control.object_horizontal_span(), 3);
+    assert_eq!(mosaic_control.object_vertical_span(), 4);
+}
+
+#[test]
+fn bldcnt_mmio_writes_route_through_the_ppu_controller_and_mask_target_bits() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let blend_control_value = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_BLDCNT_OFFSET, 0xFFFF)
+        .unwrap();
+    let blend_control = ppu_controller.read_blend_control(&register_bank).unwrap();
+
+    assert_eq!(blend_control_value, 0x3FFF);
+    assert_eq!(blend_control.effect(), GbaBlendEffect::Darken);
+    assert!(blend_control.target_1_enabled(GbaColorEffectTarget::Object));
+    assert!(blend_control.target_2_enabled(GbaColorEffectTarget::Backdrop));
+}
+
+#[test]
+fn bldalpha_mmio_writes_route_through_the_ppu_controller_and_clamp_effective_coefficients() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let blend_alpha_value = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_BLDALPHA_OFFSET, 0x1F1F)
+        .unwrap();
+    let blend_alpha = ppu_controller
+        .read_blend_alpha_coefficients(&register_bank)
+        .unwrap();
+
+    assert_eq!(blend_alpha_value, 0x1F1F);
+    assert_eq!(blend_alpha.target_1_coefficient_raw(), 0x1F);
+    assert_eq!(blend_alpha.target_2_coefficient_raw(), 0x1F);
+    assert_eq!(blend_alpha.target_1_coefficient(), 0x10);
+    assert_eq!(blend_alpha.target_2_coefficient(), 0x10);
+}
+
+#[test]
+fn bldy_mmio_writes_route_through_the_ppu_controller_and_clamp_effective_brightness() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let brightness_value = ppu_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_BLDY_OFFSET, 0x001F)
+        .unwrap();
+    let brightness = ppu_controller
+        .read_brightness_coefficient(&register_bank)
+        .unwrap();
+
+    assert_eq!(brightness_value, 0x001F);
+    assert_eq!(brightness.raw_coefficient(), 0x1F);
+    assert_eq!(brightness.effective_coefficient(), 0x10);
 }

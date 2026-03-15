@@ -2,14 +2,16 @@ use emulation_common_bus::BusDevice;
 
 use crate::{
     GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG0HOFS_OFFSET, GBA_IO_REGISTER_BG2CNT_OFFSET, GBA_IO_REGISTER_BG2PA_OFFSET, GBA_IO_REGISTER_BG2PD_OFFSET,
-    GBA_IO_REGISTER_BG3PA_OFFSET, GBA_IO_REGISTER_BG3PD_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET,
-    GBA_IO_REGISTER_DMA0CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET,
-    GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
+    GBA_IO_REGISTER_BG3PA_OFFSET, GBA_IO_REGISTER_BG3PD_OFFSET, GBA_IO_REGISTER_BG3VOFS_OFFSET, GBA_IO_REGISTER_BLDALPHA_OFFSET, GBA_IO_REGISTER_BLDCNT_OFFSET,
+    GBA_IO_REGISTER_BLDY_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_DMA0CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET,
+    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET,
+    GBA_IO_REGISTER_MOSAIC_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
     GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET,
     GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
-    GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaAffineBackgroundId,
-    GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaAffineBackgroundReferenceHalfword, GbaBackgroundId, GbaBackgroundOffsetAxis,
-    GbaIoRegisterBank,
+    GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GBA_IO_REGISTER_WIN1H_OFFSET,
+    GBA_IO_REGISTER_WINOUT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis,
+    GbaAffineBackgroundReferenceHalfword, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaBlendEffect, GbaBrightnessCoefficient, GbaColorEffectTarget,
+    GbaIoRegisterBank, GbaWindowAxis, GbaWindowControlRegion, GbaWindowId,
 };
 
 #[test]
@@ -277,6 +279,79 @@ fn preserves_affine_background_parameter_and_reference_point_register_bits() {
     assert_eq!(reference_point.high_halfword(), 0x8ABC);
     assert_eq!(reference_point.low_halfword(), 0x4567);
     assert_eq!(reference_point.sign_extended_value(), 0xFABC_4567u32 as i32);
+}
+
+#[test]
+fn preserves_window_register_bits_and_masks_window_control_bytes() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_WIN1H_OFFSET), 0xAB34)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_WINOUT_OFFSET), 0xAA55)
+        .unwrap();
+
+    let window_bounds = register_bank.window_bounds_register(GbaWindowId::Window1, GbaWindowAxis::Horizontal);
+    let outside_window_control = register_bank.window_control_register(GbaWindowControlRegion::OutsideWindow);
+    let object_window_control = register_bank.window_control_register(GbaWindowControlRegion::ObjectWindow);
+
+    assert_eq!(window_bounds.raw_value(), 0xAB34);
+    assert_eq!(window_bounds.start_coordinate(), 0xAB);
+    assert_eq!(window_bounds.end_coordinate(), 0x34);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_WINOUT_OFFSET))
+            .unwrap(),
+        0x2A15
+    );
+    assert_eq!(outside_window_control.raw_value(), 0x15);
+    assert!(outside_window_control.background_enabled(GbaBackgroundId::Background0));
+    assert!(outside_window_control.background_enabled(GbaBackgroundId::Background2));
+    assert!(outside_window_control.objects_enabled());
+    assert!(!outside_window_control.color_effects_enabled());
+    assert_eq!(object_window_control.raw_value(), 0x2A);
+    assert!(object_window_control.background_enabled(GbaBackgroundId::Background1));
+    assert!(object_window_control.background_enabled(GbaBackgroundId::Background3));
+    assert!(!object_window_control.objects_enabled());
+    assert!(object_window_control.color_effects_enabled());
+}
+
+#[test]
+fn preserves_mosaic_and_color_effect_register_bits_with_effective_coefficients() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_MOSAIC_OFFSET), 0x3210)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_BLDCNT_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_BLDALPHA_OFFSET), 0x1F1F)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_BLDY_OFFSET), 0x001F)
+        .unwrap();
+
+    let mosaic_control = register_bank.mosaic_control_register();
+    let blend_control = register_bank.blend_control_register();
+    let blend_alpha = register_bank.blend_alpha_coefficients_register();
+    let brightness = register_bank.brightness_coefficient_register();
+
+    assert_eq!(mosaic_control.raw_value(), 0x3210);
+    assert_eq!(mosaic_control.object_horizontal_span(), 3);
+    assert_eq!(mosaic_control.object_vertical_span(), 4);
+    assert_eq!(blend_control.raw_value(), 0x3FFF);
+    assert_eq!(blend_control.effect(), GbaBlendEffect::Darken);
+    assert!(blend_control.target_1_enabled(GbaColorEffectTarget::Object));
+    assert!(blend_control.target_2_enabled(GbaColorEffectTarget::Backdrop));
+    assert_eq!(blend_alpha.raw_value(), 0x1F1F);
+    assert_eq!(blend_alpha.target_1_coefficient_raw(), 0x1F);
+    assert_eq!(blend_alpha.target_2_coefficient(), 0x10);
+    assert_eq!(brightness, GbaBrightnessCoefficient::new(0x001F));
+    assert_eq!(brightness.raw_coefficient(), 0x1F);
+    assert_eq!(brightness.effective_coefficient(), 0x10);
 }
 
 #[test]
