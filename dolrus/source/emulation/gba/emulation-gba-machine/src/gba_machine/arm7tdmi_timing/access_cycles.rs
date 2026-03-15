@@ -1,0 +1,132 @@
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_arm_core::ArmExecutionMode;
+use emulation_gba_io::{GbaGamePakWaitstateSlot, GbaIoRegisterBank, GbaWaitstateControl};
+
+pub(super) const GBA_GAME_PAK_START_ADDRESS: u32 = 0x0800_0000;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiAccessKind {
+    NonSequential,
+    Sequential,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiAccessSource {
+    InstructionFetch,
+    DataLoad,
+    DataStore,
+}
+
+pub(super) fn access_cycle_count(
+    register_bank: &GbaIoRegisterBank,
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    access_source: GbaMachineArm7tdmiAccessSource,
+    access_kind: GbaMachineArm7tdmiAccessKind,
+) -> u32 {
+    base_access_cycle_count(access_source) + waitstate_cycle_count(register_bank, address, access_width, access_kind)
+}
+
+pub(super) const fn base_access_cycle_count(access_source: GbaMachineArm7tdmiAccessSource) -> u32 {
+    match access_source {
+        GbaMachineArm7tdmiAccessSource::InstructionFetch => 1,
+        GbaMachineArm7tdmiAccessSource::DataLoad => 2,
+        GbaMachineArm7tdmiAccessSource::DataStore => 1,
+    }
+}
+
+pub(super) fn instruction_fetch_access_cycle_count(
+    register_bank: &GbaIoRegisterBank,
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    access_kind: GbaMachineArm7tdmiAccessKind,
+) -> u32 {
+    access_cycle_count(
+        register_bank,
+        address,
+        access_width,
+        GbaMachineArm7tdmiAccessSource::InstructionFetch,
+        access_kind,
+    )
+}
+
+pub(super) const fn instruction_fetch_access_width(execution_mode: ArmExecutionMode) -> Arm7tdmiMemoryAccessWidth {
+    match execution_mode {
+        ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
+        ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
+    }
+}
+
+pub(super) const fn prefetch_capacity_instruction_fetch_count(execution_mode: ArmExecutionMode) -> u8 {
+    match execution_mode {
+        ArmExecutionMode::Arm => 4,
+        ArmExecutionMode::Thumb => 8,
+    }
+}
+
+pub(super) const fn game_pak_waitstate_slot_for_address(address: u32) -> Option<GbaGamePakWaitstateSlot> {
+    match region_index_for_address(address) {
+        0x8 | 0x9 => Some(GbaGamePakWaitstateSlot::WaitState0),
+        0xA | 0xB => Some(GbaGamePakWaitstateSlot::WaitState1),
+        0xC | 0xD => Some(GbaGamePakWaitstateSlot::WaitState2),
+        _ => None,
+    }
+}
+
+pub(super) const fn region_index_for_address(address: u32) -> u8 {
+    ((address >> 24) & 0xF) as u8
+}
+
+fn waitstate_cycle_count(
+    register_bank: &GbaIoRegisterBank,
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    access_kind: GbaMachineArm7tdmiAccessKind,
+) -> u32 {
+    let waitstate_control = register_bank.waitstate_control_register();
+    let sequential = access_kind == GbaMachineArm7tdmiAccessKind::Sequential;
+
+    match region_index_for_address(address) {
+        0x0 => 0,
+        0x2 => {
+            if access_width == Arm7tdmiMemoryAccessWidth::Word {
+                5
+            } else {
+                2
+            }
+        }
+        0x3 | 0x4 => 0,
+        0x5 | 0x6 => {
+            if access_width == Arm7tdmiMemoryAccessWidth::Word {
+                1
+            } else {
+                0
+            }
+        }
+        0x7 => 0,
+        0x8 | 0x9 => game_pak_waitstate_cycle_count(waitstate_control, GbaGamePakWaitstateSlot::WaitState0, access_width, sequential),
+        0xA | 0xB => game_pak_waitstate_cycle_count(waitstate_control, GbaGamePakWaitstateSlot::WaitState1, access_width, sequential),
+        0xC | 0xD => game_pak_waitstate_cycle_count(waitstate_control, GbaGamePakWaitstateSlot::WaitState2, access_width, sequential),
+        0xE | 0xF => {
+            if access_width == Arm7tdmiMemoryAccessWidth::Word {
+                u32::from(waitstate_control.sram_word_cycles())
+            } else {
+                u32::from(waitstate_control.sram_halfword_cycles())
+            }
+        }
+        _ => 0,
+    }
+}
+
+fn game_pak_waitstate_cycle_count(
+    waitstate_control: GbaWaitstateControl,
+    slot: GbaGamePakWaitstateSlot,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    sequential: bool,
+) -> u32 {
+    if access_width == Arm7tdmiMemoryAccessWidth::Word {
+        u32::from(waitstate_control.rom_word_cycles(slot, sequential))
+    } else {
+        u32::from(waitstate_control.rom_halfword_cycles(slot, sequential))
+    }
+}

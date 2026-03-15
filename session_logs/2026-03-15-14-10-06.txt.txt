@@ -1,0 +1,39 @@
+Session: 2026-03-15 14:10:06
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent requested session logs.
+- Determine the highest-leverage cleanup task from the recent GBA machine timing work without inventing new architecture outside the existing `emulation-gba-machine` seam.
+- Split the monolithic ARM7TDMI timing implementation into focused modules so the next timing refinement can land on clearer boundaries.
+
+Why this task was chosen:
+- The two most recent session logs both concentrated new behavior in `emulation-gba-machine` timing, and the next likely work remains on that seam.
+- `arm7tdmi_timing.rs` had grown into a mixed-responsibility file covering waitstate tables, Game Pak prefetch state, sequential-access tracking, and the instruction cycle counter.
+- The CODE CLEANUP RUNBOOK explicitly prioritizes splitting monolithic modules and improving folder responsibility boundaries. Cleaning this seam now reduces friction for the next timing pass without changing crate placement or layering.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit stayed scoped to `emulation-gba-machine` plus this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing.rs`.
+  - Converted the file into a small module facade that declares submodules and re-exports only the timing types used by the rest of `emulation-gba-machine`.
+- Added `.../src/gba_machine/arm7tdmi_timing/access_cycles.rs`.
+  - Moved region decode, waitstate lookup, instruction-fetch width selection, and prefetch-capacity helpers into one focused file.
+- Added `.../src/gba_machine/arm7tdmi_timing/game_pak_prefetch.rs`.
+  - Moved the persisted Game Pak prefetch state and its state-transition helpers into their own file.
+- Added `.../src/gba_machine/arm7tdmi_timing/recorded_access.rs`.
+  - Moved sequential-access tracking for data accesses into a dedicated helper type.
+- Added `.../src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Moved the per-instruction cycle counter, control-transfer refill accounting, and the existing timing unit tests into the new focused implementation file.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This was a structural cleanup only. No intended timing behavior changed.
+- No ADR was needed. The work stayed inside the existing GBA machine timing boundary and respected the dependency rules.
+
+Next likely task:
+- Continue the pending ARM7TDMI timing refinement on top of the new module split, especially the remaining instruction-internal stall details and fuller mGBA-style Game Pak prefetch interaction.

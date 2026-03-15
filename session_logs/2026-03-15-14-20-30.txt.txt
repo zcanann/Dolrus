@@ -1,0 +1,45 @@
+Session: 2026-03-15 14:20:30
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and recent timing work.
+- Add operand-sensitive ARM7TDMI multiply wait timing inside `emulation-gba-machine`, including conservative Game Pak prefetch overlap for multiply waits, so later timing-sensitive device validation does not rely on multiply instructions still executing at fetch-only cost.
+
+Why this task was chosen:
+- The two most recent session logs converged on remaining ARM7TDMI instruction-internal timing gaps after fetch, control-transfer refill, and conservative non-ROM prefetch credit work had landed.
+- Repo state already had uncommitted `arm7tdmi_timing` module-split cleanup from the immediately previous session, so the smallest coherent follow-on was to build on that seam instead of starting a different subsystem.
+- Multiply timing is a common missing primitive that affects both ARM and Thumb execution and is cheap to port without inventing new architecture outside `emulation/gba/emulation-gba-machine`.
+
+Repo-state decision:
+- The workspace was already dirty at the start of this session with the previous uncommitted timing-module split plus its session log.
+- I kept that in-progress timing cleanup as the baseline and layered this multiply-timing unit on top of it rather than reverting or redirecting work.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/multiply_wait_cycles.rs`.
+  - Implemented ARM short/long multiply and Thumb multiply wait-cycle calculation using mGBA-style operand-width rules.
+  - Included condition gating and destination-register suppression so the timing helper only reports waits for multiply instructions that should actually consume them.
+- Updated `.../src/gba_machine/arm7tdmi_timing.rs`.
+  - Declared and re-exported the new multiply wait-cycle helper module from the existing timing facade.
+- Updated `.../src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Added explicit support for recording prefetchable wait cycles as part of instruction timing.
+  - Reused the existing conservative Game Pak prefetch accounting for multiply wait overlap while keeping it scoped to ROM execution in the machine timing layer.
+- Updated `.../src/gba_machine/arm7tdmi_memory.rs`.
+  - Added a machine-memory-view entry point for recording prefetchable wait cycles through the current IO register bank.
+- Updated `.../src/gba_machine/arm7tdmi_execution.rs`.
+  - Measured multiply wait cycles before executing ARM and Thumb opcodes, then applied those waits to the in-flight machine timing counter after successful instruction fetch.
+- Updated `.../src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Added ARM and Thumb multiply timing tests that prove cycle counts scale with operand width.
+  - Added a ROM execution test showing multiply wait cycles can hide the next ARM fetch when `WAITCNT` prefetch is enabled.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session only covered multiply wait timing. Register-specified shift I-cycles and other instruction-internal timing details are still simplified.
+- The Game Pak prefetch model is still conservative. It now uses multiply waits, but it still does not model the fuller mGBA-style “current N becomes S” adjustment from `GBAMemoryStall(...)`.
+- No ADR was needed. The work stayed inside the existing GBA machine timing boundary and respected the dependency rules.
+
+Next likely task:
+- Continue ARM7TDMI timing refinement with the remaining instruction-internal cycle sources, especially register-shift I-cycles and the fuller current-fetch Game Pak prefetch adjustments, before leaning harder on CPU timing for broader GBA hardware validation.

@@ -145,6 +145,18 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         })
     }
 
+    pub(crate) fn record_prefetchable_wait_cycles(
+        &mut self,
+        cycle_count: u32,
+    ) -> Result<(), DolrusError> {
+        let Some(instruction_cycle_counter) = self.instruction_cycle_counter.as_mut() else {
+            return Ok(());
+        };
+
+        self.memory_map
+            .with_io_register_bank(|register_bank| instruction_cycle_counter.record_prefetchable_wait_cycles(register_bank, cycle_count))
+    }
+
     fn store_byte(
         &mut self,
         address: u32,
