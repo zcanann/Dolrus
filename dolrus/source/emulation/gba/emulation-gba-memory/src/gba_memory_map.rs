@@ -12,6 +12,7 @@ use crate::gba_dma_memory_view::GbaDmaMemoryView;
 use crate::gba_memory_device::GbaMemoryDevice;
 use crate::gba_memory_region::{GbaMemoryRegion, GbaMemoryWritePolicy};
 use crate::gba_video_ram::GbaVideoRam;
+use crate::gba_vram_access_policy;
 
 const GBA_BIOS_START_ADDRESS: u32 = 0x0000_0000;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
@@ -35,9 +36,6 @@ const GBA_PALETTE_RAM_BYTE_COUNT: usize = 0x0000_0400;
 
 const GBA_VRAM_START_ADDRESS: u32 = 0x0600_0000;
 const GBA_VRAM_END_ADDRESS: u32 = 0x06FF_FFFF;
-const GBA_VRAM_VISIBLE_BYTE_WRITE_LIMIT_TEXT_AND_AFFINE_MODES: u32 = 0x0001_0000;
-const GBA_VRAM_VISIBLE_BYTE_WRITE_LIMIT_BITMAP_MODES: u32 = 0x0001_4000;
-const GBA_VRAM_LOCAL_WINDOW_MASK: u32 = 0x0001_FFFF;
 
 const GBA_OAM_START_ADDRESS: u32 = 0x0700_0000;
 const GBA_OAM_END_ADDRESS: u32 = 0x07FF_FFFF;
@@ -156,6 +154,10 @@ impl GbaMemoryMap {
         &self,
         address: u32,
     ) -> Result<u8, DolrusError> {
+        if is_vram_address(address) && self.vram_reads_as_zero(address)? {
+            return Ok(0);
+        }
+
         self.mapped_bus.read_u8(address)
     }
 
@@ -216,7 +218,7 @@ impl GbaMemoryMap {
                 let io_register_bank = io_register_bank_device
                     .as_io_register_bank_mut()
                     .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))?;
-                let mut dma_memory_view = GbaDmaMemoryView::new(detached_bus);
+                let mut dma_memory_view = GbaDmaMemoryView::new(detached_bus, io_register_bank.display_control() & 0x0007);
 
                 callback(io_register_bank, &mut dma_memory_view)
             })
@@ -250,6 +252,10 @@ impl GbaMemoryMap {
         aligned_address: u32,
         value: u16,
     ) -> Result<(), DolrusError> {
+        if is_vram_address(aligned_address) && !self.vram_aligned_store_is_writable(aligned_address)? {
+            return Ok(());
+        }
+
         let [lower_byte, upper_byte] = value.to_le_bytes();
         self.mapped_bus.write_u8(aligned_address, lower_byte)?;
         self.mapped_bus
@@ -261,6 +267,10 @@ impl GbaMemoryMap {
         aligned_address: u32,
         value: u32,
     ) -> Result<(), DolrusError> {
+        if is_vram_address(aligned_address) && !self.vram_aligned_store_is_writable(aligned_address)? {
+            return Ok(());
+        }
+
         let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
         self.mapped_bus.write_u8(aligned_address, byte_0)?;
         self.mapped_bus
@@ -289,18 +299,25 @@ impl GbaMemoryMap {
         &self,
         address: u32,
     ) -> Result<bool, DolrusError> {
-        let local_window_address = address
-            .checked_sub(GBA_VRAM_START_ADDRESS)
-            .map(|local_address| local_address & GBA_VRAM_LOCAL_WINDOW_MASK)
-            .ok_or_else(|| DolrusError::new(format!("GBA VRAM address 0x{address:08X} is below the VRAM window start")))?;
-        let display_mode = self.with_io_register_bank(|register_bank| Ok(register_bank.display_control() & 0x0007))?;
-        let visible_byte_write_limit = if display_mode >= 3 {
-            GBA_VRAM_VISIBLE_BYTE_WRITE_LIMIT_BITMAP_MODES
-        } else {
-            GBA_VRAM_VISIBLE_BYTE_WRITE_LIMIT_TEXT_AND_AFFINE_MODES
-        };
+        gba_vram_access_policy::vram_byte_store_is_writable(address, self.current_display_mode()?)
+    }
 
-        Ok(local_window_address < visible_byte_write_limit)
+    fn vram_aligned_store_is_writable(
+        &self,
+        address: u32,
+    ) -> Result<bool, DolrusError> {
+        gba_vram_access_policy::vram_aligned_store_is_writable(address, self.current_display_mode()?)
+    }
+
+    fn vram_reads_as_zero(
+        &self,
+        address: u32,
+    ) -> Result<bool, DolrusError> {
+        gba_vram_access_policy::vram_reads_as_zero(address, self.current_display_mode()?)
+    }
+
+    fn current_display_mode(&self) -> Result<u16, DolrusError> {
+        self.with_io_register_bank(|register_bank| Ok(register_bank.display_control() & 0x0007))
     }
 
     fn write_repeated_byte_to_aligned_halfword(
@@ -661,6 +678,66 @@ mod tests {
     }
 
     #[test]
+    fn bitmap_modes_treat_the_first_half_of_the_upper_vram_mirror_as_inaccessible() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .store(
+                0x0400_0000 + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0083,
+            )
+            .unwrap();
+        memory_map
+            .store(0x0601_0000, Arm7tdmiMemoryAccessWidth::Halfword, 0x1234)
+            .unwrap();
+        memory_map
+            .store(0x0601_4000, Arm7tdmiMemoryAccessWidth::Word, 0x5566_7788)
+            .unwrap();
+        memory_map
+            .store(0x0601_8000, Arm7tdmiMemoryAccessWidth::Halfword, 0xBEEF)
+            .unwrap();
+        memory_map
+            .store(0x0601_8004, Arm7tdmiMemoryAccessWidth::Word, 0xCAFE_BABE)
+            .unwrap();
+        memory_map
+            .store(0x0601_C004, Arm7tdmiMemoryAccessWidth::Halfword, 0xA55A)
+            .unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0601_8000, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0000
+        );
+        assert_eq!(memory_map.read_u8(0x0601_8001).unwrap(), 0x00);
+        assert_eq!(
+            memory_map
+                .load(0x0601_8004, Arm7tdmiMemoryAccessWidth::Word)
+                .unwrap(),
+            0x0000_0000
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0601_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x1234
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0601_C000, Arm7tdmiMemoryAccessWidth::Word)
+                .unwrap(),
+            0x5566_7788
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0601_4004, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0xA55A
+        );
+    }
+
+    #[test]
     fn routes_oam_through_the_mirrored_window_and_ignores_byte_stores() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
 
@@ -822,6 +899,53 @@ mod tests {
                 .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_IE_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
                 .unwrap(),
             0x1234
+        );
+    }
+
+    #[test]
+    fn detached_dma_memory_view_matches_bitmap_mode_vram_upper_mirror_rules() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .store(
+                0x0400_0000 + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0083,
+            )
+            .unwrap();
+        memory_map
+            .store(0x0601_4000, Arm7tdmiMemoryAccessWidth::Word, 0x1122_3344)
+            .unwrap();
+
+        memory_map
+            .with_io_register_bank_and_non_io_memory_mut(|_register_bank, memory| {
+                assert_eq!(memory.load(0x0601_8000, Arm7tdmiMemoryAccessWidth::Halfword)?, 0x0000);
+                assert_eq!(memory.load(0x0601_C000, Arm7tdmiMemoryAccessWidth::Word)?, 0x1122_3344);
+
+                memory.store(0x0601_8000, Arm7tdmiMemoryAccessWidth::Halfword, 0xBEEF)?;
+                memory.store(0x0601_C004, Arm7tdmiMemoryAccessWidth::Halfword, 0xA55A)?;
+
+                Ok(())
+            })
+            .unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0601_8000, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0000
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0601_4000, Arm7tdmiMemoryAccessWidth::Word)
+                .unwrap(),
+            0x1122_3344
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0601_4004, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0xA55A
         );
     }
 

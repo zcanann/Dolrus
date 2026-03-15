@@ -1,0 +1,39 @@
+Session: 2026-03-14 18:39:23
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Finish the remaining GBA VRAM mirror behavior in `emulation-gba-memory` so bitmap-mode accesses match mGBA for both CPU-facing memory accesses and the detached DMA memory view.
+
+Why this task was chosen:
+- The prior session added palette RAM, VRAM, and OAM backing plus the main CPU byte-store quirks, but the upper VRAM mirror still behaved like a plain alias for all halfword/word accesses.
+- Local mGBA `memory.c` showed the next concrete gap: in display modes 3-5, VRAM reads from `0x0601_8000..0x0601_BFFF` return zero and aligned stores there are ignored, while `0x0601_C000..0x0601_FFFF` still mirrors into the final 16 KB of physical VRAM.
+- The detached DMA memory view also bypassed that policy entirely, which would have become a direct blocker for later HBlank/VBlank DMA-to-video behavior.
+- This stayed inside the current milestone and dependency guardrails: the work remained in `emulation/gba/emulation-gba-memory`, where address decode and deterministic memory access policy already belong.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_vram_access_policy.rs`.
+- Centralized the mode-dependent VRAM access rules there:
+  - CPU byte-store visibility still depends on `DISPCNT` mode.
+  - Bitmap modes now treat the first half of the upper mirrored VRAM window as inaccessible.
+- Updated `GbaMemoryMap` so:
+  - byte reads from invalid bitmap-mode mirror addresses return zero,
+  - aligned halfword/word stores into that invalid mirror range are ignored,
+  - the detached DMA memory view is constructed with the current display mode so it can apply the same policy.
+- Updated `GbaDmaMemoryView` so detached DMA loads and aligned stores now follow the same bitmap-mode upper-mirror rules instead of always using the raw mirrored bus alias.
+
+Tests added or updated:
+- Added `gba_memory_map::tests::bitmap_modes_treat_the_first_half_of_the_upper_vram_mirror_as_inaccessible`.
+- Added `gba_memory_map::tests::detached_dma_memory_view_matches_bitmap_mode_vram_upper_mirror_rules`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now matches the relevant mGBA bitmap-mode VRAM upper-mirror behavior instead of exposing the full upper mirror as always-readable and always-writable storage.
+- CPU and detached DMA memory paths now agree on that policy, which removes an early correctness trap for later PPU bitmap rendering work and DMA-to-video transfers.
+- I did not add an ADR. This was a local memory-behavior port inside the existing GBA memory boundary.
+
+Next likely task:
+- Move back up the bring-up stack into `emulation-gba-ppu`, likely by introducing a typed `DISPCNT`/display-control seam or the first renderer-facing display-register behavior that now has correct VRAM semantics behind it.

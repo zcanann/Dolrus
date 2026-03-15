@@ -3,5 +3,6 @@ mod gba_memory_device;
 mod gba_memory_map;
 mod gba_memory_region;
 mod gba_video_ram;
+mod gba_vram_access_policy;
 
 pub use gba_memory_map::GbaMemoryMap;

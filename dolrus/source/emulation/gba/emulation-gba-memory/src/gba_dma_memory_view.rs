@@ -2,16 +2,24 @@ use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::BusDevice;
 
+use crate::gba_vram_access_policy;
+
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
+const GBA_VRAM_START_ADDRESS: u32 = 0x0600_0000;
+const GBA_VRAM_END_ADDRESS: u32 = 0x06FF_FFFF;
 
 pub(crate) struct GbaDmaMemoryView<'memory> {
     detached_bus: &'memory mut dyn BusDevice,
+    display_mode: u16,
 }
 
 impl<'memory> GbaDmaMemoryView<'memory> {
-    pub(crate) fn new(detached_bus: &'memory mut dyn BusDevice) -> Self {
-        Self { detached_bus }
+    pub(crate) fn new(
+        detached_bus: &'memory mut dyn BusDevice,
+        display_mode: u16,
+    ) -> Self {
+        Self { detached_bus, display_mode }
     }
 
     fn read_u8(
@@ -20,6 +28,9 @@ impl<'memory> GbaDmaMemoryView<'memory> {
     ) -> Result<u8, DolrusError> {
         if is_io_address(address) {
             return Err(detached_io_access_error(address));
+        }
+        if is_vram_address(address) && gba_vram_access_policy::vram_reads_as_zero(address, self.display_mode)? {
+            return Ok(0);
         }
 
         self.detached_bus.read_u8(address)
@@ -64,6 +75,10 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         aligned_address: u32,
         value: u16,
     ) -> Result<(), DolrusError> {
+        if is_vram_address(aligned_address) && !gba_vram_access_policy::vram_aligned_store_is_writable(aligned_address, self.display_mode)? {
+            return Ok(());
+        }
+
         let [lower_byte, upper_byte] = value.to_le_bytes();
         self.write_u8(aligned_address, lower_byte)?;
         self.write_u8(offset_address(aligned_address, 1)?, upper_byte)
@@ -74,6 +89,10 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         aligned_address: u32,
         value: u32,
     ) -> Result<(), DolrusError> {
+        if is_vram_address(aligned_address) && !gba_vram_access_policy::vram_aligned_store_is_writable(aligned_address, self.display_mode)? {
+            return Ok(());
+        }
+
         let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
         self.write_u8(aligned_address, byte_0)?;
         self.write_u8(offset_address(aligned_address, 1)?, byte_1)?;
@@ -131,6 +150,10 @@ fn detached_io_access_error(address: u32) -> DolrusError {
 
 fn is_io_address(address: u32) -> bool {
     (GBA_IO_START_ADDRESS..=GBA_IO_END_ADDRESS).contains(&address)
+}
+
+fn is_vram_address(address: u32) -> bool {
+    (GBA_VRAM_START_ADDRESS..=GBA_VRAM_END_ADDRESS).contains(&address)
 }
 
 fn offset_address(
