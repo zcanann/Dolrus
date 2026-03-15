@@ -50,6 +50,16 @@ pub(super) fn instruction_fetch_access_cycle_count(
     )
 }
 
+pub(super) fn instruction_fetch_waitstate_cycle_count(
+    register_bank: &GbaIoRegisterBank,
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    access_kind: GbaMachineArm7tdmiAccessKind,
+) -> u32 {
+    instruction_fetch_access_cycle_count(register_bank, address, access_width, access_kind)
+        - base_access_cycle_count(GbaMachineArm7tdmiAccessSource::InstructionFetch)
+}
+
 pub(super) const fn instruction_fetch_access_width(execution_mode: ArmExecutionMode) -> Arm7tdmiMemoryAccessWidth {
     match execution_mode {
         ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
@@ -57,11 +67,15 @@ pub(super) const fn instruction_fetch_access_width(execution_mode: ArmExecutionM
     }
 }
 
-pub(super) const fn prefetch_capacity_instruction_fetch_count(execution_mode: ArmExecutionMode) -> u8 {
+pub(super) const fn instruction_fetch_halfword_count(execution_mode: ArmExecutionMode) -> u8 {
     match execution_mode {
-        ArmExecutionMode::Arm => 4,
-        ArmExecutionMode::Thumb => 8,
+        ArmExecutionMode::Arm => 2,
+        ArmExecutionMode::Thumb => 1,
     }
+}
+
+pub(super) const fn game_pak_prefetch_capacity_halfword_count() -> u8 {
+    8
 }
 
 pub(super) const fn game_pak_waitstate_slot_for_address(address: u32) -> Option<GbaGamePakWaitstateSlot> {

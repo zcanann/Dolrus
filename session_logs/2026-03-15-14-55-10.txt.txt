@@ -1,0 +1,44 @@
+Session: 2026-03-15 14:55:10
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and the recent ARM7TDMI timing work.
+- Port halfword-granular Game Pak prefetch carry state inside `emulation-gba-machine` so short overlaps can bank partial future ARM fetch credit instead of only whole-instruction credit.
+
+Why this task was chosen:
+- The two most recent session logs converged on the same remaining conservative timing gap after current-fetch `N -> S` conversion landed: Game Pak prefetch carry state was still tracked per instruction, not per halfword like mGBA's `lastPrefetchedPc`.
+- Repo state was clean at the start of this session, and the existing timing seam inside `emulation-gba-machine` already owned Game Pak prefetch accounting, so this was the next smallest refinement that tightened CPU cadence without crossing crate boundaries.
+- This directly improves timing behavior that later machine-step, timer, DMA, and reference-comparison work will depend on while staying inside the machine-local timing boundary allowed by the architecture docs.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the work scoped to `emulation-gba-machine` timing helpers and execution tests. No crate moves or ADRs were needed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/access_cycles.rs`.
+  - Added instruction-fetch waitstate helpers and explicit halfword-count helpers for fetch sizing and the 8-halfword Game Pak prefetch capacity.
+- Updated `.../src/gba_machine/arm7tdmi_timing/game_pak_prefetch.rs`.
+  - Replaced the old whole-instruction carry model with a lighter state that tracks the next sequential instruction address plus a prefetched halfword count.
+  - Added halfword consumption logic so sequential ARM fetches can consume one or two carried halfwords depending on what overlap produced.
+- Updated `.../src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Switched fetch consumption from all-or-nothing whole-instruction credit to waitstate credit computed from the number of carried halfwords actually available.
+  - Replaced overlap banking from `overlap / full-fetch-cycles` with an mGBA-style halfword stall model: the first prefetched halfword costs `S + 1`, later halfwords cost `S`, and the total buffer remains capped at 8 halfwords.
+  - Added helper logic so a single carried ARM halfword partially reduces the next sequential ARM fetch instead of only helping when two halfwords are available.
+  - Updated unit coverage to assert six carried Thumb halfwords after a non-ROM stall and one carried ARM halfword after a one-cycle internal wait.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Tightened the ARM non-ROM prefetch expectations so one EWRAM load now hides two following ARM fetches under the halfword-granular carry model.
+  - Added an execution test proving a one-cycle ARM register-shift wait now partially hides the following ARM fetch.
+  - Tightened the multiply-prefetch expectation so a ROM multiply wait can fully hide one future ARM fetch and partially hide the next.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This is still a machine-level timing abstraction, not a literal rolling opcode prefetch buffer. The machine now carries halfword-granular fetch credit, but it still does not store prefetched opcode contents or emulate the full ARM pipeline structure.
+- Control transfers still flush the carried prefetch state conservatively, which is correct for the current abstraction but may still differ from a fuller reference model in edge cases.
+- No ADR was needed. The work stayed inside `emulation-gba-machine` and respected `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue ARM7TDMI timing refinement by checking for the next missing instruction-internal or control-flow cycle seam that still affects ROM execution cadence, most likely another mGBA-referenced pipeline/prefetch edge rather than a new cross-crate architecture change.

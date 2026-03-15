@@ -209,12 +209,12 @@ fn thumb_control_transfer_refills_pipeline_with_the_target_execution_width() {
 }
 
 #[test]
-fn game_pak_prefetch_reduces_the_following_arm_fetch_after_a_non_rom_load() {
+fn game_pak_prefetch_can_cover_multiple_future_arm_fetches_after_a_non_rom_load() {
     let baseline_cycle_counts = execute_three_arm_prefetch_test_steps(build_arm_game_pak_prefetch_test_machine(0x0414));
     let prefetched_cycle_counts = execute_three_arm_prefetch_test_steps(build_arm_game_pak_prefetch_test_machine(0x4414));
 
     assert_eq!(baseline_cycle_counts, [13, 4, 4]);
-    assert_eq!(prefetched_cycle_counts, [11, 1, 4]);
+    assert_eq!(prefetched_cycle_counts, [11, 1, 1]);
 }
 
 #[test]
@@ -389,12 +389,21 @@ fn game_pak_prefetch_converts_the_current_arm_fetch_after_a_short_register_shift
 }
 
 #[test]
-fn game_pak_prefetch_can_hide_the_next_arm_fetch_after_a_rom_multiply_wait() {
+fn game_pak_prefetch_partially_hides_the_following_arm_fetch_after_a_short_register_shift_wait() {
+    let baseline_cycle_counts = execute_two_arm_prefetch_test_steps(build_arm_game_pak_register_shift_prefetch_test_machine(0x0414));
+    let prefetched_cycle_counts = execute_two_arm_prefetch_test_steps(build_arm_game_pak_register_shift_prefetch_test_machine(0x4414));
+
+    assert_eq!(baseline_cycle_counts, [7, 4]);
+    assert_eq!(prefetched_cycle_counts, [5, 2]);
+}
+
+#[test]
+fn game_pak_prefetch_can_partially_hide_the_second_future_arm_fetch_after_a_rom_multiply_wait() {
     let baseline_cycle_counts = execute_three_arm_prefetch_test_steps(build_arm_game_pak_multiply_prefetch_test_machine(0x0414));
     let prefetched_cycle_counts = execute_three_arm_prefetch_test_steps(build_arm_game_pak_multiply_prefetch_test_machine(0x4414));
 
     assert_eq!(baseline_cycle_counts, [10, 4, 4]);
-    assert_eq!(prefetched_cycle_counts, [8, 1, 4]);
+    assert_eq!(prefetched_cycle_counts, [8, 1, 2]);
 }
 
 fn write_halfword(
@@ -533,6 +542,7 @@ fn build_arm_game_pak_register_shift_prefetch_test_machine(waitcnt: u16) -> GbaM
     let instruction_address = 0x0800_0000;
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
     rom_bytes[0x0000..0x0004].copy_from_slice(&0xE1A0_1210u32.to_le_bytes());
+    rom_bytes[0x0004..0x0008].copy_from_slice(&0xE3A0_1001u32.to_le_bytes());
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine
         .memory_map
@@ -550,6 +560,19 @@ fn build_arm_game_pak_register_shift_prefetch_test_machine(waitcnt: u16) -> GbaM
         .unwrap();
 
     machine
+}
+
+fn execute_two_arm_prefetch_test_steps(mut machine: GbaMachine) -> [u32; 2] {
+    [
+        machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap()
+            .cycle_count(),
+        machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap()
+            .cycle_count(),
+    ]
 }
 
 fn execute_three_arm_prefetch_test_steps(mut machine: GbaMachine) -> [u32; 3] {
