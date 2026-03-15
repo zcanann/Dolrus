@@ -1,7 +1,7 @@
 use emulation_gba_io::{GbaBackgroundId, GbaBlendAlphaCoefficients};
 use emulation_gba_memory::GbaMemoryMap;
 
-use crate::{GbaPpuColor, GbaPpuController};
+use crate::{GbaPpuColor, GbaPpuController, GbaPpuObjectMode};
 
 #[test]
 fn resolves_mode_0_scanline_pixels_by_priority_across_text_layers_then_backdrop() {
@@ -165,4 +165,144 @@ fn alpha_blends_frontmost_mode_0_text_pixels_with_backdrop_when_lower_text_targe
         blended_pixel.color(),
         GbaPpuColor::new(0x4210).alpha_blend(GbaPpuColor::new(0x001F), GbaBlendAlphaCoefficients::new(0x0808))
     );
+}
+
+#[test]
+fn mode_0_object_pixels_take_priority_over_equal_priority_backgrounds() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x1100)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0400)?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(1, 0x001F).unwrap();
+    memory_map.write_palette_entry(257, 0x7C00).unwrap();
+    memory_map.write_video_ram_halfword(0x2000, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0001).unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0001_0000, 0x0001)
+        .unwrap();
+    write_object_attributes(&mut memory_map, 0, 0x0000, 0x0000, 0x0000);
+
+    let scanline_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+    let object_pixel = scanline_output.pixel(0).unwrap();
+
+    assert_eq!(object_pixel.color(), GbaPpuColor::new(0x7C00));
+    assert_eq!(object_pixel.frontmost_background(), None);
+    assert_eq!(object_pixel.frontmost_object().unwrap().object_index(), 0);
+    assert_eq!(object_pixel.frontmost_object().unwrap().mode(), GbaPpuObjectMode::Normal);
+    assert!(!object_pixel.alpha_blended_with_backdrop());
+    assert!(!object_pixel.uses_backdrop_only());
+}
+
+#[test]
+fn alpha_blends_frontmost_mode_0_object_pixels_with_lower_visible_text_targets() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x1100)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0401)?;
+            ppu_controller.write_blend_control(register_bank, 0x0150)?;
+            ppu_controller.write_blend_alpha_coefficients(register_bank, 0x0808)?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(1, 0x03E0).unwrap();
+    memory_map.write_palette_entry(257, 0x001F).unwrap();
+    memory_map.write_video_ram_halfword(0x2000, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0001).unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0001_0000, 0x0001)
+        .unwrap();
+    write_object_attributes(&mut memory_map, 0, 0x0000, 0x0000, 0x0000);
+
+    let scanline_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+    let blended_pixel = scanline_output.pixel(0).unwrap();
+
+    assert_eq!(blended_pixel.frontmost_background(), None);
+    assert_eq!(blended_pixel.frontmost_object().unwrap().object_index(), 0);
+    assert_eq!(
+        blended_pixel
+            .alpha_target_2_background()
+            .unwrap()
+            .background_id(),
+        GbaBackgroundId::Background0
+    );
+    assert!(!blended_pixel.alpha_blended_with_backdrop());
+    assert_eq!(
+        blended_pixel.color(),
+        GbaPpuColor::new(0x03E0).alpha_blend(GbaPpuColor::new(0x001F), GbaBlendAlphaCoefficients::new(0x0808))
+    );
+}
+
+#[test]
+fn semi_transparent_mode_0_object_pixels_alpha_blend_with_backdrop_when_lower_text_targets_are_transparent() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x1100)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0401)?;
+            ppu_controller.write_blend_control(register_bank, 0x2040)?;
+            ppu_controller.write_blend_alpha_coefficients(register_bank, 0x0808)?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(0, 0x4210).unwrap();
+    memory_map.write_palette_entry(257, 0x001F).unwrap();
+    memory_map.write_video_ram_halfword(0x2000, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0000).unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0001_0000, 0x0001)
+        .unwrap();
+    write_object_attributes(&mut memory_map, 0, 0x0400, 0x0000, 0x0000);
+
+    let scanline_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+    let blended_pixel = scanline_output.pixel(0).unwrap();
+
+    assert_eq!(blended_pixel.frontmost_background(), None);
+    assert_eq!(blended_pixel.frontmost_object().unwrap().object_index(), 0);
+    assert_eq!(blended_pixel.frontmost_object().unwrap().mode(), GbaPpuObjectMode::SemiTransparent);
+    assert_eq!(blended_pixel.alpha_target_2_background(), None);
+    assert!(blended_pixel.alpha_blended_with_backdrop());
+    assert_eq!(
+        blended_pixel.color(),
+        GbaPpuColor::new(0x4210).alpha_blend(GbaPpuColor::new(0x001F), GbaBlendAlphaCoefficients::new(0x0808))
+    );
+}
+
+fn write_object_attributes(
+    memory_map: &mut GbaMemoryMap,
+    object_index: u8,
+    attribute_0: u16,
+    attribute_1: u16,
+    attribute_2: u16,
+) {
+    let object_byte_offset = u32::from(object_index) * 8;
+
+    memory_map
+        .write_object_attribute_halfword(object_byte_offset, attribute_0)
+        .unwrap();
+    memory_map
+        .write_object_attribute_halfword(object_byte_offset + 2, attribute_1)
+        .unwrap();
+    memory_map
+        .write_object_attribute_halfword(object_byte_offset + 4, attribute_2)
+        .unwrap();
 }

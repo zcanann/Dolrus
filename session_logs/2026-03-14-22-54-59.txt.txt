@@ -1,0 +1,39 @@
+Session: 2026-03-14 22:54:59
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Thread the existing non-affine GBA object pixel seam into the mode-0 final scanline output path so mode-0 composition can report frontmost OBJ pixels and blend them against lower visible background or backdrop targets.
+
+Why this task was chosen:
+- The two most recent sessions had finished background-only final scanline seams and then added the first frontmost object-pixel resolver.
+- `emulation-gba-ppu` already carried object visibility and object target-1/target-2 eligibility through the scanline planning chain, but no final output API consumed that data yet.
+- Integrating object composition into the simplest existing final-output path was the next smallest enabling task for future object-aware rendering, and it fit entirely inside `emulation-gba-ppu` without inventing new architecture beyond the documented layering rules.
+
+Repo-state decision:
+- The workspace was clean at the start of the run, so I continued directly in `dolrus/source/emulation/gba/emulation-gba-ppu`.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs`.
+  - Extended `GbaPpuMode0ScanlineOutputPixel` so callers can distinguish frontmost OBJ pixels from frontmost background pixels while preserving backdrop and alpha-target reporting.
+  - Reused the existing per-pixel mode-0 background candidate chain and merged in `resolve_object_pixel_from_visibility(...)` results using mGBA ordering semantics: lower priority number wins and OBJ beats BG on equal priority.
+  - Added mode-0 OBJ alpha handling against lower visible target-2 text backgrounds or backdrop, including the semi-transparent OBJ special case.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output_tests.rs`.
+  - Added tests for OBJ-over-BG ordering, normal OBJ alpha blending against text backgrounds, and semi-transparent OBJ fallback blending against backdrop.
+
+Tests added or updated:
+- Added `gba_ppu_mode_0_scanline_output_tests::mode_0_object_pixels_take_priority_over_equal_priority_backgrounds`.
+- Added `gba_ppu_mode_0_scanline_output_tests::alpha_blends_frontmost_mode_0_object_pixels_with_lower_visible_text_targets`.
+- Added `gba_ppu_mode_0_scanline_output_tests::semi_transparent_mode_0_object_pixels_alpha_blend_with_backdrop_when_lower_text_targets_are_transparent`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Mode-0 final scanline output can now report a frontmost visible OBJ pixel instead of only text background or backdrop results.
+- Mode-0 alpha composition now handles the frontmost-OBJ case using the existing resolved text/background candidate chain for the lower visible target.
+- The crate now has a concrete object-aware final-output pattern that can be reused for mode 1, mode 2, and bitmap scanline output work.
+
+Next likely task:
+- Apply the same object-aware final-composition pattern to `resolve_mode_1_scanline_output(...)`, then carry it into the affine and bitmap scanline output paths so the existing OBJ seam feeds every renderer-facing final scanline API.
