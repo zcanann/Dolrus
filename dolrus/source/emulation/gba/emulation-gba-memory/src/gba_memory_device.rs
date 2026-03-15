@@ -5,6 +5,7 @@ use emulation_gba_firmware::GbaFirmware;
 use emulation_gba_io::GbaIoRegisterBank;
 
 use crate::gba_memory_region::GbaMemoryRegion;
+use crate::gba_video_ram::GbaVideoRam;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum GbaMemoryDevice {
@@ -12,12 +13,13 @@ pub enum GbaMemoryDevice {
     IoRegisterBank(GbaIoRegisterBank),
     Cartridge(GbaCartridge),
     MemoryRegion(GbaMemoryRegion),
+    VideoRam(GbaVideoRam),
 }
 
 impl GbaMemoryDevice {
     pub(crate) fn as_cartridge_mut(&mut self) -> Option<&mut GbaCartridge> {
         match self {
-            Self::Firmware(_) | Self::IoRegisterBank(_) => None,
+            Self::Firmware(_) | Self::IoRegisterBank(_) | Self::VideoRam(_) => None,
             Self::Cartridge(cartridge) => Some(cartridge),
             Self::MemoryRegion(_) => None,
         }
@@ -26,20 +28,20 @@ impl GbaMemoryDevice {
     pub(crate) fn as_firmware_mut(&mut self) -> Option<&mut GbaFirmware> {
         match self {
             Self::Firmware(firmware) => Some(firmware),
-            Self::IoRegisterBank(_) | Self::Cartridge(_) | Self::MemoryRegion(_) => None,
+            Self::IoRegisterBank(_) | Self::Cartridge(_) | Self::MemoryRegion(_) | Self::VideoRam(_) => None,
         }
     }
 
     pub(crate) fn as_io_register_bank(&self) -> Option<&GbaIoRegisterBank> {
         match self {
-            Self::Firmware(_) | Self::Cartridge(_) | Self::MemoryRegion(_) => None,
+            Self::Firmware(_) | Self::Cartridge(_) | Self::MemoryRegion(_) | Self::VideoRam(_) => None,
             Self::IoRegisterBank(io_register_bank) => Some(io_register_bank),
         }
     }
 
     pub(crate) fn as_io_register_bank_mut(&mut self) -> Option<&mut GbaIoRegisterBank> {
         match self {
-            Self::Firmware(_) | Self::Cartridge(_) | Self::MemoryRegion(_) => None,
+            Self::Firmware(_) | Self::Cartridge(_) | Self::MemoryRegion(_) | Self::VideoRam(_) => None,
             Self::IoRegisterBank(io_register_bank) => Some(io_register_bank),
         }
     }
@@ -55,6 +57,7 @@ impl BusDevice for GbaMemoryDevice {
             Self::Cartridge(cartridge) => cartridge.read_u8(address),
             Self::IoRegisterBank(io_register_bank) => io_register_bank.read_u8(address),
             Self::MemoryRegion(memory_region) => memory_region.read_u8(address),
+            Self::VideoRam(video_ram) => video_ram.read_u8(address),
         }
     }
 
@@ -68,6 +71,7 @@ impl BusDevice for GbaMemoryDevice {
             Self::Cartridge(cartridge) => cartridge.write_u8(address, value),
             Self::IoRegisterBank(io_register_bank) => io_register_bank.write_u8(address, value),
             Self::MemoryRegion(memory_region) => memory_region.write_u8(address, value),
+            Self::VideoRam(video_ram) => video_ram.write_u8(address, value),
         }
     }
 }

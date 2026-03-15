@@ -1,0 +1,46 @@
+Session: 2026-03-14 18:30:33
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the two recent session logs, and current repo state.
+- Add the missing GBA palette RAM, VRAM, and OAM memory windows so later PPU, DMA-to-video, and renderer work have real storage to target inside `emulation-gba-memory`.
+
+Why this task was chosen:
+- The recent sessions established controller-owned MMIO seams for timers, DMA, audio, serial, keypad, and `DISPSTAT`, but the current GBA memory map still exposed only BIOS, WRAM, IO, and cartridge windows.
+- That left a foundational gap directly under the current GBA bring-up order: `emulation-gba-memory` still had no palette RAM, VRAM, or OAM backing, which blocked future PPU and DMA behavior from targeting the correct regions.
+- Local mGBA source confirmed the next behavior slice worth porting here: palette RAM and VRAM CPU byte stores duplicate across the aligned halfword, OAM byte stores are ignored, VRAM mirrors its upper 32 KB window into the last 32 KB of the 96 KB backing store, and VRAM byte-store visibility depends on `DISPCNT` mode.
+- This stayed inside the current milestone and dependency guardrails: deterministic storage and address decode behavior remained in `emulation/gba/emulation-gba-memory`, without pushing video-memory policy into machine, runtime, or app layers.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_video_ram.rs`.
+- Added a dedicated `GbaVideoRam` bus device that models the 96 KB VRAM backing store with the GBA upper-32-KB mirror behavior over the full VRAM region.
+- Extended `GbaMemoryDevice` with a `VideoRam` variant so the mapped bus can route VRAM accesses through the new device.
+- Extended `GbaMemoryMap::new()` to register:
+  - palette RAM across `0x0500_0000..=0x05FF_FFFF` with 1 KB mirroring,
+  - VRAM across `0x0600_0000..=0x06FF_FFFF`,
+  - OAM across `0x0700_0000..=0x07FF_FFFF` with 1 KB mirroring.
+- Updated `GbaMemoryMap::write_u8()` so CPU byte stores now follow mGBA-compatible video-memory rules:
+  - palette RAM byte stores repeat into both bytes of the aligned halfword,
+  - VRAM byte stores repeat into both bytes of the aligned halfword when the current `DISPCNT` mode allows that address,
+  - OAM byte stores are ignored.
+- Kept halfword and word stores on the raw mapped-bus byte path so normal 16-bit and 32-bit accesses to palette RAM, VRAM, and OAM are not distorted by the new byte-store quirks.
+
+Tests added or updated:
+- Added `gba_video_ram::tests::mirrors_the_upper_32kb_window_into_the_last_32kb_of_vram`.
+- Added `gba_video_ram::tests::wraps_full_region_aliases_by_the_low_17_address_bits`.
+- Added `gba_memory_map::tests::routes_palette_ram_through_the_mirrored_window_and_repeats_byte_stores_across_halfwords`.
+- Added `gba_memory_map::tests::routes_vram_through_the_mirrored_window_and_applies_mode_sensitive_byte_store_rules`.
+- Added `gba_memory_map::tests::routes_oam_through_the_mirrored_window_and_ignores_byte_stores`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- Dolrus now exposes the core GBA video-memory regions through `emulation-gba-memory`, instead of leaving palette RAM, VRAM, and OAM entirely unmapped.
+- CPU byte stores into those regions now match the key mGBA-backed hardware quirks already relevant to future PPU and DMA work, rather than behaving like generic byte-addressable RAM.
+- This gives future PPU register work, scanline/render paths, and DMA-to-video transfers real storage to operate on without inventing new architecture outside the existing memory layer.
+- I did not add an ADR. This was a local behavior port inside the existing GBA memory boundary.
+
+Next likely task:
+- Start threading these new palette RAM, VRAM, and OAM windows into the next smallest PPU-enabling behavior slice, likely a typed display-control/register seam or the first renderer-facing memory usage that now has correct storage behind it.
