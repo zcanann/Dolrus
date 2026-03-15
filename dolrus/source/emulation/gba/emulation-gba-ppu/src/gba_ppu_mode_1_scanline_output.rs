@@ -1,10 +1,11 @@
 use common_errors::DolrusError;
-use emulation_gba_io::{GbaAffineBackgroundId, GbaBackgroundId, GbaBlendEffect};
+use emulation_gba_io::{GbaAffineBackgroundId, GbaBackgroundId};
 use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
-    GbaPpuAffineBackgroundPixel, GbaPpuColor, GbaPpuObjectMode, GbaPpuObjectPixel, GbaPpuScanlineBackdropPlan, GbaPpuScanlineCompositingCandidate,
-    GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel,
+    GbaPpuAffineBackgroundPixel, GbaPpuColor, GbaPpuObjectPixel, GbaPpuScanlineBackdropPlan, GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan,
+    GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel, alpha_effect_is_active, object_pixel_can_alpha_blend,
+    object_pixel_is_frontmost_over_candidate,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -311,9 +312,14 @@ fn resolve_mode_1_scanline_output_pixel(
     let frontmost_object = scanline_preparation.resolve_object_pixel_from_visibility(memory_map, layer_plan.visibility(), pixel)?;
 
     if let Some(frontmost_object) =
-        frontmost_object.filter(|frontmost_object| object_pixel_is_frontmost_over_mode_1_candidate(*frontmost_object, frontmost_candidate))
+        frontmost_object.filter(|frontmost_object| object_pixel_is_frontmost_over_candidate(*frontmost_object, frontmost_candidate.compositing_candidate))
     {
-        if !object_pixel_can_alpha_blend(scanline_preparation, compositing_segment, frontmost_object) {
+        if !object_pixel_can_alpha_blend(
+            scanline_preparation.blend_control().effect(),
+            scanline_preparation.blend_alpha_coefficients(),
+            compositing_segment,
+            frontmost_object,
+        ) {
             return Ok(GbaPpuMode1ScanlineOutputPixel::from_frontmost_object(
                 frontmost_object,
                 backdrop_color,
@@ -437,37 +443,4 @@ const fn affine_background_id(background_id: GbaBackgroundId) -> Option<GbaAffin
         GbaBackgroundId::Background3 => Some(GbaAffineBackgroundId::Background3),
         GbaBackgroundId::Background0 | GbaBackgroundId::Background1 => None,
     }
-}
-
-const fn alpha_effect_is_active(
-    blend_effect: GbaBlendEffect,
-    blend_alpha_coefficients: emulation_gba_io::GbaBlendAlphaCoefficients,
-) -> bool {
-    matches!(blend_effect, GbaBlendEffect::Alpha)
-        && !(blend_alpha_coefficients.target_1_coefficient() == 0x10 && blend_alpha_coefficients.target_2_coefficient() == 0)
-}
-
-const fn object_pixel_is_frontmost_over_mode_1_candidate(
-    object_pixel: GbaPpuObjectPixel,
-    frontmost_candidate: GbaPpuResolvedMode1OutputCandidate,
-) -> bool {
-    match frontmost_candidate.compositing_candidate {
-        GbaPpuScanlineCompositingCandidate::Background(background_layer) => {
-            if object_pixel.priority() != background_layer.priority() {
-                object_pixel.priority() < background_layer.priority()
-            } else {
-                true
-            }
-        }
-        GbaPpuScanlineCompositingCandidate::Backdrop(_) => true,
-    }
-}
-
-const fn object_pixel_can_alpha_blend(
-    scanline_preparation: GbaPpuScanlinePreparation,
-    compositing_segment: crate::GbaPpuScanlineCompositingSegment,
-    object_pixel: GbaPpuObjectPixel,
-) -> bool {
-    alpha_effect_is_active(scanline_preparation.blend_control().effect(), scanline_preparation.blend_alpha_coefficients())
-        && (compositing_segment.object_target_1_color_effect_enabled() || matches!(object_pixel.mode(), GbaPpuObjectMode::SemiTransparent))
 }

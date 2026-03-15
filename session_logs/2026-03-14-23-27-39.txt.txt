@@ -1,0 +1,41 @@
+Session: 2026-03-14 23:27:39
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete cleanup task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Reduce duplication in the recently touched GBA PPU scanline-output modules by extracting shared OBJ compositing helpers into a single internal module.
+
+Why this task was chosen:
+- The two most recent session logs both extended object-aware scanline output inside `emulation-gba-ppu`, and repo state showed the next highest-leverage cleanup seam was repeated compositing logic across the four scanline-output modules that were just touched.
+- The repeated `alpha_effect_is_active(...)`, OBJ-frontmost ordering, and OBJ alpha-eligibility helpers were identical in mode 0, mode 1, affine, and bitmap output files, which made the recent PPU area harder to maintain and increased the risk of future behavior drift.
+- This stays inside the existing `emulation-gba-ppu` crate, respects the dependency guardrails, and improves an internal seam without inventing new architecture or moving work across layers.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- No prior dirty changes needed to be preserved or reconciled.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_object_compositing.rs`.
+  - Centralized the shared scanline-output helper logic for alpha-effect activation, OBJ-vs-layer frontmost ordering, and OBJ alpha-blend eligibility.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+  - Registered the new helper module and re-exported its internal helper functions with `pub(crate)` visibility so sibling modules can use one shared implementation.
+- Updated the four recently touched scanline-output modules:
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_1_scanline_output.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_affine_scanline_output.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_bitmap_scanline_output.rs`
+  - Removed their duplicated local helper implementations and switched them to the shared internal module while keeping their public scanline-output APIs unchanged.
+
+Tests added or updated:
+- No tests were added. Existing `emulation-gba-ppu` scanline-output tests already covered the affected behavior paths, so this cleanup relied on the existing coverage to verify the refactor stayed behavior-neutral.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- `cargo test --workspace` still emits the pre-existing `emulation-gba-ppu` warnings about unused internal helpers, including the unused `GbaPpuScanlineWindowLayout` crate re-export in `lib.rs` and several unused scanline-plan accessors. I did not expand this cleanup unit into a broader warning-removal pass.
+- No ADR was needed. The cleanup stays within one crate and does not change architecture or public crate placement.
+
+Next likely task:
+- Continue the CODE CLEANUP RUNBOOK in `emulation-gba-ppu` by narrowing unused crate-internal re-exports and removing or relocating unused scanline-plan accessors so the crate surface better matches the behavior actually consumed by machine/render integration work.
