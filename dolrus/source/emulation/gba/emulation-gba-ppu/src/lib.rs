@@ -15,6 +15,7 @@ mod gba_ppu_scanline_preparation;
 mod gba_ppu_scanline_visibility;
 mod gba_ppu_scanline_window_layout;
 mod gba_ppu_step_outcome;
+mod gba_ppu_text_background_pixel;
 
 #[cfg(test)]
 mod gba_ppu_affine_background_pixel_tests;
@@ -42,6 +43,8 @@ mod gba_ppu_scanline_preparation_tests;
 mod gba_ppu_scanline_visibility_tests;
 #[cfg(test)]
 mod gba_ppu_scanline_window_layout_tests;
+#[cfg(test)]
+mod gba_ppu_text_background_pixel_tests;
 
 pub use gba_ppu_affine_background_pixel::GbaPpuAffineBackgroundPixel;
 pub use gba_ppu_affine_scanline_output::{GbaPpuAffineScanlineOutput, GbaPpuAffineScanlineOutputBackgroundPixel, GbaPpuAffineScanlineOutputPixel};
@@ -60,3 +63,4 @@ pub use gba_ppu_scanline_preparation::{GbaPpuPreparedAffineBackground, GbaPpuPre
 pub use gba_ppu_scanline_visibility::{GbaPpuScanlineVisibility, GbaPpuScanlineVisibilitySegment};
 pub use gba_ppu_scanline_window_layout::{GbaPpuScanlineWindowLayout, GbaPpuScanlineWindowSegment};
 pub use gba_ppu_step_outcome::GbaPpuStepOutcome;
+pub use gba_ppu_text_background_pixel::GbaPpuTextBackgroundPixel;

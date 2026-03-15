@@ -1,0 +1,46 @@
+Session: 2026-03-14 22:08:54
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add the missing text-background pixel-resolution seam in `emulation-gba-ppu` so mixed mode-1 scanline output can build on explicit text fetch behavior instead of inventing it inline.
+
+Why this task was chosen:
+- The two most recent sessions had already added affine background pixel fetching and a mode-2 affine scanline output seam, and the latest log explicitly called out text backgrounds as the next missing pixel-resolution step.
+- The current PPU architecture already has scanline preparation, window visibility, layer planning, compositing ordering, and color-effect metadata, but it still had no renderer-facing text tile fetch seam for mode 0 or the text layers in mode 1.
+- Adding a text pixel resolver is the smallest coherent unit that unblocks future mixed text+affine scanline output work without bypassing the existing planning chain or forcing a larger compositor into the same session.
+
+Repo-state decision:
+- The workspace was clean at the start of the run, so I continued directly in the active `emulation-gba-ppu` area without needing to preserve unrelated in-flight edits.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_text_background_pixel.rs`.
+- Added `GbaPpuTextBackgroundPixel` plus `GbaPpuScanlinePreparation::resolve_text_background_pixel(...)`, which:
+  - resolves per-pixel text background output for mode 0 and the text layers in mode 1,
+  - reuses the existing scanline layer plan so window visibility and display-mode filtering stay centralized,
+  - applies text-background scroll offsets and mosaic anchoring from the current scanline state,
+  - maps text background `screen_size` values onto the correct 32x32 screenblock layout,
+  - decodes text map entry tile index, horizontal flip, vertical flip, and 4bpp palette bank bits,
+  - reads both 4bpp and 8bpp tile data from character VRAM and treats palette index 0 as transparent,
+  - applies brighten/darken variant colors when the active layer segment marks the text background as target 1.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/scanline_queries.rs` to expose `GbaPpuController::resolve_text_background_pixel(...)`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs` to declare/export the new text background seam and its tests.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_text_background_pixel_tests.rs`.
+
+Tests added or updated:
+- Added `gba_ppu_text_background_pixel_tests::resolves_mode_0_text_pixels_from_large_screenblocks_with_flips_and_palette_banks`.
+- Added `gba_ppu_text_background_pixel_tests::mode_1_text_pixels_use_256_color_tiles_and_variant_palette_but_ignore_affine_layers`.
+- Added `gba_ppu_text_background_pixel_tests::text_background_pixels_use_mosaic_anchors_and_current_scanline_state`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-ppu` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` can now answer “what color does this text background layer produce at this screen pixel right now?” for mode 0 and the text layers in mode 1 while staying inside the existing scanline planning and color-effect structure.
+- The renderer-facing PPU surface now has explicit pixel fetch seams for bitmap backgrounds, affine backgrounds, and text backgrounds instead of leaving text tiles as the remaining blind spot.
+- Future mixed mode-1 scanline output work can compose BG0/BG1 text pixels with BG2 affine pixels through the existing compositing chain instead of embedding text tile decode logic directly into a new output path.
+
+Next likely task:
+- Build the next mixed mode-1 scanline output seam on top of the explicit text and affine pixel resolvers so the crate can resolve final per-pixel output for text+affine background combinations without bypassing the current layer/compositing/backdrop planning chain.

@@ -1,0 +1,252 @@
+use common_errors::DolrusError;
+use emulation_gba_io::{GbaBackgroundControl, GbaBackgroundId, GbaBlendEffect};
+use emulation_gba_memory::GbaMemoryMap;
+
+use crate::{GbaPpuBackgroundRenderKind, GbaPpuColor, GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation};
+
+const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: u16 = 240;
+const GBA_PPU_TEXT_TILE_PIXEL_DIMENSION: u16 = 8;
+const GBA_PPU_TEXT_SCREENBLOCK_TILE_DIMENSION: u16 = 32;
+const GBA_PPU_TEXT_SCREENBLOCK_BYTE_COUNT: u32 = 0x0800;
+const GBA_PPU_TEXT_MAP_ENTRY_TILE_INDEX_MASK: u16 = 0x03FF;
+const GBA_PPU_TEXT_MAP_ENTRY_HORIZONTAL_FLIP_MASK: u16 = 0x0400;
+const GBA_PPU_TEXT_MAP_ENTRY_VERTICAL_FLIP_MASK: u16 = 0x0800;
+const GBA_PPU_TEXT_MAP_ENTRY_PALETTE_BANK_MASK: u16 = 0xF000;
+const GBA_PPU_TEXT_TILE_16_COLOR_BYTE_COUNT: u32 = 32;
+const GBA_PPU_TEXT_TILE_256_COLOR_BYTE_COUNT: u32 = 64;
+const GBA_PPU_TEXT_TILE_16_COLOR_ROW_BYTE_COUNT: u32 = 4;
+const GBA_PPU_TEXT_TILE_256_COLOR_ROW_BYTE_COUNT: u32 = 8;
+const GBA_PPU_BACKGROUND_CHARACTER_VRAM_LIMIT: u32 = 0x0001_0000;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaPpuTextBackgroundPixel {
+    source_x: u16,
+    source_y: u16,
+    color: GbaPpuColor,
+    uses_variant_color: bool,
+}
+
+impl GbaPpuTextBackgroundPixel {
+    pub const fn source_x(self) -> u16 {
+        self.source_x
+    }
+
+    pub const fn source_y(self) -> u16 {
+        self.source_y
+    }
+
+    pub const fn color(self) -> GbaPpuColor {
+        self.color
+    }
+
+    pub const fn uses_variant_color(self) -> bool {
+        self.uses_variant_color
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaPpuTextBackgroundMapEntry {
+    tile_index: u16,
+    horizontal_flip: bool,
+    vertical_flip: bool,
+    palette_bank: u8,
+}
+
+impl GbaPpuTextBackgroundMapEntry {
+    const fn new(raw_value: u16) -> Self {
+        Self {
+            tile_index: raw_value & GBA_PPU_TEXT_MAP_ENTRY_TILE_INDEX_MASK,
+            horizontal_flip: (raw_value & GBA_PPU_TEXT_MAP_ENTRY_HORIZONTAL_FLIP_MASK) != 0,
+            vertical_flip: (raw_value & GBA_PPU_TEXT_MAP_ENTRY_VERTICAL_FLIP_MASK) != 0,
+            palette_bank: ((raw_value & GBA_PPU_TEXT_MAP_ENTRY_PALETTE_BANK_MASK) >> 12) as u8,
+        }
+    }
+}
+
+impl GbaPpuScanlinePreparation {
+    pub fn resolve_text_background_pixel(
+        self,
+        memory_map: &GbaMemoryMap,
+        background_id: GbaBackgroundId,
+        pixel: u16,
+    ) -> Result<Option<GbaPpuTextBackgroundPixel>, DolrusError> {
+        let layer_plan = self.resolve_layer_plan();
+        self.resolve_text_background_pixel_from_layer_plan(memory_map, layer_plan, background_id, pixel)
+    }
+
+    pub(crate) fn resolve_text_background_pixel_from_layer_plan(
+        self,
+        memory_map: &GbaMemoryMap,
+        layer_plan: GbaPpuScanlineLayerPlan,
+        background_id: GbaBackgroundId,
+        pixel: u16,
+    ) -> Result<Option<GbaPpuTextBackgroundPixel>, DolrusError> {
+        if pixel >= GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+            return Ok(None);
+        }
+
+        let Some(layer_segment) = layer_plan.segment_containing_pixel(pixel) else {
+            return Ok(None);
+        };
+        let Some(background_layer) = layer_segment.background_layer(background_id) else {
+            return Ok(None);
+        };
+        if background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
+            return Ok(None);
+        }
+
+        let (source_x, source_y) = text_source_pixel_coordinates(
+            self,
+            background_layer.control(),
+            background_layer.horizontal_offset(),
+            background_layer.vertical_offset(),
+            pixel,
+        );
+        let Some(base_color) = text_source_color(memory_map, background_layer.control(), source_x, source_y)? else {
+            return Ok(None);
+        };
+        let uses_variant_color =
+            background_layer.uses_variant_palette() && matches!(self.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
+        let color = if !uses_variant_color {
+            base_color
+        } else {
+            match self.blend_control().effect() {
+                GbaBlendEffect::Brighten => base_color.brighten(self.brightness_coefficient()),
+                GbaBlendEffect::Darken => base_color.darken(self.brightness_coefficient()),
+                GbaBlendEffect::None | GbaBlendEffect::Alpha => base_color,
+            }
+        };
+
+        Ok(Some(GbaPpuTextBackgroundPixel {
+            source_x,
+            source_y,
+            color,
+            uses_variant_color,
+        }))
+    }
+}
+
+fn text_source_pixel_coordinates(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    background_control: GbaBackgroundControl,
+    horizontal_offset: emulation_gba_io::GbaBackgroundOffset,
+    vertical_offset: emulation_gba_io::GbaBackgroundOffset,
+    pixel: u16,
+) -> (u16, u16) {
+    let horizontal_anchor_pixel = if background_control.mosaic_enabled() {
+        let background_horizontal_span = u16::from(
+            scanline_preparation
+                .mosaic_control()
+                .background_horizontal_span(),
+        );
+        pixel - (pixel % background_horizontal_span)
+    } else {
+        pixel
+    };
+    let vertical_anchor_scanline = if background_control.mosaic_enabled() {
+        let background_vertical_span = u16::from(scanline_preparation.mosaic_control().background_vertical_span());
+        scanline_preparation.scanline() - (scanline_preparation.scanline() % background_vertical_span)
+    } else {
+        scanline_preparation.scanline()
+    };
+    let (background_width, background_height) = text_background_dimensions(background_control);
+
+    (
+        (horizontal_anchor_pixel + horizontal_offset.pixel_offset()) % background_width,
+        (vertical_anchor_scanline + vertical_offset.pixel_offset()) % background_height,
+    )
+}
+
+fn text_source_color(
+    memory_map: &GbaMemoryMap,
+    background_control: GbaBackgroundControl,
+    source_x: u16,
+    source_y: u16,
+) -> Result<Option<GbaPpuColor>, DolrusError> {
+    let map_entry = read_text_map_entry(memory_map, background_control, source_x, source_y)?;
+    let mut local_x = source_x % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
+    let mut local_y = source_y % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
+    if map_entry.horizontal_flip {
+        local_x = (GBA_PPU_TEXT_TILE_PIXEL_DIMENSION - 1) - local_x;
+    }
+    if map_entry.vertical_flip {
+        local_y = (GBA_PPU_TEXT_TILE_PIXEL_DIMENSION - 1) - local_y;
+    }
+
+    let palette_entry_index = read_text_tile_palette_entry_index(memory_map, background_control, map_entry, local_x, local_y)?;
+    if palette_entry_index == 0 {
+        return Ok(None);
+    }
+
+    let palette_entry_index = if background_control.uses_256_color_tiles() {
+        usize::from(palette_entry_index)
+    } else {
+        usize::from(map_entry.palette_bank) * 16 + usize::from(palette_entry_index)
+    };
+
+    Ok(Some(GbaPpuColor::new(memory_map.read_palette_entry(palette_entry_index)?)))
+}
+
+fn read_text_map_entry(
+    memory_map: &GbaMemoryMap,
+    background_control: GbaBackgroundControl,
+    source_x: u16,
+    source_y: u16,
+) -> Result<GbaPpuTextBackgroundMapEntry, DolrusError> {
+    let tile_x = source_x / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
+    let tile_y = source_y / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
+    let screenblock_width = if (background_control.screen_size() & 1) != 0 { 2u32 } else { 1u32 };
+    let screenblock_index =
+        u32::from(tile_x / GBA_PPU_TEXT_SCREENBLOCK_TILE_DIMENSION) + (u32::from(tile_y / GBA_PPU_TEXT_SCREENBLOCK_TILE_DIMENSION) * screenblock_width);
+    let local_tile_x = tile_x % GBA_PPU_TEXT_SCREENBLOCK_TILE_DIMENSION;
+    let local_tile_y = tile_y % GBA_PPU_TEXT_SCREENBLOCK_TILE_DIMENSION;
+    let map_entry_index = u32::from(local_tile_x) + (u32::from(local_tile_y) * u32::from(GBA_PPU_TEXT_SCREENBLOCK_TILE_DIMENSION));
+    let map_entry_byte_offset =
+        background_control.screen_base_byte_offset() + (screenblock_index * GBA_PPU_TEXT_SCREENBLOCK_BYTE_COUNT) + (map_entry_index * 2);
+
+    Ok(GbaPpuTextBackgroundMapEntry::new(memory_map.read_video_ram_halfword(map_entry_byte_offset)?))
+}
+
+fn read_text_tile_palette_entry_index(
+    memory_map: &GbaMemoryMap,
+    background_control: GbaBackgroundControl,
+    map_entry: GbaPpuTextBackgroundMapEntry,
+    local_x: u16,
+    local_y: u16,
+) -> Result<u8, DolrusError> {
+    let tile_row_byte_offset = if background_control.uses_256_color_tiles() {
+        background_control.character_base_byte_offset()
+            + (u32::from(map_entry.tile_index) * GBA_PPU_TEXT_TILE_256_COLOR_BYTE_COUNT)
+            + (u32::from(local_y) * GBA_PPU_TEXT_TILE_256_COLOR_ROW_BYTE_COUNT)
+    } else {
+        background_control.character_base_byte_offset()
+            + (u32::from(map_entry.tile_index) * GBA_PPU_TEXT_TILE_16_COLOR_BYTE_COUNT)
+            + (u32::from(local_y) * GBA_PPU_TEXT_TILE_16_COLOR_ROW_BYTE_COUNT)
+    };
+    if tile_row_byte_offset >= GBA_PPU_BACKGROUND_CHARACTER_VRAM_LIMIT {
+        return Ok(0);
+    }
+
+    if background_control.uses_256_color_tiles() {
+        return memory_map.read_video_ram_byte(tile_row_byte_offset + u32::from(local_x));
+    }
+
+    let tile_row_halfword_offset = tile_row_byte_offset + (u32::from(local_x / 2) * 2);
+    let tile_row_halfword = memory_map.read_video_ram_halfword(tile_row_halfword_offset & !1)?;
+    let tile_byte = if (local_x & 0x2) == 0 {
+        (tile_row_halfword & 0x00FF) as u8
+    } else {
+        (tile_row_halfword >> 8) as u8
+    };
+
+    Ok(if (local_x & 1) == 0 { tile_byte & 0x0F } else { tile_byte >> 4 })
+}
+
+const fn text_background_dimensions(background_control: GbaBackgroundControl) -> (u16, u16) {
+    match background_control.screen_size() {
+        0 => (256, 256),
+        1 => (512, 256),
+        2 => (256, 512),
+        _ => (512, 512),
+    }
+}

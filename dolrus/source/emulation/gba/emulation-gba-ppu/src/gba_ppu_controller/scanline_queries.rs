@@ -6,7 +6,7 @@ use super::GbaPpuController;
 use crate::{
     GbaPpuAffineBackgroundPixel, GbaPpuAffineScanlineOutput, GbaPpuBitmapBackgroundPixel, GbaPpuBitmapScanlineOutput, GbaPpuScanlineBackdropPlan,
     GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility,
-    GbaPpuScanlineWindowLayout,
+    GbaPpuScanlineWindowLayout, GbaPpuTextBackgroundPixel,
 };
 
 impl GbaPpuController {
@@ -88,6 +88,18 @@ impl GbaPpuController {
         memory_map.with_io_register_bank(|register_bank| {
             self.prepare_scanline(register_bank)?
                 .resolve_affine_background_pixel(memory_map, background_id, pixel)
+        })
+    }
+
+    pub fn resolve_text_background_pixel(
+        &self,
+        memory_map: &GbaMemoryMap,
+        background_id: emulation_gba_io::GbaBackgroundId,
+        pixel: u16,
+    ) -> Result<Option<GbaPpuTextBackgroundPixel>, DolrusError> {
+        memory_map.with_io_register_bank(|register_bank| {
+            self.prepare_scanline(register_bank)?
+                .resolve_text_background_pixel(memory_map, background_id, pixel)
         })
     }
 
