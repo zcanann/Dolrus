@@ -50,6 +50,7 @@ impl GbaMachine {
         self.arm7tdmi_register_file = build_boot_register_file(GBA_BIOS_ENTRY_ADDRESS)?;
         self.arm7tdmi_cycle_overrun = 0;
         self.arm7tdmi_execution_enabled = true;
+        self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
         Ok(())
     }
@@ -105,6 +106,7 @@ impl GbaMachine {
         self.arm7tdmi_register_file = build_boot_register_file(entry_address)?;
         self.arm7tdmi_cycle_overrun = 0;
         self.arm7tdmi_execution_enabled = true;
+        self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
         self.ppu_controller.initialize_skip_bios_timing_state();
         self.memory_map.with_io_register_bank_mut(|register_bank| {
@@ -118,6 +120,7 @@ impl GbaMachine {
         self.audio_dma_bindings = [None; 2];
         self.arm7tdmi_cycle_overrun = 0;
         self.arm7tdmi_execution_enabled = false;
+        self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
         self.arm7tdmi_register_file = ArmRegisterFile::default();
         self.dma_controller = emulation_gba_dma::GbaDmaController::new();

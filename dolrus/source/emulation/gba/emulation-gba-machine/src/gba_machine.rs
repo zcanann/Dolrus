@@ -30,6 +30,7 @@ use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
+use self::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use crate::{GbaMachineCompletedFrame, GbaMachineVisibleFrame};
 
 #[derive(Debug)]
@@ -38,6 +39,7 @@ pub struct GbaMachine {
     audio_dma_bindings: [Option<GbaDmaChannelId>; 2],
     arm7tdmi_cycle_overrun: u32,
     arm7tdmi_execution_enabled: bool,
+    arm7tdmi_game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     arm7tdmi_next_instruction_fetch_is_sequential: bool,
     arm7tdmi_register_file: ArmRegisterFile,
     dma_controller: GbaDmaController,
@@ -59,6 +61,7 @@ impl GbaMachine {
             audio_dma_bindings: [None, None],
             arm7tdmi_cycle_overrun: 0,
             arm7tdmi_execution_enabled: false,
+            arm7tdmi_game_pak_prefetch_state: None,
             arm7tdmi_next_instruction_fetch_is_sequential: false,
             arm7tdmi_register_file: ArmRegisterFile::default(),
             dma_controller: GbaDmaController::new(),

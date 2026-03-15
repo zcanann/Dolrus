@@ -208,6 +208,24 @@ fn thumb_control_transfer_refills_pipeline_with_the_target_execution_width() {
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 1);
 }
 
+#[test]
+fn game_pak_prefetch_reduces_the_following_arm_fetch_after_a_non_rom_load() {
+    let baseline_cycle_counts = execute_three_arm_prefetch_test_steps(build_arm_game_pak_prefetch_test_machine(0x0414));
+    let prefetched_cycle_counts = execute_three_arm_prefetch_test_steps(build_arm_game_pak_prefetch_test_machine(0x4414));
+
+    assert_eq!(baseline_cycle_counts, [13, 4, 4]);
+    assert_eq!(prefetched_cycle_counts, [13, 1, 4]);
+}
+
+#[test]
+fn game_pak_prefetch_can_cover_multiple_future_thumb_fetches_after_a_non_rom_load() {
+    let baseline_cycle_counts = execute_four_thumb_prefetch_test_steps(build_thumb_game_pak_prefetch_test_machine(0x0414));
+    let prefetched_cycle_counts = execute_four_thumb_prefetch_test_steps(build_thumb_game_pak_prefetch_test_machine(0x4414));
+
+    assert_eq!(baseline_cycle_counts, [11, 2, 2, 2]);
+    assert_eq!(prefetched_cycle_counts, [11, 1, 1, 1]);
+}
+
 fn write_halfword(
     machine: &mut GbaMachine,
     address: u32,
@@ -253,4 +271,100 @@ fn compute_header_complement_check(rom_bytes: &[u8]) -> u8 {
         .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
 
     0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
+}
+
+fn build_arm_game_pak_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0800_0000;
+    let data_address = 0x0200_0300;
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xE590_1000u32.to_le_bytes());
+    rom_bytes[0x0004..0x0008].copy_from_slice(&0xE3A0_2002u32.to_le_bytes());
+    rom_bytes[0x0008..0x000C].copy_from_slice(&0xE3A0_3003u32.to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_word(&mut machine, data_address, 0x1234_5678);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), waitcnt)?;
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, data_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
+fn build_thumb_game_pak_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0800_0000;
+    let data_address = 0x0200_0300;
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0002].copy_from_slice(&0x6801u16.to_le_bytes());
+    rom_bytes[0x0002..0x0004].copy_from_slice(&0x2202u16.to_le_bytes());
+    rom_bytes[0x0004..0x0006].copy_from_slice(&0x2303u16.to_le_bytes());
+    rom_bytes[0x0006..0x0008].copy_from_slice(&0x2404u16.to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_word(&mut machine, data_address, 0xCAFE_BABE);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), waitcnt)?;
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, data_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    machine
+}
+
+fn execute_three_arm_prefetch_test_steps(mut machine: GbaMachine) -> [u32; 3] {
+    [
+        machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap()
+            .cycle_count(),
+        machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap()
+            .cycle_count(),
+        machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap()
+            .cycle_count(),
+    ]
+}
+
+fn execute_four_thumb_prefetch_test_steps(mut machine: GbaMachine) -> [u32; 4] {
+    [
+        machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap()
+            .cycle_count(),
+        machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap()
+            .cycle_count(),
+        machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap()
+            .cycle_count(),
+        machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap()
+            .cycle_count(),
+    ]
 }

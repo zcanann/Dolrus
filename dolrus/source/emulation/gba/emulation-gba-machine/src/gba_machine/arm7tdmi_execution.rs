@@ -24,10 +24,11 @@ impl GbaMachine {
         } else {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
-        let instruction_step = self.with_arm7tdmi_execution_context(|register_file, memory| {
+        let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
+        let (instruction_step, game_pak_prefetch_state) = self.with_arm7tdmi_execution_context(|register_file, memory| {
             let execution_mode = register_file.program_status_register().execution_mode();
             let instruction_address = instruction_address_for_execution(register_file, execution_mode)?;
-            memory.begin_instruction_cycle_counting(fetch_kind);
+            memory.begin_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state);
 
             let (opcode_bits, execution_outcome): (u32, GbaMachineArm7tdmiInstructionExecutionOutcome) = match execution_mode {
                 ArmExecutionMode::Arm => {
@@ -53,16 +54,20 @@ impl GbaMachine {
                 let target_instruction_address = instruction_address_for_execution(register_file, target_execution_mode)?;
                 memory.record_control_transfer_pipeline_refill(target_instruction_address, target_execution_mode)?;
             }
-            let cycle_count = memory.finish_instruction_cycle_counting()?;
+            let timing_outcome = memory.finish_instruction_cycle_counting()?;
 
-            Ok(GbaMachineArm7tdmiInstructionStep::new(
-                cycle_count,
-                execution_mode,
-                instruction_address,
-                opcode_bits,
-                execution_outcome,
+            Ok((
+                GbaMachineArm7tdmiInstructionStep::new(
+                    timing_outcome.total_cycle_count(),
+                    execution_mode,
+                    instruction_address,
+                    opcode_bits,
+                    execution_outcome,
+                ),
+                timing_outcome.game_pak_prefetch_state(),
             ))
         })?;
+        self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
 
         Ok(instruction_step)

@@ -19,7 +19,10 @@ use mmio_ownership::{
 
 use super::{
     GbaMachine,
-    arm7tdmi_timing::{GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter},
+    arm7tdmi_timing::{
+        GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionCycleCounter,
+        GbaMachineArm7tdmiInstructionTimingOutcome,
+    },
     dma_audio_binding::refresh_audio_dma_binding_for_channel,
 };
 
@@ -109,14 +112,22 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
     pub(crate) fn begin_instruction_cycle_counting(
         &mut self,
         fetch_kind: GbaMachineArm7tdmiFetchKind,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     ) {
-        self.instruction_cycle_counter = Some(GbaMachineArm7tdmiInstructionCycleCounter::new(fetch_kind));
+        self.instruction_cycle_counter = Some(GbaMachineArm7tdmiInstructionCycleCounter::new(
+            fetch_kind,
+            instruction_address,
+            execution_mode,
+            game_pak_prefetch_state,
+        ));
     }
 
-    pub(crate) fn finish_instruction_cycle_counting(&mut self) -> Result<u32, DolrusError> {
+    pub(crate) fn finish_instruction_cycle_counting(&mut self) -> Result<GbaMachineArm7tdmiInstructionTimingOutcome, DolrusError> {
         self.instruction_cycle_counter
             .take()
-            .map(GbaMachineArm7tdmiInstructionCycleCounter::total_cycle_count)
+            .map(GbaMachineArm7tdmiInstructionCycleCounter::finish)
             .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle counting was not initialized"))
     }
 

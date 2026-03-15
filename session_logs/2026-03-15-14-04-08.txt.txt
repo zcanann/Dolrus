@@ -1,0 +1,50 @@
+Session: 2026-03-15 14:04:08
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and recent ARM7TDMI timing work.
+- Add a bounded Game Pak prefetch timing model so `WAITCNT` prefetch can reduce later sequential ROM fetch costs after non-ROM stalls without inventing new architecture outside `emulation-gba-machine`.
+
+Why this task was chosen:
+- The two most recent session logs explicitly converged on the next timing gap: Game Pak prefetch was still entirely absent after cycle budgeting and control-transfer refill work landed.
+- That gap sits on the same machine timing seam that later timer, DMA, serial, and loader validation will depend on, so closing it now avoids validating future hardware blocks against a knowingly inflated ROM fetch cadence.
+- The work fit the dependency rules cleanly inside `emulation/gba/emulation-gba-machine`. It did not require moving behavior into runtime/app layers or inventing a new cross-crate timing abstraction.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit stayed scoped to `emulation-gba-machine` plus this session log.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing.rs`.
+  - Added a small persisted Game Pak prefetch state and threaded it through per-instruction timing outcomes.
+  - Implemented a conservative prefetch-credit model for ROM execution when `WAITCNT` prefetch is enabled.
+  - Non-ROM data-access stalls can now accumulate future sequential fetch coverage for the active ROM stream.
+  - Consuming prefetched fetches now drops later ROM instruction fetches to their base execution cost while control transfers flush the accumulated prefetch state.
+  - Added a timing unit test proving a Thumb ROM instruction plus an EWRAM load converts enough stall time into three future prefetched fetches.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs` and `.../boot.rs`.
+  - Added machine-owned storage for the persisted Game Pak prefetch state.
+  - Reset that state on fresh machine creation and all boot/reset entry paths.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Expanded the instruction timing lifecycle so execution passes the current instruction address/mode plus any saved prefetch state into the cycle counter.
+  - Returning from instruction timing now surfaces both total cycles and the next persisted prefetch state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+  - Wired the machine-owned prefetch state into instruction execution.
+  - Persisted the updated prefetch state after each completed instruction.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Added an ARM ROM test showing an EWRAM load can hide exactly one later ARM ROM fetch when `WAITCNT` prefetch is enabled.
+  - Added a Thumb ROM test showing the same model can cover multiple later Thumb ROM fetches from one longer non-ROM stall.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This is still a conservative machine-level approximation, not a full mGBA halfword-accurate prefetch buffer and not a full ARM pipeline model.
+- The new model only converts non-ROM stall time into future ROM fetch coverage. It does not yet model the more subtle “current N becomes S” style adjustments from mGBA’s `GBAMemoryStall(...)`.
+- Multiply timing, register-shift penalties, and other instruction-internal cycle details are still simplified outside the already-landed control-transfer refill work.
+- No ADR was needed. The change stayed inside the existing GBA machine timing boundary.
+
+Next likely task:
+- Refine the remaining ARM7TDMI timing approximation around instruction-internal stalls and the fuller mGBA-style Game Pak prefetch interaction so ROM execution timing can move closer to reference behavior before leaning on it for broader hardware validation.
