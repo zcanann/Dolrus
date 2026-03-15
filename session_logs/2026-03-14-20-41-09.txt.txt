@@ -1,0 +1,41 @@
+Session: 2026-03-14 20:41:09
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add the next GBA PPU scanline consumer after the compositing plan by precomputing color-effect policy and alpha fallback chains for each segment.
+
+Why this task was chosen:
+- The previous two sessions had already established a narrow scanline pipeline in `emulation-gba-ppu`: preparation, window layout, visibility, layer planning, and ordered compositing candidates.
+- Repo state still lacked the next renderer-facing seam needed before real pixel fetch/compositing work: stable alpha-blend fallback selection for each ordered candidate plus the object fallback path, without forcing later passes to re-scan windowed candidate stacks or re-interpret BLDCNT/BLDALPHA rules.
+- Local mGBA reference flow in `mgba/src/gba/renderers/video-software.c` resolves per-window backdrop state and target-1/target-2 behavior before or during final scanline blending, so a typed color-effect plan was the next smallest coherent step that advanced real rendering behavior without inventing a VRAM-heavy fetch path too early.
+- This stayed inside `emulation-gba-ppu`, reused the existing compositing seam, and respected the dependency rules by keeping deterministic hardware policy in the emulation layer.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_color_effect_plan.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_color_effect_plan_tests.rs`.
+- Extended `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller.rs` with `prepare_scanline_color_effect_plan(...)`.
+- Re-exported the new color-effect plan types from `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+- Adjusted `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_compositing_plan.rs` so the empty compositing segment helper is crate-visible for the new scanline consumer.
+- The new scanline color-effect seam now:
+  - consumes `GbaPpuScanlineCompositingPlan` instead of rereading MMIO state,
+  - exposes the scanline’s `BLDCNT` effect mode together with typed `BLDALPHA` and `BLDY` coefficients,
+  - precomputes the next target-2 fallback behind every target-1-capable background/backdrop candidate in each ordered segment,
+  - precomputes the first target-2 fallback an object pixel would blend against in each segment,
+  - treats alpha pass-through coefficients (`EVA = 0x10`, `EVB = 0`) as no target-2 work, matching the mGBA reference behavior.
+
+Tests added or updated:
+- Added `gba_ppu_scanline_color_effect_plan_tests::builds_alpha_target_2_fallback_chain_for_segment_candidates_and_object_pixels`.
+- Added `gba_ppu_scanline_color_effect_plan_tests::treats_pass_through_alpha_coefficients_as_no_target_2_work`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now exposes a first typed color-effect consumer on top of the ordered compositing stack rather than stopping at candidate ordering alone.
+- Future PPU work can start from precomputed alpha fallback chains and typed blend coefficients when adding a first pixel-fetch or backdrop/palette color resolution pass.
+- I did not add an ADR. This was an implementation seam inside the existing PPU crate boundary.
+
+Next likely task:
+- Continue the PPU bring-up by consuming `GbaPpuScanlineColorEffectPlan` in a first pixel-producing seam, most likely backdrop/palette color resolution or a background pixel-fetch pass that uses the new alpha fallback chain instead of re-deriving blend policy from raw register state.

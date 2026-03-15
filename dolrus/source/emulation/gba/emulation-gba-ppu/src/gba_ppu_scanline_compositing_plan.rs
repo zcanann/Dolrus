@@ -64,7 +64,7 @@ pub struct GbaPpuScanlineCompositingSegment {
 }
 
 impl GbaPpuScanlineCompositingSegment {
-    const fn empty() -> Self {
+    pub(crate) const fn empty() -> Self {
         Self {
             start_pixel: 0,
             end_pixel: 0,
