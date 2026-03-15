@@ -1,0 +1,41 @@
+Session: 2026-03-14 20:05:52
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add a first GBA PPU scanline window-layout seam that consumes the existing scanline preparation snapshot and resolves ordered WIN0/WIN1/default regions for a scanline.
+
+Why this task was chosen:
+- The previous session had already introduced `GbaPpuScanlinePreparation`, but `emulation-gba-ppu` still had no consumer seam that turned that state into something a future scanline or renderer pass could use directly.
+- Local mGBA reference code in `mgba/src/gba/renderers/video-software.c` builds per-scanline window regions by starting from the outside-window control and then applying WIN1 followed by WIN0, so porting that region-resolution behavior was the next smallest concrete step toward real scanline work.
+- This stayed inside `emulation-gba-ppu`, consumed existing `emulation-gba-io` types, and respected the dependency rules by keeping deterministic PPU behavior in the emulation layer.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_window_layout.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_window_layout_tests.rs`.
+- Extended `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller.rs` with `prepare_scanline_window_layout(...)`.
+- Re-exported the new window-layout types from `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+- The new scanline window-layout seam now:
+  - consumes `GbaPpuScanlinePreparation` instead of rereading MMIO registers independently,
+  - resolves ordered horizontal scanline segments using WIN0 over WIN1 over outside-window precedence,
+  - preserves mGBA-style wrapping window behavior by splitting wrapped ranges across the left and right scanline edges,
+  - falls back to a full-visibility segment when windowing is disabled,
+  - keeps outside-window control active across a whole scanline when enabled windows are configured but vertically inactive.
+
+Tests added or updated:
+- Added `gba_ppu_scanline_window_layout_tests::resolves_scanline_window_segments_with_win0_priority_over_win1`.
+- Added `gba_ppu_scanline_window_layout_tests::resolves_wrapping_window_ranges_into_edge_segments`.
+- Added `gba_ppu_scanline_window_layout_tests::uses_outside_window_control_across_the_scanline_when_enabled_windows_are_inactive`.
+- Added `gba_ppu_scanline_window_layout_tests::falls_back_to_full_visibility_segment_when_windowing_is_disabled`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now has a concrete scanline consumer seam that future rendering work can iterate as ordered window regions instead of re-decoding WIN0/WIN1/WINOUT state per pixel.
+- The new layout surface is small, deterministic, and local to the PPU crate, so it gives the next renderer or visibility pass a stable input without forcing broader architecture changes.
+- I did not add an ADR. This was an implementation seam inside an existing crate boundary.
+
+Next likely task:
+- Continue the PPU bring-up by building the next consumer of `GbaPpuScanlineWindowLayout`, most likely a first background/object visibility eligibility pass that applies window controls and color-effect eligibility per segment before any pixel fetch or compositing work lands.
