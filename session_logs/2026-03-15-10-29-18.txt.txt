@@ -1,0 +1,62 @@
+Session: 2026-03-15 10:29:18
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current milestone path, the architecture docs, and the recent logs.
+- Extend the owner-facing `app-headless` linked-session CLI so it can optionally dump the detailed completed-frame publication and JoyBus host activity that the internal run report already captures.
+
+Why this task was chosen:
+- The two most recent execution logs already moved the active blocker into `app-headless`: the linked-session run loop and batch mode existed, but the owner-facing binary still collapsed the richer run report into one summary line.
+- That made repeated GBA bring-up and future reference-comparison work awkward, because frame-publication details and serviced Game Boy Player JoyBus activity still required editing Rust source or adding ad-hoc probes.
+- Exposing the existing report stays inside the documented `app/*` layer, reuses the established linked-session driver seam, and avoids inventing new runtime or emulation architecture.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit only changed `app-headless` source files and added one new `app-headless` formatter module plus this session log.
+
+What was changed:
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Added the owner-facing `--detailed-report` flag for both `gba-linked-run` and `gba-linked-step-batch`.
+  - Kept summary output as the default behavior and documented the new flag in `--help`.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Moved owner-facing output formatting out of `main.rs`.
+  - Added summary formatting that now also reports blocked JoyBus host waits.
+  - Added detailed report lines for completed-frame publications and serviced JoyBus host commands.
+  - Added a lightweight stable per-frame digest so repeated blank-frame or future rendered-frame runs can be diffed without dumping every pixel.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Replaced the summary-only runner return type with `HeadlessGbaLinkedSessionRunOutcome`, which preserves the underlying run report and derives summary fields from it.
+  - Kept the existing run modes unchanged while surfacing the detailed publication and JoyBus command lists to the formatter.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Exposed the run report fields and serviced JoyBus command accessors needed by the new owner-facing formatter without changing driver behavior.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Kept `main.rs` focused on startup and command routing.
+  - Routed linked-session output through the new formatter module instead of formatting the summary inline.
+
+Tests added or updated:
+- Updated parser tests to cover `--detailed-report` on both linked-session commands.
+- Updated runner tests to use the richer run-outcome type and assert blocked JoyBus wait counts.
+- Added formatter tests covering:
+  - summary-only output staying single-line,
+  - detailed output with no frame or JoyBus detail entries,
+  - detailed output for the default completed-frame publication path, including the stable digest line,
+  - compact JoyBus command and response formatting helpers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run -q -p app-headless -- --help` from `C:\Projects\Dolrus\dolrus`: passed.
+  - Help now documents `--detailed-report` for both linked-session commands.
+- `cargo run -q -p app-headless -- --detailed-report` from `C:\Projects\Dolrus\dolrus`: passed.
+  - Output:
+    `Dolrus headless linked-session run completed. GBA consoles: 1. Published frames: 1. Serviced JoyBus commands: 0. Blocked JoyBus waits: 0. Session steps: 1. First frame index: 0. Last frame index: 0. First frame scanlines: 160.`
+    `frame-publication session=0 console=0 kind=GameBoyAdvance handoffs=1 frame=0 scanlines=160 digest=0x9D9C62FF4FAB0445`
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The detailed report groups completed-frame publications and serviced JoyBus commands by type. It does not yet preserve a per-step interleaving timeline because the current owner-facing run report does not retain that ordering.
+- The frame digest is intentionally a lightweight stable diff aid for owner-facing output, not a cryptographic checksum or a full framebuffer dump/export format.
+- No ADR was needed. The work stayed inside the existing `app/*` layer and reused already-established linked-session seams.
+
+Next likely task:
+- Add an owner-facing output destination option so the detailed linked-session report can be written directly to a file for repeated reference comparisons, or extend the run report to preserve per-step event ordering if later comparison work needs exact temporal sequencing.

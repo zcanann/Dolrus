@@ -55,19 +55,17 @@ pub struct HeadlessGbaLinkedSessionServicedJoybusCommand {
 }
 
 impl HeadlessGbaLinkedSessionServicedJoybusCommand {
-    fn new(
+    pub(crate) fn new(
         request: GbaLinkedSessionJoybusHostCommandRequest,
         response: GbaGameBoyPlayerJoybusResponse,
     ) -> Self {
         Self { request, response }
     }
 
-    #[cfg(test)]
     pub const fn request(&self) -> &GbaLinkedSessionJoybusHostCommandRequest {
         &self.request
     }
 
-    #[cfg(test)]
     pub const fn response(&self) -> &GbaGameBoyPlayerJoybusResponse {
         &self.response
     }
@@ -105,7 +103,6 @@ impl HeadlessGbaLinkedSessionRunReport {
         self.session_step_count += 1;
     }
 
-    #[cfg(test)]
     pub const fn blocked_on_joybus_host_work_count(&self) -> usize {
         self.blocked_on_joybus_host_work_count
     }
@@ -122,7 +119,6 @@ impl HeadlessGbaLinkedSessionRunReport {
         self.serviced_joybus_commands.len()
     }
 
-    #[cfg(test)]
     pub fn serviced_joybus_commands(&self) -> &[HeadlessGbaLinkedSessionServicedJoybusCommand] {
         &self.serviced_joybus_commands
     }

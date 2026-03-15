@@ -3,16 +3,28 @@ use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HeadlessAppOutputDetail {
+    SummaryOnly,
+    DetailedReport,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HeadlessAppCommand {
     HelpRequested,
-    RunGbaLinkedSession(HeadlessGbaLinkedSessionRunConfiguration),
+    RunGbaLinkedSession {
+        configuration: HeadlessGbaLinkedSessionRunConfiguration,
+        output_detail: HeadlessAppOutputDetail,
+    },
 }
 
 impl HeadlessAppCommand {
     pub fn parse(arguments: &[String]) -> Result<Self, DolrusError> {
         let Some(first_argument) = arguments.first() else {
-            return Ok(Self::RunGbaLinkedSession(HeadlessGbaLinkedSessionRunConfiguration::default()));
+            return Ok(Self::RunGbaLinkedSession {
+                configuration: HeadlessGbaLinkedSessionRunConfiguration::default(),
+                output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            });
         };
 
         match first_argument.as_str() {
@@ -29,7 +41,7 @@ impl HeadlessAppCommand {
         let default_step_batch_configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(1);
 
         format!(
-            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nNo command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
+            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N] [--detailed-report]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N] [--detailed-report]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nDetailed reports append one line per completed-frame publication and serviced JoyBus host command, including a stable frame digest for diffing.\n\nNo command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
             default_configuration.session_id().0,
             default_configuration.machine_count(),
             default_configuration.elapsed_cycles_per_step(),
@@ -63,6 +75,7 @@ impl HeadlessAppCommand {
         target_argument_kind: TargetArgumentKind,
     ) -> Result<Self, DolrusError> {
         let mut argument_index = 0;
+        let mut output_detail = HeadlessAppOutputDetail::SummaryOnly;
 
         while argument_index < arguments.len() {
             let flag = &arguments[argument_index];
@@ -70,6 +83,10 @@ impl HeadlessAppCommand {
 
             match flag.as_str() {
                 "-h" | "--help" => return Ok(Self::HelpRequested),
+                "--detailed-report" => {
+                    output_detail = HeadlessAppOutputDetail::DetailedReport;
+                    argument_index += 1;
+                }
                 "--session-id" => {
                     configuration = configuration.with_session_id(SessionId(parse_u64_argument(arguments, value_index, "session id", "--session-id")?));
                     argument_index += 2;
@@ -103,7 +120,7 @@ impl HeadlessAppCommand {
             }
         }
 
-        Ok(Self::RunGbaLinkedSession(configuration))
+        Ok(Self::RunGbaLinkedSession { configuration, output_detail })
     }
 }
 
@@ -181,7 +198,7 @@ fn parse_usize_argument(
 mod tests {
     use emulation_session_types::SessionId;
 
-    use super::HeadlessAppCommand;
+    use super::{HeadlessAppCommand, HeadlessAppOutputDetail};
     use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 
     #[test]
@@ -190,7 +207,10 @@ mod tests {
 
         assert_eq!(
             command,
-            HeadlessAppCommand::RunGbaLinkedSession(HeadlessGbaLinkedSessionRunConfiguration::default())
+            HeadlessAppCommand::RunGbaLinkedSession {
+                configuration: HeadlessGbaLinkedSessionRunConfiguration::default(),
+                output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            }
         );
     }
 
@@ -206,19 +226,21 @@ mod tests {
             "4096".to_owned(),
             "--completed-frame-publications".to_owned(),
             "3".to_owned(),
+            "--detailed-report".to_owned(),
         ];
 
         let command = HeadlessAppCommand::parse(&arguments).unwrap();
 
         assert_eq!(
             command,
-            HeadlessAppCommand::RunGbaLinkedSession(
-                HeadlessGbaLinkedSessionRunConfiguration::default()
+            HeadlessAppCommand::RunGbaLinkedSession {
+                configuration: HeadlessGbaLinkedSessionRunConfiguration::default()
                     .with_session_id(SessionId(9))
                     .with_machine_count(2)
                     .with_elapsed_cycles_per_step(4096)
-                    .with_target_completed_frame_publication_count(3)
-            )
+                    .with_target_completed_frame_publication_count(3),
+                output_detail: HeadlessAppOutputDetail::DetailedReport,
+            }
         );
     }
 
@@ -234,19 +256,21 @@ mod tests {
             "0".to_owned(),
             "--session-steps".to_owned(),
             "5".to_owned(),
+            "--detailed-report".to_owned(),
         ];
 
         let command = HeadlessAppCommand::parse(&arguments).unwrap();
 
         assert_eq!(
             command,
-            HeadlessAppCommand::RunGbaLinkedSession(
-                HeadlessGbaLinkedSessionRunConfiguration::default()
+            HeadlessAppCommand::RunGbaLinkedSession {
+                configuration: HeadlessGbaLinkedSessionRunConfiguration::default()
                     .with_session_id(SessionId(7))
                     .with_machine_count(3)
                     .with_elapsed_cycles_per_step(0)
-                    .with_target_session_step_count(5)
-            )
+                    .with_target_session_step_count(5),
+                output_detail: HeadlessAppOutputDetail::DetailedReport,
+            }
         );
     }
 
