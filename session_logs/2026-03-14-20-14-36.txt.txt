@@ -1,0 +1,39 @@
+Session: 2026-03-14 20:14:36
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add the first GBA PPU scanline visibility seam that consumes the existing scanline preparation and window layout surfaces to resolve per-segment BG/OBJ visibility plus color-effect eligibility.
+
+Why this task was chosen:
+- The previous two sessions had already added `GbaPpuScanlinePreparation` and `GbaPpuScanlineWindowLayout`, but `emulation-gba-ppu` still did not expose the next consumer seam a renderer or scanline pass would actually need.
+- Local mGBA reference code in `mgba/src/gba/renderers/video-software.c` resolves window regions and then immediately uses those regions to decide which layers and special effects are allowed in each span, so porting that post-window visibility behavior was the next smallest coherent step.
+- This stayed inside `emulation-gba-ppu`, consumed only existing `emulation-gba-io` types, and respected the dependency rules by keeping deterministic hardware behavior in the emulation layer.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_visibility.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_visibility_tests.rs`.
+- Extended `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller.rs` with `prepare_scanline_visibility(...)`.
+- Re-exported the new visibility types from `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+- The new visibility seam now:
+  - consumes `GbaPpuScanlinePreparation` instead of rereading MMIO state independently,
+  - reuses the existing ordered window segments and resolves per-segment background visibility by combining display-mode support, `DISPCNT` enable bits, and the active window control bits,
+  - resolves per-segment OBJ visibility from `DISPCNT` plus window control bits,
+  - resolves target-1 and target-2 special-effect eligibility for BGs, OBJ, and backdrop by applying the active window's color-effect enable bit on top of `BLDCNT`,
+  - keeps the original `GbaPpuScanlinePreparation` attached to the surface so later passes can still read object-window, blend coefficient, and other scanline-global state without reconstructing it.
+
+Tests added or updated:
+- Added `gba_ppu_scanline_visibility_tests::resolves_per_segment_visibility_and_color_effect_eligibility_from_window_controls`.
+- Added `gba_ppu_scanline_visibility_tests::falls_back_to_full_visibility_segment_and_still_applies_display_mode_limits`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now has a first post-window consumer seam that tells later renderer work which layers are allowed to participate in each scanline span instead of forcing every future pass to recompute window and blend gating.
+- The new surface is still intentionally narrow: it does not yet apply OBJ-window pixels or perform any actual pixel fetch, priority resolution, or compositing.
+- I did not add an ADR. This was a local implementation seam within the existing PPU crate boundary.
+
+Next likely task:
+- Continue the PPU bring-up by adding the next scanline consumer of `GbaPpuScanlineVisibility`, most likely a first background/object candidate selection or backdrop/compositing seam that uses the resolved visibility and special-effect eligibility per segment.
