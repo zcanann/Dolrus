@@ -1,0 +1,59 @@
+Session: 2026-03-15 09:00:23
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Turn the GBA machine's completed-frame snapshot into an explicit machine/session step-outcome seam so later consumers can react to newly published frames without polling raw machine internals.
+
+Why this task was chosen:
+- The two most recent session logs moved the PPU seam from scanline capture to a stable completed-frame snapshot and explicitly identified a machine/session-facing "new frame available" seam as the next likely task.
+- Repo state confirmed that `emulation-gba-machine` already latched completed frames, but callers still had to poll `machine.completed_frame()` and infer whether the current step had published anything new.
+- Exposing completed-frame publication through step outcomes stays inside the documented layering: the machine remains deterministic composition glue, and `emulation-session-orchestrator` becomes the correct place to aggregate per-console frame-availability events for linked GBA sessions.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- No prior dirty changes needed to be preserved or reconciled.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_step_outcome.rs`.
+  - Added explicit completed-frame handoff metadata to `GbaMachineStepOutcome`: `completed_frame_handoff_count()` and `latest_completed_frame_index()`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Populated the new machine-step metadata from the published completed-frame snapshot after each step, with an explicit error if a handoff is reported without a latched frame.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_completed_frame_event.rs`.
+  - Introduced `GbaLinkedSessionCompletedFrameEvent`, carrying `ConsoleHandle`, latest completed `FrameIndex`, and the number of frame handoffs that occurred for that console within the step.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_step_outcome.rs`.
+  - Added `completed_frame_events()` so session owners can read new frame-publication events directly from the linked-session step result.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Aggregated completed-frame events from per-machine step outcomes into the linked-session step outcome using session topology handles.
+  - Ensured blocked JoyBus-host-work steps return an empty completed-frame event list because no machine stepping occurs in that path.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`.
+  - Re-exported the new completed-frame event type.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/Cargo.toml`.
+  - Added the `common-types` dependency for `FrameIndex` usage in the new session event surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/tests.rs`.
+  - Extended completed-frame tests to assert the new machine-step metadata.
+  - Added a test proving one large step can report multiple completed-frame handoffs while retaining the latest published frame index.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Added a test proving linked sessions surface completed-frame events for attached GBAs.
+  - Added a test proving one session step can report multiple completed-frame handoffs for a single console while exposing only the latest retained frame index.
+- Updated `dolrus/Cargo.lock`.
+  - Recorded the new orchestrator dependency edge on `common-types`.
+
+Tests added or updated:
+- Updated `gba_machine::tests::machine_completed_frame_is_latched_at_vblank_entry`.
+- Updated `gba_machine::tests::machine_completed_frame_persists_until_the_next_vblank_handoff`.
+- Added `gba_machine::tests::machine_step_outcome_counts_multiple_completed_frame_handoffs_within_one_step`.
+- Added `gba_linked_session_tests::step_surfaces_completed_frame_events_for_attached_gbas`.
+- Added `gba_linked_session_tests::step_reports_latest_completed_frame_index_when_one_step_crosses_multiple_frames`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- `cargo test --workspace` still emits the pre-existing `emulation-gba-ppu` warnings about unused internal helpers and re-exports. I did not expand this execution unit into a warning cleanup pass.
+- The session-level event list intentionally reports one event per console per step, carrying the number of completed-frame handoffs and the latest retained frame index. Intermediate completed frames are still intentionally overwritten by the machine-level single-snapshot retention model.
+- No ADR was needed. The change stays inside existing `common/*`, `emulation/gba/*`, and `emulation/emulation-session/*` boundaries and follows the dependency rules.
+
+Next likely task:
+- Consume the new linked-session completed-frame events in the next owner-facing seam, likely a headless/session driver or later runtime/render integration path, so published GBA frames can be drained without direct machine polling.

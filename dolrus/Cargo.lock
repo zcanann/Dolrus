@@ -266,6 +266,7 @@ name = "emulation-session-orchestrator"
 version = "0.1.0"
 dependencies = [
  "common-errors",
+ "common-types",
  "emulation-gba-link",
  "emulation-gba-machine",
  "emulation-gba-serial",

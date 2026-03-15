@@ -324,6 +324,8 @@ fn machine_completed_frame_is_latched_at_vblank_entry() {
 
     let completed_frame = machine.completed_frame().unwrap();
     assert_eq!(step_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(step_outcome.completed_frame_handoff_count(), 1);
+    assert_eq!(step_outcome.latest_completed_frame_index(), Some(FrameIndex(0)));
     assert_eq!(completed_frame.frame_index(), FrameIndex(0));
     assert_eq!(completed_frame.visible_frame().captured_scanline_count(), 160);
     assert_eq!(completed_frame.visible_frame().color(0, 0), Some(GbaPpuColor::new(0x001F)));
@@ -339,6 +341,8 @@ fn machine_completed_frame_persists_until_the_next_vblank_handoff() {
     let first_frame_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 160).unwrap();
 
     assert_eq!(first_frame_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(first_frame_outcome.completed_frame_handoff_count(), 1);
+    assert_eq!(first_frame_outcome.latest_completed_frame_index(), Some(FrameIndex(0)));
     assert_eq!(machine.completed_frame().unwrap().visible_frame().color(0, 0), Some(GbaPpuColor::new(0x001F)));
 
     machine.memory_map.write_video_ram_halfword(0, 0x03E0).unwrap();
@@ -348,6 +352,8 @@ fn machine_completed_frame_persists_until_the_next_vblank_handoff() {
         .unwrap();
 
     assert_eq!(next_frame_start_outcome.ppu_step_outcome().frame_start_count(), 1);
+    assert_eq!(next_frame_start_outcome.completed_frame_handoff_count(), 0);
+    assert_eq!(next_frame_start_outcome.latest_completed_frame_index(), None);
     assert_eq!(machine.visible_frame().captured_scanline_count(), 1);
     assert_eq!(machine.visible_frame().color(0, 0), Some(GbaPpuColor::new(0x03E0)));
     assert_eq!(machine.completed_frame().unwrap().frame_index(), FrameIndex(0));
@@ -358,8 +364,25 @@ fn machine_completed_frame_persists_until_the_next_vblank_handoff() {
         .unwrap();
 
     assert_eq!(second_frame_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(second_frame_outcome.completed_frame_handoff_count(), 1);
+    assert_eq!(second_frame_outcome.latest_completed_frame_index(), Some(FrameIndex(1)));
     assert_eq!(machine.completed_frame().unwrap().frame_index(), FrameIndex(1));
     assert_eq!(machine.completed_frame().unwrap().visible_frame().color(0, 0), Some(GbaPpuColor::new(0x03E0)));
+}
+
+#[test]
+fn machine_step_outcome_counts_multiple_completed_frame_handoffs_within_one_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    configure_mode_3_identity_background(&mut machine);
+    machine.memory_map.write_video_ram_halfword(0, 0x001F).unwrap();
+
+    let step_outcome = machine
+        .step(GBA_PPU_SCANLINE_CYCLE_COUNT * (160 + 68 + 160))
+        .unwrap();
+
+    assert_eq!(step_outcome.completed_frame_handoff_count(), 2);
+    assert_eq!(step_outcome.latest_completed_frame_index(), Some(FrameIndex(1)));
+    assert_eq!(machine.completed_frame().unwrap().frame_index(), FrameIndex(1));
 }
 
 #[test]

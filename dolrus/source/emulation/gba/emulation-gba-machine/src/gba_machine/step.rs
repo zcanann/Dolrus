@@ -41,8 +41,21 @@ impl GbaMachine {
             .checked_add(hblank_dma_transfer_count)
             .and_then(|count| count.checked_add(vblank_dma_transfer_count))
             .ok_or_else(|| DolrusError::new("gba machine step serviced DMA transfer count overflowed"))?;
+        let completed_frame_handoff_count = ppu_step_outcome.vblank_entry_count();
+        let latest_completed_frame_index = if completed_frame_handoff_count == 0 {
+            None
+        } else {
+            Some(
+                self.completed_frame()
+                    .ok_or_else(|| DolrusError::new("gba machine step recorded completed frame handoffs without publishing a completed frame snapshot"))?
+                    .frame_index(),
+            )
+        };
 
         let mut step_outcome = GbaMachineStepOutcome::new(ppu_step_outcome, timer_step_outcome, audio_step_outcome, serial_step_outcome);
+        if let Some(latest_completed_frame_index) = latest_completed_frame_index {
+            step_outcome.record_completed_frame_handoffs(completed_frame_handoff_count, latest_completed_frame_index);
+        }
         for _activation_index in 0..audio_dma_activation_count {
             step_outcome.record_special_dma_activation();
         }

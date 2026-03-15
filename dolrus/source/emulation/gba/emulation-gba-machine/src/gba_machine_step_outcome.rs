@@ -1,3 +1,4 @@
+use common_types::FrameIndex;
 use emulation_gba_audio::GbaAudioTimerStepOutcome;
 use emulation_gba_ppu::GbaPpuStepOutcome;
 use emulation_gba_serial::GbaSerialStepOutcome;
@@ -6,7 +7,9 @@ use emulation_gba_timers::GbaTimerStepOutcome;
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaMachineStepOutcome {
     audio_step_outcome: GbaAudioTimerStepOutcome,
+    completed_frame_handoff_count: u32,
     hblank_dma_activation_count: u32,
+    latest_completed_frame_index: Option<FrameIndex>,
     ppu_step_outcome: GbaPpuStepOutcome,
     serial_step_outcome: GbaSerialStepOutcome,
     serviced_dma_transfer_count: u32,
@@ -24,7 +27,9 @@ impl GbaMachineStepOutcome {
     ) -> Self {
         Self {
             audio_step_outcome,
+            completed_frame_handoff_count: 0,
             hblank_dma_activation_count: 0,
+            latest_completed_frame_index: None,
             ppu_step_outcome,
             serial_step_outcome,
             serviced_dma_transfer_count: 0,
@@ -38,8 +43,16 @@ impl GbaMachineStepOutcome {
         &self.audio_step_outcome
     }
 
+    pub const fn completed_frame_handoff_count(&self) -> u32 {
+        self.completed_frame_handoff_count
+    }
+
     pub const fn hblank_dma_activation_count(&self) -> u32 {
         self.hblank_dma_activation_count
+    }
+
+    pub const fn latest_completed_frame_index(&self) -> Option<FrameIndex> {
+        self.latest_completed_frame_index
     }
 
     pub const fn ppu_step_outcome(&self) -> &GbaPpuStepOutcome {
@@ -64,6 +77,15 @@ impl GbaMachineStepOutcome {
 
     pub const fn vblank_dma_activation_count(&self) -> u32 {
         self.vblank_dma_activation_count
+    }
+
+    pub(crate) fn record_completed_frame_handoffs(
+        &mut self,
+        completed_frame_handoff_count: u32,
+        latest_completed_frame_index: FrameIndex,
+    ) {
+        self.completed_frame_handoff_count += completed_frame_handoff_count;
+        self.latest_completed_frame_index = Some(latest_completed_frame_index);
     }
 
     pub(crate) fn record_hblank_dma_activation(&mut self) {

@@ -3,7 +3,10 @@ use emulation_gba_machine::GbaMachine;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId, SessionTopologySummary};
 
-use crate::{GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome};
+use crate::{
+    GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome,
+    GbaNormalLinkStepOutcome,
+};
 
 const GBA_LINKED_MAX_MACHINE_COUNT: usize = 4;
 const GBA_MULTIPLAYER_EMPTY_SLOT_VALUE: u16 = 0xFFFF;
@@ -99,6 +102,7 @@ impl GbaLinkedSession {
                 Vec::new(),
                 GbaMultiplayerLinkStepOutcome::default(),
                 GbaNormalLinkStepOutcome::default(),
+                Vec::new(),
                 pending_joybus_host_command_requests,
             ));
         }
@@ -109,6 +113,7 @@ impl GbaLinkedSession {
             .iter_mut()
             .map(|machine| machine.step(elapsed_cycles))
             .collect::<Result<Vec<_>, _>>()?;
+        let completed_frame_events = self.collect_completed_frame_events(&machine_step_outcomes);
 
         let mut multiplayer_link_step_outcome = GbaMultiplayerLinkStepOutcome::default();
         let mut normal_link_step_outcome = GbaNormalLinkStepOutcome::default();
@@ -137,6 +142,7 @@ impl GbaLinkedSession {
             machine_step_outcomes,
             multiplayer_link_step_outcome,
             normal_link_step_outcome,
+            completed_frame_events,
             Vec::new(),
         ))
     }
@@ -146,6 +152,27 @@ impl GbaLinkedSession {
             .iter()
             .map(GbaMachine::serial_port_state)
             .collect::<Result<Vec<_>, _>>()
+    }
+
+    fn collect_completed_frame_events(
+        &self,
+        machine_step_outcomes: &[emulation_gba_machine::GbaMachineStepOutcome],
+    ) -> Vec<GbaLinkedSessionCompletedFrameEvent> {
+        machine_step_outcomes
+            .iter()
+            .enumerate()
+            .filter_map(|(machine_index, machine_step_outcome)| {
+                machine_step_outcome
+                    .latest_completed_frame_index()
+                    .map(|latest_completed_frame_index| {
+                        GbaLinkedSessionCompletedFrameEvent::new(
+                            self.topology_summary.console_handles()[machine_index],
+                            machine_step_outcome.completed_frame_handoff_count(),
+                            latest_completed_frame_index,
+                        )
+                    })
+            })
+            .collect()
     }
 
     fn validate_tracked_inflight_transfer_state(

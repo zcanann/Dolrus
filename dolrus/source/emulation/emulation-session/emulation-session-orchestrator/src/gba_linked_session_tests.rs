@@ -1,8 +1,11 @@
+use common_types::FrameIndex;
 use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
-use crate::GbaLinkedSession;
+use crate::{GbaLinkedSession, GbaLinkedSessionCompletedFrameEvent};
+
+const GBA_PPU_SCANLINE_CYCLE_COUNT: u32 = 1232;
 
 #[test]
 fn new_session_tracks_gba_handles_and_synchronizes_multiplayer_topology() {
@@ -95,6 +98,48 @@ fn step_restores_multiplayer_readiness_when_all_attached_machines_match() {
     assert!(machine_0_state.multiplayer_ready());
     assert_eq!(machine_1_state.mode(), GbaSerialMode::Multiplayer);
     assert!(machine_1_state.multiplayer_ready());
+}
+
+#[test]
+fn step_surfaces_completed_frame_events_for_attached_gbas() {
+    let session_id = SessionId(46);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    let step_outcome = session.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 160).unwrap();
+
+    assert_eq!(
+        step_outcome.completed_frame_events(),
+        &[
+            GbaLinkedSessionCompletedFrameEvent::new(ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance), 1, FrameIndex(0),),
+            GbaLinkedSessionCompletedFrameEvent::new(ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance), 1, FrameIndex(0),),
+        ]
+    );
+}
+
+#[test]
+fn step_reports_latest_completed_frame_index_when_one_step_crosses_multiple_frames() {
+    let session_id = SessionId(47);
+    let mut session = GbaLinkedSession::new(session_id, 1).unwrap();
+
+    let step_outcome = session
+        .step(GBA_PPU_SCANLINE_CYCLE_COUNT * (160 + 68 + 160))
+        .unwrap();
+
+    assert_eq!(
+        step_outcome.completed_frame_events(),
+        &[GbaLinkedSessionCompletedFrameEvent::new(
+            ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance),
+            2,
+            FrameIndex(1),
+        )]
+    );
+    assert_eq!(
+        step_outcome
+            .machine_step_outcome(0)
+            .unwrap()
+            .completed_frame_handoff_count(),
+        2
+    );
 }
 
 #[test]

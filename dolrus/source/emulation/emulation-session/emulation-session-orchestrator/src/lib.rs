@@ -1,4 +1,5 @@
 mod gba_linked_session;
+mod gba_linked_session_completed_frame_event;
 mod gba_linked_session_game_boy_player_joybus;
 mod gba_linked_session_joybus_host_command_request;
 mod gba_linked_session_step_outcome;
@@ -9,6 +10,7 @@ mod gba_normal_link_step_outcome;
 mod gba_linked_session_tests;
 
 pub use gba_linked_session::GbaLinkedSession;
+pub use gba_linked_session_completed_frame_event::GbaLinkedSessionCompletedFrameEvent;
 pub use gba_linked_session_joybus_host_command_request::GbaLinkedSessionJoybusHostCommandRequest;
 pub use gba_linked_session_step_outcome::GbaLinkedSessionStepOutcome;
 pub use gba_multiplayer_link_step_outcome::GbaMultiplayerLinkStepOutcome;
