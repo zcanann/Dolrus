@@ -33,6 +33,7 @@ const GBA_JOYBUS_TRANSFER_PENDING_STATUS_MASK: u16 = 0x0008;
 const GBA_PALETTE_RAM_START_ADDRESS: u32 = 0x0500_0000;
 const GBA_PALETTE_RAM_END_ADDRESS: u32 = 0x05FF_FFFF;
 const GBA_PALETTE_RAM_BYTE_COUNT: usize = 0x0000_0400;
+const GBA_PALETTE_RAM_ENTRY_COUNT: usize = GBA_PALETTE_RAM_BYTE_COUNT / 2;
 
 const GBA_VRAM_START_ADDRESS: u32 = 0x0600_0000;
 const GBA_VRAM_END_ADDRESS: u32 = 0x06FF_FFFF;
@@ -181,6 +182,24 @@ impl GbaMemoryMap {
         }
 
         self.mapped_bus.write_u8(address, value)
+    }
+
+    pub fn read_palette_entry(
+        &self,
+        palette_entry_index: usize,
+    ) -> Result<u16, DolrusError> {
+        if palette_entry_index >= GBA_PALETTE_RAM_ENTRY_COUNT {
+            return Err(DolrusError::new(format!(
+                "gba palette entry index {palette_entry_index} is out of range; valid entries are 0..{}",
+                GBA_PALETTE_RAM_ENTRY_COUNT
+            )));
+        }
+
+        let palette_entry_address = GBA_PALETTE_RAM_START_ADDRESS + (palette_entry_index as u32 * 2);
+        let lower_byte = self.read_u8(palette_entry_address)?;
+        let upper_byte = self.read_u8(offset_address(palette_entry_address, 1)?)?;
+
+        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
     }
 
     pub fn with_io_register_bank<ResultValue>(
@@ -630,6 +649,17 @@ mod tests {
                 .unwrap(),
             0x1234
         );
+        assert_eq!(memory_map.read_palette_entry(0).unwrap(), 0x5A5A);
+        assert_eq!(memory_map.read_palette_entry(1).unwrap(), 0x1234);
+    }
+
+    #[test]
+    fn rejects_out_of_range_palette_entry_reads() {
+        let memory_map = GbaMemoryMap::new().unwrap();
+
+        let read_error = memory_map.read_palette_entry(512).unwrap_err();
+
+        assert_eq!(read_error.message(), "gba palette entry index 512 is out of range; valid entries are 0..512");
     }
 
     #[test]

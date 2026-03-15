@@ -1,0 +1,47 @@
+Session: 2026-03-14 20:49:51
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add the next GBA PPU consumer after the color-effect plan by resolving palette-backed backdrop colors per scanline segment.
+
+Why this task was chosen:
+- The previous two sessions had already built the narrow scanline planning chain in `emulation-gba-ppu`: preparation, window layout, visibility, layer planning, compositing order, and color-effect fallback policy.
+- Repo state still lacked the first palette-backed output from that chain. Before full background tile fetch or object interleave, the renderer path still needed a stable way to resolve backdrop color per window segment without re-deriving brighten/darken rules from raw MMIO state.
+- Local mGBA reference flow in `mgba/src/gba/renderers/video-software.c` resolves the backdrop from palette entry 0 during scanline preprocessing, switching between normal and brighten/darken palette variants based on per-window blend eligibility. Porting that behavior into a typed seam was the next smallest coherent step.
+- This stayed inside the emulation layer, kept deterministic color policy in `emulation-gba-ppu`, and only added a narrow palette-entry accessor in `emulation-gba-memory` to unblock later pixel fetch work.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_color.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_color_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_backdrop_plan.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_backdrop_plan_tests.rs`.
+- Extended `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller.rs` with `prepare_scanline_backdrop_plan(...)`.
+- Re-exported the new backdrop-plan and color types from `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+- Adjusted `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_color_effect_plan.rs` so the empty color-effect segment helper is crate-visible for the new scanline consumer.
+- Extended `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs` with `read_palette_entry(...)`.
+- The new backdrop seam now:
+  - consumes `GbaPpuScanlineColorEffectPlan` instead of rereading window/color-effect state,
+  - resolves the normal backdrop color from palette entry 0 and precomputes the brighten/darken variant with typed RGB555 math,
+  - selects per-segment backdrop colors based on the existing per-segment backdrop variant flag,
+  - preserves alpha-mode behavior by keeping backdrop resolution on the normal palette when `BLDCNT` selects alpha blending,
+  - gives later background/object pixel work a typed backdrop color source and a narrow palette-entry accessor without forcing a full VRAM fetch path yet.
+
+Tests added or updated:
+- Added `gba_ppu_color_tests::applies_gba_rgb555_brightness_and_alpha_color_math`.
+- Added `gba_ppu_color_tests::masks_unused_high_bits_from_raw_color_values`.
+- Added `gba_ppu_scanline_backdrop_plan_tests::resolves_per_segment_backdrop_colors_from_palette_entry_zero_and_window_color_effect_state`.
+- Added `gba_ppu_scanline_backdrop_plan_tests::keeps_backdrop_on_the_normal_palette_when_alpha_blending_is_selected`.
+- Extended `gba_memory_map` tests to cover `read_palette_entry(...)` and out-of-range palette index rejection.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now has its first palette-backed scanline output on top of the existing planning chain instead of stopping at policy metadata alone.
+- `emulation-gba-memory` exposes a stable palette-entry read seam that later background/object fetch work can reuse.
+- I did not add an ADR. This was an implementation seam inside existing GBA crate boundaries.
+
+Next likely task:
+- Continue the PPU bring-up by adding the first background pixel-fetch or candidate-resolution seam that consumes `GbaPpuScanlineBackdropPlan` and the existing color-effect fallback chain to produce real top/second color candidates per pixel.

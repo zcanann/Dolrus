@@ -17,7 +17,7 @@ pub struct GbaPpuScanlineColorEffectSegment {
 }
 
 impl GbaPpuScanlineColorEffectSegment {
-    const fn empty() -> Self {
+    pub(crate) const fn empty() -> Self {
         Self {
             compositing_segment: GbaPpuScanlineCompositingSegment::empty(),
             alpha_target_2_candidate_indices: [None; GBA_PPU_SCANLINE_COLOR_EFFECT_CANDIDATE_COUNT],

@@ -1,5 +1,7 @@
+mod gba_ppu_color;
 mod gba_ppu_controller;
 mod gba_ppu_display_status;
+mod gba_ppu_scanline_backdrop_plan;
 mod gba_ppu_scanline_color_effect_plan;
 mod gba_ppu_scanline_compositing_plan;
 mod gba_ppu_scanline_layer_plan;
@@ -9,7 +11,11 @@ mod gba_ppu_scanline_window_layout;
 mod gba_ppu_step_outcome;
 
 #[cfg(test)]
+mod gba_ppu_color_tests;
+#[cfg(test)]
 mod gba_ppu_controller_tests;
+#[cfg(test)]
+mod gba_ppu_scanline_backdrop_plan_tests;
 #[cfg(test)]
 mod gba_ppu_scanline_color_effect_plan_tests;
 #[cfg(test)]
@@ -23,8 +29,10 @@ mod gba_ppu_scanline_visibility_tests;
 #[cfg(test)]
 mod gba_ppu_scanline_window_layout_tests;
 
+pub use gba_ppu_color::GbaPpuColor;
 pub use gba_ppu_controller::GbaPpuController;
 pub use gba_ppu_display_status::GbaPpuDisplayStatus;
+pub use gba_ppu_scanline_backdrop_plan::{GbaPpuScanlineBackdropPlan, GbaPpuScanlineBackdropSegment};
 pub use gba_ppu_scanline_color_effect_plan::{GbaPpuScanlineColorEffectPlan, GbaPpuScanlineColorEffectSegment};
 pub use gba_ppu_scanline_compositing_plan::{GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan, GbaPpuScanlineCompositingSegment};
 pub use gba_ppu_scanline_layer_plan::{

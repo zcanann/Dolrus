@@ -11,8 +11,8 @@ use emulation_gba_io::{
 };
 
 use crate::{
-    GbaPpuDisplayStatus, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation,
-    GbaPpuScanlineVisibility, GbaPpuScanlineWindowLayout, GbaPpuStepOutcome,
+    GbaPpuDisplayStatus, GbaPpuScanlineBackdropPlan, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan,
+    GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineWindowLayout, GbaPpuStepOutcome,
 };
 
 const GBA_PPU_HDRAW_CYCLE_COUNT: u32 = 1008;
@@ -184,6 +184,16 @@ impl GbaPpuController {
         Ok(self
             .prepare_scanline(register_bank)?
             .resolve_color_effect_plan())
+    }
+
+    pub fn prepare_scanline_backdrop_plan(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        backdrop_palette_color_value: u16,
+    ) -> Result<GbaPpuScanlineBackdropPlan, DolrusError> {
+        Ok(self
+            .prepare_scanline(register_bank)?
+            .resolve_backdrop_plan(backdrop_palette_color_value))
     }
 
     pub fn new() -> Self {
