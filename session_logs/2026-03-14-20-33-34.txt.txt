@@ -1,0 +1,40 @@
+Session: 2026-03-14 20:33:34
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add the next GBA PPU scanline consumer after the layer-plan seam by preparing ordered compositing candidates for each scanline segment.
+
+Why this task was chosen:
+- The previous two sessions had already established the narrow scanline chain in `emulation-gba-ppu`: preparation, window layout, visibility, and typed per-segment layer planning.
+- Repo state still lacked the next renderer-facing surface that later pixel fetch and compositing work would need: a stable front-to-back candidate order for visible background layers plus the backdrop fallback, without re-sorting priorities in every later pass.
+- Local mGBA reference flow in `mgba/src/gba/renderers/video-software.c` resolves windows first and then uses per-window priority ordering and backdrop state before actual pixel drawing, so this was the next smallest coherent seam toward real scanline composition.
+- This stayed inside `emulation-gba-ppu`, reused existing PPU layer metadata, and respected the dependency rules by keeping deterministic hardware behavior in the emulation layer.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_compositing_plan.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_compositing_plan_tests.rs`.
+- Extended `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller.rs` with `prepare_scanline_compositing_plan(...)`.
+- Re-exported the new compositing-plan types from `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+- The new compositing-plan seam now:
+  - consumes `GbaPpuScanlineLayerPlan` instead of rereading MMIO state,
+  - sorts visible background layers front-to-back by GBA priority and background id tie-break,
+  - appends the backdrop as the final fallback candidate in every segment,
+  - preserves per-segment object visibility and object color-effect gating for later object/OAM work,
+  - gives later PPU work a stable candidate stack to walk without rebuilding priority order from raw register state.
+
+Tests added or updated:
+- Added `gba_ppu_scanline_compositing_plan_tests::sorts_visible_background_candidates_by_priority_then_background_id_before_backdrop`.
+- Added `gba_ppu_scanline_compositing_plan_tests::respects_window_visibility_when_building_segment_candidates_and_keeps_backdrop_fallback`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` now exposes a first compositing-preparation surface instead of stopping at raw per-segment layer metadata.
+- Future PPU work can start from ordered per-segment background/backdrop candidates and preserved object gating, which narrows the next pixel-fetch or top/second-candidate pass substantially.
+- I did not add an ADR. This was a local implementation seam inside the existing PPU crate boundary.
+
+Next likely task:
+- Continue the PPU bring-up by adding the next consumer of `GbaPpuScanlineCompositingPlan`, most likely a first background pixel-fetch or candidate-resolution pass that walks the ordered segment candidates to produce top/second color candidates before any full object interleave lands.
