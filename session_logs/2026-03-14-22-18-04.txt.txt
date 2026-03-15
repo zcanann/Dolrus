@@ -1,0 +1,43 @@
+Session: 2026-03-14 22:18:04
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and current repo state.
+- Add the missing mixed mode-1 GBA PPU scanline output seam so BG0/BG1 text pixels and BG2 affine pixels can resolve into final per-pixel output through the existing compositing and backdrop planning chain.
+
+Why this task was chosen:
+- The two most recent sessions had already added the explicit text-background pixel seam and the mode-2 affine scanline output seam.
+- The current `emulation-gba-ppu` surface still had no renderer-facing output path for mode 1, which is the next smallest composition step after those fetchers existed.
+- Implementing mixed mode-1 output reuses the existing layer, compositing, color-effect, and backdrop planning work without inventing a new architecture, and it unblocks future text-heavy tile-mode renderer work better than adding more isolated fetch helpers.
+
+Repo-state decision:
+- The workspace was clean at the start of the run, so I continued directly in `dolrus/source/emulation/gba/emulation-gba-ppu`.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_1_scanline_output.rs`.
+- Added `GbaPpuMode1ScanlineOutput`, `GbaPpuMode1ScanlineOutputPixel`, and `GbaPpuMode1ScanlineOutputBackgroundPixel`, which:
+  - resolve full 240-pixel scanline output for display mode 1,
+  - reuse the existing layer/compositing/backdrop planning chain rather than duplicating window or priority logic,
+  - walk actual visible candidates in priority order across BG0/BG1 text layers, BG2 affine, and backdrop,
+  - alpha-blend the frontmost mode-1 pixel against the next lower visible target-2 candidate, falling back to backdrop when lower target-2 layers are transparent.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/scanline_queries.rs` to expose `GbaPpuController::resolve_mode_1_scanline_output(...)`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs` to declare/export the new mode-1 scanline output seam and its tests.
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_1_scanline_output_tests.rs`.
+
+Tests added or updated:
+- Added `gba_ppu_mode_1_scanline_output_tests::resolves_mode_1_scanline_pixels_by_priority_across_text_affine_layers_then_backdrop`.
+- Added `gba_ppu_mode_1_scanline_output_tests::alpha_blends_frontmost_mode_1_text_pixels_with_lower_visible_affine_targets`.
+- Added `gba_ppu_mode_1_scanline_output_tests::alpha_blends_frontmost_mode_1_affine_pixels_with_backdrop_when_lower_text_targets_are_transparent`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-ppu` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Outcome:
+- `emulation-gba-ppu` can now answer “what final color does this mode-1 scanline pixel produce right now?” without bypassing the existing planning chain.
+- The crate now has renderer-facing scanline output seams for bitmap modes, affine-only mode 2, and mixed mode 1, instead of stopping at per-layer pixel fetch APIs.
+- Future work can build text-heavy tile-mode output and broader renderer integration on top of explicit final-pixel surfaces instead of embedding more decode logic into higher layers.
+
+Next likely task:
+- Add the remaining tile-mode scanline output seam for mode 0 so all non-object GBA background display modes have explicit final output APIs, or factor the shared mixed tile-mode candidate-resolution path if that becomes clearer after mode-0 requirements are read against mGBA references.
