@@ -181,8 +181,43 @@ fn from_optional_loaded_machines_preserves_sparse_load_reports_and_builds_blank_
 }
 
 #[test]
+fn session_can_execute_arm7tdmi_instruction_steps_against_a_target_console() {
+    std::thread::Builder::new()
+        .name("emulation-session-arm7-bootstrap-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(95);
+            let multiboot_payload_bytes = build_test_joybus_bootstrap_multiboot_payload();
+            let mut session = GbaLinkedSession::from_loaded_machines(
+                session_id,
+                vec![
+                    GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes)).unwrap(),
+                    GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes)).unwrap(),
+                ],
+            )
+            .unwrap();
+
+            session.execute_arm7tdmi_instruction_steps(1, 8).unwrap();
+
+            let machine_0_state = session.machine(0).unwrap().serial_port_state().unwrap();
+            let machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+            let step_outcome = session.step(0).unwrap();
+
+            assert_eq!(machine_0_state.mode(), GbaSerialMode::Gpio);
+            assert_eq!(machine_1_state.mode(), GbaSerialMode::JoyBus);
+            assert_eq!(machine_1_state.joybus_control(), 0x0040);
+            assert_eq!(machine_1_state.joybus_status(), 0x0030);
+            assert!(!step_outcome.blocked_on_joybus_host_work());
+            assert!(step_outcome.pending_joybus_host_command_requests().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn set_pressed_keys_routes_to_the_requested_console_only() {
-    let session_id = SessionId(95);
+    let session_id = SessionId(96);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
     session
@@ -1117,4 +1152,20 @@ fn active_multiplayer_remaining_cycle_count(machine: &emulation_gba_machine::Gba
             panic!("expected an active multiplayer transfer")
         }
     }
+}
+
+fn build_test_joybus_bootstrap_multiboot_payload() -> Vec<u8> {
+    [
+        0xE3A0_0301u32,
+        0xE280_0C01,
+        0xE3A0_1903,
+        0xE1C0_13B4,
+        0xE3A0_1040,
+        0xE1C0_14B0,
+        0xE3A0_1030,
+        0xE1C0_15B8,
+    ]
+    .into_iter()
+    .flat_map(u32::to_le_bytes)
+    .collect()
 }

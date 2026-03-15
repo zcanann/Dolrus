@@ -215,6 +215,15 @@ impl HeadlessGbaLinkedSessionDriver {
             .set_pressed_keys(console_index, pressed_keys_mask)
     }
 
+    pub fn execute_arm7tdmi_instruction_steps(
+        &mut self,
+        console_index: usize,
+        instruction_step_count: usize,
+    ) -> Result<(), DolrusError> {
+        self.linked_session
+            .execute_arm7tdmi_instruction_steps(console_index, instruction_step_count)
+    }
+
     pub fn execute_game_boy_player_joybus_command_packet(
         &mut self,
         console_index: usize,

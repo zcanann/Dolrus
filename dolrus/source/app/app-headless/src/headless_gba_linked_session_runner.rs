@@ -10,7 +10,9 @@ use crate::headless_gba_linked_session_driver::{
     HeadlessGbaLinkedSessionDriver, HeadlessGbaLinkedSessionRunReport, HeadlessGbaLinkedSessionServicedJoybusCommand,
 };
 use crate::headless_gba_linked_session_input_script::{HeadlessGbaLinkedSessionInputScript, HeadlessGbaLinkedSessionPressedKeysStep};
+use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
 use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
+use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 
 const DEFAULT_GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * 160;
 const HEADLESS_EMULATION_THREAD_STACK_SIZE_BYTES: usize = 8 * 1024 * 1024;
@@ -339,10 +341,69 @@ pub fn run_gba_linked_session_driver_on_emulation_thread_with_scripts(
     input_script: HeadlessGbaLinkedSessionInputScript,
     joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    run_gba_linked_session_driver_on_emulation_thread_with_owner_configuration(
+        configuration,
+        linked_session_driver,
+        input_script,
+        HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+        joybus_packet_script,
+    )
+}
+
+pub(crate) fn run_gba_linked_session_driver_on_emulation_thread_with_owner_configuration(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    linked_session_driver: HeadlessGbaLinkedSessionDriver,
+    input_script: HeadlessGbaLinkedSessionInputScript,
+    joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
     let runner_thread = thread::Builder::new()
         .name("app-headless-gba-runner".to_owned())
         .stack_size(HEADLESS_EMULATION_THREAD_STACK_SIZE_BYTES)
-        .spawn(move || run_gba_linked_session_with_driver_and_scripts(configuration, linked_session_driver, input_script, joybus_packet_script))
+        .spawn(move || {
+            run_gba_linked_session_with_driver_and_owner_configuration(
+                configuration,
+                linked_session_driver,
+                input_script,
+                joybus_bootstrap,
+                joybus_packet_script,
+            )
+        })
+        .map_err(|error| DolrusError::new(format!("app-headless could not start the GBA runner thread: {error}")))?;
+
+    runner_thread.join().map_err(join_panic_to_dolrus_error)?
+}
+
+pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
+    input_script: HeadlessGbaLinkedSessionInputScript,
+    joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    let runner_thread = thread::Builder::new()
+        .name("app-headless-gba-runner".to_owned())
+        .stack_size(HEADLESS_EMULATION_THREAD_STACK_SIZE_BYTES)
+        .spawn(move || {
+            let borrowed_program_load_requests = owned_program_load_requests
+                .iter()
+                .map(|owned_program_load_request| {
+                    owned_program_load_request
+                        .as_ref()
+                        .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
+                })
+                .collect::<Vec<_>>();
+            let linked_session_driver =
+                HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(configuration.session_id(), &borrowed_program_load_requests)?;
+
+            run_gba_linked_session_with_driver_and_owner_configuration(
+                configuration,
+                linked_session_driver,
+                input_script,
+                joybus_bootstrap,
+                joybus_packet_script,
+            )
+        })
         .map_err(|error| DolrusError::new(format!("app-headless could not start the GBA runner thread: {error}")))?;
 
     runner_thread.join().map_err(join_panic_to_dolrus_error)?
@@ -380,11 +441,28 @@ fn run_gba_linked_session_with_driver_and_input_script(
 
 fn run_gba_linked_session_with_driver_and_scripts(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
-    mut linked_session_driver: HeadlessGbaLinkedSessionDriver,
+    linked_session_driver: HeadlessGbaLinkedSessionDriver,
     input_script: HeadlessGbaLinkedSessionInputScript,
     joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    run_gba_linked_session_with_driver_and_owner_configuration(
+        configuration,
+        linked_session_driver,
+        input_script,
+        HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+        joybus_packet_script,
+    )
+}
+
+fn run_gba_linked_session_with_driver_and_owner_configuration(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    mut linked_session_driver: HeadlessGbaLinkedSessionDriver,
+    input_script: HeadlessGbaLinkedSessionInputScript,
+    joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
     validate_driver_matches_run_configuration(configuration, &linked_session_driver)?;
+    apply_joybus_bootstrap_before_run(&mut linked_session_driver, &joybus_bootstrap)?;
 
     let mut run_report = HeadlessGbaLinkedSessionRunReport::default();
     let mut applied_input_updates = Vec::new();
@@ -437,6 +515,17 @@ fn run_gba_linked_session_with_driver_and_scripts(
         applied_joybus_packet_updates,
         run_report,
     })
+}
+
+fn apply_joybus_bootstrap_before_run(
+    linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
+    joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
+) -> Result<(), DolrusError> {
+    for console_index in joybus_bootstrap.console_indexes() {
+        linked_session_driver.execute_arm7tdmi_instruction_steps(*console_index, HeadlessGbaLinkedSessionJoybusBootstrap::boot_instruction_step_count())?;
+    }
+
+    Ok(())
 }
 
 fn run_until_completed_frame_publication_count_with_input_script(

@@ -52,6 +52,15 @@ impl HeadlessGbaLinkedSessionProgramLoadFiles {
             .rposition(HeadlessGbaMachineProgramLoadFiles::has_boot_media)
     }
 
+    pub fn has_boot_media_for_console(
+        &self,
+        console_index: usize,
+    ) -> bool {
+        self.machine_program_load_files
+            .get(console_index)
+            .is_some_and(HeadlessGbaMachineProgramLoadFiles::has_boot_media)
+    }
+
     pub fn validate_for_machine_count(
         &self,
         machine_count: usize,
@@ -132,6 +141,14 @@ pub struct HeadlessOwnedGbaProgramLoadRequest {
 }
 
 impl HeadlessOwnedGbaProgramLoadRequest {
+    pub fn from_multiboot_ewram_payload_bytes(multiboot_ewram_payload_bytes: Vec<u8>) -> Self {
+        Self {
+            bios_bytes: None,
+            cartridge_rom_bytes: None,
+            multiboot_ewram_payload_bytes: Some(multiboot_ewram_payload_bytes),
+        }
+    }
+
     pub fn as_program_load_request(&self) -> GbaProgramLoadRequest<'_> {
         let mut load_request = GbaProgramLoadRequest::new();
 

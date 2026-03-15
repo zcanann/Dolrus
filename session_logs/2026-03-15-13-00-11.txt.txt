@@ -1,0 +1,63 @@
+Session: 2026-03-15 13:00:11
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA milestone path, the architecture docs, and the recent logs.
+- Add the smallest owner-facing path that lets blank `app-headless` linked GBA runs enter Game Boy Player JoyBus mode without test-only setup, while staying inside the existing `emulation-session` and `app-headless` seams.
+
+Why this task was chosen:
+- The two most recent session logs had just added deterministic linked-session keypad scripting and JoyBus packet scripting, but blank owner-facing runs still failed immediately because nothing in the owner path could switch a console into JoyBus mode.
+- Repo state showed the underlying serial/JoyBus behavior was already present, but `GbaMachine::step(...)` still does not execute ARM7TDMI instructions, so the obvious “tiny multiboot harness” task was blocked unless there was a separate pre-run instruction seam.
+- The smallest enabling task was therefore to add a console-targeted ARM7TDMI bootstrap execution seam through `emulation-session-orchestrator`, then use it from `app-headless` to synthesize and run a tiny multiboot JoyBus bootstrap program before the normal linked-session loop.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- This unit changed only the linked-session ARM7TDMI bootstrap seam, the owner-facing `app-headless` JoyBus bootstrap/load path, and this session log.
+- While validating the new owner-facing path, I confirmed an existing CLI issue: any media-backed `app-headless` run was constructing loaded drivers on the main thread and could overflow the default Windows main-thread stack. I fixed that as part of this unit by moving loaded-driver construction onto the existing large-stack emulation thread, which also makes the new JoyBus bootstrap path actually usable from the CLI.
+
+What was changed:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/arm7tdmi_execution.rs`.
+  - Added `GbaLinkedSession::execute_arm7tdmi_instruction_steps(console_index, instruction_step_count)` so session owners can execute a bounded batch of emulated ARM7TDMI instructions against one attached GBA.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Wired in the new ARM7TDMI execution module.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Added coverage proving the new ARM7TDMI step seam can target one loaded console, leave the other untouched, and drive the target into JoyBus mode through emulated multiboot code.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_bootstrap.rs`.
+  - Added an owner-facing JoyBus bootstrap config model for `--joybus-bootstrap-console CONSOLE`.
+  - Synthesizes a tiny multiboot payload that writes `RCNT`, `JOYCNT`, and `JOYSTAT` through emulated ARM stores to enter Game Boy Player JoyBus mode.
+  - Rejects duplicate bootstrap console entries and rejects combining the bootstrap flag with explicit program media for the same console.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`.
+  - Added `has_boot_media_for_console(console_index)` so owner config validation can reject JoyBus bootstrap/media conflicts cleanly.
+  - Added `HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(...)` so synthesized app-layer bootstraps can reuse the existing loader path instead of inventing a second program-loading seam.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Extended `RunGbaLinkedSession` with `joybus_bootstrap`.
+  - Added `--joybus-bootstrap-console CONSOLE` to both `gba-linked-run` and `gba-linked-step-batch`.
+  - Extended `--gba-count` auto-expansion/underflow checks so JoyBus bootstrap targeting behaves the same as media/input/packet targeting.
+  - Added explicit parser coverage for JoyBus bootstrap targeting and media-conflict rejection.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `execute_arm7tdmi_instruction_steps(console_index, instruction_step_count)` so app-layer code can drive bounded bootstrap instruction execution through the supported driver/session seam.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added a pre-run JoyBus bootstrap phase that executes the synthesized ARM7TDMI instruction batch on targeted consoles before the linked-session loop starts.
+  - Added `run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(...)`, which builds loaded drivers on the large-stack emulation thread rather than the default main thread.
+  - Kept the existing input and JoyBus packet scripting loops unchanged once the pre-run bootstrap completes.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Routed runs with JoyBus bootstrap consoles through the owner-configuration runner path.
+  - Moved media/bootstrap-backed run construction to the emulation thread so `cargo run -p app-headless` now works for multiboot/media-backed runs instead of overflowing the main-thread stack.
+  - Added an end-to-end owner-facing test proving `--joybus-bootstrap-console` plus `--joybus-packet-step` works on a blank run and reports both the synthesized multiboot load and the applied JoyBus packet update.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- Manual CLI verification:
+  - `cargo run -q -p app-headless -- gba-linked-step-batch --cycles-per-step 0 --session-steps 1 --joybus-bootstrap-console 0 --joybus-packet-step 0=0=0x00 --detailed-report`: now succeeds and reports the synthesized multiboot load plus the applied JoyBus packet update.
+  - `cargo run -q -p app-headless -- gba-linked-step-batch --cycles-per-step 0 --session-steps 1 --multiboot-ewram-file 0=<tempfile> --detailed-report`: now succeeds, confirming the existing media-backed owner path no longer overflows the default main-thread stack.
+
+Residual notes:
+- The new JoyBus bootstrap is intentionally narrow and owner-facing. It is a tiny synthesized multiboot harness in `app-headless`, not a replacement for integrating ARM7TDMI execution into the normal `GbaMachine::step(...)` path.
+- The pre-run bootstrap seam executes a fixed bounded instruction batch before session stepping begins. Loaded programs still do not advance automatically during `GbaMachine::step(...)`; the bootstrap is just enough to unblock owner-facing JoyBus bring-up without inventing runtime/TAS architecture that the docs have not locked in yet.
+- No ADR was needed. The change stayed within the documented `emulation-session` and `app-headless` seams and did not introduce new dependency direction.
+
+Next likely task:
+- Integrate ARM7TDMI execution into the normal GBA machine/session stepping path so loaded BIOS/cartridge/multiboot programs advance as part of `GbaMachine::step(...)` instead of needing pre-run bootstrap shims. That is the next foundational unblocker behind this owner-facing harness.
