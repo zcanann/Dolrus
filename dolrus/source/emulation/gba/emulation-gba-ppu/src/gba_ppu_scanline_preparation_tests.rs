@@ -300,8 +300,9 @@ fn snapshots_background_control_scroll_and_affine_state_for_later_scanline_work(
         32
     );
     assert_eq!(
-        affine_background
-            .reference(GbaAffineBackgroundReferenceAxis::X)
+        ppu_controller
+            .read_affine_background_reference(&register_bank, GbaAffineBackgroundId::Background2, GbaAffineBackgroundReferenceAxis::X)
+            .unwrap()
             .raw_register_value(),
         0x0123_4567
     );
@@ -312,8 +313,9 @@ fn snapshots_background_control_scroll_and_affine_state_for_later_scanline_work(
         0x0123_4567
     );
     assert_eq!(
-        affine_background
-            .reference(GbaAffineBackgroundReferenceAxis::Y)
+        ppu_controller
+            .read_affine_background_reference(&register_bank, GbaAffineBackgroundId::Background2, GbaAffineBackgroundReferenceAxis::Y)
+            .unwrap()
             .raw_register_value(),
         0x0FED_89AB
     );

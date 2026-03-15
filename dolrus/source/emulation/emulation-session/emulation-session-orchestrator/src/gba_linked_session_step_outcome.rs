@@ -1,10 +1,14 @@
 use emulation_gba_machine::GbaMachineStepOutcome;
 
-use crate::{GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionJoybusHostCommandRequest, GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome};
+use crate::{
+    GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest, GbaMultiplayerLinkStepOutcome,
+    GbaNormalLinkStepOutcome,
+};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaLinkedSessionStepOutcome {
     completed_frame_events: Vec<GbaLinkedSessionCompletedFrameEvent>,
+    completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
     machine_step_outcomes: Vec<GbaMachineStepOutcome>,
     multiplayer_link_step_outcome: GbaMultiplayerLinkStepOutcome,
     normal_link_step_outcome: GbaNormalLinkStepOutcome,
@@ -17,10 +21,12 @@ impl GbaLinkedSessionStepOutcome {
         multiplayer_link_step_outcome: GbaMultiplayerLinkStepOutcome,
         normal_link_step_outcome: GbaNormalLinkStepOutcome,
         completed_frame_events: Vec<GbaLinkedSessionCompletedFrameEvent>,
+        completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
         pending_joybus_host_command_requests: Vec<GbaLinkedSessionJoybusHostCommandRequest>,
     ) -> Self {
         Self {
             completed_frame_events,
+            completed_frame_publications,
             machine_step_outcomes,
             multiplayer_link_step_outcome,
             normal_link_step_outcome,
@@ -30,6 +36,10 @@ impl GbaLinkedSessionStepOutcome {
 
     pub fn completed_frame_events(&self) -> &[GbaLinkedSessionCompletedFrameEvent] {
         &self.completed_frame_events
+    }
+
+    pub fn completed_frame_publications(&self) -> &[GbaLinkedSessionCompletedFramePublication] {
+        &self.completed_frame_publications
     }
 
     pub fn machine_step_outcome(

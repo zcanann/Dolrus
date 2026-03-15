@@ -58,7 +58,6 @@ impl GbaPpuScanlineWindowSegment {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaPpuScanlineWindowLayout {
-    scanline: u16,
     segments: [GbaPpuScanlineWindowSegment; GBA_PPU_SCANLINE_WINDOW_SEGMENT_COUNT],
     segment_count: usize,
 }
@@ -101,17 +100,10 @@ impl GbaPpuScanlineWindowLayout {
             segment_count += 1;
         }
 
-        Self {
-            scanline: scanline_preparation.scanline(),
-            segments,
-            segment_count,
-        }
+        Self { segments, segment_count }
     }
 
-    pub const fn scanline(self) -> u16 {
-        self.scanline
-    }
-
+    #[cfg(test)]
     pub const fn segment_count(self) -> usize {
         self.segment_count
     }

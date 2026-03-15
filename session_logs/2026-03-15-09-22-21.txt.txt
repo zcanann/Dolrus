@@ -1,0 +1,49 @@
+Session: 2026-03-15 09:22:21
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage next concrete task from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and the current repo state.
+- Expose retained GBA completed-frame snapshots through the linked-session step seam so higher layers can consume published frames without polling raw machine internals.
+
+Why this task was chosen:
+- The two most recent session logs explicitly left the new linked-session completed-frame event seam as the next likely task and pointed to an owner-facing frame-consumption surface as the missing follow-up.
+- Repo state confirmed that `emulation-session-orchestrator` already surfaced per-console completed-frame events, but callers still had to reach back into `GbaMachine::completed_frame()` to get the retained snapshot payload.
+- Adding a session-level publication surface stays inside the documented layering: the change remains in `emulation/emulation-session/*`, builds on the existing `emulation/gba/*` machine seam, and does not invent a new runtime or app architecture.
+
+Repo-state decision:
+- The workspace was not clean at the start of this session.
+- It already contained the validated 2026-03-15 09:16:15 `emulation-gba-ppu` warning-cleanup work plus its untracked session log.
+- I kept those prior changes and treated them as intentional workspace state to preserve, then added this session's orchestrator work on top.
+
+What was changed:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_completed_frame_publication.rs`.
+  - Introduced `GbaLinkedSessionCompletedFramePublication`, carrying `ConsoleHandle`, completed-frame handoff count, and the retained `GbaMachineCompletedFrame` snapshot for that console.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_step_outcome.rs`.
+  - Added `completed_frame_publications()` alongside the existing event list so session owners can read actual published frames directly from the step result.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Built completed-frame publications from the already-retained machine snapshots after stepping the attached GBAs.
+  - Kept the lighter-weight completed-frame event metadata by deriving it from the new publication list.
+  - Added consistency checks so the session errors if a machine reports frame handoffs without a retained snapshot, or if the retained frame index does not match the step metadata.
+  - Ensured the blocked-on-JoyBus-host-work path returns empty publication and event lists because no machine stepping occurs there.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`.
+  - Re-exported `GbaLinkedSessionCompletedFramePublication`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Extended completed-frame event tests to assert that session owners can read retained frame snapshots, scanline counts, frame indices, and handoff counts directly from the session step outcome.
+  - Extended the blocked JoyBus test to assert that both completed-frame metadata lists remain empty when the session does not advance machines.
+
+Tests added or updated:
+- Updated `gba_linked_session_tests::step_surfaces_completed_frame_events_for_attached_gbas`.
+- Updated `gba_linked_session_tests::step_reports_latest_completed_frame_index_when_one_step_crosses_multiple_frames`.
+- Updated `gba_linked_session_tests::step_surfaces_pending_joybus_host_commands_without_advancing_machine_state`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The session step seam now has both lightweight completed-frame events and heavier completed-frame publications. The publication list exposes only the latest retained frame snapshot per console for that step, while `completed_frame_handoff_count()` still reports whether multiple frames were crossed.
+- I did not add a new runtime or app consumer in this unit. The new publication surface is meant to unblock that next layer without forcing it to poll `GbaMachine`.
+- No ADR was needed. The change stayed within the documented emulation/session layering.
+
+Next likely task:
+- Consume `GbaLinkedSessionStepOutcome::completed_frame_publications()` in the next owner-facing seam, likely `app-headless` or a future runtime/rendering crate, so published GBA frames can be drained and presented without direct machine access.

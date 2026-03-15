@@ -4,8 +4,8 @@ use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferC
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId, SessionTopologySummary};
 
 use crate::{
-    GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome,
-    GbaNormalLinkStepOutcome,
+    GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionStepOutcome,
+    GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome,
 };
 
 const GBA_LINKED_MAX_MACHINE_COUNT: usize = 4;
@@ -103,6 +103,7 @@ impl GbaLinkedSession {
                 GbaMultiplayerLinkStepOutcome::default(),
                 GbaNormalLinkStepOutcome::default(),
                 Vec::new(),
+                Vec::new(),
                 pending_joybus_host_command_requests,
             ));
         }
@@ -113,7 +114,8 @@ impl GbaLinkedSession {
             .iter_mut()
             .map(|machine| machine.step(elapsed_cycles))
             .collect::<Result<Vec<_>, _>>()?;
-        let completed_frame_events = self.collect_completed_frame_events(&machine_step_outcomes);
+        let completed_frame_publications = self.collect_completed_frame_publications(&machine_step_outcomes)?;
+        let completed_frame_events = Self::collect_completed_frame_events(&completed_frame_publications);
 
         let mut multiplayer_link_step_outcome = GbaMultiplayerLinkStepOutcome::default();
         let mut normal_link_step_outcome = GbaNormalLinkStepOutcome::default();
@@ -143,6 +145,7 @@ impl GbaLinkedSession {
             multiplayer_link_step_outcome,
             normal_link_step_outcome,
             completed_frame_events,
+            completed_frame_publications,
             Vec::new(),
         ))
     }
@@ -154,23 +157,54 @@ impl GbaLinkedSession {
             .collect::<Result<Vec<_>, _>>()
     }
 
-    fn collect_completed_frame_events(
+    fn collect_completed_frame_events(completed_frame_publications: &[GbaLinkedSessionCompletedFramePublication]) -> Vec<GbaLinkedSessionCompletedFrameEvent> {
+        completed_frame_publications
+            .iter()
+            .map(|completed_frame_publication| {
+                GbaLinkedSessionCompletedFrameEvent::new(
+                    completed_frame_publication.console_handle(),
+                    completed_frame_publication.completed_frame_handoff_count(),
+                    completed_frame_publication.completed_frame().frame_index(),
+                )
+            })
+            .collect()
+    }
+
+    fn collect_completed_frame_publications(
         &self,
         machine_step_outcomes: &[emulation_gba_machine::GbaMachineStepOutcome],
-    ) -> Vec<GbaLinkedSessionCompletedFrameEvent> {
+    ) -> Result<Vec<GbaLinkedSessionCompletedFramePublication>, DolrusError> {
         machine_step_outcomes
             .iter()
             .enumerate()
-            .filter_map(|(machine_index, machine_step_outcome)| {
-                machine_step_outcome
-                    .latest_completed_frame_index()
-                    .map(|latest_completed_frame_index| {
-                        GbaLinkedSessionCompletedFrameEvent::new(
-                            self.topology_summary.console_handles()[machine_index],
-                            machine_step_outcome.completed_frame_handoff_count(),
-                            latest_completed_frame_index,
-                        )
-                    })
+            .filter(|(_, machine_step_outcome)| machine_step_outcome.completed_frame_handoff_count() != 0)
+            .map(|(machine_index, machine_step_outcome)| {
+                let latest_completed_frame_index = machine_step_outcome.latest_completed_frame_index().ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "gba linked session machine {machine_index} reported completed frame handoffs without exposing the latest completed frame index"
+                    ))
+                })?;
+                let completed_frame = self.machines[machine_index]
+                    .completed_frame()
+                    .cloned()
+                    .ok_or_else(|| {
+                        DolrusError::new(format!(
+                            "gba linked session machine {machine_index} reported completed frame handoffs without publishing a retained completed frame snapshot"
+                        ))
+                    })?;
+                if completed_frame.frame_index() != latest_completed_frame_index {
+                    return Err(DolrusError::new(format!(
+                        "gba linked session machine {machine_index} retained completed frame index {:?}, but the machine step outcome reported {:?}",
+                        completed_frame.frame_index(),
+                        latest_completed_frame_index
+                    )));
+                }
+
+                Ok(GbaLinkedSessionCompletedFramePublication::new(
+                    self.topology_summary.console_handles()[machine_index],
+                    machine_step_outcome.completed_frame_handoff_count(),
+                    completed_frame,
+                ))
             })
             .collect()
     }

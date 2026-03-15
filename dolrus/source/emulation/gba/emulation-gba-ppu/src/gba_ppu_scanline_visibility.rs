@@ -1,4 +1,4 @@
-use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId, GbaColorEffectTarget, GbaWindowControl, GbaWindowControlRegion};
+use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId, GbaColorEffectTarget, GbaWindowControlRegion};
 
 use crate::{GbaPpuScanlinePreparation, GbaPpuScanlineWindowSegment};
 
@@ -10,7 +10,6 @@ pub struct GbaPpuScanlineVisibilitySegment {
     start_pixel: u8,
     end_pixel: u8,
     control_region: GbaWindowControlRegion,
-    window_control: GbaWindowControl,
     background_visibility: [bool; GBA_BACKGROUND_COUNT],
     objects_visible: bool,
     target_1_background_color_effect_enabled: [bool; GBA_BACKGROUND_COUNT],
@@ -27,7 +26,6 @@ impl GbaPpuScanlineVisibilitySegment {
             start_pixel: 0,
             end_pixel: 0,
             control_region: GbaWindowControlRegion::OutsideWindow,
-            window_control: GbaWindowControl::new(0),
             background_visibility: [false; GBA_BACKGROUND_COUNT],
             objects_visible: false,
             target_1_background_color_effect_enabled: [false; GBA_BACKGROUND_COUNT],
@@ -67,7 +65,6 @@ impl GbaPpuScanlineVisibilitySegment {
             start_pixel: window_segment.start_pixel(),
             end_pixel: window_segment.end_pixel(),
             control_region: window_segment.control_region(),
-            window_control,
             background_visibility,
             objects_visible,
             target_1_background_color_effect_enabled,
@@ -91,10 +88,6 @@ impl GbaPpuScanlineVisibilitySegment {
         self.control_region
     }
 
-    pub const fn window_control(self) -> GbaWindowControl {
-        self.window_control
-    }
-
     pub fn background_visible(
         self,
         background_id: GbaBackgroundId,
@@ -104,14 +97,6 @@ impl GbaPpuScanlineVisibilitySegment {
 
     pub const fn objects_visible(self) -> bool {
         self.objects_visible
-    }
-
-    pub const fn backdrop_visible(self) -> bool {
-        true
-    }
-
-    pub const fn color_effects_enabled(self) -> bool {
-        self.window_control.color_effects_enabled()
     }
 
     pub fn target_1_color_effect_enabled(
@@ -175,6 +160,7 @@ impl GbaPpuScanlineVisibility {
         }
     }
 
+    #[cfg(test)]
     pub const fn scanline(self) -> u16 {
         self.preparation.scanline()
     }
@@ -183,6 +169,7 @@ impl GbaPpuScanlineVisibility {
         self.preparation
     }
 
+    #[cfg(test)]
     pub const fn segment_count(self) -> usize {
         self.segment_count
     }

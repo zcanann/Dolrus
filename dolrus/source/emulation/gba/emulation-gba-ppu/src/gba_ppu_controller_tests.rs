@@ -438,8 +438,9 @@ fn bg2x_reference_writes_reload_the_current_affine_scanline_state_mid_frame() {
 
     assert_eq!(register_bank.vertical_count(), 1);
     assert_eq!(
-        affine_background
-            .reference(GbaAffineBackgroundReferenceAxis::X)
+        ppu_controller
+            .read_affine_background_reference(&register_bank, GbaAffineBackgroundId::Background2, GbaAffineBackgroundReferenceAxis::X)
+            .unwrap()
             .sign_extended_value(),
         0x0000_00A0
     );

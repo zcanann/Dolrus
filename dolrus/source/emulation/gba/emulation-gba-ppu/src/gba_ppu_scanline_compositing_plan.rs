@@ -13,6 +13,7 @@ pub enum GbaPpuScanlineCompositingCandidate {
 }
 
 impl GbaPpuScanlineCompositingCandidate {
+    #[cfg(test)]
     pub fn background_layer(self) -> Option<GbaPpuBackgroundLayer> {
         match self {
             Self::Background(background_layer) => Some(background_layer),
@@ -20,6 +21,7 @@ impl GbaPpuScanlineCompositingCandidate {
         }
     }
 
+    #[cfg(test)]
     pub fn backdrop_layer(self) -> Option<GbaPpuBackdropLayer> {
         match self {
             Self::Background(_) => None,
@@ -58,7 +60,6 @@ pub struct GbaPpuScanlineCompositingSegment {
     candidate_count: usize,
     objects_visible: bool,
     object_target_1_color_effect_enabled: bool,
-    object_target_2_color_effect_enabled: bool,
 }
 
 impl GbaPpuScanlineCompositingSegment {
@@ -71,7 +72,6 @@ impl GbaPpuScanlineCompositingSegment {
             candidate_count: 0,
             objects_visible: false,
             object_target_1_color_effect_enabled: false,
-            object_target_2_color_effect_enabled: false,
         }
     }
 
@@ -110,10 +110,10 @@ impl GbaPpuScanlineCompositingSegment {
             candidate_count,
             objects_visible: layer_segment.objects_visible(),
             object_target_1_color_effect_enabled: layer_segment.object_target_1_color_effect_enabled(),
-            object_target_2_color_effect_enabled: layer_segment.object_target_2_color_effect_enabled(),
         }
     }
 
+    #[cfg(test)]
     pub const fn control_region(self) -> GbaWindowControlRegion {
         self.control_region
     }
@@ -139,6 +139,7 @@ impl GbaPpuScanlineCompositingSegment {
             .filter_map(|candidate| *candidate)
     }
 
+    #[cfg(test)]
     pub fn frontmost_candidate(self) -> Option<GbaPpuScanlineCompositingCandidate> {
         self.candidate(0)
     }
@@ -187,6 +188,7 @@ impl GbaPpuScanlineCompositingPlan {
         }
     }
 
+    #[cfg(test)]
     pub const fn scanline(self) -> u16 {
         self.layer_plan.scanline()
     }
@@ -199,6 +201,7 @@ impl GbaPpuScanlineCompositingPlan {
         self.layer_plan.blend_effect()
     }
 
+    #[cfg(test)]
     pub const fn segment_count(self) -> usize {
         self.segment_count
     }

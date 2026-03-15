@@ -1,0 +1,72 @@
+Session: 2026-03-15 09:16:15
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Determine the highest-leverage cleanup from the README objectives, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, the recent session logs, and the current repo state.
+- Remove dead `emulation-gba-ppu` planning scaffolding that was still shipping in production builds and generating warning noise after the recent GBA frame-handoff work.
+
+Why this task was chosen:
+- The two most recent session logs both called out pre-existing `emulation-gba-ppu` warnings as residual noise after the completed-frame handoff and session-event work.
+- Recent touched areas were concentrated in the GBA PPU and machine seam, so warning-heavy dead planning helpers there were the highest-leverage controlled-burn target that did not invent new architecture.
+- Removing stale internal PPU planning state stays within the documented layering: the cleanup remained inside `emulation/gba/emulation-gba-ppu`, did not widen public seams, and reduced friction for further GBA bring-up work.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- No prior dirty changes needed to be preserved or reconciled.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_backdrop_plan.rs`.
+  - Removed dead stored state from `GbaPpuScanlineBackdropPlan` that only existed for test introspection (`color_effect_plan`, `normal_backdrop_color`, `variant_backdrop_color`).
+  - Kept only the segment data used by production code and fenced the remaining inspection accessors behind `#[cfg(test)]`.
+  - Deleted the unused `GbaPpuScanlineLayerPlan::resolve_backdrop_plan()` shortcut.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_color_effect_plan.rs`.
+  - Deleted the unused layer-plan chaining helper for color-effect plans.
+  - Fenced candidate-inspection and scanline-inspection helpers behind `#[cfg(test)]` so production builds stop carrying test-only accessors.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_compositing_plan.rs`.
+  - Removed the unused `object_target_2_color_effect_enabled` field from compositing segments.
+  - Fenced candidate-unwrapping and scanline-inspection helpers behind `#[cfg(test)]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_layer_plan.rs`.
+  - Removed the dead affine-background snapshot from `GbaPpuBackgroundLayer`.
+  - Removed the unused `object_target_2_color_effect_enabled` state from layer segments.
+  - Deleted the no-longer-needed `affine_background_for_layer()` helper.
+  - Fenced scanline and segment-count inspection accessors behind `#[cfg(test)]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_preparation.rs`.
+  - Removed dead stored affine reference-register snapshots from `GbaPpuPreparedAffineBackground`; production now keeps only the current references it actually uses.
+  - Removed dead stored window bounds from `GbaPpuPreparedWindow`.
+  - Removed dead `windowing_enabled` and `object_window_enabled` fields from `GbaPpuScanlinePreparation`, recomputing those values in test-only accessors instead.
+  - Fenced remaining test-only inspection helpers behind `#[cfg(test)]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_visibility.rs`.
+  - Removed the dead stored `window_control` copy from visibility segments.
+  - Deleted visibility accessors that only exposed already-derived state for tests.
+  - Fenced scanline and segment-count inspection accessors behind `#[cfg(test)]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_window_layout.rs`.
+  - Removed the unused stored scanline field from `GbaPpuScanlineWindowLayout`.
+  - Left only the segment data needed by production and fenced the segment-count accessor behind `#[cfg(test)]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/scanline_queries.rs`.
+  - Rewired the test-only controller helpers to use the remaining compositing-plan seam after deleting the layer-plan shortcut methods.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`.
+  - Stopped re-exporting dead prep/layout types into non-test builds where they were no longer needed.
+- Updated the affected `emulation-gba-ppu` tests.
+  - Switched tests that previously depended on removed scaffold-only fields to assert through the still-supported controller/preparation seams instead.
+  - Dropped assertions that only exercised deleted dead state.
+
+Tests added or updated:
+- Updated `gba_ppu_controller_tests::bg2x_reference_writes_reload_the_current_affine_scanline_state_mid_frame`.
+- Updated `gba_ppu_scanline_backdrop_plan_tests::*`.
+- Updated `gba_ppu_scanline_layer_plan_tests::*`.
+- Updated `gba_ppu_scanline_preparation_tests::snapshots_background_control_scroll_and_affine_state_for_later_scanline_work`.
+- Updated `gba_ppu_scanline_visibility_tests::*`.
+- Updated `gba_ppu_scanline_window_layout_tests::resolves_scanline_window_segments_with_win0_priority_over_win1`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-ppu` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This cleanup removed the pre-existing `emulation-gba-ppu` warning spill that earlier session logs called out.
+- No ADR was needed. The cleanup stayed inside existing `emulation/gba/*` boundaries and did not change the intended architecture.
+- I did not expand this unit into new runtime/render integration work after the cleanup was verified cleanly.
+
+Next likely task:
+- Resume forward progress on the GBA frame/publication path above the machine/session seam, likely by consuming the completed-frame events in a higher-level driver or runtime-facing surface now that the PPU planning layer is quieter.

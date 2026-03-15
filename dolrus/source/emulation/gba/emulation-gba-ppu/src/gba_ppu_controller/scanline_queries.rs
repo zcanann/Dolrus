@@ -69,6 +69,7 @@ impl GbaPpuController {
         Ok(self
             .prepare_scanline(register_bank)?
             .resolve_layer_plan()
+            .resolve_compositing_plan()
             .resolve_color_effect_plan())
     }
 
@@ -81,6 +82,7 @@ impl GbaPpuController {
         Ok(self
             .prepare_scanline(register_bank)?
             .resolve_layer_plan()
+            .resolve_compositing_plan()
             .resolve_backdrop_plan(backdrop_palette_color_value))
     }
 

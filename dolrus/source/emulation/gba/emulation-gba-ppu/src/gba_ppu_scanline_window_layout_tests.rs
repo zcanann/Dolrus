@@ -34,7 +34,6 @@ fn resolves_scanline_window_segments_with_win0_priority_over_win1() {
         .prepare_scanline_window_layout(&register_bank)
         .unwrap();
 
-    assert_eq!(window_layout.scanline(), 20);
     assert_eq!(window_layout.segment_count(), 5);
 
     let segments = window_layout.segments();

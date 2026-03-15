@@ -41,10 +41,8 @@ fn resolves_per_segment_backdrop_colors_from_palette_entry_zero_and_window_color
         .unwrap();
     let segments = backdrop_plan.segments();
 
-    assert_eq!(backdrop_plan.scanline(), 20);
     assert_eq!(backdrop_plan.segment_count(), 5);
-    assert_eq!(backdrop_plan.normal_backdrop_color(), GbaPpuColor::new(0x4210));
-    assert_eq!(backdrop_plan.variant_backdrop_color(), GbaPpuColor::new(0x5EF7));
+    assert_eq!(segments.len(), 5);
 
     assert_eq!(segments[0].control_region(), GbaWindowControlRegion::OutsideWindow);
     assert!(!segments[0].backdrop_uses_variant_color());
@@ -97,9 +95,6 @@ fn keeps_backdrop_on_the_normal_palette_when_alpha_blending_is_selected() {
         .unwrap();
     let full_segment = backdrop_plan.segment_containing_pixel(120).unwrap();
 
-    assert_eq!(backdrop_plan.blend_effect(), emulation_gba_io::GbaBlendEffect::Alpha);
-    assert_eq!(backdrop_plan.normal_backdrop_color(), GbaPpuColor::new(0x4210));
-    assert_eq!(backdrop_plan.variant_backdrop_color(), GbaPpuColor::new(0x4210));
     assert!(!full_segment.backdrop_uses_variant_color());
     assert_eq!(full_segment.backdrop_color(), GbaPpuColor::new(0x4210));
 }

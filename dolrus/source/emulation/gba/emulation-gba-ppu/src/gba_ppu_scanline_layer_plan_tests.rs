@@ -134,6 +134,10 @@ fn builds_per_segment_background_layer_metadata_from_visibility_and_background_s
     let layer_plan = ppu_controller
         .prepare_scanline_layer_plan(&register_bank)
         .unwrap();
+    let affine_background = ppu_controller
+        .prepare_scanline(&register_bank)
+        .unwrap()
+        .affine_background(GbaAffineBackgroundId::Background2);
 
     assert_eq!(layer_plan.scanline(), 20);
     assert_eq!(layer_plan.segment_count(), 5);
@@ -144,7 +148,6 @@ fn builds_per_segment_background_layer_metadata_from_visibility_and_background_s
     let outside_background_2 = outside_segment
         .background_layer(GbaBackgroundId::Background2)
         .unwrap();
-    let outside_affine_background = outside_background_2.affine_background().unwrap();
     assert_eq!(outside_background_2.render_kind(), GbaPpuBackgroundRenderKind::Affine);
     assert_eq!(outside_background_2.priority(), 0);
     assert_eq!(outside_background_2.horizontal_offset().pixel_offset(), 0x01F0);
@@ -153,14 +156,15 @@ fn builds_per_segment_background_layer_metadata_from_visibility_and_background_s
     assert!(outside_background_2.target_2_color_effect_enabled());
     assert!(outside_background_2.uses_variant_palette());
     assert_eq!(
-        outside_affine_background
+        affine_background
             .parameter(GbaAffineBackgroundParameterComponent::Pc)
             .signed_value(),
         -16
     );
     assert_eq!(
-        outside_affine_background
-            .reference(GbaAffineBackgroundReferenceAxis::X)
+        ppu_controller
+            .read_affine_background_reference(&register_bank, GbaAffineBackgroundId::Background2, GbaAffineBackgroundReferenceAxis::X)
+            .unwrap()
             .raw_register_value(),
         0x0123_4567
     );
@@ -182,7 +186,6 @@ fn builds_per_segment_background_layer_metadata_from_visibility_and_background_s
     assert!(!window_1_background_0.target_1_color_effect_enabled());
     assert!(!window_1_background_0.target_2_color_effect_enabled());
     assert!(!window_1_background_0.uses_variant_palette());
-    assert!(window_1_background_0.affine_background().is_none());
     assert!(!window_1_background_2.target_1_color_effect_enabled());
     assert!(!window_1_background_2.uses_variant_palette());
 
@@ -259,6 +262,5 @@ fn resolves_bitmap_mode_layer_kind_and_filters_unsupported_backgrounds() {
     assert_eq!(background_2.vertical_offset().pixel_offset(), 0x0034);
     assert!(background_2.target_1_color_effect_enabled());
     assert!(background_2.uses_variant_palette());
-    assert!(background_2.affine_background().is_none());
     assert!(full_segment.backdrop_layer().uses_variant_palette());
 }

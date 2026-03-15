@@ -1,6 +1,8 @@
-use emulation_gba_io::{GbaBlendEffect, GbaWindowControlRegion};
+use emulation_gba_io::GbaBlendEffect;
+#[cfg(test)]
+use emulation_gba_io::GbaWindowControlRegion;
 
-use crate::{GbaPpuColor, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineColorEffectSegment, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan};
+use crate::{GbaPpuColor, GbaPpuScanlineColorEffectPlan, GbaPpuScanlineColorEffectSegment, GbaPpuScanlineCompositingPlan};
 
 const GBA_PPU_SCANLINE_BACKDROP_SEGMENT_COUNT: usize = 5;
 const GBA_PPU_EMPTY_BACKDROP_SEGMENT: GbaPpuScanlineBackdropSegment = GbaPpuScanlineBackdropSegment::empty();
@@ -42,6 +44,7 @@ impl GbaPpuScanlineBackdropSegment {
         }
     }
 
+    #[cfg(test)]
     pub const fn control_region(self) -> GbaWindowControlRegion {
         self.color_effect_segment.control_region()
     }
@@ -50,6 +53,7 @@ impl GbaPpuScanlineBackdropSegment {
         self.backdrop_color
     }
 
+    #[cfg(test)]
     pub const fn backdrop_uses_variant_color(self) -> bool {
         self.backdrop_uses_variant_color
     }
@@ -64,9 +68,6 @@ impl GbaPpuScanlineBackdropSegment {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaPpuScanlineBackdropPlan {
-    color_effect_plan: GbaPpuScanlineColorEffectPlan,
-    normal_backdrop_color: GbaPpuColor,
-    variant_backdrop_color: GbaPpuColor,
     segments: [GbaPpuScanlineBackdropSegment; GBA_PPU_SCANLINE_BACKDROP_SEGMENT_COUNT],
     segment_count: usize,
 }
@@ -91,31 +92,10 @@ impl GbaPpuScanlineBackdropPlan {
             segment_count += 1;
         }
 
-        Self {
-            color_effect_plan,
-            normal_backdrop_color,
-            variant_backdrop_color,
-            segments,
-            segment_count,
-        }
+        Self { segments, segment_count }
     }
 
-    pub const fn scanline(self) -> u16 {
-        self.color_effect_plan.scanline()
-    }
-
-    pub const fn blend_effect(self) -> GbaBlendEffect {
-        self.color_effect_plan.blend_effect()
-    }
-
-    pub const fn normal_backdrop_color(self) -> GbaPpuColor {
-        self.normal_backdrop_color
-    }
-
-    pub const fn variant_backdrop_color(self) -> GbaPpuColor {
-        self.variant_backdrop_color
-    }
-
+    #[cfg(test)]
     pub const fn segment_count(self) -> usize {
         self.segment_count
     }
@@ -145,16 +125,6 @@ impl GbaPpuScanlineColorEffectPlan {
 }
 
 impl GbaPpuScanlineCompositingPlan {
-    pub fn resolve_backdrop_plan(
-        self,
-        backdrop_palette_color_value: u16,
-    ) -> GbaPpuScanlineBackdropPlan {
-        self.resolve_color_effect_plan()
-            .resolve_backdrop_plan(backdrop_palette_color_value)
-    }
-}
-
-impl GbaPpuScanlineLayerPlan {
     pub fn resolve_backdrop_plan(
         self,
         backdrop_palette_color_value: u16,

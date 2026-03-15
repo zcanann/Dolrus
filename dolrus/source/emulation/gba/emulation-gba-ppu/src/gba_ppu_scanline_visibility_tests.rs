@@ -54,31 +54,24 @@ fn resolves_per_segment_visibility_and_color_effect_eligibility_from_window_cont
     let segments = scanline_visibility.segments();
 
     assert_eq!(segments[0].control_region(), GbaWindowControlRegion::OutsideWindow);
-    assert_eq!(segments[0].window_control().raw_value(), 0x04);
     assert!(!segments[0].background_visible(GbaBackgroundId::Background0));
     assert!(!segments[0].background_visible(GbaBackgroundId::Background1));
     assert!(segments[0].background_visible(GbaBackgroundId::Background2));
     assert!(!segments[0].objects_visible());
-    assert!(!segments[0].color_effects_enabled());
     assert!(!segments[0].target_1_color_effect_enabled(GbaColorEffectTarget::Backdrop));
 
     assert_eq!(segments[1].control_region(), GbaWindowControlRegion::Window1);
-    assert_eq!(segments[1].window_control().raw_value(), 0x15);
     assert!(segments[1].background_visible(GbaBackgroundId::Background0));
     assert!(!segments[1].background_visible(GbaBackgroundId::Background1));
     assert!(segments[1].background_visible(GbaBackgroundId::Background2));
     assert!(segments[1].objects_visible());
-    assert!(!segments[1].color_effects_enabled());
     assert!(!segments[1].target_1_color_effect_enabled(GbaColorEffectTarget::Object));
 
     assert_eq!(segments[2].control_region(), GbaWindowControlRegion::Window0);
-    assert_eq!(segments[2].window_control().raw_value(), 0x22);
     assert!(!segments[2].background_visible(GbaBackgroundId::Background0));
     assert!(segments[2].background_visible(GbaBackgroundId::Background1));
     assert!(!segments[2].background_visible(GbaBackgroundId::Background2));
     assert!(!segments[2].objects_visible());
-    assert!(segments[2].backdrop_visible());
-    assert!(segments[2].color_effects_enabled());
     assert!(segments[2].target_1_color_effect_enabled(GbaColorEffectTarget::Background1));
     assert!(!segments[2].target_1_color_effect_enabled(GbaColorEffectTarget::Object));
     assert!(!segments[2].target_2_color_effect_enabled(GbaColorEffectTarget::Background2));
@@ -113,13 +106,11 @@ fn falls_back_to_full_visibility_segment_and_still_applies_display_mode_limits()
     assert_eq!(full_scanline_segment.start_pixel(), 0);
     assert_eq!(full_scanline_segment.end_pixel(), 240);
     assert_eq!(full_scanline_segment.control_region(), GbaWindowControlRegion::OutsideWindow);
-    assert_eq!(full_scanline_segment.window_control().raw_value(), 0x3F);
     assert!(!full_scanline_segment.background_visible(GbaBackgroundId::Background0));
     assert!(!full_scanline_segment.background_visible(GbaBackgroundId::Background1));
     assert!(full_scanline_segment.background_visible(GbaBackgroundId::Background2));
     assert!(!full_scanline_segment.background_visible(GbaBackgroundId::Background3));
     assert!(full_scanline_segment.objects_visible());
-    assert!(full_scanline_segment.color_effects_enabled());
     assert!(!full_scanline_segment.target_1_color_effect_enabled(GbaColorEffectTarget::Background0));
     assert!(full_scanline_segment.target_1_color_effect_enabled(GbaColorEffectTarget::Background2));
     assert!(!full_scanline_segment.target_1_color_effect_enabled(GbaColorEffectTarget::Object));

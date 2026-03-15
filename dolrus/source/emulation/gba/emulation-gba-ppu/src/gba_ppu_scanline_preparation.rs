@@ -18,8 +18,6 @@ pub struct GbaPpuPreparedAffineBackground {
     pb: GbaAffineBackgroundParameter,
     pc: GbaAffineBackgroundParameter,
     pd: GbaAffineBackgroundParameter,
-    x_reference: GbaAffineBackgroundReferencePoint,
-    y_reference: GbaAffineBackgroundReferencePoint,
     current_x_reference: GbaAffineBackgroundReferencePoint,
     current_y_reference: GbaAffineBackgroundReferencePoint,
 }
@@ -35,8 +33,6 @@ impl GbaPpuPreparedAffineBackground {
             pb: register_bank.affine_background_parameter_register(background_id, GbaAffineBackgroundParameterComponent::Pb),
             pc: register_bank.affine_background_parameter_register(background_id, GbaAffineBackgroundParameterComponent::Pc),
             pd: register_bank.affine_background_parameter_register(background_id, GbaAffineBackgroundParameterComponent::Pd),
-            x_reference: register_bank.affine_background_reference_register(background_id, GbaAffineBackgroundReferenceAxis::X),
-            y_reference: register_bank.affine_background_reference_register(background_id, GbaAffineBackgroundReferenceAxis::Y),
             current_x_reference: affine_background_state.current_reference(GbaAffineBackgroundReferenceAxis::X),
             current_y_reference: affine_background_state.current_reference(GbaAffineBackgroundReferenceAxis::Y),
         }
@@ -51,16 +47,6 @@ impl GbaPpuPreparedAffineBackground {
             GbaAffineBackgroundParameterComponent::Pb => self.pb,
             GbaAffineBackgroundParameterComponent::Pc => self.pc,
             GbaAffineBackgroundParameterComponent::Pd => self.pd,
-        }
-    }
-
-    pub fn reference(
-        self,
-        axis: GbaAffineBackgroundReferenceAxis,
-    ) -> GbaAffineBackgroundReferencePoint {
-        match axis {
-            GbaAffineBackgroundReferenceAxis::X => self.x_reference,
-            GbaAffineBackgroundReferenceAxis::Y => self.y_reference,
         }
     }
 
@@ -113,6 +99,7 @@ impl GbaPpuWindowHorizontalRange {
         self.end_pixel
     }
 
+    #[cfg(test)]
     pub const fn wraps(self) -> bool {
         self.wraps
     }
@@ -140,8 +127,6 @@ impl GbaPpuWindowHorizontalRange {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaPpuPreparedWindow {
     display_enabled: bool,
-    horizontal_bounds: GbaWindowBounds,
-    vertical_bounds: GbaWindowBounds,
     horizontal_range: GbaPpuWindowHorizontalRange,
     control: GbaWindowControl,
     vertical_active: bool,
@@ -157,24 +142,15 @@ impl GbaPpuPreparedWindow {
     ) -> Self {
         Self {
             display_enabled,
-            horizontal_bounds,
-            vertical_bounds,
             horizontal_range: GbaPpuWindowHorizontalRange::from_bounds(horizontal_bounds),
             control,
             vertical_active: window_vertical_range_contains_scanline(vertical_bounds, scanline),
         }
     }
 
+    #[cfg(test)]
     pub const fn display_enabled(self) -> bool {
         self.display_enabled
-    }
-
-    pub const fn horizontal_bounds(self) -> GbaWindowBounds {
-        self.horizontal_bounds
-    }
-
-    pub const fn vertical_bounds(self) -> GbaWindowBounds {
-        self.vertical_bounds
     }
 
     pub const fn horizontal_range(self) -> GbaPpuWindowHorizontalRange {
@@ -185,6 +161,7 @@ impl GbaPpuPreparedWindow {
         self.control
     }
 
+    #[cfg(test)]
     pub const fn vertical_active(self) -> bool {
         self.vertical_active
     }
@@ -207,9 +184,7 @@ pub struct GbaPpuScanlinePreparation {
     object_rendering_enabled: bool,
     window_0: GbaPpuPreparedWindow,
     window_1: GbaPpuPreparedWindow,
-    windowing_enabled: bool,
     default_window_control: GbaWindowControl,
-    object_window_enabled: bool,
     object_window_control: GbaWindowControl,
     mosaic_control: GbaMosaicControl,
     blend_control: GbaBlendControl,
@@ -276,13 +251,11 @@ impl GbaPpuScanlinePreparation {
                 window_1_control,
                 scanline,
             ),
-            windowing_enabled,
             default_window_control: if windowing_enabled {
                 outside_window_control
             } else {
                 GbaWindowControl::new(GBA_PPU_DEFAULT_WINDOW_CONTROL_RAW_VALUE)
             },
-            object_window_enabled: display_control.object_window_enabled(),
             object_window_control,
             mosaic_control: register_bank.mosaic_control_register(),
             blend_control: register_bank.blend_control_register(),
@@ -338,12 +311,14 @@ impl GbaPpuScanlinePreparation {
         self.object_rendering_enabled
     }
 
+    #[cfg(test)]
     pub const fn windowing_enabled(self) -> bool {
-        self.windowing_enabled
+        self.display_control.window_0_enabled() || self.display_control.window_1_enabled() || self.display_control.object_window_enabled()
     }
 
+    #[cfg(test)]
     pub const fn object_window_enabled(self) -> bool {
-        self.object_window_enabled
+        self.display_control.object_window_enabled()
     }
 
     pub fn window(
@@ -368,10 +343,12 @@ impl GbaPpuScanlinePreparation {
         }
     }
 
+    #[cfg(test)]
     pub const fn default_window_control(self) -> GbaWindowControl {
         self.default_window_control
     }
 
+    #[cfg(test)]
     pub const fn object_window_control(self) -> GbaWindowControl {
         self.object_window_control
     }

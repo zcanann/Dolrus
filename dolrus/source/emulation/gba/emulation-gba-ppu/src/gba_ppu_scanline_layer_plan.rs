@@ -1,9 +1,8 @@
 use emulation_gba_io::{
-    GBA_BACKGROUND_COUNT, GbaAffineBackgroundId, GbaBackgroundControl, GbaBackgroundId, GbaBackgroundOffset, GbaBlendEffect, GbaColorEffectTarget,
-    GbaWindowControlRegion,
+    GBA_BACKGROUND_COUNT, GbaBackgroundControl, GbaBackgroundId, GbaBackgroundOffset, GbaBlendEffect, GbaColorEffectTarget, GbaWindowControlRegion,
 };
 
-use crate::{GbaPpuPreparedAffineBackground, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineVisibilitySegment};
+use crate::{GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, GbaPpuScanlineVisibilitySegment};
 
 const GBA_PPU_SCANLINE_LAYER_SEGMENT_COUNT: usize = 5;
 const GBA_PPU_EMPTY_LAYER_SEGMENT: GbaPpuScanlineLayerSegment = GbaPpuScanlineLayerSegment::empty();
@@ -24,7 +23,6 @@ pub struct GbaPpuBackgroundLayer {
     control: GbaBackgroundControl,
     horizontal_offset: GbaBackgroundOffset,
     vertical_offset: GbaBackgroundOffset,
-    affine_background: Option<GbaPpuPreparedAffineBackground>,
     target_1_color_effect_enabled: bool,
     target_2_color_effect_enabled: bool,
     uses_variant_palette: bool,
@@ -53,10 +51,6 @@ impl GbaPpuBackgroundLayer {
 
     pub const fn vertical_offset(self) -> GbaBackgroundOffset {
         self.vertical_offset
-    }
-
-    pub const fn affine_background(self) -> Option<GbaPpuPreparedAffineBackground> {
-        self.affine_background
     }
 
     pub const fn target_1_color_effect_enabled(self) -> bool {
@@ -109,7 +103,6 @@ pub struct GbaPpuScanlineLayerSegment {
     background_layers: [Option<GbaPpuBackgroundLayer>; GBA_BACKGROUND_COUNT],
     objects_visible: bool,
     object_target_1_color_effect_enabled: bool,
-    object_target_2_color_effect_enabled: bool,
     backdrop_layer: GbaPpuBackdropLayer,
 }
 
@@ -122,7 +115,6 @@ impl GbaPpuScanlineLayerSegment {
             background_layers: [None; GBA_BACKGROUND_COUNT],
             objects_visible: false,
             object_target_1_color_effect_enabled: false,
-            object_target_2_color_effect_enabled: false,
             backdrop_layer: GbaPpuBackdropLayer::empty(),
         }
     }
@@ -149,7 +141,6 @@ impl GbaPpuScanlineLayerSegment {
                 control: scanline_preparation.background_control(background_id),
                 horizontal_offset: scanline_preparation.background_offset(background_id, emulation_gba_io::GbaBackgroundOffsetAxis::Horizontal),
                 vertical_offset: scanline_preparation.background_offset(background_id, emulation_gba_io::GbaBackgroundOffsetAxis::Vertical),
-                affine_background: affine_background_for_layer(scanline_preparation, render_kind, background_id),
                 target_1_color_effect_enabled: visibility_segment.target_1_color_effect_enabled(background_color_effect_target(background_id)),
                 target_2_color_effect_enabled: visibility_segment.target_2_color_effect_enabled(background_color_effect_target(background_id)),
                 uses_variant_palette: visibility_segment.target_1_color_effect_enabled(background_color_effect_target(background_id))
@@ -166,7 +157,6 @@ impl GbaPpuScanlineLayerSegment {
             background_layers,
             objects_visible: visibility_segment.objects_visible(),
             object_target_1_color_effect_enabled: visibility_segment.target_1_color_effect_enabled(GbaColorEffectTarget::Object),
-            object_target_2_color_effect_enabled: visibility_segment.target_2_color_effect_enabled(GbaColorEffectTarget::Object),
             backdrop_layer: GbaPpuBackdropLayer {
                 target_1_color_effect_enabled: backdrop_target_1_color_effect_enabled,
                 target_2_color_effect_enabled: visibility_segment.target_2_color_effect_enabled(GbaColorEffectTarget::Backdrop),
@@ -200,10 +190,6 @@ impl GbaPpuScanlineLayerSegment {
 
     pub const fn object_target_1_color_effect_enabled(self) -> bool {
         self.object_target_1_color_effect_enabled
-    }
-
-    pub const fn object_target_2_color_effect_enabled(self) -> bool {
-        self.object_target_2_color_effect_enabled
     }
 
     pub const fn backdrop_layer(self) -> GbaPpuBackdropLayer {
@@ -242,6 +228,7 @@ impl GbaPpuScanlineLayerPlan {
         }
     }
 
+    #[cfg(test)]
     pub const fn scanline(self) -> u16 {
         self.visibility.scanline()
     }
@@ -254,6 +241,7 @@ impl GbaPpuScanlineLayerPlan {
         self.visibility.preparation().blend_control().effect()
     }
 
+    #[cfg(test)]
     pub const fn segment_count(self) -> usize {
         self.segment_count
     }
@@ -297,22 +285,6 @@ fn background_render_kind(
         (3, GbaBackgroundId::Background2) => Some(GbaPpuBackgroundRenderKind::BitmapMode3),
         (4, GbaBackgroundId::Background2) => Some(GbaPpuBackgroundRenderKind::BitmapMode4),
         (5, GbaBackgroundId::Background2) => Some(GbaPpuBackgroundRenderKind::BitmapMode5),
-        _ => None,
-    }
-}
-
-fn affine_background_for_layer(
-    scanline_preparation: GbaPpuScanlinePreparation,
-    render_kind: GbaPpuBackgroundRenderKind,
-    background_id: GbaBackgroundId,
-) -> Option<GbaPpuPreparedAffineBackground> {
-    if render_kind != GbaPpuBackgroundRenderKind::Affine {
-        return None;
-    }
-
-    match background_id {
-        GbaBackgroundId::Background2 => Some(scanline_preparation.affine_background(GbaAffineBackgroundId::Background2)),
-        GbaBackgroundId::Background3 => Some(scanline_preparation.affine_background(GbaAffineBackgroundId::Background3)),
         _ => None,
     }
 }

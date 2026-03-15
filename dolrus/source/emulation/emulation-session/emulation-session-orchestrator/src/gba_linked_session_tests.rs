@@ -114,6 +114,51 @@ fn step_surfaces_completed_frame_events_for_attached_gbas() {
             GbaLinkedSessionCompletedFrameEvent::new(ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance), 1, FrameIndex(0),),
         ]
     );
+    assert_eq!(step_outcome.completed_frame_publications().len(), 2);
+    assert_eq!(
+        step_outcome.completed_frame_publications()[0].console_handle(),
+        ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
+    );
+    assert_eq!(step_outcome.completed_frame_publications()[0].completed_frame_handoff_count(), 1);
+    assert_eq!(
+        step_outcome.completed_frame_publications()[0]
+            .completed_frame()
+            .frame_index(),
+        FrameIndex(0)
+    );
+    assert_eq!(
+        step_outcome.completed_frame_publications()[0]
+            .completed_frame()
+            .visible_frame()
+            .captured_scanline_count(),
+        160
+    );
+    assert_eq!(
+        step_outcome.completed_frame_publications()[0].completed_frame(),
+        session.machine(0).unwrap().completed_frame().unwrap()
+    );
+    assert_eq!(
+        step_outcome.completed_frame_publications()[1].console_handle(),
+        ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance)
+    );
+    assert_eq!(step_outcome.completed_frame_publications()[1].completed_frame_handoff_count(), 1);
+    assert_eq!(
+        step_outcome.completed_frame_publications()[1]
+            .completed_frame()
+            .frame_index(),
+        FrameIndex(0)
+    );
+    assert_eq!(
+        step_outcome.completed_frame_publications()[1]
+            .completed_frame()
+            .visible_frame()
+            .captured_scanline_count(),
+        160
+    );
+    assert_eq!(
+        step_outcome.completed_frame_publications()[1].completed_frame(),
+        session.machine(1).unwrap().completed_frame().unwrap()
+    );
 }
 
 #[test]
@@ -139,6 +184,29 @@ fn step_reports_latest_completed_frame_index_when_one_step_crosses_multiple_fram
             .unwrap()
             .completed_frame_handoff_count(),
         2
+    );
+    assert_eq!(step_outcome.completed_frame_publications().len(), 1);
+    assert_eq!(
+        step_outcome.completed_frame_publications()[0].console_handle(),
+        ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
+    );
+    assert_eq!(step_outcome.completed_frame_publications()[0].completed_frame_handoff_count(), 2);
+    assert_eq!(
+        step_outcome.completed_frame_publications()[0]
+            .completed_frame()
+            .frame_index(),
+        FrameIndex(1)
+    );
+    assert_eq!(
+        step_outcome.completed_frame_publications()[0]
+            .completed_frame()
+            .visible_frame()
+            .captured_scanline_count(),
+        160
+    );
+    assert_eq!(
+        step_outcome.completed_frame_publications()[0].completed_frame(),
+        session.machine(0).unwrap().completed_frame().unwrap()
     );
 }
 
@@ -502,6 +570,8 @@ fn step_surfaces_pending_joybus_host_commands_without_advancing_machine_state() 
     assert!(step_outcome.blocked_on_joybus_host_work());
     assert_eq!(step_outcome.machine_step_outcomes().len(), 0);
     assert_eq!(step_outcome.pending_joybus_host_command_requests(), pending_requests.as_slice());
+    assert!(step_outcome.completed_frame_events().is_empty());
+    assert!(step_outcome.completed_frame_publications().is_empty());
     assert_eq!(joybus_state.mode(), GbaSerialMode::JoyBus);
     assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
     assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
