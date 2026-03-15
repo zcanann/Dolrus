@@ -47,6 +47,7 @@ impl GbaMachineArm7tdmiInstructionTimingOutcome {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiInstructionCycleCounter {
+    block_transfer_prefetch_overlap_buffering: bool,
     current_execution_mode: ArmExecutionMode,
     current_instruction_address: u32,
     current_instruction_fetch_can_convert_nonsequential_to_sequential: bool,
@@ -67,6 +68,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     ) -> Self {
         Self {
+            block_transfer_prefetch_overlap_buffering: false,
             current_execution_mode: execution_mode,
             current_instruction_address: instruction_address,
             current_instruction_fetch_can_convert_nonsequential_to_sequential: false,
@@ -78,6 +80,10 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             previous_data_access: None,
             total_cycle_count: 0,
         }
+    }
+
+    pub(crate) fn buffer_block_transfer_prefetch_overlap(&mut self) {
+        self.block_transfer_prefetch_overlap_buffering = true;
     }
 
     pub(crate) fn record_load(
@@ -121,6 +127,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
 
         self.accumulate_cycle_count(refill_cycle_count)?;
         self.instruction_fetch_pending = false;
+        self.block_transfer_prefetch_overlap_buffering = false;
         self.current_instruction_fetch_can_convert_nonsequential_to_sequential = false;
         self.data_access_cycle_count = 0;
         self.first_data_access = None;
@@ -202,6 +209,10 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             u32::from(transfer_word_count),
             load_operation,
         )?;
+        if self.block_transfer_prefetch_overlap_buffering && representative_address < GBA_GAME_PAK_START_ADDRESS {
+            self.record_game_pak_prefetch_overlap_from_wait_cycles(register_bank, desired_body_cycle_count)?;
+        }
+        self.block_transfer_prefetch_overlap_buffering = false;
 
         if desired_body_cycle_count > self.data_access_cycle_count {
             self.accumulate_cycle_count(desired_body_cycle_count - self.data_access_cycle_count)?;
@@ -264,7 +275,9 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
                 && game_pak_waitstate_slot_for_address(self.current_instruction_address).is_some();
             self.previous_data_access = None;
         } else {
-            self.record_game_pak_prefetch_overlap_from_data_access(register_bank, address, access_cycle_count)?;
+            if !self.block_transfer_prefetch_overlap_buffering {
+                self.record_game_pak_prefetch_overlap_from_data_access(register_bank, address, access_cycle_count)?;
+            }
             self.data_access_cycle_count = self
                 .data_access_cycle_count
                 .checked_add(access_cycle_count)
@@ -720,5 +733,37 @@ mod tests {
             .unwrap();
 
         assert_eq!(cycle_counter.finish().total_cycle_count(), 68);
+    }
+
+    #[test]
+    fn buffers_arm_iwram_load_multiple_prefetch_overlap_until_the_corrected_block_body_is_known() {
+        let mut register_bank = GbaIoRegisterBank::new();
+        register_bank
+            .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4404)
+            .unwrap();
+        let mut cycle_counter =
+            GbaMachineArm7tdmiInstructionCycleCounter::new(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0800_0000, ArmExecutionMode::Arm, None);
+
+        cycle_counter.buffer_block_transfer_prefetch_overlap();
+        cycle_counter
+            .record_load(&register_bank, 0x0800_0000, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_load(&register_bank, 0x0300_0100, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_load(&register_bank, 0x0300_0104, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_block_data_transfer_timing_correction(&register_bank, true, 2)
+            .unwrap();
+
+        let timing_outcome = cycle_counter.finish();
+
+        assert_eq!(timing_outcome.total_cycle_count(), 9);
+        assert_eq!(
+            timing_outcome.game_pak_prefetch_state(),
+            Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0004, 1)),
+        );
     }
 }

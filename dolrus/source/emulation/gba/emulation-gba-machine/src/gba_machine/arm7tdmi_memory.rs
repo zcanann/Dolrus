@@ -157,6 +157,14 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             .with_io_register_bank(|register_bank| instruction_cycle_counter.record_prefetchable_wait_cycles(register_bank, cycle_count))
     }
 
+    pub(crate) fn buffer_block_transfer_prefetch_overlap(&mut self) {
+        let Some(instruction_cycle_counter) = self.instruction_cycle_counter.as_mut() else {
+            return;
+        };
+
+        instruction_cycle_counter.buffer_block_transfer_prefetch_overlap();
+    }
+
     pub(crate) fn record_data_access_fetch_penalty(&mut self) -> Result<(), DolrusError> {
         let Some(instruction_cycle_counter) = self.instruction_cycle_counter.as_mut() else {
             return Ok(());

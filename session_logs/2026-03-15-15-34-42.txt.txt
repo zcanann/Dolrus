@@ -1,0 +1,48 @@
+Session: 2026-03-15 15:34:42
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and the recent ARM7TDMI timing work.
+- Fix Game Pak prefetch overlap for non-ROM ARM/Thumb block transfers inside `emulation-gba-machine` so `LDM/STM` and Thumb `LDMIA`/`POP` bank future ROM fetches from the corrected mGBA-style block body instead of from per-access accumulation.
+
+Why this task was chosen:
+- The two most recent session logs both stayed inside the same active seam: ARM7TDMI timing in `emulation-gba-machine`.
+- The previous log explicitly called out a likely remaining gap: non-ROM block-load prefetch overlap was still accumulated per access even after block-transfer total cycles were corrected.
+- Reviewing local mGBA sources confirmed the mismatch. `GBALoadMultiple`/`GBAStoreMultiple` call `GBAMemoryStall` once with the combined block-transfer body, while the current Rust machine was still converting overlap one data access at a time.
+- That difference matters under slower sequential ROM waitstates because the current implementation could over-bank prefetched halfwords even when the corrected block body only covers part of the next fetch.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the work scoped to `emulation-gba-machine` timing and tests. No crate moves or ADRs were needed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+  - Added local opcode-class detection for ARM and Thumb block-transfer families.
+  - Enabled block-transfer-specific prefetch-overlap buffering before execution so the timing layer can defer non-ROM overlap until the corrected block body is known.
+- Updated `.../src/gba_machine/arm7tdmi_memory.rs`.
+  - Added a forwarding helper that tells the timing counter to buffer block-transfer prefetch overlap for the current instruction.
+- Updated `.../src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Added block-transfer overlap buffering state.
+  - Stopped banking non-ROM prefetch overlap per data access while a buffered block transfer is executing.
+  - Applied the combined overlap once from the corrected block-transfer body during `record_block_data_transfer_timing_correction`.
+  - Added a timing-layer regression test showing an ARM ROM fetch over IWRAM `LDM` with `WAITCNT=0x4404` now banks only one future halfword, matching the corrected body instead of per-access over-banking.
+- Updated `.../src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Added ARM and Thumb machine-level regressions with slow sequential ROM waitstates.
+  - The new tests prove that corrected IWRAM block-load bodies partially hide only the next ROM fetch (`ARM: [9, 3, 6]`, `Thumb: [6, 1, 3]`) instead of incorrectly hiding additional future fetches.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_prefetch_banks_future_fetches_from_the_corrected_iwram_load_multiple_body -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine thumb_game_pak_prefetch_banks_future_fetches_from_the_corrected_iwram_load_multiple_body -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine buffers_arm_iwram_load_multiple_prefetch_overlap_until_the_corrected_block_body_is_known -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session only fixed the prefetch-overlap side of non-ROM block transfers. It did not change the existing corrected total-cycle math from the prior session.
+- Program-counter-loading block transfers still deserve a dedicated reference check in the same seam, especially for ARM `LDM ... ,pc` and Thumb `POP {...,pc}` under mixed waitstate and mode-switch cases.
+- No ADR was needed. The work stayed in `emulation-gba-machine` and respected `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Validate block-transfer program-counter load variants against local mGBA behavior, focusing on whether ARM `LDM ... ,pc` and Thumb `POP {...,pc}` need any additional distinction beyond the existing post-data-access fetch penalty plus pipeline refill path.

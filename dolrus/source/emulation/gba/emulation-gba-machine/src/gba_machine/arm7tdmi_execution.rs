@@ -9,6 +9,13 @@ use super::arm7tdmi_timing::{
 };
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
 
+const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
+const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
+const THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK: u16 = 0xF000;
+const THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS: u16 = 0xC000;
+const THUMB_PUSH_POP_CLASS_MASK: u16 = 0xF600;
+const THUMB_PUSH_POP_CLASS_BITS: u16 = 0xB400;
+
 impl GbaMachine {
     pub const fn arm7tdmi_register_file(&self) -> &ArmRegisterFile {
         &self.arm7tdmi_register_file
@@ -39,6 +46,9 @@ impl GbaMachine {
                     let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
                     wait_cycle_count =
                         accumulate_internal_wait_cycles(wait_cycle_count, arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)?;
+                    if arm_opcode_is_block_data_transfer(opcode_bits) {
+                        memory.buffer_block_transfer_prefetch_overlap();
+                    }
                     let execution_outcome = try_execute_arm7tdmi_arm_opcode(register_file, memory, opcode_bits)?
                         .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
                         .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
@@ -54,6 +64,9 @@ impl GbaMachine {
                         wait_cycle_count,
                         thumb_instruction_multiply_wait_cycle_count(register_file, opcode_bits as u16)?,
                     )?;
+                    if thumb_opcode_is_block_data_transfer(opcode_bits as u16) {
+                        memory.buffer_block_transfer_prefetch_overlap();
+                    }
                     let execution_outcome = try_execute_arm7tdmi_thumb_opcode(register_file, memory, opcode_bits as u16)?
                         .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
                         .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
@@ -146,4 +159,13 @@ fn unsupported_opcode_error(
         "gba machine ARM7TDMI does not yet support {:?} opcode 0x{:0opcode_width_hex_digits$X} at instruction address 0x{instruction_address:08X}",
         execution_mode, opcode_bits
     ))
+}
+
+const fn arm_opcode_is_block_data_transfer(opcode_bits: u32) -> bool {
+    opcode_bits & ARM_BLOCK_DATA_TRANSFER_CLASS_MASK == ARM_BLOCK_DATA_TRANSFER_CLASS_BITS
+}
+
+const fn thumb_opcode_is_block_data_transfer(opcode_bits: u16) -> bool {
+    opcode_bits & THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK == THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS
+        || opcode_bits & THUMB_PUSH_POP_CLASS_MASK == THUMB_PUSH_POP_CLASS_BITS
 }
