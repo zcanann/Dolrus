@@ -1,0 +1,29 @@
+Session: 2026-03-16 14:30:21
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task in the linked GBA serial/session seam.
+- Add missing multiplayer regression coverage for tracked in-flight transfer disappearance before the session owner completes it.
+
+Why this task was chosen:
+- The two most recent session logs kept the active work area in `emulation/emulation-session/emulation-session-orchestrator`, specifically linked GBA serial transfer validation.
+- `validate_tracked_inflight_transfer_state` already had dedicated error branches for partial and full disappearance of tracked in-flight transfers, but only the normal-transfer seam covered disappearance behavior.
+- The current milestone still centers on deterministic GBA link behavior, so filling this multiplayer validation gap was higher leverage than structural cleanup and stayed inside existing emulation-layer architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_validation_tests.rs`.
+  - Added `step_rejects_partially_cleared_linked_multiplayer_transfers_before_the_session_owner_completes_them`.
+  - Added `step_rejects_fully_cleared_linked_multiplayer_transfers_before_the_session_owner_completes_them`.
+  - Both regressions start a linked multiplayer transfer, clear one or both local transfers with `finish_serial_transfer`, and verify the next session-owned step rejects the drift with the expected tracked-transfer disappearance errors.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; the work stayed inside existing linked-session validation behavior.
+- An initial attempt to clear multiplayer transfers via `write_serial_control` surfaced timing-mutation validation instead of disappearance. The final tests use local `finish_serial_transfer` so they exercise the intended disappearance branches directly.
+
+Next likely task:
+- Continue expanding linked multiplayer validation symmetry, or split `gba_linked_session_multiplayer_transfer_tests.rs` into focused modules once the next behavior additions would otherwise enlarge that file further.
