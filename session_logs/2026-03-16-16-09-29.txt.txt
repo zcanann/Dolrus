@@ -1,0 +1,31 @@
+Session: 2026-03-16 16:09:29
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the current linked GBA JoyBus owner seam.
+- Surface the exact blocked-step JoyBus host-command snapshot through `app-headless` step reporting so callers can inspect pending host work without an immediate linked-session re-query.
+
+Why this task was chosen:
+- The two most recent session logs stayed focused on linked-session JoyBus request freshness and owner-side servicing.
+- The current `HeadlessGbaLinkedSessionStepReport` only exposed a blocked boolean plus a count, which meant any richer host logic still had to re-query mutable linked-session state after a blocked step.
+- Exposing the exact blocked-step request snapshot is a small behavior-facing API improvement inside the active Phase 6 multi-console GBA seam, and it reduces future pressure to thread more mutable session lookups through owner code.
+
+What was changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Replaced stored JoyBus blocked/count fields in `HeadlessGbaLinkedSessionStepReport` with the exact pending request snapshot from the linked-session step outcome.
+  - Derived `blocked_on_joybus_host_work` and `pending_joybus_host_command_request_count` from that stored snapshot.
+  - Added a test-only accessor for the exact pending request slice.
+  - Updated blocked-step regression tests to assert the step report preserves the original request snapshot, including multi-console ordering and stale-versus-refreshed request behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this stayed within `app-headless` and reused existing `emulation-session-orchestrator` request types.
+- The new snapshot is intentionally carried only at the step-report layer for now; run reports still aggregate serviced JoyBus work rather than blocked request snapshots.
+
+Next likely task:
+- If host-side reporting still needs to grow, consider surfacing blocked JoyBus request snapshots in higher-level runner/output structures so automated owners can report exactly which console blocked a step without re-querying the driver.
+- Otherwise, return to the next concrete linked-session behavior seam in Phase 6 rather than more structural cleanup.

@@ -10,29 +10,26 @@ const GBA_ARM7TDMI_BOOTSTRAP_ZERO_PROGRESS_STEP_LIMIT: u32 = 1_000_000;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionStepReport {
-    blocked_on_joybus_host_work: bool,
     completed_frame_publication_count: usize,
     machine_step_outcome_count: usize,
-    pending_joybus_host_command_request_count: usize,
+    pending_joybus_host_command_requests: Vec<GbaLinkedSessionJoybusHostCommandRequest>,
 }
 
 impl HeadlessGbaLinkedSessionStepReport {
     fn new(
-        blocked_on_joybus_host_work: bool,
         completed_frame_publication_count: usize,
         machine_step_outcome_count: usize,
-        pending_joybus_host_command_request_count: usize,
+        pending_joybus_host_command_requests: Vec<GbaLinkedSessionJoybusHostCommandRequest>,
     ) -> Self {
         Self {
-            blocked_on_joybus_host_work,
             completed_frame_publication_count,
             machine_step_outcome_count,
-            pending_joybus_host_command_request_count,
+            pending_joybus_host_command_requests,
         }
     }
 
-    pub const fn blocked_on_joybus_host_work(&self) -> bool {
-        self.blocked_on_joybus_host_work
+    pub fn blocked_on_joybus_host_work(&self) -> bool {
+        !self.pending_joybus_host_command_requests.is_empty()
     }
 
     #[cfg(test)]
@@ -46,8 +43,13 @@ impl HeadlessGbaLinkedSessionStepReport {
     }
 
     #[cfg(test)]
-    pub const fn pending_joybus_host_command_request_count(&self) -> usize {
-        self.pending_joybus_host_command_request_count
+    pub fn pending_joybus_host_command_request_count(&self) -> usize {
+        self.pending_joybus_host_command_requests.len()
+    }
+
+    #[cfg(test)]
+    pub fn pending_joybus_host_command_requests(&self) -> &[GbaLinkedSessionJoybusHostCommandRequest] {
+        &self.pending_joybus_host_command_requests
     }
 }
 
@@ -275,15 +277,15 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<HeadlessGbaLinkedSessionStepReport, DolrusError> {
         let step_outcome = self.linked_session.step(elapsed_cycles)?;
         let completed_frame_publication_count = step_outcome.completed_frame_publications().len();
+        let pending_joybus_host_command_requests = step_outcome.pending_joybus_host_command_requests().to_vec();
 
         self.queued_completed_frame_publications
             .extend(step_outcome.completed_frame_publications().iter().cloned());
 
         Ok(HeadlessGbaLinkedSessionStepReport::new(
-            step_outcome.blocked_on_joybus_host_work(),
             completed_frame_publication_count,
             step_outcome.machine_step_outcomes().len(),
-            step_outcome.pending_joybus_host_command_requests().len(),
+            pending_joybus_host_command_requests,
         ))
     }
 
@@ -547,10 +549,20 @@ mod tests {
         assert_eq!(first_step_report.completed_frame_publication_count(), 2);
         assert_eq!(first_step_report.machine_step_outcome_count(), 2);
         assert_eq!(first_step_report.pending_joybus_host_command_request_count(), 0);
+        assert!(
+            first_step_report
+                .pending_joybus_host_command_requests()
+                .is_empty()
+        );
         assert!(!second_step_report.blocked_on_joybus_host_work());
         assert_eq!(second_step_report.completed_frame_publication_count(), 2);
         assert_eq!(second_step_report.machine_step_outcome_count(), 2);
         assert_eq!(second_step_report.pending_joybus_host_command_request_count(), 0);
+        assert!(
+            second_step_report
+                .pending_joybus_host_command_requests()
+                .is_empty()
+        );
         assert_eq!(driver.queued_completed_frame_publication_count(), 4);
 
         let publications = driver.drain_completed_frame_publications();
@@ -612,6 +624,7 @@ mod tests {
         assert_eq!(step_report.completed_frame_publication_count(), 0);
         assert_eq!(step_report.machine_step_outcome_count(), 0);
         assert_eq!(step_report.pending_joybus_host_command_request_count(), 1);
+        assert_eq!(step_report.pending_joybus_host_command_requests(), pending_requests.as_slice());
         assert_eq!(pending_requests.len(), 1);
         assert_eq!(
             pending_requests[0].console_handle(),
@@ -709,10 +722,7 @@ mod tests {
             .unwrap();
 
         let step_report = driver.step(0).unwrap();
-        let stale_request = driver
-            .linked_session()
-            .pending_joybus_host_command_requests()
-            .unwrap()[0];
+        let stale_request = step_report.pending_joybus_host_command_requests()[0];
 
         driver
             .linked_session_mut()
@@ -720,6 +730,10 @@ mod tests {
             .unwrap()
             .write_serial_joybus_status(0x0030)
             .unwrap();
+        let refreshed_request = driver
+            .linked_session()
+            .pending_joybus_host_command_requests()
+            .unwrap()[0];
 
         let serviced_commands = driver
             .service_pending_game_boy_player_joybus_commands()
@@ -727,8 +741,11 @@ mod tests {
         let follow_up_step_report = driver.step(0).unwrap();
 
         assert!(step_report.blocked_on_joybus_host_work());
+        assert_eq!(step_report.pending_joybus_host_command_request_count(), 1);
+        assert_ne!(refreshed_request, stale_request);
         assert_eq!(serviced_commands.len(), 1);
         assert_ne!(*serviced_commands[0].request(), stale_request);
+        assert_eq!(*serviced_commands[0].request(), refreshed_request);
         assert_eq!(
             serviced_commands[0].response(),
             &GbaGameBoyPlayerJoybusResponse::TransferData {
@@ -803,6 +820,17 @@ mod tests {
 
         assert!(step_report.blocked_on_joybus_host_work());
         assert_eq!(step_report.pending_joybus_host_command_request_count(), 2);
+        assert_eq!(
+            step_report
+                .pending_joybus_host_command_requests()
+                .iter()
+                .map(|request| request.console_handle())
+                .collect::<Vec<_>>(),
+            vec![
+                ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance),
+                ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance),
+            ]
+        );
         assert_eq!(serviced_commands.len(), 2);
         assert_eq!(
             serviced_commands[0].request().console_handle(),
@@ -880,10 +908,7 @@ mod tests {
             .unwrap();
 
         let step_report = driver.step(0).unwrap();
-        let stale_remaining_request = driver
-            .linked_session()
-            .pending_joybus_host_command_requests()
-            .unwrap()[1];
+        let stale_remaining_request = step_report.pending_joybus_host_command_requests()[1];
 
         let first_serviced_command = driver
             .service_next_pending_game_boy_player_joybus_command()
@@ -904,6 +929,17 @@ mod tests {
 
         assert!(step_report.blocked_on_joybus_host_work());
         assert_eq!(step_report.pending_joybus_host_command_request_count(), 2);
+        assert_eq!(
+            step_report
+                .pending_joybus_host_command_requests()
+                .iter()
+                .map(|request| request.console_handle())
+                .collect::<Vec<_>>(),
+            vec![
+                ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance),
+                ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance),
+            ]
+        );
         assert_eq!(
             first_serviced_command.request().console_handle(),
             ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
