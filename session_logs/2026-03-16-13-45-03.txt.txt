@@ -1,0 +1,30 @@
+Session: 2026-03-16 13:45:03
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active linked GBA serial/session seam.
+- Add the missing linked multiplayer countdown-divergence regression so session-owned transfer validation explicitly covers timing-state mutation after propagation.
+
+Why this task was chosen:
+- The two most recent session logs kept the active work area in `emulation/emulation-session/*`, specifically linked GBA serial coordination.
+- The latest log had already added multiplayer request-mutation and same-shape restart coverage, and explicitly called out countdown divergence after propagation as the next likely gap.
+- `docs/architecture/dependency-rules.md` keeps this work in deterministic emulation-layer crates, and `docs/architecture/gba-porting-order.md` still supports hardening serial/session behavior before moving outward.
+- The orchestrator already validated in-flight request snapshots before each session-owned step, so the highest-leverage unit was pinning that remaining multiplayer timing-mutation branch with a focused regression instead of inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_tests.rs`.
+  - Added `step_rejects_diverged_multiplayer_remaining_cycle_counts_after_propagation`.
+    - Starts a linked multiplayer transfer, lets the session propagate and consume one cycle, locally advances machine 1's transfer countdown outside the session owner, and verifies the orchestrator rejects the mutated in-flight multiplayer request before any further session-owned stepping can proceed.
+
+Verification:
+- `cargo test -p emulation-session-orchestrator step_rejects_diverged_multiplayer_remaining_cycle_counts_after_propagation` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The worktree was clean before this session's edits.
+- No ADR was needed; this session only added regression coverage for existing multiplayer/session behavior.
+
+Next likely task:
+- Add a linked multiplayer regression for mid-flight cycle-count reconfiguration after propagation, so the multiplayer seam also has explicit coverage for baud/timing-shape mutation in addition to payload mutation, countdown divergence, and same-shape restart detection.
