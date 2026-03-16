@@ -1,0 +1,34 @@
+Session: 2026-03-16 14:35:11
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active linked GBA serial/session seam.
+- Extract multiplayer transfer start-validation coverage into its own module and add the missing master-start guardrail regressions.
+
+Why this task was chosen:
+- The two most recent session logs kept the active work area in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator`, specifically linked GBA serial transfer validation.
+- The normal-transfer seam had already been split into focused coordination, start-validation, and in-flight-validation modules, but multiplayer start validation was still mixed into a single large test file.
+- `gba_linked_session/multiplayer_transfer.rs` still had untested start-propagation guardrails around “secondary started before machine 0” and “machine 0 already advanced its countdown,” both of which are high-value regressions for deterministic session-owned link behavior.
+- This stayed inside the emulation layer and followed the existing placement pattern without inventing new architecture.
+
+What was changed this session:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`.
+  - Moved `step_rejects_multiplayer_transfers_when_attached_topology_drifted` into the new focused module.
+  - Added `step_rejects_secondary_started_multiplayer_transfers_before_machine_0`.
+  - Added `step_rejects_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Registered the new multiplayer start-validation module.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_tests.rs`.
+  - Removed the moved topology-drift regression from the mixed multiplayer test file.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; the work stayed inside the existing linked-session orchestrator test structure.
+- The multiplayer transfer test seam is still partially mixed. Start validation is now isolated, but the remaining multiplayer coordination and in-flight validation coverage still share one file.
+
+Next likely task:
+- Continue the multiplayer test split by extracting in-flight validation coverage from `gba_linked_session_multiplayer_transfer_tests.rs`, or add focused start-validation regressions for duplicate/missing multiplayer device-id topology before propagation.

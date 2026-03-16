@@ -1,6 +1,7 @@
 mod gba_linked_session_construction_tests;
 mod gba_linked_session_frame_publication_tests;
 mod gba_linked_session_joybus_tests;
+mod gba_linked_session_multiplayer_transfer_start_validation_tests;
 mod gba_linked_session_multiplayer_transfer_tests;
 mod gba_linked_session_normal_transfer_coordination_tests;
 mod gba_linked_session_normal_transfer_inflight_validation_tests;
