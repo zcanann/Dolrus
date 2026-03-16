@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioTimerStepOutcome;
 use emulation_gba_dma::GbaDmaTransferTiming;
-use emulation_gba_interrupts::service_pending_interrupt_request;
+use emulation_gba_interrupts::{has_enabled_pending_interrupts, service_pending_interrupt_request};
 use emulation_gba_ppu::GbaPpuStepOutcome;
 
 use super::GbaMachine;
@@ -105,8 +105,15 @@ fn execute_arm7tdmi_instruction_budget(
     if !machine.arm7tdmi_execution_enabled {
         return Ok(step_outcome);
     }
+    if !resume_halted_arm7tdmi_if_interrupt_is_enabled(machine)? {
+        return Ok(step_outcome);
+    }
 
     while available_cycles != 0 {
+        if !resume_halted_arm7tdmi_if_interrupt_is_enabled(machine)? {
+            break;
+        }
+
         service_pending_arm7tdmi_interrupt_request(machine)?;
         let instruction_step = machine.execute_next_arm7tdmi_instruction()?;
         if instruction_step.cycle_count() == 0 {
@@ -130,6 +137,22 @@ fn execute_arm7tdmi_instruction_budget(
     }
 
     Ok(step_outcome)
+}
+
+fn resume_halted_arm7tdmi_if_interrupt_is_enabled(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
+    if !machine.arm7tdmi_halted {
+        return Ok(true);
+    }
+
+    let should_resume = {
+        let memory_map = &machine.memory_map;
+        memory_map.with_io_register_bank(|register_bank| Ok(has_enabled_pending_interrupts(register_bank)))?
+    };
+    if should_resume {
+        machine.arm7tdmi_halted = false;
+    }
+
+    Ok(should_resume)
 }
 
 fn service_pending_arm7tdmi_interrupt_request(machine: &mut GbaMachine) -> Result<(), DolrusError> {

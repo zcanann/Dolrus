@@ -1,0 +1,50 @@
+Session: 2026-03-16 10:04:10
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs.
+- Wire GBA HALT requests into the machine layer and resume execution only when an enabled interrupt is pending.
+
+Why this task was chosen:
+- The prior session finished IRQ vector entry, which closed the gap where pending `IF` bits could not reach the ARM7TDMI exception path.
+- Repo inspection showed the next missing machine-local seam was `POSTFLG/HALTCNT`: the IO bank exposed the registers, but `emulation-gba-machine` never consumed HALT requests or modeled a halted CPU state.
+- HALT wakeup is a smaller unblocker than STOP or a full timing scheduler redesign, and it directly supports future BIOS/SWI/system-control bring-up without crossing architecture boundaries.
+- This fit the dependency rules cleanly because the behavior stayed inside the deterministic GBA emulation layer and treated `emulation-gba-io` as a register surface rather than a policy owner.
+
+Repo-state decision:
+- The worktree was clean at the start of this session.
+- I kept the change scoped to `emulation-gba-machine` and its machine integration tests.
+- I did not add an ADR because this is implementation completion inside the existing GBA machine/system-control boundary, not a new architectural choice.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Added a machine-local halted CPU flag and registered a new system-control module.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/system_control.rs`.
+  - Introduced a machine-owned seam for `POSTFLG/HALTCNT` writes.
+  - Preserved the existing IO register bank as the raw register surface while letting the machine layer interpret HALT requests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Routed CPU writes to the `0x0400_0300/0x0400_0301` system-control halfword through the new machine seam instead of generic IO storage.
+  - Handled low-byte `POSTFLG` updates separately from high-byte HALT control writes so byte writes do not spuriously halt.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Prevented the ARM7TDMI from executing while halted.
+  - Resumed a halted CPU once `IE & IF != 0`, regardless of `IME`, and then reused the existing IRQ service path so vector entry still depends on `IME` and CPSR IRQ masking.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`.
+  - Cleared the new halted flag across BIOS boot, skip-BIOS boot, and boot-state resets.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+  - Added a regression proving HALT blocks instruction execution until an enabled interrupt becomes pending, and then resumes mainline execution when `IME` is clear.
+  - Added a regression proving a halted CPU wakes into the BIOS IRQ vector when the pending interrupt is serviceable.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`.
+  - Registered the new machine system-control integration test module.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally modeled HALT only. STOP requests still do not transition into a separate low-power state or the keypad/serial/gamepak wake rules from mGBA.
+- The current HALT wakeup still inherits the machine's coarse step granularity: interrupts raised during the non-CPU portion of a large `GbaMachine::step()` resume the CPU on the next machine step, not mid-step.
+- The CPU-visible BIOS-only access restriction for `POSTFLG/HALTCNT` is still looser than mGBA's active-region check. The new seam is enough to unblock BIOS/system-control behavior, but access tightening is still available as a follow-up.
+
+Next likely task:
+- Continue in the same machine-local system-control seam with either BIOS-only `POSTFLG/HALTCNT` access gating or the next smallest STOP/HALT wakeup refinement that does not require inventing a new scheduler architecture.

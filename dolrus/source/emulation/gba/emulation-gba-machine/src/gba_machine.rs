@@ -10,6 +10,7 @@ mod keypad;
 mod scanline_output;
 mod serial;
 mod step;
+mod system_control;
 mod visible_frame;
 
 #[cfg(test)]
@@ -41,6 +42,7 @@ pub struct GbaMachine {
     audio_dma_bindings: [Option<GbaDmaChannelId>; 2],
     arm7tdmi_cycle_overrun: u32,
     arm7tdmi_execution_enabled: bool,
+    arm7tdmi_halted: bool,
     arm7tdmi_game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     arm7tdmi_next_instruction_fetch_is_sequential: bool,
     arm7tdmi_register_file: ArmRegisterFile,
@@ -63,6 +65,7 @@ impl GbaMachine {
             audio_dma_bindings: [None, None],
             arm7tdmi_cycle_overrun: 0,
             arm7tdmi_execution_enabled: false,
+            arm7tdmi_halted: false,
             arm7tdmi_game_pak_prefetch_state: None,
             arm7tdmi_next_instruction_fetch_is_sequential: false,
             arm7tdmi_register_file: ArmRegisterFile::default(),

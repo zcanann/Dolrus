@@ -2,4 +2,5 @@ mod machine_display_input_integration_tests;
 mod machine_interrupt_integration_tests;
 mod machine_io_surface_integration_tests;
 mod machine_runtime_dma_audio_integration_tests;
+mod machine_system_control_integration_tests;
 mod machine_test_support;

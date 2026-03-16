@@ -7,11 +7,12 @@ use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
+use emulation_gba_io::GBA_IO_REGISTER_POSTFLG_OFFSET;
 use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
-use io_register_addressing::{local_io_register_offset, next_halfword_address};
+use io_register_addressing::{GBA_IO_START_ADDRESS, local_io_register_offset, next_halfword_address};
 use mmio_ownership::{
     GbaMachineOwnedMmioHalfwordKind, audio_mmio_word_register_offset, dma_channel_id_for_register_offset, machine_owned_mmio_halfword_kind,
     machine_owned_mmio_halfword_kind_for_register_offset,
@@ -24,6 +25,7 @@ use super::{
         GbaMachineArm7tdmiInstructionTimingOutcome,
     },
     dma_audio_binding::refresh_audio_dma_binding_for_channel,
+    system_control::{write_halt_control_byte, write_post_boot_flag, write_system_control_halfword},
 };
 
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
@@ -31,6 +33,7 @@ const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     audio_controller: &'machine mut GbaAudioController,
     audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
+    arm7tdmi_halted: &'machine mut bool,
     current_instruction_address: Option<u32>,
     current_instruction_execution_mode: Option<ArmExecutionMode>,
     dma_controller: &'machine mut GbaDmaController,
@@ -59,6 +62,7 @@ impl GbaMachine {
         let mut memory_view = GbaMachineArm7tdmiMemoryView {
             audio_controller: &mut self.audio_controller,
             audio_dma_bindings: &mut self.audio_dma_bindings,
+            arm7tdmi_halted: &mut self.arm7tdmi_halted,
             current_instruction_address: None,
             current_instruction_execution_mode: None,
             dma_controller: &mut self.dma_controller,
@@ -218,6 +222,16 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         value: u8,
     ) -> Result<(), DolrusError> {
         let aligned_halfword_address = address & !1;
+        if is_system_control_address(aligned_halfword_address) {
+            return self.memory_map.with_io_register_bank_mut(|register_bank| {
+                if address & 0x1 == 0 {
+                    write_post_boot_flag(register_bank, value)
+                } else {
+                    write_halt_control_byte(register_bank, value, self.arm7tdmi_halted)
+                }
+            });
+        }
+
         if machine_owned_mmio_halfword_kind(aligned_halfword_address).is_none() {
             return self
                 .memory_map
@@ -238,6 +252,12 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         aligned_address: u32,
         value: u16,
     ) -> Result<(), DolrusError> {
+        if is_system_control_address(aligned_address) {
+            return self
+                .memory_map
+                .with_io_register_bank_mut(|register_bank| write_system_control_halfword(register_bank, value, self.arm7tdmi_halted));
+        }
+
         if machine_owned_mmio_halfword_kind(aligned_address).is_some() {
             return self.route_machine_owned_mmio_halfword_store(aligned_address, value);
         }
@@ -391,4 +411,8 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
 const fn is_bios_address(address: u32) -> bool {
     address <= GBA_BIOS_END_ADDRESS
+}
+
+const fn is_system_control_address(address: u32) -> bool {
+    address == GBA_IO_START_ADDRESS + GBA_IO_REGISTER_POSTFLG_OFFSET as u32
 }
