@@ -1,0 +1,40 @@
+Session: 2026-03-16 16:15:28
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the current linked GBA JoyBus owner-reporting seam.
+- Carry exact blocked JoyBus host-request snapshots through `app-headless` run reporting and detailed output so blocked host work stays inspectable after the runner auto-services it.
+
+Why this task was chosen:
+- The recent session logs improved blocked-step reporting at the single-step layer, but run outcomes still reduced blocked JoyBus host work to a count.
+- Once the runner auto-serviced pending JoyBus commands, callers could no longer inspect the exact blocked-step snapshot without re-querying mutable linked-session state, and any refreshed request state would hide what originally caused the stall.
+- This stayed inside the active Phase 6 linked-session integration seam and reused existing orchestrator request snapshots rather than inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_joybus_host_command_request.rs`.
+  - Added getters for JoyBus control, status, and transmit payload so owner-side reporting can print the exact blocked request snapshot.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport` to capture blocked-step request snapshots together with the attempted session step index.
+  - Changed `HeadlessGbaLinkedSessionRunReport` to store blocked JoyBus reports directly and derive the blocked wait count from those stored snapshots.
+  - Exposed the step report's pending JoyBus request snapshot to sibling runner code.
+  - Extended blocked-run regression coverage to assert the stored blocked snapshot survives through direct driver run helpers.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Surfaced blocked JoyBus host-work reports through `HeadlessGbaLinkedSessionRunOutcome`.
+  - Recorded exact blocked request snapshots whenever the runner hit a JoyBus stall before retrying the same session-step budget.
+  - Added regression assertions that blocked run outcomes preserve the original blocked request snapshot.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Added `joybus-blocked` detail lines that print the blocked session step, console, command, JoyBus control, JoyBus status, and transmit payload.
+  - Added a formatter regression test covering blocked JoyBus output alongside the serviced command line.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this was a behavior-facing reporting extension inside existing `app-headless` and `emulation-session-orchestrator` seams.
+- Detailed output now preserves blocked JoyBus snapshots, but output is still grouped by category rather than emitted as one globally chronological event stream.
+
+Next likely task:
+- If owner-side automation still needs richer diagnostics, consider surfacing blocked JoyBus snapshot batches in the CLI command/result plumbing that sits above the current formatter.
+- Otherwise, return to the next concrete Phase 6 linked-session behavior seam rather than continuing with more reporting-only cleanup.

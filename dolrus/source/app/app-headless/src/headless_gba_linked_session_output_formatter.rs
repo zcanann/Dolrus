@@ -1,10 +1,10 @@
 use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
 use emulation_gba_loader::{GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
-use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
+use emulation_session_orchestrator::{GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest};
 use emulation_session_types::{ConsoleKind, SessionId};
 
 use crate::headless_app_command::HeadlessAppOutputDetail;
-use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionServicedJoybusCommand;
+use crate::headless_gba_linked_session_driver::{HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionServicedJoybusCommand};
 use crate::headless_gba_linked_session_runner::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunMode,
     HeadlessGbaLinkedSessionRunOutcome,
@@ -73,6 +73,9 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
     }
     for completed_frame_publication in run_outcome.completed_frame_publications() {
         detail_lines.push(format_completed_frame_publication_line(completed_frame_publication));
+    }
+    for blocked_joybus_host_work_report in run_outcome.blocked_joybus_host_work_reports() {
+        detail_lines.extend(format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report));
     }
     for serviced_joybus_command in run_outcome.serviced_joybus_commands() {
         detail_lines.push(format_serviced_joybus_command_line(serviced_joybus_command));
@@ -157,6 +160,33 @@ fn format_serviced_joybus_command_line(serviced_joybus_command: &HeadlessGbaLink
         format_console_kind(console_handle.console_kind),
         format_joybus_command(request.game_boy_player_joybus_command()),
         format_joybus_response(*serviced_joybus_command.response()),
+    )
+}
+
+fn format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report: &HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport) -> Vec<String> {
+    blocked_joybus_host_work_report
+        .pending_joybus_host_command_requests()
+        .iter()
+        .map(|pending_request| format_blocked_joybus_host_work_line(blocked_joybus_host_work_report.session_step_index(), pending_request))
+        .collect()
+}
+
+fn format_blocked_joybus_host_work_line(
+    session_step_index: usize,
+    pending_request: &GbaLinkedSessionJoybusHostCommandRequest,
+) -> String {
+    let console_handle = pending_request.console_handle();
+
+    format!(
+        "joybus-blocked session={} step={} console={} kind={} command={} control=0x{:04X} status=0x{:04X} transmit=0x{:08X}",
+        console_handle.session_id.0,
+        session_step_index,
+        pending_request.console_index(),
+        format_console_kind(console_handle.console_kind),
+        format_joybus_command(pending_request.game_boy_player_joybus_command()),
+        pending_request.joybus_control(),
+        pending_request.joybus_status(),
+        pending_request.joybus_transmit_data(),
     )
 }
 
@@ -452,6 +482,40 @@ mod tests {
         assert!(formatted_output.contains(
             "\njoybus-packet-update session=93 step=0 console=0 kind=GameBoyAdvance command=Receive(0x11223344) command-packet=0x1544332211 response=ReceiveStatus(0x02) response-packet=0x02"
         ));
+    }
+
+    #[test]
+    fn detailed_output_lists_blocked_joybus_host_work_lines() {
+        let session_id = SessionId(94);
+        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_mode_control(0xC000)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_joybus_transmit_data(0x1122_3344)
+            .unwrap();
+
+        let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_target_session_step_count(1)
+            .with_elapsed_cycles_per_step(0);
+        let run_outcome = run_gba_linked_session_driver_on_emulation_thread(configuration, driver).unwrap();
+
+        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+
+        assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
+        assert!(
+            formatted_output
+                .contains("\njoybus-blocked session=94 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
+        );
+        assert!(formatted_output.contains("\njoybus-command session=94 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)"));
     }
 
     #[test]

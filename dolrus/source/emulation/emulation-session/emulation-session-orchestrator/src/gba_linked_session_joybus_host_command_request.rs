@@ -37,6 +37,18 @@ impl GbaLinkedSessionJoybusHostCommandRequest {
         self.console_handle
     }
 
+    pub const fn joybus_control(&self) -> u16 {
+        self.joybus_control
+    }
+
+    pub const fn joybus_status(&self) -> u16 {
+        self.joybus_status
+    }
+
+    pub const fn joybus_transmit_data(&self) -> u32 {
+        self.joybus_transmit_data
+    }
+
     pub fn console_index(&self) -> usize {
         usize::from(self.console_handle.console_index)
     }
