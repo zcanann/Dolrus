@@ -1,0 +1,42 @@
+Session: 2026-03-15 21:15:15
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA ARM7TDMI Game Pak timing seam, and the recent control-transfer assertion audit.
+- Tighten the GBA exception-entry timing regressions so they explicitly verify the post-exception program-counter refill state before the BIOS vector instruction executes.
+
+Why this task was chosen:
+- The two recent session logs stayed inside the same ARM7TDMI Game Pak timing seam: one tightened control-transfer refill assertions and the other split the condition-failed test builders that support that seam.
+- Repo inspection showed the nearest remaining assertion gap was in the exception-entry regressions. The direct and prefetched exception helpers verified cycles, privilege-mode changes, SPSR/LR state, and target execution, but they did not verify the architectural post-exception `PC` refill value itself.
+- Tightening that assertion was the smallest high-leverage continuation because exception entry uses the same control-transfer refill machinery as the recently-audited branch/load paths, and future ARM7TDMI bring-up work benefits from explicitly locking that intermediate state down.
+
+Repo-state decision:
+- The worktree was already dirty at session start with the previous session's in-progress cleanup:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`
+  - deletion of `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_test_machines.rs`
+  - four new focused condition-failed support modules under `execution_test_support/`
+  - `session_logs/2026-03-15-21-10-39.txt.txt`
+- I kept those changes because they were part of the same verified ARM7TDMI timing-test seam, did not conflict with this task, and the workspace test run passed with them present.
+- I kept this session's scope inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/`.
+- No production emulation logic, crate boundaries, or dependency directions changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/exception_test_assertions.rs`.
+  - Tightened both direct exception-entry helpers to assert the architectural `PC` value immediately after exception entry and before the BIOS vector instruction executes.
+  - The expected refill target is derived from ARM-state control-transfer rules: `vector_address + 8`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_exception_tests.rs`.
+  - Tightened both prefetched exception-entry helpers in the same way so the prefetched Game Pak exception regressions now also assert the post-exception `PC` refill value before executing the vector instruction.
+  - Added the `ARM_PROGRAM_COUNTER_REGISTER_INDEX` import needed for the new assertions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was test-only. No runtime ARM7TDMI, GBA machine, or exception execution logic changed.
+- The prior uncommitted condition-failed builder split remained in the worktree and was validated by the workspace test run alongside this session's exception-entry assertion changes.
+- No ADR was needed. The work stayed inside the existing GBA machine test layer and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same timing audit by checking the remaining manual Game Pak control-transfer regressions for other missing intermediate-state assertions, especially the few exception/control-transfer cases that still duplicate inline step-by-step checks instead of using the shared helper surfaces.

@@ -1,4 +1,4 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
 
 use super::super::GbaMachine;
 use super::execution_test_support::{
@@ -236,6 +236,7 @@ fn assert_arm_exception_machine_behavior(
     expected_privilege_mode: ArmPrivilegeMode,
 ) {
     let expected_saved_program_status_register = machine.arm7tdmi_register_file().program_status_register();
+    let expected_post_exception_program_counter = vector_instruction_address.wrapping_add(ArmExecutionMode::Arm.instruction_width_bytes().wrapping_mul(2));
     let source_step = machine.execute_next_arm7tdmi_instruction().unwrap();
     let exception_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -302,6 +303,13 @@ fn assert_arm_exception_machine_behavior(
             .unwrap(),
         0x0800_0008
     );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        expected_post_exception_program_counter
+    );
 
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -323,6 +331,7 @@ fn assert_thumb_exception_machine_behavior(
     expected_privilege_mode: ArmPrivilegeMode,
 ) {
     let expected_saved_program_status_register = machine.arm7tdmi_register_file().program_status_register();
+    let expected_post_exception_program_counter = vector_instruction_address.wrapping_add(ArmExecutionMode::Arm.instruction_width_bytes().wrapping_mul(2));
     let source_step = machine.execute_next_arm7tdmi_instruction().unwrap();
     let exception_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -390,6 +399,13 @@ fn assert_thumb_exception_machine_behavior(
             .read_register(ARM_LINK_REGISTER_INDEX)
             .unwrap(),
         0x0800_0004
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        expected_post_exception_program_counter
     );
 
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();

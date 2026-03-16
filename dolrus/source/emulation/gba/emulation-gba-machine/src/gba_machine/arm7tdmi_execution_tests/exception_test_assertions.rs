@@ -92,6 +92,7 @@ pub(super) fn assert_arm_exception_entry_refill(
     expected_privilege_mode: ArmPrivilegeMode,
 ) {
     let expected_saved_program_status_register = machine.arm7tdmi_register_file().program_status_register();
+    let expected_post_exception_program_counter = vector_instruction_address.wrapping_add(ArmExecutionMode::Arm.instruction_width_bytes().wrapping_mul(2));
     let exception_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(expected_saved_program_status_register.execution_mode(), ArmExecutionMode::Arm);
@@ -147,6 +148,13 @@ pub(super) fn assert_arm_exception_entry_refill(
             .unwrap(),
         0x0800_0004
     );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        expected_post_exception_program_counter
+    );
 
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -174,6 +182,7 @@ pub(super) fn assert_thumb_exception_entry_refill(
     expected_privilege_mode: ArmPrivilegeMode,
 ) {
     let expected_saved_program_status_register = machine.arm7tdmi_register_file().program_status_register();
+    let expected_post_exception_program_counter = vector_instruction_address.wrapping_add(ArmExecutionMode::Arm.instruction_width_bytes().wrapping_mul(2));
     let exception_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(expected_saved_program_status_register.execution_mode(), ArmExecutionMode::Thumb);
@@ -228,6 +237,13 @@ pub(super) fn assert_thumb_exception_entry_refill(
             .read_register(ARM_LINK_REGISTER_INDEX)
             .unwrap(),
         0x0800_0002
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        expected_post_exception_program_counter
     );
 
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
