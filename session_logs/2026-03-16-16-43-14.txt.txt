@@ -1,0 +1,38 @@
+Session: 2026-03-16 16:43:14
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage task in the active linked GBA owner-reporting seam.
+- Preserve completed-frame publications by session step and use that data to emit a step-ordered detailed report instead of a category-grouped one.
+
+Why this task was chosen:
+- The two most recent session logs had already finished batching blocked JoyBus waits and serviced responses by session step.
+- The remaining chronology gap was completed-frame publications: they were still stored only as a flat list, so detailed output could not preserve per-step ordering once blocked host work and successful steps interleaved.
+- Recording frame publications in step batches stayed inside the existing `app-headless` owner seam and unblocked a real chronological detailed report without inventing new cross-layer architecture.
+
+What was changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport` with an optional session-step index.
+  - Extended `HeadlessGbaLinkedSessionRunReport` to retain completed-frame publication batches alongside the existing flat publication list.
+  - Recorded pre-run drained frame publications as `step=pre-run` batches and successful step publications as `Some(session_step_index)` batches.
+  - Added regression assertions proving successful runs preserve frame publication batch step indices.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Exposed completed-frame publication batches through `HeadlessGbaLinkedSessionRunOutcome`.
+  - Switched runner-side accumulation to record frame publication batches with the same step semantics as the driver.
+  - Added runner assertions covering the new batch accessor.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Changed detailed reporting to emit machine load lines first, then step-ordered input updates, JoyBus packet updates, blocked JoyBus waits, serviced JoyBus commands, and completed-frame publications.
+  - Added `step=` to `frame-publication` lines, using `pre-run` for any publications drained before the run loop starts.
+  - Added a regression test proving blocked JoyBus work is reported before the later frame publication on the same session step.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this remained an `app-headless` reporting/data-shape change inside the active linked-session owner seam.
+- The run report still retains a flat completed-frame publication list for existing accessors, but downstream consumers can now use the step-batched view for chronology-sensitive work.
+
+Next likely task:
+- If owner-side reporting needs one more step toward richer downstream consumption, expose a single higher-level per-step event/timeline view so callers do not need to merge input updates, JoyBus batches, and frame publication batches themselves.

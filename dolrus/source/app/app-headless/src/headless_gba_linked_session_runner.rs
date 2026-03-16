@@ -7,7 +7,8 @@ use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
 use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_driver::{
-    HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionDriver, HeadlessGbaLinkedSessionRunReport,
+    HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport, HeadlessGbaLinkedSessionDriver,
+    HeadlessGbaLinkedSessionRunReport,
 };
 use crate::headless_gba_linked_session_input_script::{HeadlessGbaLinkedSessionInputScript, HeadlessGbaLinkedSessionPressedKeysStep};
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
@@ -251,6 +252,10 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.run_report.blocked_joybus_host_work_reports()
     }
 
+    pub fn completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
+        self.run_report.completed_frame_publication_batch_reports()
+    }
+
     pub fn completed_frame_publication_count(&self) -> usize {
         self.run_report.completed_frame_publication_count()
     }
@@ -461,7 +466,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration(
     let mut applied_joybus_packet_updates = Vec::new();
     let mut next_input_step_index = 0;
     let mut next_joybus_packet_step_index = 0;
-    run_report.extend_completed_frame_publications(linked_session_driver.drain_completed_frame_publications());
+    run_report.record_completed_frame_publication_batch(None, linked_session_driver.drain_completed_frame_publications());
 
     match configuration.run_mode() {
         HeadlessGbaLinkedSessionRunMode::UntilCompletedFramePublicationCount {
@@ -569,7 +574,10 @@ fn run_until_completed_frame_publication_count_with_input_script(
         }
 
         run_report.record_session_step();
-        run_report.extend_completed_frame_publications(linked_session_driver.drain_completed_frame_publications());
+        run_report.record_completed_frame_publication_batch(
+            Some(run_report.session_step_count() - 1),
+            linked_session_driver.drain_completed_frame_publications(),
+        );
     }
 
     Ok(())
@@ -611,7 +619,10 @@ fn run_for_session_step_count_with_input_script(
         }
 
         run_report.record_session_step();
-        run_report.extend_completed_frame_publications(linked_session_driver.drain_completed_frame_publications());
+        run_report.record_completed_frame_publication_batch(
+            Some(run_report.session_step_count() - 1),
+            linked_session_driver.drain_completed_frame_publications(),
+        );
     }
 
     Ok(())
@@ -766,6 +777,9 @@ mod tests {
         assert_eq!(run_outcome.applied_input_update_count(), 0);
         assert_eq!(run_outcome.applied_joybus_packet_update_count(), 0);
         assert_eq!(run_outcome.completed_frame_publication_count(), 1);
+        assert_eq!(run_outcome.completed_frame_publication_batch_reports().len(), 1);
+        assert_eq!(run_outcome.completed_frame_publication_batch_reports()[0].session_step_index(), Some(0));
+        assert_eq!(run_outcome.completed_frame_publications().len(), 1);
         assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 0);
         assert_eq!(run_outcome.session_step_count(), 1);
         assert_eq!(run_outcome.first_frame_index(), Some(0));
@@ -800,6 +814,8 @@ mod tests {
         assert_eq!(run_outcome.applied_input_update_count(), 0);
         assert_eq!(run_outcome.applied_joybus_packet_update_count(), 0);
         assert_eq!(run_outcome.completed_frame_publication_count(), 1);
+        assert_eq!(run_outcome.completed_frame_publication_batch_reports().len(), 1);
+        assert_eq!(run_outcome.completed_frame_publication_batch_reports()[0].session_step_index(), Some(0));
         assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 0);
         assert_eq!(run_outcome.session_step_count(), 2);
         assert_eq!(run_outcome.first_frame_index(), Some(0));

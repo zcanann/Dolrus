@@ -111,18 +111,59 @@ impl HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport {
+    completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
+    session_step_index: Option<usize>,
+}
+
+impl HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport {
+    pub(crate) fn new(
+        session_step_index: Option<usize>,
+        completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
+    ) -> Self {
+        Self {
+            completed_frame_publications,
+            session_step_index,
+        }
+    }
+
+    pub fn completed_frame_publication_count(&self) -> usize {
+        self.completed_frame_publications.len()
+    }
+
+    pub fn completed_frame_publications(&self) -> &[GbaLinkedSessionCompletedFramePublication] {
+        &self.completed_frame_publications
+    }
+
+    pub const fn session_step_index(&self) -> Option<usize> {
+        self.session_step_index
+    }
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionRunReport {
     blocked_joybus_host_work_reports: Vec<HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport>,
+    completed_frame_publication_batch_reports: Vec<HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport>,
     completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
     session_step_count: usize,
 }
 
 impl HeadlessGbaLinkedSessionRunReport {
-    pub(crate) fn extend_completed_frame_publications(
+    pub(crate) fn record_completed_frame_publication_batch(
         &mut self,
+        session_step_index: Option<usize>,
         completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
     ) {
+        if completed_frame_publications.is_empty() {
+            return;
+        }
+
+        self.completed_frame_publication_batch_reports
+            .push(HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport::new(
+                session_step_index,
+                completed_frame_publications.clone(),
+            ));
         self.completed_frame_publications
             .extend(completed_frame_publications);
     }
@@ -147,6 +188,10 @@ impl HeadlessGbaLinkedSessionRunReport {
 
     pub fn blocked_joybus_host_work_reports(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport] {
         &self.blocked_joybus_host_work_reports
+    }
+
+    pub fn completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
+        &self.completed_frame_publication_batch_reports
     }
 
     pub fn completed_frame_publication_count(&self) -> usize {
@@ -362,7 +407,7 @@ impl HeadlessGbaLinkedSessionDriver {
         target_completed_frame_publication_count: usize,
     ) -> Result<HeadlessGbaLinkedSessionRunReport, DolrusError> {
         let mut run_report = HeadlessGbaLinkedSessionRunReport::default();
-        run_report.extend_completed_frame_publications(self.drain_completed_frame_publications());
+        run_report.record_completed_frame_publication_batch(None, self.drain_completed_frame_publications());
 
         if run_report.completed_frame_publication_count() >= target_completed_frame_publication_count {
             return Ok(run_report);
@@ -384,7 +429,7 @@ impl HeadlessGbaLinkedSessionDriver {
             }
 
             run_report.record_session_step();
-            run_report.extend_completed_frame_publications(self.drain_completed_frame_publications());
+            run_report.record_completed_frame_publication_batch(Some(run_report.session_step_count() - 1), self.drain_completed_frame_publications());
         }
 
         Ok(run_report)
@@ -396,7 +441,7 @@ impl HeadlessGbaLinkedSessionDriver {
         target_session_step_count: usize,
     ) -> Result<HeadlessGbaLinkedSessionRunReport, DolrusError> {
         let mut run_report = HeadlessGbaLinkedSessionRunReport::default();
-        run_report.extend_completed_frame_publications(self.drain_completed_frame_publications());
+        run_report.record_completed_frame_publication_batch(None, self.drain_completed_frame_publications());
 
         while run_report.session_step_count() < target_session_step_count {
             let step_report = self.step(elapsed_cycles_per_step)?;
@@ -408,7 +453,7 @@ impl HeadlessGbaLinkedSessionDriver {
             }
 
             run_report.record_session_step();
-            run_report.extend_completed_frame_publications(self.drain_completed_frame_publications());
+            run_report.record_completed_frame_publication_batch(Some(run_report.session_step_count() - 1), self.drain_completed_frame_publications());
         }
 
         Ok(run_report)
@@ -1223,6 +1268,9 @@ mod tests {
             1
         );
         assert_eq!(run_report.completed_frame_publication_count(), 1);
+        assert_eq!(run_report.completed_frame_publication_batch_reports().len(), 1);
+        assert_eq!(run_report.completed_frame_publication_batch_reports()[0].session_step_index(), Some(0));
+        assert_eq!(run_report.completed_frame_publication_batch_reports()[0].completed_frame_publication_count(), 1);
         assert_eq!(
             run_report.blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0]
                 .request()
@@ -1280,6 +1328,8 @@ mod tests {
         assert_eq!(run_report.blocked_joybus_host_work_reports().len(), 0);
         assert_eq!(run_report.session_step_count(), 2);
         assert_eq!(run_report.completed_frame_publication_count(), 1);
+        assert_eq!(run_report.completed_frame_publication_batch_reports().len(), 1);
+        assert_eq!(run_report.completed_frame_publication_batch_reports()[0].session_step_index(), Some(0));
         assert_eq!(
             run_report.completed_frame_publications()[0]
                 .completed_frame()
@@ -1300,6 +1350,11 @@ mod tests {
         assert_eq!(run_report.blocked_joybus_host_work_reports().len(), 0);
         assert_eq!(run_report.session_step_count(), 3);
         assert_eq!(run_report.completed_frame_publication_count(), 0);
+        assert!(
+            run_report
+                .completed_frame_publication_batch_reports()
+                .is_empty()
+        );
         assert!(run_report.completed_frame_publications().is_empty());
     }
 

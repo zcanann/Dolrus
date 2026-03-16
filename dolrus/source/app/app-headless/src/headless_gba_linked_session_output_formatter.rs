@@ -4,7 +4,9 @@ use emulation_session_orchestrator::{GbaLinkedSessionCompletedFramePublication, 
 use emulation_session_types::{ConsoleKind, SessionId};
 
 use crate::headless_app_command::HeadlessAppOutputDetail;
-use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport;
+use crate::headless_gba_linked_session_driver::{
+    HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport,
+};
 use crate::headless_gba_linked_session_runner::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunMode,
     HeadlessGbaLinkedSessionRunOutcome,
@@ -65,22 +67,100 @@ fn format_run_summary(
 
 fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> Vec<String> {
     let mut detail_lines = Vec::new();
+    let completed_frame_publication_batch_reports = run_outcome.completed_frame_publication_batch_reports();
+    let mut next_input_update_index = 0;
+    let mut next_joybus_packet_update_index = 0;
+    let mut next_blocked_joybus_host_work_report_index = 0;
+    let mut next_completed_frame_publication_batch_index = 0;
 
-    for applied_input_update in run_outcome.applied_input_updates() {
-        detail_lines.push(format_applied_input_update_line(run_outcome.session_id(), applied_input_update));
-    }
-    for applied_joybus_packet_update in run_outcome.applied_joybus_packet_updates() {
-        detail_lines.push(format_applied_joybus_packet_update_line(run_outcome.session_id(), applied_joybus_packet_update));
-    }
     for (console_index, machine_load_report) in run_outcome.machine_load_reports() {
         detail_lines.push(format_machine_load_report_line(run_outcome.session_id(), console_index, machine_load_report));
     }
-    for completed_frame_publication in run_outcome.completed_frame_publications() {
-        detail_lines.push(format_completed_frame_publication_line(completed_frame_publication));
+
+    while let Some(completed_frame_publication_batch_report) = completed_frame_publication_batch_reports.get(next_completed_frame_publication_batch_index) {
+        if completed_frame_publication_batch_report
+            .session_step_index()
+            .is_some()
+        {
+            break;
+        }
+
+        detail_lines.extend(format_completed_frame_publication_lines(completed_frame_publication_batch_report));
+        next_completed_frame_publication_batch_index += 1;
     }
-    for blocked_joybus_host_work_report in run_outcome.blocked_joybus_host_work_reports() {
+
+    for session_step_index in 0..run_outcome.session_step_count() {
+        while let Some(applied_input_update) = run_outcome.applied_input_updates().get(next_input_update_index) {
+            if applied_input_update.session_step_index() != session_step_index {
+                break;
+            }
+
+            detail_lines.push(format_applied_input_update_line(run_outcome.session_id(), applied_input_update));
+            next_input_update_index += 1;
+        }
+
+        while let Some(applied_joybus_packet_update) = run_outcome
+            .applied_joybus_packet_updates()
+            .get(next_joybus_packet_update_index)
+        {
+            if applied_joybus_packet_update.session_step_index() != session_step_index {
+                break;
+            }
+
+            detail_lines.push(format_applied_joybus_packet_update_line(run_outcome.session_id(), applied_joybus_packet_update));
+            next_joybus_packet_update_index += 1;
+        }
+
+        while let Some(blocked_joybus_host_work_report) = run_outcome
+            .blocked_joybus_host_work_reports()
+            .get(next_blocked_joybus_host_work_report_index)
+        {
+            if blocked_joybus_host_work_report.session_step_index() != session_step_index {
+                break;
+            }
+
+            detail_lines.extend(format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report));
+            detail_lines.extend(format_serviced_joybus_command_lines(blocked_joybus_host_work_report));
+            next_blocked_joybus_host_work_report_index += 1;
+        }
+
+        while let Some(completed_frame_publication_batch_report) = completed_frame_publication_batch_reports.get(next_completed_frame_publication_batch_index) {
+            if completed_frame_publication_batch_report.session_step_index() != Some(session_step_index) {
+                break;
+            }
+
+            detail_lines.extend(format_completed_frame_publication_lines(completed_frame_publication_batch_report));
+            next_completed_frame_publication_batch_index += 1;
+        }
+    }
+
+    for applied_input_update in run_outcome
+        .applied_input_updates()
+        .iter()
+        .skip(next_input_update_index)
+    {
+        detail_lines.push(format_applied_input_update_line(run_outcome.session_id(), applied_input_update));
+    }
+    for applied_joybus_packet_update in run_outcome
+        .applied_joybus_packet_updates()
+        .iter()
+        .skip(next_joybus_packet_update_index)
+    {
+        detail_lines.push(format_applied_joybus_packet_update_line(run_outcome.session_id(), applied_joybus_packet_update));
+    }
+    for blocked_joybus_host_work_report in run_outcome
+        .blocked_joybus_host_work_reports()
+        .iter()
+        .skip(next_blocked_joybus_host_work_report_index)
+    {
         detail_lines.extend(format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report));
         detail_lines.extend(format_serviced_joybus_command_lines(blocked_joybus_host_work_report));
+    }
+    for completed_frame_publication_batch_report in completed_frame_publication_batch_reports
+        .iter()
+        .skip(next_completed_frame_publication_batch_index)
+    {
+        detail_lines.extend(format_completed_frame_publication_lines(completed_frame_publication_batch_report));
     }
 
     detail_lines
@@ -134,14 +214,30 @@ fn format_applied_joybus_packet_update_line(
     )
 }
 
-fn format_completed_frame_publication_line(completed_frame_publication: &GbaLinkedSessionCompletedFramePublication) -> String {
+fn format_completed_frame_publication_lines(
+    completed_frame_publication_batch_report: &HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport
+) -> Vec<String> {
+    completed_frame_publication_batch_report
+        .completed_frame_publications()
+        .iter()
+        .map(|completed_frame_publication| {
+            format_completed_frame_publication_line(completed_frame_publication_batch_report.session_step_index(), completed_frame_publication)
+        })
+        .collect()
+}
+
+fn format_completed_frame_publication_line(
+    session_step_index: Option<usize>,
+    completed_frame_publication: &GbaLinkedSessionCompletedFramePublication,
+) -> String {
     let console_handle = completed_frame_publication.console_handle();
     let completed_frame = completed_frame_publication.completed_frame();
     let visible_frame = completed_frame.visible_frame();
 
     format!(
-        "frame-publication session={} console={} kind={} handoffs={} frame={} scanlines={} digest=0x{:016X}",
+        "frame-publication session={} step={} console={} kind={} handoffs={} frame={} scanlines={} digest=0x{:016X}",
         console_handle.session_id.0,
+        format_session_step_index(session_step_index),
         completed_frame_publication.console_index(),
         format_console_kind(console_handle.console_kind),
         completed_frame_publication.completed_frame_handoff_count(),
@@ -270,6 +366,10 @@ fn format_optional_u16(value: Option<u16>) -> String {
     value.map_or_else(|| "none".to_owned(), |value| value.to_string())
 }
 
+fn format_session_step_index(session_step_index: Option<usize>) -> String {
+    session_step_index.map_or_else(|| "pre-run".to_owned(), |session_step_index| session_step_index.to_string())
+}
+
 fn format_packet_bytes(packet_bytes: &[u8]) -> String {
     let mut encoded_packet = String::from("0x");
 
@@ -372,7 +472,8 @@ mod tests {
         );
 
         assert!(
-            formatted_output.contains("\nframe-publication session=0 console=0 kind=GameBoyAdvance handoffs=1 frame=0 scanlines=160 digest=0x9D9C62FF4FAB0445")
+            formatted_output
+                .contains("\nframe-publication session=0 step=0 console=0 kind=GameBoyAdvance handoffs=1 frame=0 scanlines=160 digest=0x9D9C62FF4FAB0445")
         );
     }
 
@@ -533,6 +634,54 @@ mod tests {
             formatted_output
                 .contains("\njoybus-command session=94 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)")
         );
+    }
+
+    #[test]
+    fn detailed_output_preserves_step_chronology_between_blocked_joybus_work_and_frame_publications() {
+        let session_id = SessionId(95);
+        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_mode_control(0xC000)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_joybus_control(0x0040)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_joybus_status(0x0030)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_joybus_transmit_data(0x1122_3344)
+            .unwrap();
+
+        let configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_session_id(session_id);
+        let run_outcome = run_gba_linked_session_driver_on_emulation_thread(configuration, driver).unwrap();
+
+        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+        let blocked_line_index = formatted_output
+            .find("\njoybus-blocked session=95 step=0 console=0 kind=GameBoyAdvance command=Transfer")
+            .unwrap();
+        let serviced_line_index = formatted_output
+            .find("\njoybus-command session=95 step=0 console=0 kind=GameBoyAdvance command=Transfer")
+            .unwrap();
+        let frame_line_index = formatted_output
+            .find("\nframe-publication session=95 step=0 console=0 kind=GameBoyAdvance")
+            .unwrap();
+
+        assert!(blocked_line_index < serviced_line_index);
+        assert!(serviced_line_index < frame_line_index);
     }
 
     #[test]
