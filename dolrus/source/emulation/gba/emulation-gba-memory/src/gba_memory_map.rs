@@ -1238,6 +1238,42 @@ mod tests {
     }
 
     #[test]
+    fn routes_game_pak_rom0_gpio_register_accesses_through_rtc_backed_cartridges() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom_with_rtc_signature(0x0002_0000);
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        memory_map
+            .store(0x0800_00C8, Arm7tdmiMemoryAccessWidth::Halfword, 0x0001)
+            .unwrap();
+        memory_map
+            .store(0x0800_00C6, Arm7tdmiMemoryAccessWidth::Halfword, 0x0005)
+            .unwrap();
+        memory_map
+            .store(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword, 0x0005)
+            .unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0800_00C8, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0001
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0800_00C6, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0005
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0007
+        );
+    }
+
+    #[test]
     fn detached_dma_memory_view_routes_rom2_ex_eeprom_streams_into_cartridge_storage() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
         let rom_bytes = build_test_cartridge_rom(0x0002_0000);
@@ -1395,6 +1431,13 @@ mod tests {
     ) -> Vec<u8> {
         let mut rom_bytes = build_test_cartridge_rom(rom_byte_count);
         rom_bytes[0x0100..0x0100 + save_signature.len()].copy_from_slice(save_signature);
+
+        rom_bytes
+    }
+
+    fn build_test_cartridge_rom_with_rtc_signature(rom_byte_count: usize) -> Vec<u8> {
+        let mut rom_bytes = build_test_cartridge_rom(rom_byte_count);
+        rom_bytes[0x0100..0x0108].copy_from_slice(b"SIIRTC_V");
 
         rom_bytes
     }

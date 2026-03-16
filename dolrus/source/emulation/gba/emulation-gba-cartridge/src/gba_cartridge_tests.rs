@@ -1,5 +1,9 @@
 use emulation_common_bus::BusDevice;
 
+use crate::gba_cartridge_gpio::{
+    GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, build_rtc_command_byte,
+    read_gpio_data_byte, read_gpio_low_byte, write_gpio_command_byte, write_gpio_data_byte, write_gpio_halfword,
+};
 use crate::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType};
 
 #[test]
@@ -176,6 +180,109 @@ fn auto_initializes_and_grows_eeprom_storage_when_high_blocks_are_accessed_witho
 }
 
 #[test]
+fn detects_rtc_gpio_support_from_known_game_codes_without_a_rom_signature() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"AXVE");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+}
+
+#[test]
+fn exposes_gpio_registers_only_after_the_control_register_enables_readback() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rtc_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x01)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, 0x05)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x05)
+        .unwrap();
+
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS)
+            .unwrap(),
+        0x01
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS)
+            .unwrap(),
+        0x05
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
+            .unwrap(),
+        0x07
+    );
+}
+
+#[test]
+fn supports_rtc_control_register_command_reads_and_writes_through_gpio() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rtc_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let gpio = cartridge.gpio_mut_for_testing().unwrap();
+    write_gpio_command_byte(gpio, build_rtc_command_byte(4, false));
+    write_gpio_data_byte(gpio, 0x00);
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0000);
+
+    write_gpio_command_byte(gpio, build_rtc_command_byte(4, true));
+    assert_eq!(read_gpio_data_byte(gpio), 0x00);
+
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x0001);
+    assert_eq!(read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS), 0x01);
+}
+
+#[test]
+fn supports_rtc_datetime_reads_through_gpio() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rtc_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let gpio = cartridge.gpio_mut_for_testing().unwrap();
+    write_gpio_command_byte(gpio, build_rtc_command_byte(2, true));
+
+    assert_eq!(read_gpio_data_byte(gpio), 0x00);
+    assert_eq!(read_gpio_data_byte(gpio), 0x01);
+    assert_eq!(read_gpio_data_byte(gpio), 0x01);
+    assert_eq!(read_gpio_data_byte(gpio), 0x06);
+    assert_eq!(read_gpio_data_byte(gpio), 0x00);
+    assert_eq!(read_gpio_data_byte(gpio), 0x00);
+    assert_eq!(read_gpio_data_byte(gpio), 0x00);
+}
+
+#[test]
 fn supports_flash_program_id_mode_and_bank_switching_sequences() {
     let mut cartridge = GbaCartridge::new();
     let mut rom_bytes = build_test_rom(0x0020_0000);
@@ -270,11 +377,18 @@ fn rejects_roms_that_do_not_reach_the_header() {
 }
 
 fn build_test_rom(rom_byte_count: usize) -> Vec<u8> {
+    build_test_rom_with_game_code(rom_byte_count, *b"ABCE")
+}
+
+fn build_test_rom_with_game_code(
+    rom_byte_count: usize,
+    game_code: [u8; 4],
+) -> Vec<u8> {
     let mut rom_bytes = vec![0xFF; rom_byte_count];
 
     rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
     rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
-    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(&game_code);
     rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
     rom_bytes[0x00B2] = 0x96;
     rom_bytes[0x00B3] = 0x00;
@@ -282,6 +396,13 @@ fn build_test_rom(rom_byte_count: usize) -> Vec<u8> {
     rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
     rom_bytes[0x00BC] = 3;
     rom_bytes[0x00BD] = GbaCartridgeHeader::compute_checksum_from_rom_bytes(&rom_bytes).unwrap();
+
+    rom_bytes
+}
+
+fn build_test_rtc_rom(rom_byte_count: usize) -> Vec<u8> {
+    let mut rom_bytes = build_test_rom(rom_byte_count);
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"SIIRTC_V");
 
     rom_bytes
 }

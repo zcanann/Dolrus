@@ -1,6 +1,8 @@
 use common_errors::DolrusError;
 use emulation_common_bus::BusDevice;
 
+use crate::gba_cartridge_gpio::GbaCartridgeGpio;
+use crate::gba_cartridge_rtc_detection::detect_rtc_hardware;
 use crate::gba_cartridge_save_device::GbaCartridgeSaveDevice;
 use crate::{GbaCartridgeHeader, GbaCartridgeSaveType};
 
@@ -13,6 +15,7 @@ const GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS: u32 = GBA_CARTRIDGE_ROM_WIN
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaCartridge {
     detected_save_type: Option<GbaCartridgeSaveType>,
+    gpio: Option<GbaCartridgeGpio>,
     header: Option<GbaCartridgeHeader>,
     rom_bytes: Vec<u8>,
     pristine_rom_byte_count: usize,
@@ -30,6 +33,7 @@ impl GbaCartridge {
     pub fn new() -> Self {
         Self {
             detected_save_type: None,
+            gpio: None,
             header: None,
             rom_bytes: Vec::new(),
             pristine_rom_byte_count: 0,
@@ -75,8 +79,10 @@ impl GbaCartridge {
         let parsed_header = GbaCartridgeHeader::from_rom_bytes(rom_bytes)?;
         let detected_save_type = GbaCartridgeSaveType::detect_from_rom_bytes(rom_bytes);
         let (normalized_rom_bytes, visible_rom_byte_count) = normalize_rom_bytes(rom_bytes);
+        let detected_gpio = detect_rtc_hardware(rom_bytes, &parsed_header).then(GbaCartridgeGpio::new_rtc);
 
         self.detected_save_type = detected_save_type;
+        self.gpio = detected_gpio;
         self.header = Some(parsed_header);
         self.rom_bytes = normalized_rom_bytes;
         self.pristine_rom_byte_count = rom_bytes.len();
@@ -89,6 +95,10 @@ impl GbaCartridge {
         &self,
         local_address: u32,
     ) -> Result<u8, DolrusError> {
+        if let Some(gpio_byte) = self.read_gpio_u8(local_address) {
+            return Ok(gpio_byte);
+        }
+
         let local_address_index = local_address as usize;
         if local_address_index >= GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT {
             return Err(DolrusError::new(format!(
@@ -120,11 +130,23 @@ impl GbaCartridge {
             .write_eeprom_halfword(value, remaining_transfer_unit_count)
     }
 
+    #[cfg(test)]
+    pub(crate) fn gpio_mut_for_testing(&mut self) -> Option<&mut GbaCartridgeGpio> {
+        self.gpio.as_mut()
+    }
+
     fn read_save_u8(
         &self,
         local_address: u32,
     ) -> u8 {
         self.save_device.read_u8(local_address)
+    }
+
+    fn read_gpio_u8(
+        &self,
+        local_address: u32,
+    ) -> Option<u8> {
+        self.gpio.as_ref()?.read_u8(local_address)
     }
 
     fn write_save_u8(
@@ -133,6 +155,18 @@ impl GbaCartridge {
         value: u8,
     ) {
         self.save_device.write_u8(local_address, value);
+    }
+
+    fn write_gpio_u8(
+        &mut self,
+        local_address: u32,
+        value: u8,
+    ) -> bool {
+        let Some(gpio) = self.gpio.as_mut() else {
+            return false;
+        };
+
+        gpio.write_u8(local_address, value)
     }
 }
 
@@ -155,9 +189,13 @@ impl BusDevice for GbaCartridge {
     fn write_u8(
         &mut self,
         address: u32,
-        _value: u8,
+        value: u8,
     ) -> Result<(), DolrusError> {
         if address < GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS {
+            if self.write_gpio_u8(address, value) {
+                return Ok(());
+            }
+
             return Err(DolrusError::new(format!("gba cartridge ROM is read-only at local address 0x{address:08X}")));
         }
 
@@ -165,7 +203,7 @@ impl BusDevice for GbaCartridge {
             return Err(DolrusError::new(format!("gba cartridge local address 0x{address:08X} is out of range")));
         };
 
-        self.write_save_u8(save_local_address, _value);
+        self.write_save_u8(save_local_address, value);
         Ok(())
     }
 }

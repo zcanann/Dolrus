@@ -1,0 +1,48 @@
+Session: 2026-03-15 23:10:44
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and the recent cartridge-save progress.
+- Add cartridge-local Game Pak GPIO routing with an initial RTC-backed implementation so RTC carts stop treating the ROM-space GPIO window as plain read-only ROM bytes.
+
+Why this task was chosen:
+- The previous execution log explicitly identified Game Pak GPIO-backed cartridge behavior, starting with RTC-style register plumbing, as the next blocker after EEPROM wiring.
+- Repo inspection confirmed that save devices were now routed, but the cartridge still had no ROM-window peripheral seam for `0x080000C4/0xC6/0xC8` style accesses.
+- Keeping this work inside the cartridge and memory crates matched the dependency rules and unblocked future light sensor, rumble, gyro, and tilt work better than more test-only churn.
+
+Repo-state decision:
+- The worktree was clean before this session.
+- I kept the implementation inside `emulation-gba-cartridge` and exercised it through `emulation-gba-memory`, which stays inside the GBA emulation layer and follows `docs/architecture/dependency-rules.md`.
+- I did not add an ADR because this session reused existing ownership: the cartridge owns cartridge-local ROM-window hardware state, while the memory map continues to route CPU accesses through the cartridge device.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`.
+  - Introduced a cartridge-local GPIO register block for the Game Pak ROM window at offsets `0xC4`, `0xC6`, and `0xC8`.
+  - Modeled readback visibility through the GPIO control register and exposed test helpers for RTC bit-banging regressions.
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_rtc.rs`.
+  - Implemented an RTC serial protocol state machine based on the mGBA GPIO/RTC command flow, including reset, control register read/write, and time/datetime read commands.
+  - Kept the time source deterministic for now by latching a fixed default date/time instead of pulling host wall-clock state into the emulation layer.
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_rtc_detection.rs`.
+  - Enabled RTC GPIO either from the `SIIRTC_V` ROM signature or from a focused RTC-only game-code table derived from mGBA overrides, without importing the full override system.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs` and `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`.
+  - Stored optional cartridge GPIO state alongside the existing ROM and save-device state.
+  - Routed ROM-window reads and writes through cartridge GPIO when present, while preserving the existing ROM read-only behavior everywhere else.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+  - Added coverage for RTC detection from known game codes.
+  - Added ROM-window GPIO visibility tests.
+  - Added GPIO-driven RTC control register and datetime protocol tests.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Added a regression proving that CPU halfword accesses through the ROM0 window reach the cartridge GPIO-backed register image for RTC carts.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The RTC currently latches a deterministic fixed timestamp (`2000-01-01 00:00:00`, weekday `6`) instead of sampling a runtime clock. That avoids introducing host time into deterministic core emulation before there is an architecture-approved clock source.
+- This session only ports the RTC slice of Game Pak GPIO. Light sensor, rumble, gyro, and tilt still need to be layered onto the same cartridge-local GPIO seam.
+- The RTC hardware enable path is intentionally narrow: ROM signature plus a focused RTC-only game-code table. The broader per-title override system remains future work for the loader/compatibility path.
+
+Next likely task:
+- Extend the new cartridge GPIO seam with the next real cartridge peripheral, preferably Boktai-style light sensor behavior on top of the RTC-enabled GPIO path, or formalize a loader-side cartridge hardware override surface if broader per-title hardware detection becomes necessary first.
