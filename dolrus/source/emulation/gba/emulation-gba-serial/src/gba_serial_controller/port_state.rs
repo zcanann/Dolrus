@@ -6,7 +6,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
 };
 
-use crate::{GbaSerialControl, GbaSerialPortState, GbaSerialTransferRequest};
+use crate::{GbaSerialControl, GbaSerialMode, GbaSerialPortState, GbaSerialTransferRequest};
 
 use super::{GbaSerialController, serial_words::read_serial_word};
 
@@ -58,6 +58,32 @@ impl GbaSerialController {
         &self,
         register_bank: &GbaIoRegisterBank,
     ) -> Result<Option<GbaSerialTransferRequest>, DolrusError> {
-        Ok(self.port_state(register_bank)?.active_transfer())
+        let (remaining_cycle_count, total_cycle_count) = match (self.remaining_transfer_cycle_count, self.active_transfer_cycle_count) {
+            (Some(remaining_cycle_count), Some(total_cycle_count)) => (remaining_cycle_count, total_cycle_count),
+            _ => return Ok(None),
+        };
+
+        let active_transfer = match self.current_mode {
+            GbaSerialMode::Multiplayer => GbaSerialTransferRequest::Multiplayer {
+                connected_device_count: self.connected_device_count,
+                device_id: self.multiplayer_device_id,
+                send_data: register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIOMLT_SEND_OFFSET))?,
+                remaining_cycle_count,
+                total_cycle_count,
+            },
+            GbaSerialMode::Normal8 => GbaSerialTransferRequest::Normal8 {
+                send_data: register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SIODATA8_OFFSET))? as u8,
+                remaining_cycle_count,
+                total_cycle_count,
+            },
+            GbaSerialMode::Normal32 => GbaSerialTransferRequest::Normal32 {
+                send_data: read_serial_word(register_bank, GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET)?,
+                remaining_cycle_count,
+                total_cycle_count,
+            },
+            GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => return Ok(None),
+        };
+
+        Ok(Some(active_transfer))
     }
 }

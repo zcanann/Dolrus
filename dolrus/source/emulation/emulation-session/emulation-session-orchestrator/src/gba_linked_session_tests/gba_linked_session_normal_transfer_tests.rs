@@ -311,6 +311,146 @@ fn step_rejects_diverged_normal_remaining_cycle_counts_after_propagation() {
 }
 
 #[test]
+fn step_rejects_reconfigured_normal_8_transfer_cycle_counts_after_zero_cycle_propagation() {
+    let session_id = SessionId(115);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
+    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+
+    let propagation_step_outcome = session.step(0).unwrap();
+
+    assert!(
+        propagation_step_outcome
+            .normal_link_step_outcome()
+            .propagated_primary_transfer_start()
+    );
+    assert!(
+        !propagation_step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer()
+    );
+
+    let initial_machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+    let expected_configured_transfer_cycle_count = initial_machine_1_state
+        .configured_transfer_cycle_count()
+        .unwrap();
+    let expected_transfer_generation = initial_machine_1_state.active_transfer_generation().unwrap();
+    let expected_active_transfer_cycle_count = active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal8);
+
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_control(0x4082)
+        .unwrap();
+
+    let reconfigured_machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+    let mutated_transfer_cycle_count = reconfigured_machine_1_state
+        .configured_transfer_cycle_count()
+        .unwrap();
+
+    assert_eq!(expected_configured_transfer_cycle_count, 512);
+    assert_eq!(reconfigured_machine_1_state.active_transfer_generation(), Some(expected_transfer_generation));
+    assert_eq!(
+        active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal8),
+        expected_active_transfer_cycle_count
+    );
+    assert_ne!(mutated_transfer_cycle_count, expected_configured_transfer_cycle_count);
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session observed machine 1 mutate its in-flight Normal8 transfer cycle count from {expected_configured_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
+        )
+    );
+    assert_eq!(
+        active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal8),
+        expected_active_transfer_cycle_count
+    );
+    assert_eq!(
+        session
+            .machine(1)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .configured_transfer_cycle_count(),
+        Some(mutated_transfer_cycle_count)
+    );
+}
+
+#[test]
+fn step_rejects_reconfigured_normal_32_transfer_cycle_counts_after_zero_cycle_propagation() {
+    let session_id = SessionId(116);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
+    configure_normal_32_secondary_port(session.machine_mut(1).unwrap(), 0x5566_7788, 0x5000);
+
+    let propagation_step_outcome = session.step(0).unwrap();
+
+    assert!(
+        propagation_step_outcome
+            .normal_link_step_outcome()
+            .propagated_primary_transfer_start()
+    );
+    assert!(
+        !propagation_step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer()
+    );
+
+    let initial_machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+    let expected_configured_transfer_cycle_count = initial_machine_1_state
+        .configured_transfer_cycle_count()
+        .unwrap();
+    let expected_transfer_generation = initial_machine_1_state.active_transfer_generation().unwrap();
+    let expected_active_transfer_cycle_count = active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32);
+
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_control(0x5082)
+        .unwrap();
+
+    let reconfigured_machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+    let mutated_transfer_cycle_count = reconfigured_machine_1_state
+        .configured_transfer_cycle_count()
+        .unwrap();
+
+    assert_eq!(expected_configured_transfer_cycle_count, 2_048);
+    assert_eq!(reconfigured_machine_1_state.active_transfer_generation(), Some(expected_transfer_generation));
+    assert_eq!(
+        active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32),
+        expected_active_transfer_cycle_count
+    );
+    assert_ne!(mutated_transfer_cycle_count, expected_configured_transfer_cycle_count);
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session observed machine 1 mutate its in-flight Normal32 transfer cycle count from {expected_configured_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
+        )
+    );
+    assert_eq!(
+        active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32),
+        expected_active_transfer_cycle_count
+    );
+    assert_eq!(
+        session
+            .machine(1)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .configured_transfer_cycle_count(),
+        Some(mutated_transfer_cycle_count)
+    );
+}
+
+#[test]
 fn step_rejects_diverged_normal_transfer_cycle_counts_after_propagation() {
     let session_id = SessionId(108);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();

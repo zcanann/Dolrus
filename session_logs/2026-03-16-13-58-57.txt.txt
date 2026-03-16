@@ -1,0 +1,34 @@
+Session: 2026-03-16 13:58:57
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage concrete removal/simplification task from the active linked GBA serial/session seam.
+- Remove the serial controller's unnecessary dependence on the outward-facing port snapshot when answering internal active-transfer queries, then add focused regression coverage.
+
+Why this task was chosen:
+- The two most recent session logs kept the active work area in `emulation/emulation-session/*` and `emulation/gba/emulation-gba-serial/*`, specifically linked serial coordination.
+- The CONTROLLED BURN RUNBOOK asks for removal of unnecessary code that gets in the way of architecture and speed, not just more seam coverage.
+- Repo inspection showed `emulation-gba-serial` still rebuilt a full `GbaSerialPortState` snapshot inside `GbaSerialController::active_transfer`, even though that path is used internally during stepping and completion where only the active transfer request is needed.
+- `docs/architecture/dependency-rules.md` keeps this work inside deterministic emulation-layer crates, and the change removes an unnecessary internal dependency on a broader snapshot surface instead of inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/port_state.rs`.
+  - Reworked `GbaSerialController::active_transfer` to construct `GbaSerialTransferRequest` directly from the controller's in-flight transfer metadata plus the relevant MMIO payload registers.
+  - Removed the previous round-trip through `GbaSerialPortState` for this internal query path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`.
+  - Added `same_mode_multiplayer_control_rewrites_preserve_active_transfer_timing`.
+    - Verifies a same-mode multiplayer `SIOCNT` rewrite still reports the original in-flight transfer timing through the direct `active_transfer` path while the configured timing surface changes separately.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-serial same_mode_multiplayer_control_rewrites_preserve_active_transfer_timing` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-serial same_mode_multiplayer_control_rewrites_update_configured_timing_without_restarting_the_transfer` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The worktree was clean before this session's edits.
+- No ADR was needed; this session removed an unnecessary internal snapshot dependency without changing crate placement or architectural boundaries.
+
+Next likely task:
+- Continue the same controlled-burn pass through the linked GBA serial seam by removing other internal round-trips through broad snapshot surfaces where a narrower transfer-specific query will do, or add the matching normal-mode regression if the next concern is validating this simplified path across `Normal8`/`Normal32` rewrites.

@@ -1,0 +1,38 @@
+Session: 2026-03-16 14:04:12
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active linked GBA serial/session seam.
+- Add the missing normal-mode regression coverage for same-mode serial timing rewrites after linked propagation, while preserving the carried-forward serial-controller simplification from the prior uncommitted session.
+
+Why this task was chosen:
+- The recent execution and controlled-burn logs kept the active work area in `emulation/gba/emulation-gba-serial` and `emulation/emulation-session/emulation-session-orchestrator`, specifically around linked serial transfer ownership.
+- The latest execution log identified normal-mode timing reconfiguration after propagation as the next explicit gap after the multiplayer guard landed.
+- `docs/architecture/dependency-rules.md` keeps this work entirely inside deterministic emulation-layer crates, and `docs/architecture/gba-porting-order.md` still supports deepening serial/session correctness before moving outward.
+- Repo state showed an uncommitted prior-session simplification in `emulation-gba-serial` that removed an unnecessary snapshot round-trip for active transfer queries; keeping that change and extending coverage around the same seam was the highest-leverage coherent unit.
+
+What was changed this session:
+- Kept the carried-forward uncommitted updates in `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/port_state.rs`.
+  - `GbaSerialController::active_transfer` continues to construct transfer requests directly from controller state plus MMIO payload registers instead of round-tripping through `GbaSerialPortState`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`.
+  - Added `same_mode_normal_8_control_rewrites_preserve_active_transfer_timing`.
+  - Added `same_mode_normal_32_control_rewrites_preserve_active_transfer_timing`.
+  - These regressions verify that same-mode `SIOCNT` rewrites change the configured timing surface without restarting or retiming the in-flight normal transfer.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_tests.rs`.
+  - Added `step_rejects_reconfigured_normal_8_transfer_cycle_counts_after_zero_cycle_propagation`.
+  - Added `step_rejects_reconfigured_normal_32_transfer_cycle_counts_after_zero_cycle_propagation`.
+  - These regressions verify the linked-session owner rejects same-mode normal timing rewrites after it has already propagated transfer ownership, matching the existing multiplayer protection.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-serial same_mode_normal_` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator step_rejects_reconfigured_normal_` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The worktree was not clean at session start. It already contained the prior-session `active_transfer` simplification and an untracked session log from `2026-03-16-13-58-57`; I kept the code change because it fits the current seam and passed workspace verification.
+- No ADR was needed; this session added regression coverage for existing serial/session ownership rules without changing architecture or crate placement.
+
+Next likely task:
+- Continue tightening the linked normal seam by adding a focused regression around local payload mutation after zero-cycle propagation for `Normal32`, if any remaining path differs materially from the existing `Normal8` and multiplayer coverage.

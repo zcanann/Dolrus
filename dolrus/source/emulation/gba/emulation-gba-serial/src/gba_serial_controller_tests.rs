@@ -665,6 +665,122 @@ fn same_mode_multiplayer_control_rewrites_update_configured_timing_without_resta
 }
 
 #[test]
+fn same_mode_multiplayer_control_rewrites_preserve_active_transfer_timing() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .set_connected_device_count(&mut register_bank, 1)
+        .unwrap();
+    serial_controller
+        .write_multiplayer_send_data(&mut register_bank, 0xCAFE)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x2082)
+        .unwrap();
+
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x2083)
+        .unwrap();
+
+    assert_eq!(
+        serial_controller.active_transfer(&register_bank).unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 1,
+            device_id: 0,
+            send_data: 0xCAFE,
+            remaining_cycle_count: 10_998,
+            total_cycle_count: 10_998,
+        })
+    );
+    assert_eq!(
+        serial_controller
+            .port_state(&register_bank)
+            .unwrap()
+            .configured_transfer_cycle_count(),
+        Some(5_755)
+    );
+}
+
+#[test]
+fn same_mode_normal_8_control_rewrites_preserve_active_transfer_timing() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .write_normal_8_data(&mut register_bank, 0x7A)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x4082)
+        .unwrap();
+
+    let initial_generation = serial_controller
+        .port_state(&register_bank)
+        .unwrap()
+        .active_transfer_generation()
+        .unwrap();
+
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x4080)
+        .unwrap();
+
+    let reconfigured_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(reconfigured_state.active_transfer_generation(), Some(initial_generation));
+    assert_eq!(
+        serial_controller.active_transfer(&register_bank).unwrap(),
+        Some(GbaSerialTransferRequest::Normal8 {
+            send_data: 0x7A,
+            remaining_cycle_count: 64,
+            total_cycle_count: 64,
+        })
+    );
+    assert_eq!(reconfigured_state.configured_transfer_cycle_count(), Some(512));
+}
+
+#[test]
+fn same_mode_normal_32_control_rewrites_preserve_active_transfer_timing() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .write_normal_32_data(&mut register_bank, 0x5566_7788)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x5082)
+        .unwrap();
+
+    let initial_generation = serial_controller
+        .port_state(&register_bank)
+        .unwrap()
+        .active_transfer_generation()
+        .unwrap();
+
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x5080)
+        .unwrap();
+
+    let reconfigured_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(reconfigured_state.active_transfer_generation(), Some(initial_generation));
+    assert_eq!(
+        serial_controller.active_transfer(&register_bank).unwrap(),
+        Some(GbaSerialTransferRequest::Normal32 {
+            send_data: 0x5566_7788,
+            remaining_cycle_count: 256,
+            total_cycle_count: 256,
+        })
+    );
+    assert_eq!(reconfigured_state.configured_transfer_cycle_count(), Some(2_048));
+}
+
+#[test]
 fn advances_normal_32_transfer_progress_until_finish_clears_the_countdown() {
     let mut register_bank = GbaIoRegisterBank::new();
     let mut serial_controller = GbaSerialController::new();
