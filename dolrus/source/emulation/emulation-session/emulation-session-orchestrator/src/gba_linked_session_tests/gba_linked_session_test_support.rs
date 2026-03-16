@@ -77,6 +77,30 @@ pub(super) fn active_multiplayer_remaining_cycle_count(machine: &GbaMachine) -> 
     }
 }
 
+pub(super) fn active_normal_cycle_count(
+    machine: &GbaMachine,
+    transfer_mode: GbaSerialMode,
+) -> u32 {
+    match (machine.active_serial_transfer().unwrap().unwrap(), transfer_mode) {
+        (GbaSerialTransferRequest::Normal8 { total_cycle_count, .. }, GbaSerialMode::Normal8)
+        | (GbaSerialTransferRequest::Normal32 { total_cycle_count, .. }, GbaSerialMode::Normal32) => total_cycle_count,
+        (GbaSerialTransferRequest::Multiplayer { .. }, _) => panic!("expected an active normal transfer"),
+        (active_transfer, _) => panic!("expected an active {:?} transfer, but found {:?}", transfer_mode, active_transfer),
+    }
+}
+
+pub(super) fn active_normal_remaining_cycle_count(
+    machine: &GbaMachine,
+    transfer_mode: GbaSerialMode,
+) -> u32 {
+    match (machine.active_serial_transfer().unwrap().unwrap(), transfer_mode) {
+        (GbaSerialTransferRequest::Normal8 { remaining_cycle_count, .. }, GbaSerialMode::Normal8)
+        | (GbaSerialTransferRequest::Normal32 { remaining_cycle_count, .. }, GbaSerialMode::Normal32) => remaining_cycle_count,
+        (GbaSerialTransferRequest::Multiplayer { .. }, _) => panic!("expected an active normal transfer"),
+        (active_transfer, _) => panic!("expected an active {:?} transfer, but found {:?}", transfer_mode, active_transfer),
+    }
+}
+
 pub(super) fn build_serial_irq_timing_test_bios() -> Vec<u8> {
     const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
 

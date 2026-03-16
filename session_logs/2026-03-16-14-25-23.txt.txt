@@ -1,0 +1,37 @@
+Session: 2026-03-16 14:25:23
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active linked GBA serial/session seam.
+- Add the missing primary-side linked multiplayer payload-mutation regression after zero-cycle propagation.
+
+Why this task was chosen:
+- The two most recent session logs kept the active work area in `emulation/emulation-session/emulation-session-orchestrator`, specifically linked GBA serial transfer ownership and validation.
+- `validate_tracked_inflight_transfer_state` validates every attached machine against the session-owned in-flight request, but the multiplayer regression suite only asserted payload drift rejection on machine 1.
+- The normal-transfer suite already had matching primary-side payload-mutation coverage, so the multiplayer seam still had an avoidable symmetry gap.
+- The worktree already contained the prior normal-transfer test split from the immediately preceding session. I kept it because it stays inside the same deterministic emulation-layer seam, matches the recent session log, and passed full workspace verification together with this session's change.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_tests.rs`.
+  - Added `step_rejects_primary_mutated_multiplayer_send_data_after_zero_cycle_propagation`.
+  - The regression propagates a linked multiplayer transfer with `session.step(0)`, mutates machine 0's multiplayer send-data register locally, and verifies the next session step rejects the drift by comparing the tracked in-flight request against the live `active_transfer()` state.
+- Retained the pre-existing linked normal-transfer cleanup already present in the worktree:
+  - `gba_linked_session_tests.rs`
+  - `gba_linked_session_test_support.rs`
+  - `gba_linked_session_normal_transfer_coordination_tests.rs`
+  - `gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+  - `gba_linked_session_normal_transfer_start_validation_tests.rs`
+  - deletion of `gba_linked_session_normal_transfer_tests.rs`
+  - This was not reworked further during this session, but it was intentionally carried forward and revalidated because it remains the correct direction for the active seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; the work stayed inside existing emulation-layer linked-session tests.
+- The worktree was not clean at session start. I kept the existing linked normal-transfer cleanup instead of dropping it because it directly matched the current milestone work area and verified successfully.
+
+Next likely task:
+- Apply the same focused-module cleanup pass to `gba_linked_session_multiplayer_transfer_tests.rs` now that the primary/secondary multiplayer payload-mutation coverage is symmetric.

@@ -1,0 +1,40 @@
+Session: 2026-03-16 14:22:19
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Split the monolithic linked normal-transfer regression module in `emulation-session-orchestrator` into focused test modules without changing behavior.
+
+Why this task was chosen:
+- The recent session logs kept the active work area in `emulation/emulation-session/emulation-session-orchestrator`, specifically the linked GBA serial transfer seam.
+- `gba_linked_session_normal_transfer_tests.rs` had grown into a large mixed-responsibility test module covering successful coordination, transfer-start validation, in-flight mutation validation, and helper code in one place.
+- The CODE CLEANUP RUNBOOK explicitly prioritizes splitting monolithic modules and improving folder responsibility boundaries, and this cleanup directly unblocks further linked-serial regression work by giving future additions clearer homes.
+- `docs/architecture/dependency-rules.md` keeps this work inside deterministic emulation-layer crates, so no new architecture decision was needed.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Replaced the single normal-transfer test module with three focused modules:
+    - `gba_linked_session_normal_transfer_coordination_tests.rs`
+    - `gba_linked_session_normal_transfer_start_validation_tests.rs`
+    - `gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Moved the shared normal-transfer cycle-count helpers into the common test support module so the new files do not duplicate helper logic.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`.
+  - Holds the successful normal-transfer coordination and serial-IRQ timing regressions.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`.
+  - Holds the transfer-start and early-countdown validation regressions.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+  - Holds the zero-cycle propagation, payload mutation, cycle-count mutation, and local-restart validation regressions.
+- Deleted `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_tests.rs`.
+  - The previous 843-line dumping-ground file was replaced by focused modules of 284, 98, and 441 lines respectively.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this was a structure-only cleanup inside an existing emulation-layer test seam.
+- The next linked serial/session additions can now land in narrower modules instead of growing a single normal-transfer test file further.
+
+Next likely task:
+- Apply the same cleanup pass to `gba_linked_session_multiplayer_transfer_tests.rs`, or continue the linked-session regression expansion in the new focused normal-transfer modules if behavior coverage is the higher priority.
