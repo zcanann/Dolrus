@@ -192,6 +192,15 @@ fn detects_rtc_gpio_support_from_known_game_codes_without_a_rom_signature() {
             .unwrap(),
         0x00
     );
+    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Flash1M));
+
+    program_flash_byte(&mut cartridge, 0x0010, 0xA5);
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_0010)
+            .unwrap(),
+        0xA5
+    );
 }
 
 #[test]
@@ -206,6 +215,17 @@ fn detects_rumble_gpio_support_from_known_game_codes_without_a_rom_signature() {
             .read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS)
             .unwrap(),
         0x00
+    );
+    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Sram));
+
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_1234, 0x5A)
+        .unwrap();
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_1234)
+            .unwrap(),
+        0x5A
     );
 }
 
@@ -222,6 +242,7 @@ fn detects_mixed_rumble_and_gyro_gpio_support_from_warioware_game_codes_without_
             .unwrap(),
         0x00
     );
+    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Sram));
 }
 
 #[test]
@@ -230,6 +251,7 @@ fn detects_tilt_save_window_support_from_known_game_codes_without_a_rom_signatur
     let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"KYGE");
 
     cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Eeprom));
     latch_tilt_sensor_samples(&mut cartridge);
 
     assert_tilt_sensor_samples(&cartridge, 0x03A0, 0x03A0);
@@ -329,6 +351,7 @@ fn supports_rtc_datetime_reads_for_boktai_game_code_detection() {
     let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"U3IE");
 
     cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Eeprom));
 
     let gpio = cartridge.gpio_mut_for_testing().unwrap();
     write_gpio_command_byte(gpio, build_rtc_command_byte(2, true));

@@ -158,6 +158,15 @@ impl GbaMemoryMap {
         firmware.load_bios_bytes(bios_bytes)
     }
 
+    pub fn latch_bios_sequential_prefetch_word(
+        &mut self,
+        instruction_address: u32,
+        instruction_width_bytes: u32,
+    ) -> Result<(), DolrusError> {
+        self.firmware_mut()?
+            .latch_sequential_prefetch_word(instruction_address, instruction_width_bytes)
+    }
+
     pub fn load_cartridge_rom_bytes(
         &mut self,
         rom_bytes: &[u8],
@@ -173,6 +182,29 @@ impl GbaMemoryMap {
 
     pub fn cartridge_rom_loaded(&self) -> Result<bool, DolrusError> {
         Ok(self.cartridge()?.rom_loaded())
+    }
+
+    pub fn load_cpu_visible_bios_value(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        cpu_executing_in_bios: bool,
+    ) -> Result<u32, DolrusError> {
+        let firmware = self.firmware()?;
+
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(firmware.read_cpu_visible_u8(address, cpu_executing_in_bios)?)),
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                let aligned_address = access_width.aligned_address(address);
+                let loaded_value = u32::from(firmware.read_cpu_visible_halfword_aligned(aligned_address, cpu_executing_in_bios)?);
+                Ok(access_width.apply_load_rotation(address, loaded_value))
+            }
+            Arm7tdmiMemoryAccessWidth::Word => {
+                let aligned_address = access_width.aligned_address(address);
+                let loaded_value = firmware.read_cpu_visible_word_aligned(aligned_address, cpu_executing_in_bios)?;
+                Ok(access_width.apply_load_rotation(address, loaded_value))
+            }
+        }
     }
 
     pub fn read_u8(

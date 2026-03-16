@@ -17,6 +17,8 @@ mod arm7tdmi_boot_tests;
 #[cfg(test)]
 mod arm7tdmi_execution_tests;
 #[cfg(test)]
+mod arm7tdmi_memory_tests;
+#[cfg(test)]
 mod machine_integration_tests;
 
 use common_errors::DolrusError;

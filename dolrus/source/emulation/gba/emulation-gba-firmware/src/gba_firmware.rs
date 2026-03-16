@@ -4,6 +4,7 @@ use emulation_common_bus::BusDevice;
 use crate::GbaFirmwareImageKind;
 
 pub const GBA_FIRMWARE_BIOS_BYTE_COUNT: usize = 0x0000_4000;
+const GBA_FIRMWARE_BIOS_ADDRESS_MASK: u32 = (GBA_FIRMWARE_BIOS_BYTE_COUNT - 1) as u32;
 
 pub const GBA_OFFICIAL_BIOS_CHECKSUM: u32 = 0xBAAE_187F;
 pub const GBA_DS_BIOS_CHECKSUM: u32 = 0xBAAE_1880;
@@ -14,6 +15,7 @@ pub struct GbaFirmware {
     bios_bytes: [u8; GBA_FIRMWARE_BIOS_BYTE_COUNT],
     bios_checksum: Option<u32>,
     bios_image_kind: Option<GbaFirmwareImageKind>,
+    bios_prefetch_word: u32,
 }
 
 impl Default for GbaFirmware {
@@ -28,6 +30,7 @@ impl GbaFirmware {
             bios_bytes: [0; GBA_FIRMWARE_BIOS_BYTE_COUNT],
             bios_checksum: None,
             bios_image_kind: None,
+            bios_prefetch_word: 0,
         }
     }
 
@@ -59,6 +62,7 @@ impl GbaFirmware {
         let bios_checksum = Self::compute_checksum(bios_bytes)?;
         self.bios_checksum = Some(bios_checksum);
         self.bios_image_kind = Some(GbaFirmwareImageKind::from_checksum(bios_checksum));
+        self.bios_prefetch_word = 0;
         Ok(())
     }
 
@@ -87,6 +91,109 @@ impl GbaFirmware {
             .copied()
             .ok_or_else(|| out_of_range_error(local_address))
     }
+
+    pub fn latch_sequential_prefetch_word(
+        &mut self,
+        instruction_address: u32,
+        instruction_width_bytes: u32,
+    ) -> Result<(), DolrusError> {
+        let prefetched_address = instruction_address.wrapping_add(instruction_width_bytes) & GBA_FIRMWARE_BIOS_ADDRESS_MASK;
+        self.bios_prefetch_word = match instruction_width_bytes {
+            2 => u32::from(self.read_bios_halfword_wrapped(prefetched_address)),
+            4 => self.read_bios_word_wrapped(prefetched_address),
+            _ => {
+                return Err(DolrusError::new(format!(
+                    "gba firmware BIOS prefetch only supports 2-byte or 4-byte instruction widths but received {instruction_width_bytes}"
+                )));
+            }
+        };
+        Ok(())
+    }
+
+    pub fn read_cpu_visible_u8(
+        &self,
+        local_address: u32,
+        cpu_executing_in_bios: bool,
+    ) -> Result<u8, DolrusError> {
+        validate_local_address(local_address, 0)?;
+        if cpu_executing_in_bios {
+            return self.read_bios_u8(local_address);
+        }
+
+        Ok((self.bios_prefetch_word >> ((local_address & 0x3) * 8)) as u8)
+    }
+
+    pub fn read_cpu_visible_halfword_aligned(
+        &self,
+        aligned_local_address: u32,
+        cpu_executing_in_bios: bool,
+    ) -> Result<u16, DolrusError> {
+        validate_local_address(aligned_local_address, 1)?;
+        if cpu_executing_in_bios {
+            return Ok(self.read_bios_halfword_aligned(aligned_local_address));
+        }
+
+        Ok(((self.bios_prefetch_word >> ((aligned_local_address & 0x2) * 8)) & 0xFFFF) as u16)
+    }
+
+    pub fn read_cpu_visible_word_aligned(
+        &self,
+        aligned_local_address: u32,
+        cpu_executing_in_bios: bool,
+    ) -> Result<u32, DolrusError> {
+        validate_local_address(aligned_local_address, 3)?;
+        if cpu_executing_in_bios {
+            return Ok(self.read_bios_word_aligned(aligned_local_address));
+        }
+
+        Ok(self.bios_prefetch_word)
+    }
+
+    fn read_bios_halfword_aligned(
+        &self,
+        aligned_local_address: u32,
+    ) -> u16 {
+        let lower_byte = self.bios_bytes[aligned_local_address as usize];
+        let upper_byte = self.bios_bytes[aligned_local_address as usize + 1];
+
+        u16::from_le_bytes([lower_byte, upper_byte])
+    }
+
+    fn read_bios_word_aligned(
+        &self,
+        aligned_local_address: u32,
+    ) -> u32 {
+        let byte_0 = self.bios_bytes[aligned_local_address as usize];
+        let byte_1 = self.bios_bytes[aligned_local_address as usize + 1];
+        let byte_2 = self.bios_bytes[aligned_local_address as usize + 2];
+        let byte_3 = self.bios_bytes[aligned_local_address as usize + 3];
+
+        u32::from_le_bytes([byte_0, byte_1, byte_2, byte_3])
+    }
+
+    fn read_bios_halfword_wrapped(
+        &self,
+        local_address: u32,
+    ) -> u16 {
+        let wrapped_address = local_address & GBA_FIRMWARE_BIOS_ADDRESS_MASK;
+        let lower_byte = self.bios_bytes[wrapped_address as usize];
+        let upper_byte = self.bios_bytes[((wrapped_address + 1) & GBA_FIRMWARE_BIOS_ADDRESS_MASK) as usize];
+
+        u16::from_le_bytes([lower_byte, upper_byte])
+    }
+
+    fn read_bios_word_wrapped(
+        &self,
+        local_address: u32,
+    ) -> u32 {
+        let wrapped_address = local_address & GBA_FIRMWARE_BIOS_ADDRESS_MASK;
+        let byte_0 = self.bios_bytes[wrapped_address as usize];
+        let byte_1 = self.bios_bytes[((wrapped_address + 1) & GBA_FIRMWARE_BIOS_ADDRESS_MASK) as usize];
+        let byte_2 = self.bios_bytes[((wrapped_address + 2) & GBA_FIRMWARE_BIOS_ADDRESS_MASK) as usize];
+        let byte_3 = self.bios_bytes[((wrapped_address + 3) & GBA_FIRMWARE_BIOS_ADDRESS_MASK) as usize];
+
+        u32::from_le_bytes([byte_0, byte_1, byte_2, byte_3])
+    }
 }
 
 impl BusDevice for GbaFirmware {
@@ -108,4 +215,18 @@ impl BusDevice for GbaFirmware {
 
 fn out_of_range_error(local_address: u32) -> DolrusError {
     DolrusError::new(format!("gba firmware BIOS local address 0x{local_address:08X} is out of range"))
+}
+
+fn validate_local_address(
+    local_address: u32,
+    trailing_byte_count: u32,
+) -> Result<(), DolrusError> {
+    let last_address = local_address
+        .checked_add(trailing_byte_count)
+        .ok_or_else(|| out_of_range_error(local_address))?;
+    if last_address >= GBA_FIRMWARE_BIOS_BYTE_COUNT as u32 {
+        return Err(out_of_range_error(local_address));
+    }
+
+    Ok(())
 }

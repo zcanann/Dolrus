@@ -1,0 +1,40 @@
+Session: 2026-03-16 09:41:36
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the requested recent session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs.
+- Finish the in-progress GBA BIOS visibility seam and close the dirty worktree with one verified commit.
+
+Why this task was chosen:
+- Repo inspection showed the worktree was already dirty with two coherent GBA slices: the uncommitted cartridge-detection cleanup described in `session_logs/2026-03-16-08-54-54.txt.txt`, and a newer in-progress BIOS visibility seam spread across `emulation-gba-firmware`, `emulation-gba-memory`, and `emulation-gba-machine`.
+- The cartridge cleanup fit the dependency rules cleanly and already matched the most recent session log, so I kept it instead of discarding or reworking it.
+- The highest-leverage next concrete task was to finish the BIOS visibility work already underway because accurate BIOS lockout behavior is a single-console correctness seam inside the current GBA milestone, and the workspace was not green until that seam was verified.
+- I rejected starting a new subsystem because the current dirty worktree already contained a smaller unblocker: make the BIOS-prefetch path deterministic and get `cargo test --workspace` passing again.
+
+Repo-state decision:
+- The worktree was not clean at the start of this session.
+- I kept the uncommitted cartridge detection cleanup and the prior session log because they were coherent with the two most recent handoff logs and stayed within `emulation-gba-cartridge`, `emulation-gba-loader`, and existing machine-local seams.
+- I focused this session on completing the BIOS-prefetch visibility slice rather than inventing new architecture or opening another porting branch.
+- No ADR was added because the work stayed inside the existing GBA firmware/memory/machine boundaries defined by the README and dependency rules.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory_tests.rs`.
+  - Changed the new non-BIOS execution regressions to fetch from EWRAM instead of an unloaded Game Pak window so the tests exercise BIOS visibility behavior without depending on cartridge open-bus patterns.
+  - Added a machine-level regression proving that while execution remains inside the BIOS, data reads still return the addressed BIOS bytes instead of the latched prefetch shadow.
+
+Carried-forward workspace changes kept and verified this session:
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_detection.rs` and related cartridge files now centralize save-type signature scanning and known-title hardware overrides in one cartridge-local seam.
+- `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware.rs`, `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`, and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs` implement CPU-visible BIOS reads backed by a latched BIOS prefetch word so non-BIOS execution sees the mGBA-style BIOS shadow while BIOS execution still sees real BIOS bytes.
+- `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_tests.rs`, `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`, and the machine tests cover the cartridge override and BIOS visibility regressions together.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The BIOS-prefetch seam is now covered at firmware and machine levels, but it is still limited to the currently modeled CPU-visible BIOS read path. If later boot or SWI work needs tighter pipeline fidelity, the next step should stay in the machine/firmware seam instead of leaking BIOS policy into higher layers.
+- The cartridge override catalog is still cartridge-local even though the loader now benefits from the unified result. If richer override reporting is needed later, the follow-up should lift the metadata surface deliberately rather than recreating split title tables.
+
+Next likely task:
+- Continue hardening the GBA firmware/machine boot path with the next smallest BIOS-accurate behavior that unblocks future bring-up, or deliberately promote cartridge override metadata into a loader-owned surface if loader-facing cartridge reporting needs to grow.

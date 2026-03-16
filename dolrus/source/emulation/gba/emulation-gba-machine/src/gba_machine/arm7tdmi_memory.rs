@@ -26,11 +26,16 @@ use super::{
     dma_audio_binding::refresh_audio_dma_binding_for_channel,
 };
 
+const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
+
 pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     audio_controller: &'machine mut GbaAudioController,
     audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
+    current_instruction_address: Option<u32>,
+    current_instruction_execution_mode: Option<ArmExecutionMode>,
     dma_controller: &'machine mut GbaDmaController,
     input_controller: &'machine mut GbaInputController,
+    instruction_fetch_pending: bool,
     instruction_cycle_counter: Option<GbaMachineArm7tdmiInstructionCycleCounter>,
     memory_map: &'machine mut GbaMemoryMap,
     ppu_controller: &'machine mut GbaPpuController,
@@ -54,8 +59,11 @@ impl GbaMachine {
         let mut memory_view = GbaMachineArm7tdmiMemoryView {
             audio_controller: &mut self.audio_controller,
             audio_dma_bindings: &mut self.audio_dma_bindings,
+            current_instruction_address: None,
+            current_instruction_execution_mode: None,
             dma_controller: &mut self.dma_controller,
             input_controller: &mut self.input_controller,
+            instruction_fetch_pending: false,
             instruction_cycle_counter: None,
             memory_map: &mut self.memory_map,
             ppu_controller: &mut self.ppu_controller,
@@ -73,7 +81,14 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
-        let loaded_value = self.memory_map.load(address, access_width)?;
+        self.capture_instruction_fetch_side_effects(address, access_width)?;
+
+        let loaded_value = if self.current_instruction_address.is_some() && is_bios_address(address) {
+            self.memory_map
+                .load_cpu_visible_bios_value(address, access_width, self.current_instruction_executes_in_bios())
+        } else {
+            self.memory_map.load(address, access_width)
+        }?;
         self.record_load_timing(address, access_width)?;
         Ok(loaded_value)
     }
@@ -123,13 +138,21 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             execution_mode,
             game_pak_prefetch_state,
         ));
+        self.current_instruction_address = Some(instruction_address);
+        self.current_instruction_execution_mode = Some(execution_mode);
+        self.instruction_fetch_pending = true;
     }
 
     pub(crate) fn finish_instruction_cycle_counting(&mut self) -> Result<GbaMachineArm7tdmiInstructionTimingOutcome, DolrusError> {
-        self.instruction_cycle_counter
+        let timing_outcome = self
+            .instruction_cycle_counter
             .take()
             .map(GbaMachineArm7tdmiInstructionCycleCounter::finish)
-            .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle counting was not initialized"))
+            .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle counting was not initialized"))?;
+        self.current_instruction_address = None;
+        self.current_instruction_execution_mode = None;
+        self.instruction_fetch_pending = false;
+        Ok(timing_outcome)
     }
 
     pub(crate) fn record_control_transfer_pipeline_refill(
@@ -321,4 +344,51 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
         Ok(())
     }
+
+    fn capture_instruction_fetch_side_effects(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<(), DolrusError> {
+        if !self.instruction_fetch_pending || !self.current_load_matches_instruction_fetch(address, access_width) {
+            return Ok(());
+        }
+
+        self.instruction_fetch_pending = false;
+        if !self.current_instruction_executes_in_bios() {
+            return Ok(());
+        }
+
+        let instruction_address = self
+            .current_instruction_address
+            .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction fetch matched without a recorded instruction address"))?;
+        let instruction_width_bytes = self
+            .current_instruction_execution_mode
+            .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction fetch matched without a recorded execution mode"))?
+            .instruction_width_bytes();
+
+        self.memory_map
+            .latch_bios_sequential_prefetch_word(instruction_address, instruction_width_bytes)
+    }
+
+    fn current_instruction_executes_in_bios(&self) -> bool {
+        matches!(self.current_instruction_address, Some(instruction_address) if is_bios_address(instruction_address))
+    }
+
+    fn current_load_matches_instruction_fetch(
+        &self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> bool {
+        matches!(
+            (self.current_instruction_address, self.current_instruction_execution_mode),
+            (Some(instruction_address), Some(execution_mode))
+                if instruction_address == access_width.aligned_address(address)
+                    && execution_mode.instruction_width_bytes() == access_width.byte_count()
+        )
+    }
+}
+
+const fn is_bios_address(address: u32) -> bool {
+    address <= GBA_BIOS_END_ADDRESS
 }

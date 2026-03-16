@@ -75,6 +75,45 @@ fn returns_zeroed_bytes_before_a_bios_is_loaded() {
     assert_eq!(firmware.read_u8(0x0020).unwrap(), 0x00);
 }
 
+#[test]
+fn latches_arm_prefetch_words_for_cpu_visible_bios_reads() {
+    let mut firmware = GbaFirmware::new();
+    let mut bios_bytes = [0u8; GBA_FIRMWARE_BIOS_BYTE_COUNT];
+    bios_bytes[0x0004..0x0008].copy_from_slice(&0xAABB_CCDDu32.to_le_bytes());
+    firmware.load_bios_bytes(&bios_bytes).unwrap();
+
+    firmware.latch_sequential_prefetch_word(0x0000, 4).unwrap();
+
+    assert_eq!(firmware.read_cpu_visible_word_aligned(0x0000, false).unwrap(), 0xAABB_CCDD);
+    assert_eq!(
+        firmware
+            .read_cpu_visible_halfword_aligned(0x0002, false)
+            .unwrap(),
+        0xAABB
+    );
+    assert_eq!(firmware.read_cpu_visible_u8(0x0001, false).unwrap(), 0xCC);
+}
+
+#[test]
+fn wraps_thumb_prefetch_reads_within_the_bios_window() {
+    let mut firmware = GbaFirmware::new();
+    let mut bios_bytes = [0u8; GBA_FIRMWARE_BIOS_BYTE_COUNT];
+    bios_bytes[0x0000..0x0002].copy_from_slice(&0xBEEFu16.to_le_bytes());
+    firmware.load_bios_bytes(&bios_bytes).unwrap();
+
+    firmware
+        .latch_sequential_prefetch_word((GBA_FIRMWARE_BIOS_BYTE_COUNT - 2) as u32, 2)
+        .unwrap();
+
+    assert_eq!(firmware.read_cpu_visible_word_aligned(0x0000, false).unwrap(), 0x0000_BEEF);
+    assert_eq!(
+        firmware
+            .read_cpu_visible_halfword_aligned(0x0000, false)
+            .unwrap(),
+        0xBEEF
+    );
+}
+
 fn load_firmware_with_checksum(checksum: u32) -> GbaFirmware {
     let mut firmware = GbaFirmware::new();
     let mut bios_bytes = [0u8; GBA_FIRMWARE_BIOS_BYTE_COUNT];

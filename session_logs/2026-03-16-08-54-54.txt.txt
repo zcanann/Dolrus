@@ -1,0 +1,43 @@
+Session: 2026-03-16 08:54:54
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage cleanup in the recent GBA cartridge work that removes architecture drag instead of adding more per-title exceptions.
+- Consolidate cartridge detection so save-type provisioning and hardware overrides stop diverging.
+
+Why this task was chosen:
+- The two most recent session logs both identified the growing cartridge title tables as the next likely cleanup after gyro and tilt support landed.
+- Repo inspection showed the current cartridge seam had already split policy across two files: `gba_cartridge_hardware_profile.rs` handled known-title hardware overrides while `gba_cartridge_save_type.rs` handled signature-only save detection. That split was already getting in the way because supported hardware carts could expose GPIO or tilt devices without provisioning the corresponding save device up front.
+- This cleanup fits the dependency rules cleanly because it stays inside `emulation-gba-cartridge` and only touches the existing loader metadata tests to confirm the higher-level reporting still works.
+
+Repo-state decision:
+- The worktree was clean before this session.
+- I kept the cleanup inside `emulation-gba-cartridge` plus one focused `emulation-gba-loader` regression. I did not move override ownership into a new crate because the current problem was duplicated cartridge-local detection logic, not a missing cross-layer abstraction.
+- I used the local `mgba/src/gba/overrides.c` table as the reference for the special carts Dolrus already models.
+- I did not add an ADR because this change removed duplicated detection paths without changing crate placement or dependency direction.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_detection.rs`.
+  - Centralized save-type signature scanning and known-title override detection into one internal cartridge-local seam.
+  - Added one shared override catalog for the currently supported hardware carts: Boktai, RTC Pokemon/Legendz/`BR4J`/`BKAJ`, Drill Dozer/Goodboy Galaxy, WarioWare: Twisted!, and the tilt titles.
+  - Kept save-type detection signature-first while falling back to known-title overrides when signatures are absent, and still let `SIIRTC_V` promote RTC hardware when present.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`.
+  - Switched cartridge loading to consume one detection result and provision save, GPIO, and tilt devices from that shared metadata.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_hardware_profile.rs` and `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_save_type.rs`.
+  - Removed the old split detection logic and duplicate signature-scanning helpers so those files are now data-only definitions instead of parallel policy entry points.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+  - Added regressions proving known-title overrides now provision Flash1M for `AXVE`, SRAM for `V49E`/`RZWE`, and EEPROM metadata for Boktai and tilt carts even when the ROM contains no save signature.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`.
+  - Added a loader-metadata regression proving a hardware cart with no signature (`KYGE`) still reports the override-derived save type.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The override catalog is still cartridge-local. If the loader later needs to expose richer cartridge hardware metadata or external override sources, the next step should be to lift this unified catalog into a loader-owned metadata surface rather than recreating more cartridge-only tables.
+- Only the currently supported special carts were folded into the unified catalog. Ordinary cartridges still rely on signature detection, and future per-title exceptions should be added to this one seam instead of reopening separate detection paths.
+
+Next likely task:
+- Keep burning down cartridge-local drift by either lifting the unified override catalog into a loader-owned metadata surface when the loader needs richer reporting, or by folding the next required title exception into this one detection catalog instead of adding another side-channel.
