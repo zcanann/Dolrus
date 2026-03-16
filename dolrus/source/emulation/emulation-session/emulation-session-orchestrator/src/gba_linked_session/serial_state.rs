@@ -134,9 +134,15 @@ impl GbaLinkedSession {
             .iter()
             .enumerate()
             .filter_map(|(machine_index, serial_port_state)| {
-                serial_port_state
-                    .pending_joybus_host_command()
-                    .map(|command| GbaLinkedSessionJoybusHostCommandRequest::new(self.topology_summary.console_handles()[machine_index], command))
+                serial_port_state.pending_joybus_host_command().map(|command| {
+                    GbaLinkedSessionJoybusHostCommandRequest::new(
+                        self.topology_summary.console_handles()[machine_index],
+                        command,
+                        serial_port_state.joybus_control(),
+                        serial_port_state.joybus_status(),
+                        serial_port_state.joybus_transmit_data(),
+                    )
+                })
             })
             .collect()
     }

@@ -351,6 +351,88 @@ fn session_rejects_stale_pending_game_boy_player_joybus_requests_after_host_work
 }
 
 #[test]
+fn session_rejects_pending_game_boy_player_joybus_requests_if_transfer_payload_changes_before_service() {
+    let session_id = SessionId(46);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_transmit_data(0x1122_3344)
+        .unwrap();
+
+    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_transmit_data(0x5566_7788)
+        .unwrap();
+
+    let request_error = session
+        .execute_pending_game_boy_player_joybus_command(request, request.game_boy_player_joybus_command())
+        .unwrap_err();
+    let step_outcome = session.step(0).unwrap();
+    let joybus_state = session.machine(0).unwrap().serial_port_state().unwrap();
+
+    assert_eq!(
+        request_error.message(),
+        "gba linked session pending JoyBus host command for console 0 changed JoyBus transfer payload from 0x11223344 to 0x55667788 before the request was serviced"
+    );
+    assert!(step_outcome.blocked_on_joybus_host_work());
+    assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
+    assert!(joybus_state.joybus_activity_pending());
+    assert_eq!(joybus_state.joybus_transmit_data(), 0x5566_7788);
+    assert_ne!(session.pending_joybus_host_command_requests().unwrap()[0], request);
+}
+
+#[test]
+fn session_rejects_pending_game_boy_player_joybus_requests_if_joybus_control_changes_before_service() {
+    let session_id = SessionId(47);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_transmit_data(0x1122_3344)
+        .unwrap();
+
+    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+
+    session
+        .machine_mut(0)
+        .unwrap()
+        .write_serial_joybus_control(0x0040)
+        .unwrap();
+
+    let request_error = session
+        .execute_pending_game_boy_player_joybus_command(request, request.game_boy_player_joybus_command())
+        .unwrap_err();
+    let step_outcome = session.step(0).unwrap();
+    let joybus_state = session.machine(0).unwrap().serial_port_state().unwrap();
+
+    assert_eq!(
+        request_error.message(),
+        "gba linked session pending JoyBus host command for console 0 changed JoyBus control from 0x0000 to 0x0040 before the request was serviced"
+    );
+    assert!(step_outcome.blocked_on_joybus_host_work());
+    assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
+    assert!(joybus_state.joybus_activity_pending());
+    assert_eq!(joybus_state.joybus_control(), 0x0040);
+    assert_eq!(session.pending_joybus_host_command_requests().unwrap().len(), 1);
+}
+
+#[test]
 fn session_rejects_invalid_pending_game_boy_player_joybus_command_packets_without_consuming_pending_host_work() {
     let session_id = SessionId(42);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();

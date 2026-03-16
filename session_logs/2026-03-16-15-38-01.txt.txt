@@ -1,0 +1,36 @@
+Session: 2026-03-16 15:38:01
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active linked GBA serial seam.
+- Close the stale JoyBus host-request ownership gap where surfaced pending host work could be mutated through direct session or machine access before the session owner serviced it.
+
+Why this task was chosen:
+- The two most recent session logs closed the remaining same-step guest-execution ownership gaps in linked multiplayer and linked normal serial transfers.
+- JoyBus host work does not share that exact seam because `GbaLinkedSession::step(...)` blocks before guest execution when pending host commands exist, so the remaining risk shifted to API-level stale request handling.
+- Repo state still left a real correctness hole in `emulation-session-orchestrator`: `GbaLinkedSessionJoybusHostCommandRequest` only pinned the command kind and console handle, which meant pending JoyBus transfer payload, status, or control bits could change after the request surfaced while validation still accepted the stale request.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_joybus_host_command_request.rs`.
+  - Extended `GbaLinkedSessionJoybusHostCommandRequest` to snapshot the surfaced JoyBus control register, status register, and transmit payload alongside the command and console handle.
+  - Added `validate_pending_serial_port_state` so the request itself can reject stale pending work when JoyBus control, status, payload, or the pending command shape no longer match the surfaced state.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_state.rs`.
+  - Changed pending JoyBus request collection to build requests from the full surfaced JoyBus snapshot instead of only the command enum.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Replaced the old command-only stale-request check with serial-port-state validation against the captured JoyBus snapshot before executing pending host work.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Added `session_rejects_pending_game_boy_player_joybus_requests_if_transfer_payload_changes_before_service`.
+  - Added `session_rejects_pending_game_boy_player_joybus_requests_if_joybus_control_changes_before_service`.
+  - Both regressions confirm stale JoyBus requests are rejected without consuming pending host work and that `step(...)` remains blocked on the refreshed request afterward.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; the fix stayed inside the existing emulation/session ownership boundary and did not introduce new architecture.
+- The current snapshot validation deliberately pins the JoyBus fields that change transfer response semantics or interrupt behavior while pending host work is exposed.
+
+Next likely task:
+- Add an explicit JoyBus stale-request regression for status-bit mutation, then confirm the headless linked-session driver always services freshly surfaced JoyBus requests across blocked-step retries instead of ever caching a stale request object.

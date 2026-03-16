@@ -59,22 +59,7 @@ impl GbaLinkedSession {
             )));
         }
 
-        let pending_command = self
-            .machine(request.console_index())?
-            .pending_serial_joybus_host_command()?;
-        match pending_command {
-            Some(current_command) if current_command == request.serial_command() => Ok(()),
-            Some(current_command) => Err(DolrusError::new(format!(
-                "gba linked session pending JoyBus host command for console {} changed from {:?} to {:?} before the request was serviced",
-                request.console_index(),
-                request.serial_command(),
-                current_command
-            ))),
-            None => Err(DolrusError::new(format!(
-                "gba linked session no longer has a pending JoyBus host command for console {} while servicing {:?}",
-                request.console_index(),
-                request.serial_command()
-            ))),
-        }
+        let current_serial_port_state = self.machine(request.console_index())?.serial_port_state()?;
+        request.validate_pending_serial_port_state(&current_serial_port_state)
     }
 }
