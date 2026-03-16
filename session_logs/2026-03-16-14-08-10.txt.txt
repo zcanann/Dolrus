@@ -1,0 +1,31 @@
+Session: 2026-03-16 14:08:10
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active linked GBA serial/session seam.
+- Add the missing linked normal-transfer regression coverage for payload mutation after zero-cycle propagation.
+
+Why this task was chosen:
+- The two most recent session logs kept the active work area in `emulation/gba/emulation-gba-serial` and `emulation/emulation-session/emulation-session-orchestrator`, specifically around session-owned linked serial transfers.
+- The previous sessions had already covered same-mode timing rewrites and local restarts for linked normal transfers, while multiplayer already had explicit payload-mutation coverage.
+- `GbaSerialController::active_transfer` now reads live MMIO payload registers directly, so linked-session validation needs explicit regression coverage proving that post-propagation payload writes are rejected for normal-mode transfers too.
+- `docs/architecture/dependency-rules.md` keeps this work inside deterministic emulation-layer crates, and `docs/architecture/gba-porting-order.md` still supports deepening the GBA serial/session seam before moving outward.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_tests.rs`.
+  - Added `step_rejects_mutated_normal_8_send_data_after_zero_cycle_propagation`.
+  - Added `step_rejects_mutated_normal_32_send_data_after_zero_cycle_propagation`.
+  - Both regressions propagate a linked normal transfer with `session.step(0)`, mutate the secondary machine's serial payload register locally, and verify the next session step rejects the drift by comparing the tracked in-flight request against the live `active_transfer()` surface.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator step_rejects_mutated_normal_` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The worktree was clean before this session's edits.
+- No ADR was needed; this session only added regression coverage for existing session-owned linked-transfer validation.
+
+Next likely task:
+- Continue the same serial/session validation pass by adding the matching primary-side normal payload-mutation regressions after zero-cycle propagation, or move on only if the linked normal seam is considered sufficiently saturated.
