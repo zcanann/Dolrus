@@ -1,0 +1,33 @@
+Session: 2026-03-16 16:50:05
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage task from the active linked GBA owner-reporting seam.
+- Expose a higher-level per-step timeline view so downstream callers do not have to manually merge applied input updates, JoyBus packet updates, blocked JoyBus host work, and completed-frame publications.
+
+Why this task was chosen:
+- The two most recent session logs had already preserved blocked JoyBus waits, serviced host responses, and completed-frame publications with per-step ordering.
+- The remaining gap was consumer-facing shape: `HeadlessGbaLinkedSessionRunOutcome` still exposed those details as separate flat collections, so the formatter and any future caller still had to manually merge multiple streams to recover a single step chronology.
+- Adding a borrowed timeline view stayed inside the existing `app-headless` reporting seam, avoided architecture changes outside the app layer, and did not duplicate frame payload data.
+
+What was changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added `HeadlessGbaLinkedSessionSessionStepTimelineView<'_>` to expose one borrowed per-step view over applied input updates, applied JoyBus packet updates, blocked JoyBus host work reports, and completed-frame publication batches.
+  - Added `HeadlessGbaLinkedSessionRunOutcome::pre_run_completed_frame_publication_batch_reports()` for frame publications drained before the run loop starts.
+  - Added `HeadlessGbaLinkedSessionRunOutcome::session_step_timeline_views()` to build step-grouped borrowed views without cloning completed-frame payloads.
+  - Added regression tests covering both pre-run frame batches and a mixed step containing scripted owner updates, blocked JoyBus work, and a completed frame batch.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Replaced the formatter’s manual four-stream merge logic with iteration over the new pre-run frame accessor and per-step timeline views.
+  - Preserved the existing detailed report ordering: load reports, pre-run frame publications, then per-step input updates, JoyBus packet updates, blocked waits, serviced commands, and completed-frame publications.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this remained an `app-headless` owner/reporting API change inside the existing layer boundaries from `docs/architecture/dependency-rules.md`.
+- The new per-step timeline view is borrowed and computed from existing stored reports, so it avoids duplicating completed-frame image payloads while still giving downstream code a higher-level chronology surface.
+
+Next likely task:
+- If owner-facing reporting needs one more cleanup pass, expose a similarly high-level pre-run/load/timeline composite iterator or view so callers can consume the entire detailed-report chronology from one API instead of combining machine load reports with the new step timeline themselves.

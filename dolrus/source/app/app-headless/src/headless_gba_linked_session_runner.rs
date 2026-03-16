@@ -189,6 +189,53 @@ impl HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionSessionStepTimelineView<'a> {
+    applied_input_updates: &'a [HeadlessGbaLinkedSessionAppliedInputUpdate],
+    applied_joybus_packet_updates: &'a [HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate],
+    blocked_joybus_host_work_reports: &'a [HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport],
+    completed_frame_publication_batch_reports: &'a [HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport],
+    session_step_index: usize,
+}
+
+impl<'a> HeadlessGbaLinkedSessionSessionStepTimelineView<'a> {
+    const fn new(
+        session_step_index: usize,
+        applied_input_updates: &'a [HeadlessGbaLinkedSessionAppliedInputUpdate],
+        applied_joybus_packet_updates: &'a [HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate],
+        blocked_joybus_host_work_reports: &'a [HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport],
+        completed_frame_publication_batch_reports: &'a [HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport],
+    ) -> Self {
+        Self {
+            applied_input_updates,
+            applied_joybus_packet_updates,
+            blocked_joybus_host_work_reports,
+            completed_frame_publication_batch_reports,
+            session_step_index,
+        }
+    }
+
+    pub const fn session_step_index(&self) -> usize {
+        self.session_step_index
+    }
+
+    pub fn applied_input_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedInputUpdate] {
+        self.applied_input_updates
+    }
+
+    pub fn applied_joybus_packet_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate] {
+        self.applied_joybus_packet_updates
+    }
+
+    pub fn blocked_joybus_host_work_reports(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport] {
+        self.blocked_joybus_host_work_reports
+    }
+
+    pub fn completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
+        self.completed_frame_publication_batch_reports
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionRunOutcome {
     session_id: SessionId,
@@ -252,6 +299,20 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.run_report.blocked_joybus_host_work_reports()
     }
 
+    pub fn pre_run_completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
+        let completed_frame_publication_batch_reports = self.run_report.completed_frame_publication_batch_reports();
+        let pre_run_report_count = completed_frame_publication_batch_reports
+            .iter()
+            .take_while(|completed_frame_publication_batch_report| {
+                completed_frame_publication_batch_report
+                    .session_step_index()
+                    .is_none()
+            })
+            .count();
+
+        &completed_frame_publication_batch_reports[..pre_run_report_count]
+    }
+
     pub fn completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
         self.run_report.completed_frame_publication_batch_reports()
     }
@@ -292,6 +353,45 @@ impl HeadlessGbaLinkedSessionRunOutcome {
 
     pub const fn session_step_count(&self) -> usize {
         self.run_report.session_step_count()
+    }
+
+    pub fn session_step_timeline_views(&self) -> Vec<HeadlessGbaLinkedSessionSessionStepTimelineView<'_>> {
+        let completed_frame_publication_batch_reports = self.run_report.completed_frame_publication_batch_reports();
+        let mut next_applied_input_update_index = 0;
+        let mut next_applied_joybus_packet_update_index = 0;
+        let mut next_blocked_joybus_host_work_report_index = 0;
+        let mut next_completed_frame_publication_batch_index = self.pre_run_completed_frame_publication_batch_reports().len();
+        let mut session_step_timeline_views = Vec::with_capacity(self.session_step_count());
+
+        for session_step_index in 0..self.session_step_count() {
+            let applied_input_update_range_start = next_applied_input_update_index;
+            next_applied_input_update_index += self.applied_input_updates[applied_input_update_range_start..]
+                .partition_point(|applied_input_update| applied_input_update.session_step_index() == session_step_index);
+
+            let applied_joybus_packet_update_range_start = next_applied_joybus_packet_update_index;
+            next_applied_joybus_packet_update_index += self.applied_joybus_packet_updates[applied_joybus_packet_update_range_start..]
+                .partition_point(|applied_joybus_packet_update| applied_joybus_packet_update.session_step_index() == session_step_index);
+
+            let blocked_joybus_host_work_report_range_start = next_blocked_joybus_host_work_report_index;
+            next_blocked_joybus_host_work_report_index += self.run_report.blocked_joybus_host_work_reports()[blocked_joybus_host_work_report_range_start..]
+                .partition_point(|blocked_joybus_host_work_report| blocked_joybus_host_work_report.session_step_index() == session_step_index);
+
+            let completed_frame_publication_batch_range_start = next_completed_frame_publication_batch_index;
+            next_completed_frame_publication_batch_index += completed_frame_publication_batch_reports[completed_frame_publication_batch_range_start..]
+                .partition_point(|completed_frame_publication_batch_report| {
+                    completed_frame_publication_batch_report.session_step_index() == Some(session_step_index)
+                });
+
+            session_step_timeline_views.push(HeadlessGbaLinkedSessionSessionStepTimelineView::new(
+                session_step_index,
+                &self.applied_input_updates[applied_input_update_range_start..next_applied_input_update_index],
+                &self.applied_joybus_packet_updates[applied_joybus_packet_update_range_start..next_applied_joybus_packet_update_index],
+                &self.run_report.blocked_joybus_host_work_reports()[blocked_joybus_host_work_report_range_start..next_blocked_joybus_host_work_report_index],
+                &completed_frame_publication_batch_reports[completed_frame_publication_batch_range_start..next_completed_frame_publication_batch_index],
+            ));
+        }
+
+        session_step_timeline_views
     }
 }
 
@@ -1105,5 +1205,131 @@ mod tests {
             1
         );
         assert_eq!(run_outcome.session_step_count(), 1);
+    }
+
+    #[test]
+    fn run_outcome_exposes_pre_run_frame_publication_batches_outside_session_step_timelines() {
+        let session_id = SessionId(101);
+        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+        let step_report = driver.step(1232 * 160).unwrap();
+        let run_outcome = run_gba_linked_session_with_driver(
+            HeadlessGbaLinkedSessionRunConfiguration::default()
+                .with_session_id(session_id)
+                .with_target_completed_frame_publication_count(1),
+            driver,
+        )
+        .unwrap();
+
+        assert!(!step_report.blocked_on_joybus_host_work());
+        assert_eq!(step_report.completed_frame_publication_count(), 1);
+        assert_eq!(run_outcome.session_step_count(), 0);
+        assert_eq!(
+            run_outcome
+                .pre_run_completed_frame_publication_batch_reports()
+                .len(),
+            1
+        );
+        assert_eq!(run_outcome.pre_run_completed_frame_publication_batch_reports()[0].session_step_index(), None);
+        assert_eq!(
+            run_outcome.pre_run_completed_frame_publication_batch_reports()[0].completed_frame_publication_count(),
+            1
+        );
+        assert!(run_outcome.session_step_timeline_views().is_empty());
+    }
+
+    #[test]
+    fn session_step_timeline_views_group_owner_reports_by_session_step() {
+        let session_id = SessionId(102);
+        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+        let input_script = HeadlessGbaLinkedSessionInputScript::default()
+            .with_pressed_keys_step(0, 0, 0x0001)
+            .unwrap();
+        let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+            .with_joybus_packet_step(0, 0, GbaGameBoyPlayerJoybusCommand::Poll)
+            .unwrap();
+
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_mode_control(0xC000)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_joybus_transmit_data(0x1122_3344)
+            .unwrap();
+
+        let run_outcome = run_gba_linked_session_with_driver_and_scripts(
+            HeadlessGbaLinkedSessionRunConfiguration::default().with_session_id(session_id),
+            driver,
+            input_script,
+            joybus_packet_script,
+        )
+        .unwrap();
+        let session_step_timeline_views = run_outcome.session_step_timeline_views();
+
+        assert!(
+            run_outcome
+                .pre_run_completed_frame_publication_batch_reports()
+                .is_empty()
+        );
+        assert_eq!(session_step_timeline_views.len(), 1);
+        assert_eq!(session_step_timeline_views[0].session_step_index(), 0);
+        assert_eq!(
+            session_step_timeline_views[0].applied_input_updates(),
+            &[HeadlessGbaLinkedSessionAppliedInputUpdate::new(
+                0, 0, 0x0001, false
+            )]
+        );
+        assert_eq!(
+            session_step_timeline_views[0].applied_joybus_packet_updates(),
+            &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::new(
+                0,
+                0,
+                GbaGameBoyPlayerJoybusCommand::Poll,
+                GbaGameBoyPlayerJoybusResponse::Status { status: 0x08 },
+            )]
+        );
+        assert_eq!(
+            session_step_timeline_views[0]
+                .blocked_joybus_host_work_reports()
+                .len(),
+            1
+        );
+        assert_eq!(session_step_timeline_views[0].blocked_joybus_host_work_reports()[0].session_step_index(), 0);
+        assert_eq!(
+            session_step_timeline_views[0].blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0].game_boy_player_joybus_command(),
+            GbaGameBoyPlayerJoybusCommand::Transfer
+        );
+        assert_eq!(
+            session_step_timeline_views[0].blocked_joybus_host_work_reports()[0]
+                .serviced_joybus_commands()
+                .len(),
+            1
+        );
+        assert_eq!(
+            session_step_timeline_views[0].blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0].response(),
+            &GbaGameBoyPlayerJoybusResponse::TransferData {
+                transmit_data: 0x1122_3344,
+                status: 0x08,
+            }
+        );
+        assert_eq!(
+            session_step_timeline_views[0]
+                .completed_frame_publication_batch_reports()
+                .len(),
+            1
+        );
+        assert_eq!(
+            session_step_timeline_views[0].completed_frame_publication_batch_reports()[0].session_step_index(),
+            Some(0)
+        );
+        assert_eq!(
+            session_step_timeline_views[0].completed_frame_publication_batch_reports()[0].completed_frame_publication_count(),
+            1
+        );
     }
 }

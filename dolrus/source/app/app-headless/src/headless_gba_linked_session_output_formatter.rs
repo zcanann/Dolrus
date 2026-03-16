@@ -67,100 +67,32 @@ fn format_run_summary(
 
 fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> Vec<String> {
     let mut detail_lines = Vec::new();
-    let completed_frame_publication_batch_reports = run_outcome.completed_frame_publication_batch_reports();
-    let mut next_input_update_index = 0;
-    let mut next_joybus_packet_update_index = 0;
-    let mut next_blocked_joybus_host_work_report_index = 0;
-    let mut next_completed_frame_publication_batch_index = 0;
 
     for (console_index, machine_load_report) in run_outcome.machine_load_reports() {
         detail_lines.push(format_machine_load_report_line(run_outcome.session_id(), console_index, machine_load_report));
     }
 
-    while let Some(completed_frame_publication_batch_report) = completed_frame_publication_batch_reports.get(next_completed_frame_publication_batch_index) {
-        if completed_frame_publication_batch_report
-            .session_step_index()
-            .is_some()
-        {
-            break;
-        }
-
+    for completed_frame_publication_batch_report in run_outcome.pre_run_completed_frame_publication_batch_reports() {
         detail_lines.extend(format_completed_frame_publication_lines(completed_frame_publication_batch_report));
-        next_completed_frame_publication_batch_index += 1;
     }
 
-    for session_step_index in 0..run_outcome.session_step_count() {
-        while let Some(applied_input_update) = run_outcome.applied_input_updates().get(next_input_update_index) {
-            if applied_input_update.session_step_index() != session_step_index {
-                break;
-            }
-
+    for session_step_timeline_view in run_outcome.session_step_timeline_views() {
+        for applied_input_update in session_step_timeline_view.applied_input_updates() {
             detail_lines.push(format_applied_input_update_line(run_outcome.session_id(), applied_input_update));
-            next_input_update_index += 1;
         }
 
-        while let Some(applied_joybus_packet_update) = run_outcome
-            .applied_joybus_packet_updates()
-            .get(next_joybus_packet_update_index)
-        {
-            if applied_joybus_packet_update.session_step_index() != session_step_index {
-                break;
-            }
-
+        for applied_joybus_packet_update in session_step_timeline_view.applied_joybus_packet_updates() {
             detail_lines.push(format_applied_joybus_packet_update_line(run_outcome.session_id(), applied_joybus_packet_update));
-            next_joybus_packet_update_index += 1;
         }
 
-        while let Some(blocked_joybus_host_work_report) = run_outcome
-            .blocked_joybus_host_work_reports()
-            .get(next_blocked_joybus_host_work_report_index)
-        {
-            if blocked_joybus_host_work_report.session_step_index() != session_step_index {
-                break;
-            }
-
+        for blocked_joybus_host_work_report in session_step_timeline_view.blocked_joybus_host_work_reports() {
             detail_lines.extend(format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report));
             detail_lines.extend(format_serviced_joybus_command_lines(blocked_joybus_host_work_report));
-            next_blocked_joybus_host_work_report_index += 1;
         }
 
-        while let Some(completed_frame_publication_batch_report) = completed_frame_publication_batch_reports.get(next_completed_frame_publication_batch_index) {
-            if completed_frame_publication_batch_report.session_step_index() != Some(session_step_index) {
-                break;
-            }
-
+        for completed_frame_publication_batch_report in session_step_timeline_view.completed_frame_publication_batch_reports() {
             detail_lines.extend(format_completed_frame_publication_lines(completed_frame_publication_batch_report));
-            next_completed_frame_publication_batch_index += 1;
         }
-    }
-
-    for applied_input_update in run_outcome
-        .applied_input_updates()
-        .iter()
-        .skip(next_input_update_index)
-    {
-        detail_lines.push(format_applied_input_update_line(run_outcome.session_id(), applied_input_update));
-    }
-    for applied_joybus_packet_update in run_outcome
-        .applied_joybus_packet_updates()
-        .iter()
-        .skip(next_joybus_packet_update_index)
-    {
-        detail_lines.push(format_applied_joybus_packet_update_line(run_outcome.session_id(), applied_joybus_packet_update));
-    }
-    for blocked_joybus_host_work_report in run_outcome
-        .blocked_joybus_host_work_reports()
-        .iter()
-        .skip(next_blocked_joybus_host_work_report_index)
-    {
-        detail_lines.extend(format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report));
-        detail_lines.extend(format_serviced_joybus_command_lines(blocked_joybus_host_work_report));
-    }
-    for completed_frame_publication_batch_report in completed_frame_publication_batch_reports
-        .iter()
-        .skip(next_completed_frame_publication_batch_index)
-    {
-        detail_lines.extend(format_completed_frame_publication_lines(completed_frame_publication_batch_report));
     }
 
     detail_lines
