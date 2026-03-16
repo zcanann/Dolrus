@@ -1,0 +1,33 @@
+Session: 2026-03-16 13:41:13
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active linked GBA serial/session seam.
+- Add the missing linked multiplayer regressions that exercise the existing session-owned in-flight transfer guard for both request mutation and same-shape local restart.
+
+Why this task was chosen:
+- The two most recent session logs kept the active work area in `emulation/emulation-session/*`, specifically the linked GBA serial coordination seam.
+- The latest log had just landed generation-backed session-owned transfer validation and explicitly called out linked multiplayer restart/mutation coverage as the next likely gap.
+- `docs/architecture/dependency-rules.md` keeps this work in deterministic emulation-layer crates, and `docs/architecture/gba-porting-order.md` still supports tightening serial/session behavior before moving outward.
+- The shared validation path already covered multiplayer, so the highest-leverage next unit was explicit regression coverage rather than inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_tests.rs`.
+  - Added `step_rejects_mutated_multiplayer_send_data_after_zero_cycle_propagation`.
+    - Starts a linked multiplayer transfer, lets the session propagate ownership without consuming cycles, mutates machine 1's outbound payload locally, and verifies the orchestrator rejects the changed in-flight request before any machine state advances.
+  - Added `step_rejects_locally_restarted_multiplayer_transfer_after_zero_cycle_propagation`.
+    - Starts a linked multiplayer transfer, lets the session propagate ownership without consuming cycles, then forces machine 1 through a transient mode bounce and re-arms the same multiplayer transfer shape locally so the orchestrator must reject the new transfer generation.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator step_rejects_` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The worktree was clean before this session's edits.
+- While drafting the restart regression, rewriting multiplayer `SIOCNT` alone did not actually clear a secondary transfer because the hardware status bits are preserved there; the final regression uses a mode bounce to create a real same-shape restart that the generation guard must catch.
+- No ADR was needed; this session only added regression coverage for existing multiplayer/session behavior.
+
+Next likely task:
+- Add a linked multiplayer regression for countdown divergence after propagation, so the multiplayer seam has explicit coverage for both payload-shape mutation and timing-state mutation under the same session-owned transfer guard.
