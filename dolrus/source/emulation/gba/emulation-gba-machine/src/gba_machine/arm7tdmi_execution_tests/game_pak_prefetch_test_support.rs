@@ -1,6 +1,7 @@
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::GbaMachine;
+use super::control_transfer_test_assertions::assert_block_transfer_program_counter_control_transfer_refill;
 pub(super) use super::execution_test_support::GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS;
 use super::execution_test_support::{
     ArmGamePakPrefetchControlTransferScenario, GamePakPrefetchTargetOpcode, ThumbGamePakPrefetchControlTransferScenario, execute_instruction_cycle_counts,
@@ -100,6 +101,21 @@ pub(super) struct StatusRestoringProgramCounterControlTransferPrefetchExpectatio
 }
 
 #[derive(Clone, Copy)]
+pub(super) struct BlockTransferProgramCounterControlTransferPrefetchExpectation<'expectation> {
+    pub instruction_execution_mode: ArmExecutionMode,
+    pub instruction_address: u32,
+    pub opcode_bits: u32,
+    pub baseline_control_transfer_cycles: u32,
+    pub prefetched_control_transfer_cycles: u32,
+    pub post_control_transfer_execution_mode: ArmExecutionMode,
+    pub post_control_transfer_register_expectations: &'expectation [(usize, u32)],
+    pub target_instruction_address: u32,
+    pub target_opcode_bits: u32,
+    pub target_cycle_count: u32,
+    pub target_register_expectation: RegisterExpectation,
+}
+
+#[derive(Clone, Copy)]
 pub(super) struct ThumbBranchWithLinkControlTransferPrefetchExpectation {
     pub branch_prefix_opcode_bits: u32,
     pub baseline_branch_prefix_cycles: u32,
@@ -171,6 +187,41 @@ pub(super) fn assert_thumb_branch_with_link_control_transfer_prefetch_behavior(
         expectation.prefetched_branch_prefix_cycles,
         expectation.prefetched_branch_suffix_cycles,
         expectation,
+    );
+}
+
+pub(super) fn assert_block_transfer_program_counter_control_transfer_prefetch_behavior(
+    baseline_machine: GbaMachine,
+    prefetched_machine: GbaMachine,
+    expectation: BlockTransferProgramCounterControlTransferPrefetchExpectation<'_>,
+) {
+    assert_block_transfer_program_counter_control_transfer_refill(
+        baseline_machine,
+        expectation.instruction_execution_mode,
+        expectation.instruction_address,
+        expectation.opcode_bits,
+        expectation.baseline_control_transfer_cycles,
+        expectation.post_control_transfer_execution_mode,
+        expectation.post_control_transfer_register_expectations,
+        expectation.target_instruction_address,
+        expectation.target_opcode_bits,
+        expectation.target_cycle_count,
+        expectation.target_register_expectation.register_index,
+        expectation.target_register_expectation.value,
+    );
+    assert_block_transfer_program_counter_control_transfer_refill(
+        prefetched_machine,
+        expectation.instruction_execution_mode,
+        expectation.instruction_address,
+        expectation.opcode_bits,
+        expectation.prefetched_control_transfer_cycles,
+        expectation.post_control_transfer_execution_mode,
+        expectation.post_control_transfer_register_expectations,
+        expectation.target_instruction_address,
+        expectation.target_opcode_bits,
+        expectation.target_cycle_count,
+        expectation.target_register_expectation.register_index,
+        expectation.target_register_expectation.value,
     );
 }
 
