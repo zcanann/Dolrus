@@ -1,0 +1,37 @@
+Session: 2026-03-16 10:46:07
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state after the recent GBA STOP-state work.
+- Refine `emulation-gba-machine` STOP timing so machine-local clocks only advance for cycles actually consumed before STOP takes effect, instead of spending the rest of a coarse step budget after the BIOS STOP instruction.
+
+Why this task was chosen:
+- The most recent session log finished the basic STOP low-power state but explicitly called out a remaining timing gap: STOP entered mid-step still allowed timer/PPU/serial progress for the remainder of that machine step.
+- That gap sits entirely inside the existing GBA machine seam, matches `dependency-rules.md`, and is a smaller unblocker for firmware/system-control fidelity than inventing a new interrupt-event architecture first.
+- I checked the local `mgba/` reference before changing the Rust behavior. mGBA treats STOP as a machine-level cutoff rather than a durable IO bit, so tightening Dolrus at the machine stepping layer remained the correct direction.
+
+Repo-state decision:
+- The worktree was clean at the start of this session.
+- I kept the change fully inside `emulation-gba-machine`, where deterministic clock ownership already lives.
+- I did not add an ADR because this is a timing refinement inside an existing machine/system-control boundary, not a new architectural decision.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Replaced the old STOP-or-not machine clock flag with active-cycle accounting for each machine step.
+  - Counted consumed ARM7TDMI overrun cycles as real machine time before evaluating whether STOP should freeze the remaining budget.
+  - Limited timer, PPU, serial, and follow-on DMA timing work to the active portion of a step instead of always using the full requested cycle budget.
+  - Preserved HALT behavior by continuing machine-local clocks while the CPU is halted but not fully stopped.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+  - Added a regression proving a BIOS STOP request issued during a large coarse step does not let the PPU consume the rest of that step budget after STOP is entered.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- STOP wake still uses the current enabled-pending interrupt surface (`IE & IF`) as the wake proxy. Exact external wake signaling remains a later interrupt/event refinement.
+- DMA servicing still does not consume explicit machine cycles, so this refinement only fixes the STOP cutoff for the currently modeled ARM7TDMI/overrun timing path.
+
+Next likely task:
+- Continue with the next machine-local interrupt/timing refinement that supports firmware bring-up, likely either a more explicit STOP wake-event surface or a dedicated IRQ-entry delay model instead of immediate instruction-boundary servicing.

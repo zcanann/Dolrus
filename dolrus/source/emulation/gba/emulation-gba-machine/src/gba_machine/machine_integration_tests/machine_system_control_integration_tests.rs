@@ -5,8 +5,8 @@ use emulation_gba_io::{GBA_IO_REGISTER_HALTCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET
 
 use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use super::machine_test_support::{
-    GBA_IO_START_ADDRESS, GBA_PPU_SCANLINE_CYCLE_COUNT, initialize_arm7tdmi_instruction_execution, step_machine_until_executed_arm7tdmi_instruction_count,
-    write_word,
+    GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, GBA_PPU_SCANLINE_CYCLE_COUNT, initialize_arm7tdmi_instruction_execution,
+    step_machine_until_executed_arm7tdmi_instruction_count, write_word,
 };
 
 const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
@@ -230,6 +230,29 @@ fn stopped_machine_freezes_machine_local_stepping_until_a_valid_wake_interrupt_a
             .serial_step_outcome()
             .transfer_ready_to_finish()
     );
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+}
+
+#[test]
+fn stop_request_does_not_consume_the_rest_of_the_machine_step_budget_after_entering_stop() {
+    let mut machine = build_bios_stop_request_machine(0, None);
+
+    let stop_request_step_outcome = machine.step(GBA_PPU_HDRAW_CYCLE_COUNT).unwrap();
+
+    assert_eq!(stop_request_step_outcome.executed_arm7tdmi_instruction_count(), 2);
+    assert_eq!(
+        stop_request_step_outcome
+            .ppu_step_outcome()
+            .hblank_start_count(),
+        0
+    );
+    assert_eq!(
+        stop_request_step_outcome
+            .ppu_step_outcome()
+            .vblank_entry_count(),
+        0
+    );
+    assert_eq!(machine.visible_frame().captured_scanline_count(), 0);
     assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
 }
 
