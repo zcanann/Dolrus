@@ -1,0 +1,40 @@
+Session: 2026-03-15 20:22:31
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA ARM7TDMI Game Pak timing seam, and the recent direct exception/control-transfer regression work.
+- Add the next missing dedicated direct non-prefetch ARM Game Pak control-transfer regression if one still existed.
+
+Why this task was chosen:
+- The two most recent session logs had already closed the nearby direct ARM/Thumb exception-entry gaps and then split the exception builders out of the overloaded shared test-support file.
+- Repo-state inspection showed the prefetch suite already covered an ARM condition-failed Game Pak branch fallthrough, but the direct non-prefetch suite still lacked a dedicated regression for the same seam.
+- This was the next smallest enabling task in the active ARM7TDMI Game Pak timing surface and improved confidence in future timing changes without inventing any new architecture beyond the existing `emulation-gba-machine` test seam.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/`.
+- No production emulation logic, crate boundaries, runtime layers, or architecture placement changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_arm_game_pak_condition_failed_branch_direct_test_machine`.
+  - The new builder sets up a direct ARM Game Pak condition-failed branch at `0x0800_0000` with sequential fallthrough instructions and the zero flag asserted so the `BNE` opcode stays untaken.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/arm_game_pak_control_transfer_tests.rs`.
+  - Added `arm_game_pak_condition_failed_branch_falls_through_without_a_pipeline_refill`.
+  - The new regression proves the untaken direct ARM Game Pak branch:
+    - executes the `0x1A00_0005` condition-failed branch opcode
+    - takes `6` cycles with `WAITCNT=0x0414`
+    - leaves the pipeline on the sequential Game Pak path instead of refilling a branch target
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_condition_failed_branch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed in regression coverage and shared test support only. No production ARM7TDMI timing behavior or exception/control-transfer execution logic changed.
+- No ADR was needed. The work remained inside the existing GBA machine test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same direct-vs-prefetch audit in the ARM7TDMI Game Pak timing seam and check whether any remaining nearby direct ARM control-transfer cases still rely only on the comparison suites, or otherwise resume decomposing the still-large shared execution-test support helpers around the same hotspot.

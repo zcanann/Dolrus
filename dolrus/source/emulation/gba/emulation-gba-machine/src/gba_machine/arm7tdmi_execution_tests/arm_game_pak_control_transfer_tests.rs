@@ -9,7 +9,7 @@ use super::control_transfer_test_assertions::{
     assert_arm_single_control_transfer_refill, assert_arm_status_restoring_program_counter_control_transfer_refill,
 };
 use super::execution_test_support::{
-    ArmGamePakPrefetchControlTransferScenario, GamePakPrefetchTargetOpcode,
+    ArmGamePakPrefetchControlTransferScenario, GamePakPrefetchTargetOpcode, build_arm_game_pak_condition_failed_branch_direct_test_machine,
     build_arm_game_pak_condition_failed_halfword_load_program_counter_direct_test_machine,
     build_arm_game_pak_condition_failed_halfword_load_program_counter_writeback_direct_test_machine,
     build_arm_game_pak_condition_failed_immediate_program_counter_direct_test_machine,
@@ -136,6 +136,11 @@ fn arm_game_pak_branch_exchange_control_transfer_refills_the_thumb_pipeline_usin
         5,
         5,
     );
+}
+
+#[test]
+fn arm_game_pak_condition_failed_branch_falls_through_without_a_pipeline_refill() {
+    assert_arm_condition_failed_program_counter_write_fallthrough(build_arm_game_pak_condition_failed_branch_direct_test_machine(0x0414), 0x1A00_0005, 6);
 }
 
 #[test]
