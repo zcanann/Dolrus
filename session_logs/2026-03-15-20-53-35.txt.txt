@@ -1,0 +1,43 @@
+Session: 2026-03-15 20:53:35
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the current ARM7TDMI Game Pak timing seam, and the active direct-vs-prefetch audit.
+- Add the next missing prefetched ARM Game Pak condition-failed branch-family regressions so untaken branch-family side effects are covered under the prefetch path as well as the direct path.
+
+Why this task was chosen:
+- The most recent execution log ended with the likely next task: add prefetched condition-failed `BL` and `BX` regressions in the ARM Game Pak branch-family seam.
+- Repo-state inspection confirmed that `game_pak_prefetch_tests.rs` already covered condition-failed ARM `B`, data-processing PC writes, PC loads, and status-restoring variants, but it still lacked prefetched `BL` and `BX`.
+- This was the smallest high-leverage continuation because it stays inside the current `emulation-gba-machine` timing regression seam and strengthens behavior guarantees that future ARM7TDMI porting can rely on.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/`.
+- No production emulation logic, crate boundaries, or dependency directions changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_test_machines.rs`.
+  - Added `build_arm_game_pak_condition_failed_branch_with_link_prefetch_test_machine`.
+  - Added `build_arm_game_pak_condition_failed_branch_exchange_prefetch_test_machine`.
+  - Introduced shared branch-family setup helpers for the condition-failed ARM Game Pak direct/prefetch builders so `B`, `BL`, and `BX` now share the same fallthrough machine construction while still seeding their distinct side-effect state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Replaced the narrower ARM condition-failed prefetched PC-write helper with `assert_arm_condition_failed_program_counter_write_prefetch_behavior`.
+  - The updated helper now preserves and re-checks the full CPSR state and optional preserved registers across the untaken instruction and both accelerated fallthrough fetches.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Switched the existing failed-branch prefetched regression to the shared helper.
+  - Added `arm_game_pak_prefetch_survives_a_condition_failed_branch_with_link_without_updating_the_link_register`.
+  - Added `arm_game_pak_prefetch_survives_a_condition_failed_branch_exchange_without_switching_execution_mode`.
+  - Moved the nearby failed register-move/immediate PC-write prefetched regressions onto the same shared helper so all ARM condition-failed prefetched PC-write tests assert the same preservation surface.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session only changed Rust test support and regression coverage in the GBA machine timing seam. No runtime or production emulation behavior changed.
+- No ADR was needed. The work stayed within the existing `emulation-gba-machine` test layer and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same direct-vs-prefetch audit by checking whether the Thumb branch-family or nearby control-transfer-prefetch seams still have any untaken side-effect gaps comparable to the ARM `BL`/`BX` cases that were closed here.

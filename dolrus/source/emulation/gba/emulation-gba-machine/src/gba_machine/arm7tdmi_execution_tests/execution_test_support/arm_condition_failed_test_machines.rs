@@ -9,10 +9,38 @@ use super::{
 };
 
 pub(in super::super) fn build_arm_game_pak_condition_failed_branch_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_branch_family_prefetch_test_machine(waitcnt, 0x1A00_0005, &[])
+}
+
+pub(in super::super) fn build_arm_game_pak_condition_failed_branch_with_link_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_branch_family_prefetch_test_machine(waitcnt, 0x1B00_0005, &[(ARM_LINK_REGISTER_INDEX, 0x1234_5678)])
+}
+
+pub(in super::super) fn build_arm_game_pak_condition_failed_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_branch_family_prefetch_test_machine(waitcnt, 0x112F_FF13, &[(3, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1)])
+}
+
+pub(in super::super) fn build_arm_game_pak_condition_failed_branch_direct_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_branch_family_direct_test_machine(waitcnt, 0x1A00_0005, &[])
+}
+
+pub(in super::super) fn build_arm_game_pak_condition_failed_branch_with_link_direct_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_branch_family_direct_test_machine(waitcnt, 0x1B00_0005, &[(ARM_LINK_REGISTER_INDEX, 0x1234_5678)])
+}
+
+pub(in super::super) fn build_arm_game_pak_condition_failed_branch_exchange_direct_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_branch_family_direct_test_machine(waitcnt, 0x112F_FF13, &[(3, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1)])
+}
+
+fn build_arm_game_pak_condition_failed_branch_family_prefetch_test_machine(
+    waitcnt: u16,
+    opcode: u32,
+    register_writes: &[(usize, u32)],
+) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
     rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE.to_le_bytes());
-    rom_bytes[0x0004..0x0008].copy_from_slice(&0x1A00_0005u32.to_le_bytes());
+    rom_bytes[0x0004..0x0008].copy_from_slice(&opcode.to_le_bytes());
     rom_bytes[0x0008..0x000C].copy_from_slice(&0xE3A0_4004u32.to_le_bytes());
     rom_bytes[0x000C..0x0010].copy_from_slice(&0xE3A0_5005u32.to_le_bytes());
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
@@ -24,6 +52,9 @@ pub(in super::super) fn build_arm_game_pak_condition_failed_branch_prefetch_test
             program_status_register.set_zero(true);
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)?;
+            for (register_index, value) in register_writes {
+                register_file.write_register(*register_index, *value)?;
+            }
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 8)
         })
         .unwrap();
@@ -31,10 +62,14 @@ pub(in super::super) fn build_arm_game_pak_condition_failed_branch_prefetch_test
     machine
 }
 
-pub(in super::super) fn build_arm_game_pak_condition_failed_branch_direct_test_machine(waitcnt: u16) -> GbaMachine {
+fn build_arm_game_pak_condition_failed_branch_family_direct_test_machine(
+    waitcnt: u16,
+    opcode: u32,
+    register_writes: &[(usize, u32)],
+) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
-    rom_bytes[0x0000..0x0004].copy_from_slice(&0x1A00_0005u32.to_le_bytes());
+    rom_bytes[0x0000..0x0004].copy_from_slice(&opcode.to_le_bytes());
     rom_bytes[0x0004..0x0008].copy_from_slice(&0xE3A0_4004u32.to_le_bytes());
     rom_bytes[0x0008..0x000C].copy_from_slice(&0xE3A0_5005u32.to_le_bytes());
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
@@ -44,48 +79,9 @@ pub(in super::super) fn build_arm_game_pak_condition_failed_branch_direct_test_m
             let mut program_status_register = register_file.program_status_register();
             program_status_register.set_zero(true);
             register_file.apply_cpsr(program_status_register)?;
-            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 8)
-        })
-        .unwrap();
-
-    machine
-}
-
-pub(in super::super) fn build_arm_game_pak_condition_failed_branch_with_link_direct_test_machine(waitcnt: u16) -> GbaMachine {
-    let mut machine = GbaMachine::new().unwrap();
-    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
-    rom_bytes[0x0000..0x0004].copy_from_slice(&0x1B00_0005u32.to_le_bytes());
-    rom_bytes[0x0004..0x0008].copy_from_slice(&0xE3A0_4004u32.to_le_bytes());
-    rom_bytes[0x0008..0x000C].copy_from_slice(&0xE3A0_5005u32.to_le_bytes());
-    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
-    write_waitcnt(&mut machine, waitcnt);
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| {
-            let mut program_status_register = register_file.program_status_register();
-            program_status_register.set_zero(true);
-            register_file.apply_cpsr(program_status_register)?;
-            register_file.write_register(ARM_LINK_REGISTER_INDEX, 0x1234_5678)?;
-            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 8)
-        })
-        .unwrap();
-
-    machine
-}
-
-pub(in super::super) fn build_arm_game_pak_condition_failed_branch_exchange_direct_test_machine(waitcnt: u16) -> GbaMachine {
-    let mut machine = GbaMachine::new().unwrap();
-    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
-    rom_bytes[0x0000..0x0004].copy_from_slice(&0x112F_FF13u32.to_le_bytes());
-    rom_bytes[0x0004..0x0008].copy_from_slice(&0xE3A0_4004u32.to_le_bytes());
-    rom_bytes[0x0008..0x000C].copy_from_slice(&0xE3A0_5005u32.to_le_bytes());
-    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
-    write_waitcnt(&mut machine, waitcnt);
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| {
-            let mut program_status_register = register_file.program_status_register();
-            program_status_register.set_zero(true);
-            register_file.apply_cpsr(program_status_register)?;
-            register_file.write_register(3, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1)?;
+            for (register_index, value) in register_writes {
+                register_file.write_register(*register_index, *value)?;
+            }
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 8)
         })
         .unwrap();

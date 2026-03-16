@@ -1,7 +1,9 @@
-use emulation_arm_core::ArmExecutionMode;
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode};
 
 use super::execution_test_support::{
-    build_arm_game_pak_condition_failed_branch_prefetch_test_machine, build_arm_game_pak_condition_failed_halfword_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_condition_failed_branch_exchange_prefetch_test_machine, build_arm_game_pak_condition_failed_branch_prefetch_test_machine,
+    build_arm_game_pak_condition_failed_branch_with_link_prefetch_test_machine,
+    build_arm_game_pak_condition_failed_halfword_load_program_counter_prefetch_test_machine,
     build_arm_game_pak_condition_failed_halfword_load_program_counter_writeback_prefetch_test_machine,
     build_arm_game_pak_condition_failed_immediate_program_counter_prefetch_test_machine,
     build_arm_game_pak_condition_failed_load_multiple_program_counter_prefetch_test_machine,
@@ -21,11 +23,17 @@ use super::execution_test_support::{
     build_thumb_game_pak_literal_load_test_machine, build_thumb_game_pak_prefetch_test_machine, execute_instruction_cycle_counts,
 };
 use super::game_pak_prefetch_test_support::{
-    RegisterExpectation, assert_arm_condition_failed_program_counter_data_processing_prefetch_behavior,
-    assert_arm_condition_failed_program_counter_load_prefetch_behavior,
+    RegisterExpectation, assert_arm_condition_failed_program_counter_load_prefetch_behavior,
+    assert_arm_condition_failed_program_counter_write_prefetch_behavior,
     assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior,
     assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior, assert_register_expectation,
 };
+
+const EMPTY_REGISTER_EXPECTATIONS: &[RegisterExpectation] = &[];
+const BRANCH_WITH_LINK_REGISTER_EXPECTATIONS: &[RegisterExpectation] = &[RegisterExpectation {
+    register_index: ARM_LINK_REGISTER_INDEX,
+    value: 0x1234_5678,
+}];
 
 #[test]
 fn game_pak_prefetch_can_cover_multiple_future_arm_fetches_after_a_non_rom_load() {
@@ -65,67 +73,46 @@ fn thumb_game_pak_literal_loads_pay_the_rom_fetch_penalty_after_the_data_access(
 
 #[test]
 fn arm_game_pak_prefetch_survives_a_condition_failed_branch_and_accelerates_the_fallthrough_fetches() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<4>(build_arm_game_pak_condition_failed_branch_prefetch_test_machine(0x0404));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<4>(build_arm_game_pak_condition_failed_branch_prefetch_test_machine(0x4404));
-
-    assert_eq!(baseline_cycle_counts, [14, 6, 6, 6]);
-    assert_eq!(prefetched_cycle_counts, [13, 1, 3, 6]);
-
-    let mut prefetched_machine = build_arm_game_pak_condition_failed_branch_prefetch_test_machine(0x4404);
-    let prefetched_source_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
-    let prefetched_branch_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
-    let prefetched_first_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
-    let prefetched_second_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(prefetched_source_step.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(prefetched_source_step.instruction_address(), 0x0800_0000);
-    assert_eq!(prefetched_source_step.opcode_bits(), 0xE590_1000);
-    assert_eq!(prefetched_source_step.cycle_count(), 13);
-    assert_register_expectation(
-        &prefetched_machine,
-        RegisterExpectation {
-            register_index: 1,
-            value: 0xCAFE_BABE,
-        },
+    assert_arm_condition_failed_program_counter_write_prefetch_behavior(
+        build_arm_game_pak_condition_failed_branch_prefetch_test_machine,
+        0x1A00_0005,
+        EMPTY_REGISTER_EXPECTATIONS,
     );
+}
 
-    assert_eq!(prefetched_branch_step.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(prefetched_branch_step.instruction_address(), 0x0800_0004);
-    assert_eq!(prefetched_branch_step.opcode_bits(), 0x1A00_0005);
-    assert_eq!(prefetched_branch_step.cycle_count(), 1);
-    assert!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .zero()
+#[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_branch_with_link_without_updating_the_link_register() {
+    assert_arm_condition_failed_program_counter_write_prefetch_behavior(
+        build_arm_game_pak_condition_failed_branch_with_link_prefetch_test_machine,
+        0x1B00_0005,
+        BRANCH_WITH_LINK_REGISTER_EXPECTATIONS,
     );
+}
 
-    assert_eq!(prefetched_first_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(prefetched_first_fallthrough_step.instruction_address(), 0x0800_0008);
-    assert_eq!(prefetched_first_fallthrough_step.opcode_bits(), 0xE3A0_4004);
-    assert_eq!(prefetched_first_fallthrough_step.cycle_count(), 3);
-    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 4, value: 4 });
-
-    assert_eq!(prefetched_second_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(prefetched_second_fallthrough_step.instruction_address(), 0x0800_000C);
-    assert_eq!(prefetched_second_fallthrough_step.opcode_bits(), 0xE3A0_5005);
-    assert_eq!(prefetched_second_fallthrough_step.cycle_count(), 6);
-    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 5, value: 5 });
+#[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_branch_exchange_without_switching_execution_mode() {
+    assert_arm_condition_failed_program_counter_write_prefetch_behavior(
+        build_arm_game_pak_condition_failed_branch_exchange_prefetch_test_machine,
+        0x112F_FF13,
+        EMPTY_REGISTER_EXPECTATIONS,
+    );
 }
 
 #[test]
 fn arm_game_pak_prefetch_survives_a_condition_failed_register_move_program_counter_write_and_accelerates_the_fallthrough_fetches() {
-    assert_arm_condition_failed_program_counter_data_processing_prefetch_behavior(
+    assert_arm_condition_failed_program_counter_write_prefetch_behavior(
         build_arm_game_pak_condition_failed_register_move_program_counter_prefetch_test_machine,
         0x11A0_F002,
+        EMPTY_REGISTER_EXPECTATIONS,
     );
 }
 
 #[test]
 fn arm_game_pak_prefetch_survives_a_condition_failed_immediate_program_counter_write_and_accelerates_the_fallthrough_fetches() {
-    assert_arm_condition_failed_program_counter_data_processing_prefetch_behavior(
+    assert_arm_condition_failed_program_counter_write_prefetch_behavior(
         build_arm_game_pak_condition_failed_immediate_program_counter_prefetch_test_machine,
         0x128F_F014,
+        EMPTY_REGISTER_EXPECTATIONS,
     );
 }
 

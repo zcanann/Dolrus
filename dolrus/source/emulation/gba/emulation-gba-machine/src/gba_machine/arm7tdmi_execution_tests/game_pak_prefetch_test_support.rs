@@ -120,9 +120,19 @@ pub(super) fn assert_register_expectation(
     );
 }
 
-pub(super) fn assert_arm_condition_failed_program_counter_data_processing_prefetch_behavior(
+fn assert_register_expectations(
+    machine: &GbaMachine,
+    register_expectations: &[RegisterExpectation],
+) {
+    for register_expectation in register_expectations {
+        assert_register_expectation(machine, *register_expectation);
+    }
+}
+
+pub(super) fn assert_arm_condition_failed_program_counter_write_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
+    preserved_register_expectations: &[RegisterExpectation],
 ) {
     let baseline_cycle_counts = execute_instruction_cycle_counts::<4>(build_machine(0x0404));
     let prefetched_cycle_counts = execute_instruction_cycle_counts::<4>(build_machine(0x4404));
@@ -131,6 +141,9 @@ pub(super) fn assert_arm_condition_failed_program_counter_data_processing_prefet
     assert_eq!(prefetched_cycle_counts, [13, 1, 3, 6]);
 
     let mut prefetched_machine = build_machine(0x4404);
+    let expected_program_status_register = prefetched_machine
+        .arm7tdmi_register_file()
+        .program_status_register();
     let prefetched_source_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
     let prefetched_condition_failed_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
     let prefetched_first_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
@@ -147,29 +160,50 @@ pub(super) fn assert_arm_condition_failed_program_counter_data_processing_prefet
             value: 0xCAFE_BABE,
         },
     );
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
 
     assert_eq!(prefetched_condition_failed_step.execution_mode(), ArmExecutionMode::Arm);
     assert_eq!(prefetched_condition_failed_step.instruction_address(), 0x0800_0004);
     assert_eq!(prefetched_condition_failed_step.opcode_bits(), condition_failed_opcode_bits);
     assert_eq!(prefetched_condition_failed_step.cycle_count(), 1);
-    assert!(
+    assert_eq!(
         prefetched_machine
             .arm7tdmi_register_file()
-            .program_status_register()
-            .zero()
+            .program_status_register(),
+        expected_program_status_register
     );
+    assert_register_expectations(&prefetched_machine, preserved_register_expectations);
 
     assert_eq!(prefetched_first_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
     assert_eq!(prefetched_first_fallthrough_step.instruction_address(), 0x0800_0008);
     assert_eq!(prefetched_first_fallthrough_step.opcode_bits(), 0xE3A0_4004);
     assert_eq!(prefetched_first_fallthrough_step.cycle_count(), 3);
     assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 4, value: 4 });
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+    assert_register_expectations(&prefetched_machine, preserved_register_expectations);
 
     assert_eq!(prefetched_second_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
     assert_eq!(prefetched_second_fallthrough_step.instruction_address(), 0x0800_000C);
     assert_eq!(prefetched_second_fallthrough_step.opcode_bits(), 0xE3A0_5005);
     assert_eq!(prefetched_second_fallthrough_step.cycle_count(), 6);
     assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 5, value: 5 });
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+    assert_register_expectations(&prefetched_machine, preserved_register_expectations);
 }
 
 pub(super) fn assert_arm_condition_failed_program_counter_load_prefetch_behavior(
