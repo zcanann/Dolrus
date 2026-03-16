@@ -8,7 +8,6 @@ use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_driver::{
     HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionDriver, HeadlessGbaLinkedSessionRunReport,
-    HeadlessGbaLinkedSessionServicedJoybusCommand,
 };
 use crate::headless_gba_linked_session_input_script::{HeadlessGbaLinkedSessionInputScript, HeadlessGbaLinkedSessionPressedKeysStep};
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
@@ -248,10 +247,6 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         &self.applied_joybus_packet_updates
     }
 
-    pub fn blocked_on_joybus_host_work_count(&self) -> usize {
-        self.run_report.blocked_on_joybus_host_work_count()
-    }
-
     pub fn blocked_joybus_host_work_reports(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport] {
         self.run_report.blocked_joybus_host_work_reports()
     }
@@ -288,14 +283,6 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             .completed_frame_publications()
             .last()
             .map(|completed_frame_publication| completed_frame_publication.completed_frame().frame_index().0)
-    }
-
-    pub fn serviced_joybus_command_count(&self) -> usize {
-        self.run_report.serviced_joybus_command_count()
-    }
-
-    pub fn serviced_joybus_commands(&self) -> &[HeadlessGbaLinkedSessionServicedJoybusCommand] {
-        self.run_report.serviced_joybus_commands()
     }
 
     pub const fn session_step_count(&self) -> usize {
@@ -574,9 +561,10 @@ fn run_until_completed_frame_publication_count_with_input_script(
 
         let step_report = linked_session_driver.step(elapsed_cycles_per_step)?;
         if step_report.blocked_on_joybus_host_work() {
-            let blocked_request_count = step_report.pending_joybus_host_command_request_count();
-            run_report.record_blocked_on_joybus_host_work(run_report.session_step_count(), step_report.pending_joybus_host_command_requests().to_vec());
-            run_report.extend_serviced_joybus_commands(linked_session_driver.service_pending_game_boy_player_joybus_command_batch(blocked_request_count)?);
+            let pending_joybus_host_command_requests = step_report.pending_joybus_host_command_requests().to_vec();
+            let serviced_joybus_commands =
+                linked_session_driver.service_pending_game_boy_player_joybus_command_batch(pending_joybus_host_command_requests.len())?;
+            run_report.record_blocked_on_joybus_host_work(run_report.session_step_count(), pending_joybus_host_command_requests, serviced_joybus_commands);
             continue;
         }
 
@@ -615,9 +603,10 @@ fn run_for_session_step_count_with_input_script(
 
         let step_report = linked_session_driver.step(elapsed_cycles_per_step)?;
         if step_report.blocked_on_joybus_host_work() {
-            let blocked_request_count = step_report.pending_joybus_host_command_request_count();
-            run_report.record_blocked_on_joybus_host_work(run_report.session_step_count(), step_report.pending_joybus_host_command_requests().to_vec());
-            run_report.extend_serviced_joybus_commands(linked_session_driver.service_pending_game_boy_player_joybus_command_batch(blocked_request_count)?);
+            let pending_joybus_host_command_requests = step_report.pending_joybus_host_command_requests().to_vec();
+            let serviced_joybus_commands =
+                linked_session_driver.service_pending_game_boy_player_joybus_command_batch(pending_joybus_host_command_requests.len())?;
+            run_report.record_blocked_on_joybus_host_work(run_report.session_step_count(), pending_joybus_host_command_requests, serviced_joybus_commands);
             continue;
         }
 
@@ -777,8 +766,7 @@ mod tests {
         assert_eq!(run_outcome.applied_input_update_count(), 0);
         assert_eq!(run_outcome.applied_joybus_packet_update_count(), 0);
         assert_eq!(run_outcome.completed_frame_publication_count(), 1);
-        assert_eq!(run_outcome.serviced_joybus_command_count(), 0);
-        assert_eq!(run_outcome.blocked_on_joybus_host_work_count(), 0);
+        assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 0);
         assert_eq!(run_outcome.session_step_count(), 1);
         assert_eq!(run_outcome.first_frame_index(), Some(0));
         assert_eq!(run_outcome.last_frame_index(), Some(0));
@@ -795,8 +783,7 @@ mod tests {
         assert_eq!(run_outcome.applied_input_update_count(), 0);
         assert_eq!(run_outcome.applied_joybus_packet_update_count(), 0);
         assert_eq!(run_outcome.completed_frame_publication_count(), 0);
-        assert_eq!(run_outcome.serviced_joybus_command_count(), 0);
-        assert_eq!(run_outcome.blocked_on_joybus_host_work_count(), 0);
+        assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 0);
         assert_eq!(run_outcome.session_step_count(), 0);
         assert_eq!(run_outcome.first_frame_index(), None);
         assert_eq!(run_outcome.last_frame_index(), None);
@@ -813,8 +800,7 @@ mod tests {
         assert_eq!(run_outcome.applied_input_update_count(), 0);
         assert_eq!(run_outcome.applied_joybus_packet_update_count(), 0);
         assert_eq!(run_outcome.completed_frame_publication_count(), 1);
-        assert_eq!(run_outcome.serviced_joybus_command_count(), 0);
-        assert_eq!(run_outcome.blocked_on_joybus_host_work_count(), 0);
+        assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 0);
         assert_eq!(run_outcome.session_step_count(), 2);
         assert_eq!(run_outcome.first_frame_index(), Some(0));
         assert_eq!(run_outcome.last_frame_index(), Some(0));
@@ -973,7 +959,6 @@ mod tests {
                 0, 0, 0x0001, false
             )]
         );
-        assert_eq!(run_outcome.blocked_on_joybus_host_work_count(), 1);
         assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 1);
         assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
         assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_request_count(), 1);
@@ -981,7 +966,12 @@ mod tests {
             run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0].game_boy_player_joybus_command(),
             GbaGameBoyPlayerJoybusCommand::Transfer
         );
-        assert_eq!(run_outcome.serviced_joybus_command_count(), 1);
+        assert_eq!(
+            run_outcome.blocked_joybus_host_work_reports()[0]
+                .serviced_joybus_commands()
+                .len(),
+            1
+        );
         assert_eq!(run_outcome.session_step_count(), 1);
     }
 
@@ -1038,8 +1028,7 @@ mod tests {
                 ),
             ]
         );
-        assert_eq!(run_outcome.blocked_on_joybus_host_work_count(), 0);
-        assert_eq!(run_outcome.serviced_joybus_command_count(), 0);
+        assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 0);
         assert_eq!(run_outcome.session_step_count(), 2);
     }
 
@@ -1086,7 +1075,6 @@ mod tests {
                 GbaGameBoyPlayerJoybusResponse::Status { status: 0x08 },
             )]
         );
-        assert_eq!(run_outcome.blocked_on_joybus_host_work_count(), 1);
         assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 1);
         assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
         assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_request_count(), 1);
@@ -1094,7 +1082,12 @@ mod tests {
             run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0].game_boy_player_joybus_command(),
             GbaGameBoyPlayerJoybusCommand::Transfer
         );
-        assert_eq!(run_outcome.serviced_joybus_command_count(), 1);
+        assert_eq!(
+            run_outcome.blocked_joybus_host_work_reports()[0]
+                .serviced_joybus_commands()
+                .len(),
+            1
+        );
         assert_eq!(run_outcome.session_step_count(), 1);
     }
 }

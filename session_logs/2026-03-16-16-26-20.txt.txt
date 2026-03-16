@@ -1,0 +1,33 @@
+Session: 2026-03-16 16:26:20
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the recently touched linked-session JoyBus owner seam in `app-headless` and remove unnecessary API/test surface that was no longer used by production behavior.
+
+Why this task was chosen:
+- The two most recent logs narrowed owner-side JoyBus servicing to explicit blocked-step batches, but `app-headless` still exposed a full-drain helper and redundant JoyBus count wrappers.
+- Production code no longer used the full-drain helper, and the count methods only re-exposed `.len()` for stored slices. Keeping them around preserved broader or duplicate owner paths that were now easier to misuse than to justify.
+- Removing that surface stays inside the active Phase 6 linked-session seam, does not invent new architecture, and makes future owner-side JoyBus work harder to regress back to over-broad servicing.
+
+What was changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Removed `service_pending_game_boy_player_joybus_commands`, the unused full-drain helper that serviced all pending host work.
+  - Kept the explicit batch helper and retargeted the relevant driver tests to request the exact batch size they intend to service.
+  - Removed redundant `blocked_on_joybus_host_work_count` and `serviced_joybus_command_count` accessors from `HeadlessGbaLinkedSessionRunReport`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Removed the matching redundant count wrappers from `HeadlessGbaLinkedSessionRunOutcome`.
+  - Updated runner tests to assert against `blocked_joybus_host_work_reports().len()` and `serviced_joybus_commands().len()` directly.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Switched the summary formatter to derive blocked/service counts directly from the stored report slices instead of redundant wrapper methods.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this was API surface reduction inside existing `app-headless` behavior.
+- The run report still stores serviced JoyBus commands as a flat list. That shape is narrower than before after this cleanup, but it still does not preserve blocked-step batches explicitly.
+
+Next likely task:
+- If the linked-session owner path needs richer chronology next, replace the flat serviced-command list with blocked-step batch reports rather than adding more count or convenience wrappers around the current flat shape.

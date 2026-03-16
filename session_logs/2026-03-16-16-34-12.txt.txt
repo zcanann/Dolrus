@@ -1,0 +1,38 @@
+Session: 2026-03-16 16:34:12
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the current linked GBA JoyBus owner seam.
+- Replace the flat serviced JoyBus report list with blocked-step batch reports so repeated waits keep their response chronology.
+
+Why this task was chosen:
+- The two most recent session logs had already narrowed owner-side JoyBus servicing to explicit blocked-step batches and removed redundant count/full-drain helpers.
+- The remaining gap was report shape: blocked waits were grouped per step, but serviced JoyBus responses were still flattened afterward, so repeated waits lost direct step correlation.
+- Folding serviced responses into the blocked-step report keeps the existing Phase 6 linked-session owner seam deterministic without inventing new architecture outside `app-headless`.
+
+What was changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Changed `HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport` to store the serviced JoyBus command batch alongside the blocked request snapshot and session step index.
+  - Removed the separate flat serviced-command list from `HeadlessGbaLinkedSessionRunReport`.
+  - Updated both run loops to record each blocked JoyBus wait together with the exact serviced command batch for that blocked step.
+  - Added a regression test proving multiple blocked-step reports preserve their own serviced JoyBus batches.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Removed the flat serviced-command accessor from `HeadlessGbaLinkedSessionRunOutcome`.
+  - Updated runner-side blocked JoyBus handling to record blocked requests and serviced batches together.
+  - Retargeted runner tests to assert through blocked-step batch reports instead of the removed flat list.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Derived serviced JoyBus command counts by summing per-step batch sizes.
+  - Emitted serviced JoyBus command detail lines from each blocked-step batch instead of a global flat list.
+  - Added `step=` to detailed `joybus-command` output so blocked and serviced lines remain directly correlated in text output.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The workspace already contained the prior session's uncommitted JoyBus cleanup in the same files plus `session_logs/2026-03-16-16-26-20.txt.txt`; that state was preserved and carried forward.
+- No ADR was needed; this stayed within existing `app-headless` owner-reporting behavior.
+
+Next likely task:
+- If owner-side JoyBus control needs richer downstream consumption next, expose or format a higher-level per-step host-work chronology rather than reintroducing flat serviced-command views.

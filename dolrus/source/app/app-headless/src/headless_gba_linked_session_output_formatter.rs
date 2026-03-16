@@ -4,7 +4,7 @@ use emulation_session_orchestrator::{GbaLinkedSessionCompletedFramePublication, 
 use emulation_session_types::{ConsoleKind, SessionId};
 
 use crate::headless_app_command::HeadlessAppOutputDetail;
-use crate::headless_gba_linked_session_driver::{HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionServicedJoybusCommand};
+use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport;
 use crate::headless_gba_linked_session_runner::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunMode,
     HeadlessGbaLinkedSessionRunOutcome,
@@ -50,8 +50,12 @@ fn format_run_summary(
         run_outcome.applied_input_update_count(),
         run_outcome.applied_joybus_packet_update_count(),
         run_outcome.completed_frame_publication_count(),
-        run_outcome.serviced_joybus_command_count(),
-        run_outcome.blocked_on_joybus_host_work_count(),
+        run_outcome
+            .blocked_joybus_host_work_reports()
+            .iter()
+            .map(|blocked_joybus_host_work_report| blocked_joybus_host_work_report.serviced_joybus_commands().len())
+            .sum::<usize>(),
+        run_outcome.blocked_joybus_host_work_reports().len(),
         run_outcome.session_step_count(),
         format_optional_u64(run_outcome.first_frame_index()),
         format_optional_u64(run_outcome.last_frame_index()),
@@ -76,9 +80,7 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
     }
     for blocked_joybus_host_work_report in run_outcome.blocked_joybus_host_work_reports() {
         detail_lines.extend(format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report));
-    }
-    for serviced_joybus_command in run_outcome.serviced_joybus_commands() {
-        detail_lines.push(format_serviced_joybus_command_line(serviced_joybus_command));
+        detail_lines.extend(format_serviced_joybus_command_lines(blocked_joybus_host_work_report));
     }
 
     detail_lines
@@ -149,13 +151,25 @@ fn format_completed_frame_publication_line(completed_frame_publication: &GbaLink
     )
 }
 
-fn format_serviced_joybus_command_line(serviced_joybus_command: &HeadlessGbaLinkedSessionServicedJoybusCommand) -> String {
+fn format_serviced_joybus_command_lines(blocked_joybus_host_work_report: &HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport) -> Vec<String> {
+    blocked_joybus_host_work_report
+        .serviced_joybus_commands()
+        .iter()
+        .map(|serviced_joybus_command| format_serviced_joybus_command_line(blocked_joybus_host_work_report.session_step_index(), serviced_joybus_command))
+        .collect()
+}
+
+fn format_serviced_joybus_command_line(
+    session_step_index: usize,
+    serviced_joybus_command: &crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionServicedJoybusCommand,
+) -> String {
     let request = serviced_joybus_command.request();
     let console_handle = request.console_handle();
 
     format!(
-        "joybus-command session={} console={} kind={} command={} response={}",
+        "joybus-command session={} step={} console={} kind={} command={} response={}",
         console_handle.session_id.0,
+        session_step_index,
         request.console_index(),
         format_console_kind(console_handle.console_kind),
         format_joybus_command(request.game_boy_player_joybus_command()),
@@ -515,7 +529,10 @@ mod tests {
             formatted_output
                 .contains("\njoybus-blocked session=94 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
         );
-        assert!(formatted_output.contains("\njoybus-command session=94 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)"));
+        assert!(
+            formatted_output
+                .contains("\njoybus-command session=94 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)")
+        );
     }
 
     #[test]
