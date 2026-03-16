@@ -690,6 +690,7 @@ fn local_serial_step_cycles_advance_normal_32_transfers_without_link_coordinatio
 
     assert!(first_step_outcome.advanced_transfer());
     assert!(!first_step_outcome.transfer_ready_to_finish());
+    assert_eq!(first_step_outcome.transfer_ready_post_event_cycle_count(), None);
     assert_eq!(first_step_state.remaining_transfer_cycle_count(), Some(128));
 
     let second_step_outcome = serial_controller
@@ -699,8 +700,35 @@ fn local_serial_step_cycles_advance_normal_32_transfers_without_link_coordinatio
 
     assert!(second_step_outcome.advanced_transfer());
     assert!(second_step_outcome.transfer_ready_to_finish());
+    assert_eq!(second_step_outcome.transfer_ready_post_event_cycle_count(), Some(0));
     assert_eq!(second_step_state.remaining_transfer_cycle_count(), Some(0));
     assert!(second_step_state.transfer_ready_to_finish());
+}
+
+#[test]
+fn local_serial_step_cycles_record_remaining_cycles_after_transfer_becomes_ready() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .write_normal_32_data(&mut register_bank, 0x5566_7788)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x5082)
+        .unwrap();
+
+    let step_outcome = serial_controller
+        .step_local_transfer_cycles(&register_bank, 259)
+        .unwrap();
+    let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert!(step_outcome.advanced_transfer());
+    assert!(step_outcome.transfer_ready_to_finish());
+    assert_eq!(step_outcome.transfer_ready_post_event_cycle_count(), Some(3));
+    assert_eq!(serial_port_state.remaining_transfer_cycle_count(), Some(0));
+    assert!(serial_port_state.transfer_ready_to_finish());
 }
 
 #[test]

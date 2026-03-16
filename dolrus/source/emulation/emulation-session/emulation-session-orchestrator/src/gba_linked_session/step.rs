@@ -59,7 +59,7 @@ impl GbaLinkedSession {
                 if propagated_primary_transfer_start {
                     normal_link_step_outcome.record_propagated_primary_transfer_start();
                 }
-                if self.complete_ready_normal_transfer(transfer_mode)? {
+                if self.complete_ready_normal_transfer(transfer_mode, &machine_step_outcomes)? {
                     normal_link_step_outcome.record_completed_transfer(transfer_mode);
                 }
             }

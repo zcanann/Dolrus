@@ -50,7 +50,7 @@ impl GbaSerialController {
 
                 step_outcome.record_advanced_transfer();
                 if self.advance_transfer_cycles(elapsed_cycles) {
-                    step_outcome.record_transfer_ready_to_finish();
+                    step_outcome.record_transfer_ready_to_finish(elapsed_cycles - remaining_cycle_count);
                 }
 
                 Ok(step_outcome)

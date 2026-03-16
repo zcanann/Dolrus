@@ -661,6 +661,35 @@ fn step_coordinates_normal_32_transfers_across_attached_machines() {
 }
 
 #[test]
+fn step_surfaces_post_completion_cycle_counts_for_linked_normal_32_transfers() {
+    let session_id = SessionId(101);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
+    configure_normal_32_secondary_port(session.machine_mut(1).unwrap(), 0x5566_7788, 0x5000);
+
+    let step_outcome = session.step(259).unwrap();
+
+    assert!(step_outcome.normal_link_step_outcome().completed_transfer());
+    assert_eq!(
+        step_outcome
+            .machine_step_outcome(0)
+            .unwrap()
+            .serial_step_outcome()
+            .transfer_ready_post_event_cycle_count(),
+        Some(3)
+    );
+    assert_eq!(
+        step_outcome
+            .machine_step_outcome(1)
+            .unwrap()
+            .serial_step_outcome()
+            .transfer_ready_post_event_cycle_count(),
+        Some(3)
+    );
+}
+
+#[test]
 fn step_rejects_normal_transfer_mode_mismatches_before_machine_state_advances() {
     let session_id = SessionId(29);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();

@@ -494,6 +494,51 @@ fn serial_completion_requests_rearm_a_pending_irq_delivery_delay_without_waiting
 }
 
 #[test]
+fn serial_completion_irqs_can_consume_cycles_that_remain_after_a_local_transfer_reaches_ready_state() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Serial.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.write_serial_normal_32_data(0x5566_7788).unwrap(), 0x5566_7788);
+    assert_eq!(machine.write_serial_control(0x5082).unwrap(), 0x5086);
+
+    let step_outcome = machine.step(256 + POST_HBLANK_EDGE_CYCLE_COUNT).unwrap();
+
+    assert!(step_outcome.serial_step_outcome().transfer_ready_to_finish());
+    assert_eq!(
+        step_outcome
+            .serial_step_outcome()
+            .transfer_ready_post_event_cycle_count(),
+        Some(POST_HBLANK_EDGE_CYCLE_COUNT)
+    );
+    assert!(
+        machine
+            .finish_serial_transfer_with_completion_timing(
+                GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 },
+                step_outcome
+                    .serial_step_outcome()
+                    .transfer_ready_post_event_cycle_count(),
+            )
+            .unwrap()
+    );
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(4));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Serial.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn hblank_irqs_rearm_a_pending_irq_delivery_delay_before_machine_step_returns() {
     let mut machine = GbaMachine::new().unwrap();
     machine

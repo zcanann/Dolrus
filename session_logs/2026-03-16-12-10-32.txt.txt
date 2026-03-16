@@ -1,0 +1,42 @@
+Session: 2026-03-16 12:10:32
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task after the recent timer/audio IRQ timing refinements.
+- Refine linked normal-serial completion timing so serial IRQ delay accounting can consume the cycles that remain after a transfer becomes ready within one coarse `GbaMachine::step(...)` call.
+
+Why this task was chosen:
+- The two most recent session logs explicitly left serial progress as the next remaining coarse non-CPU IRQ seam after timer, PPU, and audio DMA timing were tightened.
+- `docs/architecture/gba-porting-order.md` still places serial before later machine/link integration work, so tightening serial-owned timing remains inside the current milestone path.
+- `docs/architecture/dependency-rules.md` kept the change inside deterministic emulation crates: `emulation-gba-serial`, `emulation-gba-machine`, and the emulation-layer linked-session orchestrator.
+- Repo state already had linked normal transfers completing immediately after `machine.step(...)`; the missing piece was exact completion timing metadata, not a new scheduler architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_step_outcome.rs`.
+  - Replaced the coarse boolean-only ready signal with an exact `transfer_ready_post_event_cycle_count()` accessor that reports how many machine-step cycles remained after the transfer first became ready.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/transfer_lifecycle.rs`.
+  - Local normal serial stepping now records the post-completion cycle count when one step crosses the ready edge, including overshoot within the same coarse step.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/serial.rs`.
+  - Added a timing-aware serial completion path so callers can finish a transfer and immediately debit the remaining post-completion cycles from the ARM7TDMI seven-cycle IRQ entry delay when that delay was newly armed by the serial IRQ.
+  - Kept the existing completion API as the coarse fallback by routing it through the new helper with no timing metadata.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/normal_transfer.rs` and `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs`.
+  - Linked normal transfer completion now consumes the serial post-completion timing from each machine step outcome instead of always arming the delay from the session-step boundary.
+- Updated serial and machine regressions:
+  - `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`
+  - Added coverage for zero-slack and overshot normal-transfer completion timing, surfaced machine-step metadata, timing-aware serial IRQ delay consumption, and linked normal-session step metadata.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Linked normal serial transfers now preserve exact completion timing when the ready edge happened during the just-finished machine step and the linked-session owner completed the transfer in that same session step.
+- Manual or standalone serial completion still uses coarse boundary timing unless the caller uses the timing-aware machine seam and supplies post-completion cycle metadata.
+- Linked multiplayer transfers still complete through the session-owned countdown path without equivalent post-completion timing debit because that path does not yet publish or consume exact completion timing.
+
+Next likely task:
+- Refine linked multiplayer serial completion timing so session-owned countdown completion also consumes the cycles that remain after the transfer finishes within a session step, without inventing a broader scheduler redesign.

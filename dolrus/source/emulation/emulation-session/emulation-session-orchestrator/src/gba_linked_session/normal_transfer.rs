@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_gba_machine::GbaMachineStepOutcome;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 
 use super::GbaLinkedSession;
@@ -7,6 +8,7 @@ impl GbaLinkedSession {
     pub(super) fn complete_ready_normal_transfer(
         &mut self,
         transfer_mode: GbaSerialMode,
+        machine_step_outcomes: &[GbaMachineStepOutcome],
     ) -> Result<bool, DolrusError> {
         let active_transfers = self.collect_active_normal_transfers(transfer_mode)?;
         if active_transfers
@@ -17,8 +19,8 @@ impl GbaLinkedSession {
         }
 
         match transfer_mode {
-            GbaSerialMode::Normal8 => self.finish_ready_normal_8_transfer(active_transfers),
-            GbaSerialMode::Normal32 => self.finish_ready_normal_32_transfer(active_transfers),
+            GbaSerialMode::Normal8 => self.finish_ready_normal_8_transfer(active_transfers, machine_step_outcomes),
+            GbaSerialMode::Normal32 => self.finish_ready_normal_32_transfer(active_transfers, machine_step_outcomes),
             GbaSerialMode::Multiplayer | GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => Err(DolrusError::new(
                 "gba linked session attempted to finish a non-normal transfer through the normal coordination seam",
             )),
@@ -54,6 +56,7 @@ impl GbaLinkedSession {
     fn finish_ready_normal_8_transfer(
         &mut self,
         active_transfers: Vec<(usize, GbaSerialTransferRequest)>,
+        machine_step_outcomes: &[GbaMachineStepOutcome],
     ) -> Result<bool, DolrusError> {
         for (machine_index, _) in &active_transfers {
             let received_value = if *machine_index == 0 {
@@ -68,8 +71,18 @@ impl GbaLinkedSession {
                     }
                 }
             };
+            let step_outcome = machine_step_outcomes.get(*machine_index).ok_or_else(|| {
+                DolrusError::new(format!(
+                    "gba linked session expected a machine step outcome for machine {machine_index} while finishing a linked normal 8-bit transfer"
+                ))
+            })?;
             self.machine_mut(*machine_index)?
-                .finish_serial_transfer(GbaSerialTransferCompletion::Normal8 { received_value })?;
+                .finish_serial_transfer_with_completion_timing(
+                    GbaSerialTransferCompletion::Normal8 { received_value },
+                    step_outcome
+                        .serial_step_outcome()
+                        .transfer_ready_post_event_cycle_count(),
+                )?;
         }
 
         Ok(true)
@@ -78,6 +91,7 @@ impl GbaLinkedSession {
     fn finish_ready_normal_32_transfer(
         &mut self,
         active_transfers: Vec<(usize, GbaSerialTransferRequest)>,
+        machine_step_outcomes: &[GbaMachineStepOutcome],
     ) -> Result<bool, DolrusError> {
         for (machine_index, _) in &active_transfers {
             let received_value = if *machine_index == 0 {
@@ -92,8 +106,18 @@ impl GbaLinkedSession {
                     }
                 }
             };
+            let step_outcome = machine_step_outcomes.get(*machine_index).ok_or_else(|| {
+                DolrusError::new(format!(
+                    "gba linked session expected a machine step outcome for machine {machine_index} while finishing a linked normal 32-bit transfer"
+                ))
+            })?;
             self.machine_mut(*machine_index)?
-                .finish_serial_transfer(GbaSerialTransferCompletion::Normal32 { received_value })?;
+                .finish_serial_transfer_with_completion_timing(
+                    GbaSerialTransferCompletion::Normal32 { received_value },
+                    step_outcome
+                        .serial_step_outcome()
+                        .transfer_ready_post_event_cycle_count(),
+                )?;
         }
 
         Ok(true)

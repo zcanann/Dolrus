@@ -1,7 +1,10 @@
 use common_errors::DolrusError;
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialJoybusCommandOutcome, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 
-use super::{GbaMachine, arm7tdmi_irq_delivery::synchronize_arm7tdmi_irq_entry_delay};
+use super::{
+    GbaMachine,
+    arm7tdmi_irq_delivery::{consume_arm7tdmi_irq_entry_delay_cycles, synchronize_arm7tdmi_irq_entry_delay},
+};
 
 impl GbaMachine {
     pub fn advance_serial_transfer_cycles(
@@ -27,12 +30,26 @@ impl GbaMachine {
         &mut self,
         completion: GbaSerialTransferCompletion,
     ) -> Result<bool, DolrusError> {
+        self.finish_serial_transfer_with_completion_timing(completion, None)
+    }
+
+    pub fn finish_serial_transfer_with_completion_timing(
+        &mut self,
+        completion: GbaSerialTransferCompletion,
+        remaining_cycles_after_completion: Option<u32>,
+    ) -> Result<bool, DolrusError> {
+        let irq_delay_was_inactive = self.arm7tdmi_irq_entry_delay_remaining_cycles.is_none();
         let transfer_completed = {
             let serial_controller = &mut self.serial_controller;
             self.memory_map
                 .with_io_register_bank_mut(|register_bank| serial_controller.finish_transfer(register_bank, completion))?
         };
         synchronize_arm7tdmi_irq_entry_delay(self)?;
+        if let Some(remaining_cycles_after_completion) = remaining_cycles_after_completion {
+            if irq_delay_was_inactive && self.arm7tdmi_irq_entry_delay_remaining_cycles.is_some() {
+                consume_arm7tdmi_irq_entry_delay_cycles(self, remaining_cycles_after_completion);
+            }
+        }
 
         Ok(transfer_completed)
     }

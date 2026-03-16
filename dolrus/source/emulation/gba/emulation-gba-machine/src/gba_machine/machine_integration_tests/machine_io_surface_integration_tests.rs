@@ -747,6 +747,12 @@ fn machine_step_advances_normal_serial_transfers() {
             .transfer_ready_to_finish()
     );
     assert_eq!(
+        first_step_outcome
+            .serial_step_outcome()
+            .transfer_ready_post_event_cycle_count(),
+        None
+    );
+    assert_eq!(
         first_transfer,
         GbaSerialTransferRequest::Normal32 {
             send_data: 0x5566_7788,
@@ -765,7 +771,42 @@ fn machine_step_advances_normal_serial_transfers() {
             .transfer_ready_to_finish()
     );
     assert_eq!(
+        second_step_outcome
+            .serial_step_outcome()
+            .transfer_ready_post_event_cycle_count(),
+        Some(0)
+    );
+    assert_eq!(
         second_transfer,
+        GbaSerialTransferRequest::Normal32 {
+            send_data: 0x5566_7788,
+            remaining_cycle_count: 0,
+            total_cycle_count: 256,
+        }
+    );
+}
+
+#[test]
+fn machine_step_reports_remaining_cycles_after_local_serial_transfer_reaches_ready_state() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.write_serial_normal_32_data(0x5566_7788).unwrap(), 0x5566_7788);
+    assert_eq!(machine.write_serial_control(0x5082).unwrap(), 0x5086);
+
+    let step_outcome = machine.step(259).unwrap();
+    let transfer = machine.active_serial_transfer().unwrap().unwrap();
+
+    assert!(step_outcome.serial_step_outcome().advanced_transfer());
+    assert!(step_outcome.serial_step_outcome().transfer_ready_to_finish());
+    assert_eq!(
+        step_outcome
+            .serial_step_outcome()
+            .transfer_ready_post_event_cycle_count(),
+        Some(3)
+    );
+    assert_eq!(
+        transfer,
         GbaSerialTransferRequest::Normal32 {
             send_data: 0x5566_7788,
             remaining_cycle_count: 0,
