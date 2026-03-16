@@ -4,7 +4,7 @@ use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialUnsupport
 
 use crate::GbaLinkedSessionJoybusHostCommandRequest;
 
-use super::GbaLinkedSession;
+use super::{GbaLinkedSession, GbaTrackedInflightTransfer};
 
 impl GbaLinkedSession {
     pub fn pending_joybus_host_command_requests(&self) -> Result<Vec<GbaLinkedSessionJoybusHostCommandRequest>, DolrusError> {
@@ -23,13 +23,14 @@ impl GbaLinkedSession {
         &mut self,
         serial_port_states: &[GbaSerialPortState],
     ) -> Result<(), DolrusError> {
-        let Some(tracked_inflight_transfer_mode) = self.tracked_inflight_transfer_mode else {
+        let Some(tracked_inflight_transfers) = self.tracked_inflight_transfers.clone() else {
             return Ok(());
         };
+        let tracked_inflight_transfer_mode = tracked_inflight_transfers[0].request.mode();
 
         for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
             if serial_port_state.mode() != tracked_inflight_transfer_mode {
-                self.tracked_inflight_transfer_mode = None;
+                self.tracked_inflight_transfers = None;
                 return Err(DolrusError::new(format!(
                     "gba linked session observed machine {machine_index} switch serial mode from {:?} to {:?} while a linked {:?} transfer was in progress",
                     tracked_inflight_transfer_mode,
@@ -44,10 +45,36 @@ impl GbaLinkedSession {
             .filter(|serial_port_state| serial_port_state.active_transfer().is_some())
             .count();
         if active_transfer_count == serial_port_states.len() {
+            for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
+                let tracked_inflight_transfer = tracked_inflight_transfers[machine_index];
+                let current_active_transfer = serial_port_state.active_transfer().ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "gba linked session expected machine {machine_index} to report an active {:?} transfer while validating session-owned transfer state",
+                        tracked_inflight_transfer_mode
+                    ))
+                })?;
+
+                if current_active_transfer != tracked_inflight_transfer.request {
+                    self.tracked_inflight_transfers = None;
+                    return Err(DolrusError::new(format!(
+                        "gba linked session observed machine {machine_index} mutate its in-flight {:?} transfer from {:?} to {:?} before the session owner completed it",
+                        tracked_inflight_transfer_mode, tracked_inflight_transfer.request, current_active_transfer
+                    )));
+                }
+
+                if serial_port_state.active_transfer_generation() != Some(tracked_inflight_transfer.generation) {
+                    self.tracked_inflight_transfers = None;
+                    return Err(DolrusError::new(format!(
+                        "gba linked session observed machine {machine_index} locally restart its in-flight {:?} transfer before the session owner completed it",
+                        tracked_inflight_transfer_mode
+                    )));
+                }
+            }
+
             return Ok(());
         }
 
-        self.tracked_inflight_transfer_mode = None;
+        self.tracked_inflight_transfers = None;
         if active_transfer_count == 0 {
             return Err(DolrusError::new(format!(
                 "gba linked session observed an in-flight {:?} transfer disappear before the session owner completed it",
@@ -117,11 +144,17 @@ impl GbaLinkedSession {
         let serial_port_states = self.collect_serial_port_states()?;
         let mut active_transfer_count = 0;
         let mut active_transfer_mode = None;
+        let mut tracked_inflight_transfers = Vec::with_capacity(serial_port_states.len());
 
         for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
             let Some(active_transfer) = serial_port_state.active_transfer() else {
                 continue;
             };
+            let active_transfer_generation = serial_port_state.active_transfer_generation().ok_or_else(|| {
+                DolrusError::new(format!(
+                    "gba linked session expected machine {machine_index} to expose a transfer generation while refreshing session-owned transfer tracking"
+                ))
+            })?;
 
             active_transfer_count += 1;
             if let Some(expected_transfer_mode) = active_transfer_mode {
@@ -135,6 +168,10 @@ impl GbaLinkedSession {
             } else {
                 active_transfer_mode = Some(active_transfer.mode());
             }
+            tracked_inflight_transfers.push(GbaTrackedInflightTransfer {
+                generation: active_transfer_generation,
+                request: active_transfer,
+            });
         }
 
         if active_transfer_count != 0 && active_transfer_count != serial_port_states.len() {
@@ -144,7 +181,11 @@ impl GbaLinkedSession {
             )));
         }
 
-        self.tracked_inflight_transfer_mode = active_transfer_mode;
+        self.tracked_inflight_transfers = if active_transfer_mode.is_some() {
+            Some(tracked_inflight_transfers)
+        } else {
+            None
+        };
         Ok(())
     }
 }

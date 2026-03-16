@@ -64,8 +64,7 @@ impl GbaSerialController {
         register_bank.set_mode_control_register_value(next_mode_control);
         self.current_mode = next_mode;
         if self.current_mode != previous_mode {
-            self.active_transfer_cycle_count = None;
-            self.remaining_transfer_cycle_count = None;
+            self.clear_active_transfer();
             self.clear_inactive_unsupported_activity();
         }
         if self.current_mode == GbaSerialMode::Gpio && (next_mode_control & 0x01FF) != 0 {

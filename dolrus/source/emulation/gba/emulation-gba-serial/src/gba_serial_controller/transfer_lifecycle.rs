@@ -119,8 +119,7 @@ impl GbaSerialController {
             .with_normal_start_filled()
             .register_value();
         register_bank.set_serial_control_register_value(next_serial_control);
-        self.remaining_transfer_cycle_count = Some(transfer_cycle_count);
-        self.active_transfer_cycle_count = Some(transfer_cycle_count);
+        self.begin_transfer(transfer_cycle_count);
 
         Ok(())
     }
@@ -192,8 +191,7 @@ impl GbaSerialController {
         let next_transfer_active = Self::transfer_is_active(self.current_mode, next_serial_control);
 
         if !next_transfer_active {
-            self.active_transfer_cycle_count = None;
-            self.remaining_transfer_cycle_count = None;
+            self.clear_active_transfer();
             return Ok(());
         }
 
@@ -201,6 +199,7 @@ impl GbaSerialController {
             && previous_transfer_active
             && self.remaining_transfer_cycle_count.is_some()
             && self.active_transfer_cycle_count.is_some()
+            && self.active_transfer_generation.is_some()
         {
             return Ok(());
         }
@@ -211,8 +210,7 @@ impl GbaSerialController {
                 self.current_mode
             )));
         };
-        self.active_transfer_cycle_count = Some(transfer_cycle_count);
-        self.remaining_transfer_cycle_count = Some(transfer_cycle_count);
+        self.begin_transfer(transfer_cycle_count);
         Ok(())
     }
 
@@ -231,8 +229,7 @@ impl GbaSerialController {
             .with_multiplayer_id(self.multiplayer_device_id)
             .register_value();
         register_bank.set_serial_control_register_value(next_serial_control);
-        self.remaining_transfer_cycle_count = None;
-        self.active_transfer_cycle_count = None;
+        self.clear_active_transfer();
         self.set_mode_control_signal(register_bank, GBA_SERIAL_CLOCK_SIGNAL_MASK, true);
 
         if GbaSerialControl::new(next_serial_control).irq_enabled() {
@@ -252,8 +249,7 @@ impl GbaSerialController {
             .with_normal_start_cleared()
             .register_value();
         register_bank.set_serial_control_register_value(next_serial_control);
-        self.remaining_transfer_cycle_count = None;
-        self.active_transfer_cycle_count = None;
+        self.clear_active_transfer();
         register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIODATA8_OFFSET), u16::from(received_value))?;
 
         if GbaSerialControl::new(next_serial_control).irq_enabled() {
@@ -273,8 +269,7 @@ impl GbaSerialController {
             .with_normal_start_cleared()
             .register_value();
         register_bank.set_serial_control_register_value(next_serial_control);
-        self.remaining_transfer_cycle_count = None;
-        self.active_transfer_cycle_count = None;
+        self.clear_active_transfer();
         write_serial_word(
             register_bank,
             GBA_IO_REGISTER_SIODATA32_LO_OFFSET,
@@ -299,5 +294,21 @@ impl GbaSerialController {
             GbaSerialMode::Multiplayer => serial_control.multiplayer_busy(),
             GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => false,
         }
+    }
+
+    pub(super) fn begin_transfer(
+        &mut self,
+        transfer_cycle_count: u32,
+    ) {
+        self.transfer_generation_counter = self.transfer_generation_counter.wrapping_add(1);
+        self.active_transfer_generation = Some(self.transfer_generation_counter);
+        self.active_transfer_cycle_count = Some(transfer_cycle_count);
+        self.remaining_transfer_cycle_count = Some(transfer_cycle_count);
+    }
+
+    pub(super) fn clear_active_transfer(&mut self) {
+        self.active_transfer_generation = None;
+        self.active_transfer_cycle_count = None;
+        self.remaining_transfer_cycle_count = None;
     }
 }

@@ -45,6 +45,7 @@ impl GbaSerialController {
             multiplayer_send_data,
             normal_8_data,
             normal_32_data,
+            self.active_transfer_generation,
             self.remaining_transfer_cycle_count,
             self.active_transfer_cycle_count
                 .or(configured_transfer_cycle_count),

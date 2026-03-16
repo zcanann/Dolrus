@@ -296,7 +296,7 @@ fn step_rejects_diverged_normal_remaining_cycle_counts_after_propagation() {
     assert_eq!(
         step_error.message(),
         format!(
-            "gba linked session expected machine 1 to expose Normal8 remaining cycle count {expected_remaining_cycle_count}, but found {}",
+            "gba linked session observed machine 1 mutate its in-flight Normal8 transfer from Normal8 {{ send_data: 34, remaining_cycle_count: {expected_remaining_cycle_count}, total_cycle_count: 64 }} to Normal8 {{ send_data: 34, remaining_cycle_count: {}, total_cycle_count: 64 }} before the session owner completed it",
             expected_remaining_cycle_count - 1
         )
     );
@@ -341,10 +341,94 @@ fn step_rejects_diverged_normal_transfer_cycle_counts_after_propagation() {
 
     assert_eq!(
         step_error.message(),
-        "gba linked session expected machine 1 to expose Normal32 transfer cycle count 256, but found 2048"
+        "gba linked session observed machine 1 mutate its in-flight Normal32 transfer from Normal32 { send_data: 1432778632, remaining_cycle_count: 255, total_cycle_count: 256 } to Normal32 { send_data: 1432778632, remaining_cycle_count: 2048, total_cycle_count: 2048 } before the session owner completed it"
     );
     assert_eq!(active_normal_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32), 256);
     assert_eq!(active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32), 2048);
+}
+
+#[test]
+fn step_rejects_locally_restarted_normal_8_transfer_after_zero_cycle_propagation() {
+    let session_id = SessionId(109);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
+    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+
+    let propagation_step_outcome = session.step(0).unwrap();
+
+    assert!(
+        propagation_step_outcome
+            .normal_link_step_outcome()
+            .propagated_primary_transfer_start()
+    );
+    assert!(
+        !propagation_step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer()
+    );
+
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_control(0x4000)
+        .unwrap();
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_control(0x4082)
+        .unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed machine 1 locally restart its in-flight Normal8 transfer before the session owner completed it"
+    );
+    assert_eq!(active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8), 64);
+    assert_eq!(active_normal_remaining_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal8), 64);
+}
+
+#[test]
+fn step_rejects_locally_restarted_normal_32_transfer_after_zero_cycle_propagation() {
+    let session_id = SessionId(110);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
+    configure_normal_32_secondary_port(session.machine_mut(1).unwrap(), 0x5566_7788, 0x5000);
+
+    let propagation_step_outcome = session.step(0).unwrap();
+
+    assert!(
+        propagation_step_outcome
+            .normal_link_step_outcome()
+            .propagated_primary_transfer_start()
+    );
+    assert!(
+        !propagation_step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer()
+    );
+
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_control(0x5000)
+        .unwrap();
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_control(0x5082)
+        .unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed machine 1 locally restart its in-flight Normal32 transfer before the session owner completed it"
+    );
+    assert_eq!(active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32), 256);
+    assert_eq!(active_normal_remaining_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32), 256);
 }
 
 fn run_linked_normal_serial_irq_timing_test(

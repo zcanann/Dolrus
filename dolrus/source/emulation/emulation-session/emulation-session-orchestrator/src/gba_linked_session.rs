@@ -8,16 +8,22 @@ mod step;
 
 use emulation_gba_loader::GbaProgramLoadReport;
 use emulation_gba_machine::GbaMachine;
-use emulation_gba_serial::GbaSerialMode;
+use emulation_gba_serial::GbaSerialTransferRequest;
 use emulation_session_types::SessionTopologySummary;
 
 const GBA_LINKED_MAX_MACHINE_COUNT: usize = 4;
 const GBA_MULTIPLAYER_EMPTY_SLOT_VALUE: u16 = 0xFFFF;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaTrackedInflightTransfer {
+    generation: u64,
+    request: GbaSerialTransferRequest,
+}
+
 #[derive(Debug)]
 pub struct GbaLinkedSession {
     machines: Vec<GbaMachine>,
     machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
-    tracked_inflight_transfer_mode: Option<GbaSerialMode>,
+    tracked_inflight_transfers: Option<Vec<GbaTrackedInflightTransfer>>,
     topology_summary: SessionTopologySummary,
 }

@@ -128,7 +128,7 @@ impl GbaLinkedSession {
         let mut session = Self {
             machines,
             machine_load_reports,
-            tracked_inflight_transfer_mode: None,
+            tracked_inflight_transfers: None,
             topology_summary: build_topology_summary(session_id, machine_count),
         };
         session.synchronize_topology()?;

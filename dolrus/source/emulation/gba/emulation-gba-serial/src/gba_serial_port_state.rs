@@ -17,6 +17,7 @@ pub struct GbaSerialPortState {
     multiplayer_send_data: u16,
     normal_8_data: u8,
     normal_32_data: u32,
+    active_transfer_generation: Option<u64>,
     remaining_transfer_cycle_count: Option<u32>,
     transfer_cycle_count: Option<u32>,
     uart_activity_pending: bool,
@@ -37,6 +38,7 @@ impl GbaSerialPortState {
         multiplayer_send_data: u16,
         normal_8_data: u8,
         normal_32_data: u32,
+        active_transfer_generation: Option<u64>,
         remaining_transfer_cycle_count: Option<u32>,
         transfer_cycle_count: Option<u32>,
         uart_activity_pending: bool,
@@ -55,6 +57,7 @@ impl GbaSerialPortState {
             multiplayer_send_data,
             normal_8_data,
             normal_32_data,
+            active_transfer_generation,
             remaining_transfer_cycle_count,
             transfer_cycle_count,
             uart_activity_pending,
@@ -111,6 +114,10 @@ impl GbaSerialPortState {
 
     pub const fn normal_32_data(&self) -> u32 {
         self.normal_32_data
+    }
+
+    pub const fn active_transfer_generation(&self) -> Option<u64> {
+        self.active_transfer_generation
     }
 
     pub const fn remaining_transfer_cycle_count(&self) -> Option<u32> {

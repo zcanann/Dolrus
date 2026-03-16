@@ -761,6 +761,44 @@ fn activates_secondary_normal_32_transfers_with_primary_cycle_count() {
 }
 
 #[test]
+fn restarting_a_normal_transfer_assigns_a_new_active_transfer_generation() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .write_normal_8_data(&mut register_bank, 0x7A)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x4082)
+        .unwrap();
+
+    let first_generation = serial_controller
+        .port_state(&register_bank)
+        .unwrap()
+        .active_transfer_generation()
+        .unwrap();
+    let first_active_transfer = serial_controller
+        .active_transfer(&register_bank)
+        .unwrap()
+        .unwrap();
+
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x4000)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x4082)
+        .unwrap();
+
+    let restarted_state = serial_controller.port_state(&register_bank).unwrap();
+    let restarted_generation = restarted_state.active_transfer_generation().unwrap();
+
+    assert_eq!(restarted_state.active_transfer(), Some(first_active_transfer));
+    assert!(restarted_generation > first_generation);
+}
+
+#[test]
 fn local_serial_step_cycles_leave_multiplayer_countdown_ownership_to_the_link_layer() {
     let mut register_bank = GbaIoRegisterBank::new();
     let mut serial_controller = GbaSerialController::new();

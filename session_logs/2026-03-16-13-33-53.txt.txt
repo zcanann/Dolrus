@@ -1,0 +1,56 @@
+Session: 2026-03-16 13:33:53
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active linked GBA serial/session seam.
+- Close the linked normal-transfer restart validation gap where a machine can locally clear and re-arm the same in-flight transfer before the next session-owned step.
+
+Why this task was chosen:
+- The two most recent session logs kept the active work area in `emulation/emulation-session/*`, specifically linked GBA normal-transfer validation.
+- The latest log had already covered normal-transfer countdown divergence branches and called out restart/re-entry cases that still clear and re-arm a machine without changing mode as the next likely gap.
+- `docs/architecture/dependency-rules.md` keeps this work inside deterministic emulation-layer crates, and `docs/architecture/gba-porting-order.md` still supports hardening serial/session behavior before moving outward.
+- The existing orchestrator only tracked in-flight transfer mode, so a same-mode restart that reproduced the same countdown shape could slip through without any session-owned identity check.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller.rs`.
+  - Added internal transfer-generation bookkeeping to `GbaSerialController`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/transfer_lifecycle.rs`.
+  - Centralized transfer start/clear bookkeeping through generation-aware helpers.
+  - Incremented the active transfer generation whenever a new local transfer is armed, including session-propagated secondary normal transfers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/mode_control.rs`.
+  - Cleared active transfer generation when serial mode changes tear down an in-flight transfer.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_port_state.rs`.
+  - Surfaced the active transfer generation through `GbaSerialPortState`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/port_state.rs`.
+  - Included the active transfer generation in the serial port state snapshot.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`.
+  - Added `restarting_a_normal_transfer_assigns_a_new_active_transfer_generation` to pin the new serial-core generation behavior.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Replaced mode-only in-flight tracking with a tracked per-machine transfer snapshot that includes request shape plus generation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs`.
+  - Initialized the new tracked in-flight transfer state.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_state.rs`.
+  - Tightened session-owned in-flight transfer validation so the orchestrator now rejects:
+    - mode switches,
+    - transfer disappearance,
+    - request mutation between session steps,
+    - local restarts that re-enter the same transfer shape with a new generation.
+  - Refreshed tracked in-flight transfer state with per-machine request plus generation snapshots after each session-owned step.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_tests.rs`.
+  - Added `step_rejects_locally_restarted_normal_8_transfer_after_zero_cycle_propagation`.
+  - Added `step_rejects_locally_restarted_normal_32_transfer_after_zero_cycle_propagation`.
+  - Updated the existing divergence regressions to expect the earlier session-owned mutation guard now that pre-step validation catches those cases before the later normal-transfer shape validator.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-serial restarting_a_normal_transfer_assigns_a_new_active_transfer_generation` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator step_rejects_locally_restarted_normal` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The worktree was clean before this session's edits.
+- No ADR was needed; this session tightened existing serial/session ownership validation without changing crate placement or layer boundaries.
+
+Next likely task:
+- Add direct multiplayer restart/mutation regressions that exercise the new generation-backed session-owned transfer guard on the linked multiplayer seam, so both linked serial coordination paths have equally explicit coverage for local re-entry before session completion.
