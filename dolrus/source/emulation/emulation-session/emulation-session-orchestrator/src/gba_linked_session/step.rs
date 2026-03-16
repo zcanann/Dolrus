@@ -12,6 +12,7 @@ enum GbaLinkedSessionSerialStepPlan {
         prepared_serial_port_states: Vec<GbaSerialPortState>,
     },
     Normal {
+        prepared_serial_port_states: Vec<GbaSerialPortState>,
         transfer_mode: GbaSerialMode,
         propagated_primary_transfer_start: bool,
     },
@@ -57,9 +58,11 @@ impl GbaLinkedSession {
                 multiplayer_link_step_outcome = self.step_multiplayer_link(elapsed_cycles)?;
             }
             GbaLinkedSessionSerialStepPlan::Normal {
+                prepared_serial_port_states,
                 transfer_mode,
                 propagated_primary_transfer_start,
             } => {
+                self.validate_prepared_normal_transfer_state(transfer_mode, &prepared_serial_port_states, &machine_step_outcomes)?;
                 if propagated_primary_transfer_start {
                     normal_link_step_outcome.record_propagated_primary_transfer_start();
                 }
@@ -238,7 +241,9 @@ impl GbaLinkedSession {
                     .activate_secondary_normal_transfer(primary_transfer.total_cycle_count())?;
             }
 
+            let prepared_serial_port_states = self.collect_serial_port_states()?;
             return Ok(GbaLinkedSessionSerialStepPlan::Normal {
+                prepared_serial_port_states,
                 transfer_mode: active_transfer_mode,
                 propagated_primary_transfer_start: true,
             });
@@ -272,6 +277,7 @@ impl GbaLinkedSession {
         }
 
         Ok(GbaLinkedSessionSerialStepPlan::Normal {
+            prepared_serial_port_states: serial_port_states.to_vec(),
             transfer_mode: active_transfer_mode,
             propagated_primary_transfer_start: false,
         })

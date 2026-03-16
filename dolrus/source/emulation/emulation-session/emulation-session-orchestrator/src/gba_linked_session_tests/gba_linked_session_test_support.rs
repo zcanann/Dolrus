@@ -145,6 +145,19 @@ pub(super) fn build_serial_mode_control_write_test_bios(mode_control_value: u16)
     build_serial_halfword_write_test_bios(0x34, mode_control_value)
 }
 
+pub(super) fn build_serial_normal_8_data_write_test_bios(send_data: u8) -> Vec<u8> {
+    build_serial_halfword_write_test_bios(0x2A, u16::from(send_data))
+}
+
+pub(super) fn build_branch_to_self_test_bios() -> Vec<u8> {
+    const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
+    const ARM_OPCODE_BRANCH_TO_SELF: u32 = 0xEAFF_FFFE;
+
+    let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
+    bios_bytes[..std::mem::size_of::<u32>()].copy_from_slice(&ARM_OPCODE_BRANCH_TO_SELF.to_le_bytes());
+    bios_bytes
+}
+
 fn build_serial_halfword_write_test_bios(
     serial_register_offset: u16,
     register_value: u16,

@@ -1,0 +1,39 @@
+Session: 2026-03-16 15:31:25
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active linked GBA serial seam.
+- Close the same-step ownership gap where linked normal serial transfers could be mutated by guest execution after the session prepared coordination but before the session owner completed the transfer.
+
+Why this task was chosen:
+- The two most recent session logs stayed focused on `dolrus/source/emulation/emulation-session/emulation-session-orchestrator`, specifically same-step ownership validation around linked serial coordination.
+- Multiplayer already gained prepared-state validation, but the normal-transfer path still prepared and sometimes propagated transfers before `machine.step(...)` while trusting post-step machine state during completion.
+- That left a real correctness hole: guest code could mutate linked normal transfer payload or timing inside the same coarse step, and if the transfer completed in that step the session would accept the mutated state without any ownership error because tracked in-flight validation only refreshed after completion.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs`.
+  - Extended the normal serial step plan to carry a prepared snapshot of serial port state.
+  - Collected the prepared normal snapshot after secondary transfer propagation so the snapshot reflects the exact session-owned state about to be stepped.
+  - Validated prepared normal state after `machine.step(...)` and before linked normal completion runs.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_state.rs`.
+  - Added `validate_prepared_normal_transfer_state`.
+  - Added focused request/progress validation for prepared `Normal8` and `Normal32` transfers that allows legitimate countdown progress recorded by `GbaMachineStepOutcome::serial_step_outcome()` while rejecting mode switches, payload mutation, generation restarts, active transfer cycle-count changes, and configured timing reconfiguration before the session owner completes the transfer.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Added a branch-to-self BIOS helper for guest-execution seam tests.
+  - Added a BIOS helper that writes `SIODATA8` through guest execution so tests can mutate normal transfer payload during `machine.step(...)`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`.
+  - Added `step_rejects_prepared_normal_8_send_data_mutated_by_guest_execution_before_completion`.
+  - Added `step_rejects_prepared_normal_32_transfer_timing_reconfigured_by_guest_execution_before_completion`.
+  - Both regressions target same-step guest mutations that previously could complete successfully and bypass ownership tracking because the linked transfer finished before the next step refreshed tracked in-flight state.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; the fix stayed inside the existing emulation/session ownership boundary and did not introduce new architecture.
+- The new normal-transfer validation deliberately uses machine step outcomes to allow expected countdown progress while still pinning the session-owned parts of the prepared transfer state.
+
+Next likely task:
+- Decide whether any remaining linked serial seams still have same-step ownership gaps after preparation, with JoyBus and any future mixed-mode/session-level coordination paths the most likely next checks.
