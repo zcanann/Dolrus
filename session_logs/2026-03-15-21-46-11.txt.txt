@@ -1,0 +1,37 @@
+Session: 2026-03-15 21:46:11
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the current ARM7TDMI Game Pak prefetch timing seam.
+- Replace the remaining bespoke Thumb condition-failed branch prefetch regression in `game_pak_prefetch_tests.rs` with shared helper coverage.
+
+Why this task was chosen:
+- The two most recent session logs stayed on the same ARM7TDMI Game Pak prefetch helper cleanup and explicitly pointed at `game_pak_prefetch_tests.rs` as the next likely continuation.
+- Repo inspection confirmed that the Thumb condition-failed branch prefetch regression was the last hand-written multi-step assertion block left in that file after the earlier ARM-side helper passes.
+- Converting that case was the next smallest high-leverage step because it removes the last bespoke prefetch fallthrough assertion from the active timing seam without changing production emulation logic or crossing crate boundaries.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/`.
+- No production emulation logic, dependency directions, or architecture placement changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Added `assert_thumb_condition_failed_branch_prefetch_behavior`.
+  - Moved the Thumb condition-failed branch prefetch cycle-count and step-order assertions into shared support alongside the existing ARM prefetch helpers.
+  - Kept the helper's execution order aligned with the original regression so the zero-flag preservation check happens before the fallthrough MOV instructions clear it.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Replaced the inline Thumb condition-failed branch prefetch regression body with a call to the new helper.
+  - Removed no-longer-needed direct imports from that test module.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was test-only. No ARM7TDMI interpreter, GBA machine execution, or Game Pak prefetch runtime behavior changed.
+- No ADR was needed. The work stayed inside the existing GBA machine test layer and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same cleanup pass in `game_pak_prefetch_exception_tests.rs`, most likely by extracting the duplicated ARM condition-failed exception prefetch fallthrough assertions onto a shared helper surface so the remaining Game Pak prefetch timing tests use the same support patterns.

@@ -1,4 +1,4 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::ARM_LINK_REGISTER_INDEX;
 
 use super::execution_test_support::{
     build_arm_game_pak_condition_failed_branch_exchange_prefetch_test_machine, build_arm_game_pak_condition_failed_branch_prefetch_test_machine,
@@ -26,7 +26,7 @@ use super::game_pak_prefetch_test_support::{
     RegisterExpectation, assert_arm_condition_failed_program_counter_load_prefetch_behavior,
     assert_arm_condition_failed_program_counter_write_prefetch_behavior,
     assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior,
-    assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior, assert_register_expectation,
+    assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior, assert_thumb_condition_failed_branch_prefetch_behavior,
 };
 
 const EMPTY_REGISTER_EXPECTATIONS: &[RegisterExpectation] = &[];
@@ -236,53 +236,7 @@ fn arm_game_pak_prefetch_survives_a_condition_failed_status_restoring_load_multi
 
 #[test]
 fn thumb_game_pak_prefetch_survives_a_condition_failed_branch_and_accelerates_the_fallthrough_fetches() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<4>(build_thumb_game_pak_condition_failed_branch_prefetch_test_machine(0x0404));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<4>(build_thumb_game_pak_condition_failed_branch_prefetch_test_machine(0x4404));
-
-    assert_eq!(baseline_cycle_counts, [11, 3, 3, 3]);
-    assert_eq!(prefetched_cycle_counts, [10, 1, 1, 1]);
-
-    let mut prefetched_machine = build_thumb_game_pak_condition_failed_branch_prefetch_test_machine(0x4404);
-    let prefetched_source_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
-    let prefetched_branch_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(prefetched_source_step.execution_mode(), ArmExecutionMode::Thumb);
-    assert_eq!(prefetched_source_step.instruction_address(), 0x0800_0000);
-    assert_eq!(prefetched_source_step.opcode_bits(), 0x0000_6801);
-    assert_eq!(prefetched_source_step.cycle_count(), 10);
-    assert_register_expectation(
-        &prefetched_machine,
-        RegisterExpectation {
-            register_index: 1,
-            value: 0xCAFE_BABE,
-        },
-    );
-
-    assert_eq!(prefetched_branch_step.execution_mode(), ArmExecutionMode::Thumb);
-    assert_eq!(prefetched_branch_step.instruction_address(), 0x0800_0002);
-    assert_eq!(prefetched_branch_step.opcode_bits(), 0x0000_D10D);
-    assert_eq!(prefetched_branch_step.cycle_count(), 1);
-    assert!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .zero()
-    );
-
-    let prefetched_first_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
-    let prefetched_second_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(prefetched_first_fallthrough_step.execution_mode(), ArmExecutionMode::Thumb);
-    assert_eq!(prefetched_first_fallthrough_step.instruction_address(), 0x0800_0004);
-    assert_eq!(prefetched_first_fallthrough_step.opcode_bits(), 0x0000_2505);
-    assert_eq!(prefetched_first_fallthrough_step.cycle_count(), 1);
-    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 5, value: 5 });
-
-    assert_eq!(prefetched_second_fallthrough_step.execution_mode(), ArmExecutionMode::Thumb);
-    assert_eq!(prefetched_second_fallthrough_step.instruction_address(), 0x0800_0006);
-    assert_eq!(prefetched_second_fallthrough_step.opcode_bits(), 0x0000_2606);
-    assert_eq!(prefetched_second_fallthrough_step.cycle_count(), 1);
-    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 6, value: 6 });
+    assert_thumb_condition_failed_branch_prefetch_behavior(build_thumb_game_pak_condition_failed_branch_prefetch_test_machine, 0x0000_D10D);
 }
 
 #[test]
