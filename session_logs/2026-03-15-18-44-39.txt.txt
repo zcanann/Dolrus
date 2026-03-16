@@ -1,0 +1,45 @@
+Session: 2026-03-15 18:44:39
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak control-transfer timing seam.
+- Add direct non-prefetch machine-level pipeline-refill regressions for ARM load-to-`pc` writeback paths.
+
+Why this task was chosen:
+- The two most recent sessions had already covered the same ARM load-to-`pc` writeback families in the Game Pak prefetch comparison seam.
+- `control_transfer_tests.rs` still had no direct machine-level refill coverage for those writeback-sensitive families, which left a gap between the prefetch comparison tests and the plain control-transfer regression surface.
+- This stayed inside deterministic GBA emulation, matched the README's current GBA bring-up work, and fit the placement and dependency guardrails in `docs/architecture/dependency-rules.md`.
+
+Repo-state decision:
+- The workspace was clean at the start of the session.
+- I kept the work scoped to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_tests.rs`, which is the direct continuation of the recent ARM7TDMI timing seam.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_tests.rs`.
+  - Imported the existing Game Pak control-transfer fixture builders for ARM single-data-transfer and mode-three `pc`-load writeback paths.
+  - Added four direct control-transfer refill regressions for:
+    - single-data-transfer `ldr pc, [r0, #4]!`
+    - halfword `pc` load with writeback
+    - signed-byte `pc` load with writeback
+    - signed-halfword `pc` load with writeback
+  - Added a local assertion helper that verifies each writeback-bearing control transfer:
+    - executes in ARM state from `0x0800_0000`
+    - applies the expected `r0` writeback to `0x0300_0104`
+    - refills the pipeline to the loaded target with the expected cycle count
+    - executes the loaded target instruction and produces the expected register result
+- The direct control-transfer seam uses `WAITCNT=0x0414`, so I aligned the new expectations to that configuration after the first targeted test run:
+  - single-data-transfer writeback: load step `18`, Game Pak target step `4`
+  - mode-three writeback families: load step `10`, BIOS target step `1`
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed in regression coverage only and did not change production timing logic.
+- No ADR was needed. The work remained in the existing GBA ARM7TDMI timing seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Add the corresponding direct non-prefetch control-transfer refill coverage for the non-writeback ARM load-to-`pc` families, or continue with the remaining status-restoring `pc`-load refill gaps if the next reference diff points there first.

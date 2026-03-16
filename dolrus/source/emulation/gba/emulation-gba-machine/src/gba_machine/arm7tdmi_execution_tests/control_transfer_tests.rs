@@ -2,7 +2,11 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, A
 use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
 
 use super::super::GbaMachine;
-use super::execution_test_support::{build_test_cartridge_rom, write_halfword, write_word};
+use super::execution_test_support::{
+    build_arm_game_pak_halfword_load_program_counter_writeback_prefetch_test_machine, build_arm_game_pak_load_program_counter_writeback_prefetch_test_machine,
+    build_arm_game_pak_signed_byte_load_program_counter_writeback_prefetch_test_machine,
+    build_arm_game_pak_signed_halfword_load_program_counter_writeback_prefetch_test_machine, build_test_cartridge_rom, write_halfword, write_word,
+};
 
 #[test]
 fn skips_the_sequential_program_counter_advance_after_control_transfer_execution() {
@@ -67,6 +71,50 @@ fn arm_control_transfer_refills_game_pak_pipeline_using_waitcnt_cycles() {
     assert_eq!(target_step.opcode_bits(), 0xE3A0_0007);
     assert_eq!(target_step.cycle_count(), 4);
     assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 7);
+}
+
+#[test]
+fn arm_game_pak_single_data_transfer_program_counter_load_with_writeback_refills_the_arm_pipeline_using_waitcnt_cycles() {
+    assert_arm_program_counter_load_control_transfer_refill_with_writeback(
+        build_arm_game_pak_load_program_counter_writeback_prefetch_test_machine(0x0414),
+        0xE5B0_F004,
+        18,
+        0x0800_0020,
+        4,
+    );
+}
+
+#[test]
+fn arm_game_pak_halfword_program_counter_load_with_writeback_refills_the_bios_pipeline_using_the_loaded_target_address() {
+    assert_arm_program_counter_load_control_transfer_refill_with_writeback(
+        build_arm_game_pak_halfword_load_program_counter_writeback_prefetch_test_machine(0x0414),
+        0xE1F0_F0B4,
+        10,
+        0x0000_0020,
+        1,
+    );
+}
+
+#[test]
+fn arm_game_pak_signed_byte_program_counter_load_with_writeback_refills_the_bios_pipeline_using_the_loaded_target_address() {
+    assert_arm_program_counter_load_control_transfer_refill_with_writeback(
+        build_arm_game_pak_signed_byte_load_program_counter_writeback_prefetch_test_machine(0x0414),
+        0xE1F0_F0D4,
+        10,
+        0x0000_0020,
+        1,
+    );
+}
+
+#[test]
+fn arm_game_pak_signed_halfword_program_counter_load_with_writeback_refills_the_bios_pipeline_using_the_loaded_target_address() {
+    assert_arm_program_counter_load_control_transfer_refill_with_writeback(
+        build_arm_game_pak_signed_halfword_load_program_counter_writeback_prefetch_test_machine(0x0414),
+        0xE1F0_F0F4,
+        10,
+        0x0000_0020,
+        1,
+    );
 }
 
 #[test]
@@ -281,4 +329,35 @@ fn thumb_game_pak_pop_program_counter_load_refills_the_thumb_pipeline_using_wait
     assert_eq!(target_step.opcode_bits(), 0x0000_2105);
     assert_eq!(target_step.cycle_count(), 2);
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 5);
+}
+
+fn assert_arm_program_counter_load_control_transfer_refill_with_writeback(
+    mut machine: GbaMachine,
+    opcode_bits: u32,
+    load_cycle_count: u32,
+    target_instruction_address: u32,
+    target_cycle_count: u32,
+) {
+    let load_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(load_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(load_step.instruction_address(), 0x0800_0000);
+    assert_eq!(load_step.opcode_bits(), opcode_bits);
+    assert_eq!(load_step.cycle_count(), load_cycle_count);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0300_0104);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        target_instruction_address + 8
+    );
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(target_step.instruction_address(), target_instruction_address);
+    assert_eq!(target_step.opcode_bits(), 0xE3A0_3003);
+    assert_eq!(target_step.cycle_count(), target_cycle_count);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
 }
