@@ -1,0 +1,47 @@
+Session: 2026-03-15 17:06:52
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch/control-transfer timing seam.
+- Add the missing ROM-origin register-based program-counter write prefetch regressions in `emulation-gba-machine` for ARM and Thumb same-width control transfers.
+
+Why this task was chosen:
+- The two most recent session logs completed the immediate branch, branch-with-link, and branch-exchange families in the same `emulation-gba-machine` seam, but the generic register-sourced program-counter writeback paths still lacked direct Game Pak prefetch coverage.
+- `docs/architecture/dependency-rules.md` kept this work inside deterministic GBA emulation in the existing machine crate, so no crate movement or ADR work was needed.
+- Covering ARM data-processing and Thumb high-register program-counter writes was the next smallest enabling task because those paths are shared writeback seams that many opcodes reuse, and they exercise the same “prefetched current fetch, refilled target pipeline” boundary as the recent branch-focused regressions.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the work scoped to `dolrus/source/emulation/gba/emulation-gba-machine` and did not move code across crates or layers.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_arm_game_pak_register_move_program_counter_prefetch_test_machine`.
+  - Added `build_thumb_game_pak_high_register_move_program_counter_prefetch_test_machine`.
+  - The ARM builder executes a ROM-origin `LDR r1, [r0]`, then `MOV pc, r2` (`0xE1A0_F002`) into a ROM target at `0x0800_0020`.
+  - The Thumb builder executes a ROM-origin `LDR r1, [r0]`, then high-register `MOV pc, r8` (`0x46C7`) into a Thumb ROM target at `0x0800_0020`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `arm_game_pak_prefetch_does_not_carry_across_register_move_program_counter_control_transfer`.
+  - Added `thumb_game_pak_prefetch_does_not_carry_across_high_register_move_program_counter_control_transfer`.
+  - The new ARM regression confirms:
+    - under `WAITCNT = 0x0404`, the ROM-origin load costs `14` cycles, `MOV pc, r2` costs `19` cycles, and the ARM target step costs `6` cycles;
+    - under `WAITCNT = 0x4404`, the ROM-origin load drops to `13` cycles and the prefetched `MOV pc, r2` drops to `14` cycles, while the ARM target step stays `6` cycles.
+  - The new Thumb regression confirms:
+    - under `WAITCNT = 0x0404`, the ROM-origin load costs `11` cycles, `MOV pc, r8` costs `10` cycles, and the Thumb target step costs `3` cycles;
+    - under `WAITCNT = 0x4404`, the ROM-origin load drops to `10` cycles and the prefetched `MOV pc, r8` drops to `8` cycles, while the Thumb target step stays `3` cycles.
+  - Together these regressions show that prefetched ROM credit can accelerate the current register-based control-transfer fetch, but it does not leak across the control transfer into the refilled target pipeline.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine register_move_program_counter_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was regression-focused only. No production timing or execution logic changed.
+- The new ARM and Thumb cycle counts matched the recent same-width branch family pattern, so no behavior fix was required.
+- No ADR was needed. The work stayed in the current `emulation-gba-machine` seam and matched the placement rules in `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue through the remaining Game Pak prefetch/control-transfer gaps in the same machine-level seam, with priority on conditional control-transfer variants or other same-width program-counter write families that may differ in whether prefetched credit survives into the next sequential fetch when the transfer is not taken.
