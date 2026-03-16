@@ -1,0 +1,54 @@
+Session: 2026-03-15 20:03:56
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active GBA ARM7TDMI Game Pak timing seam.
+- Add the missing direct non-prefetch Thumb Game Pak exception-entry regressions that were still only covered through the prefetch suite.
+
+Why this task was chosen:
+- The recent sessions had been closing direct non-prefetch ARM7TDMI/Game Pak timing gaps next to the prefetch coverage, most recently around ARM exception fallthrough and Thumb control transfer.
+- Repo-state inspection showed `game_pak_prefetch_exception_tests.rs` already covered direct Thumb exception entry behavior indirectly through baseline-vs-prefetch comparisons, but there was no dedicated direct Thumb Game Pak regression module locking in the actual ROM-to-BIOS exception transition.
+- Thumb has no condition-failed exception opcode surface analogous to ARM, so the smallest missing exception seam was direct Thumb software interrupt and undefined-instruction entry timing/state rather than another fallthrough case.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the work inside `emulation-gba-machine` ARM7TDMI execution tests and shared test support only. No production emulation logic, crate boundaries, or architecture placement changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Registered a new `thumb_game_pak_exception_tests` module beside the existing ARM Game Pak exception and Thumb Game Pak control-transfer suites.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_thumb_game_pak_exception_direct_test_machine`.
+  - The new builder creates a direct Thumb exception-entry setup from Game Pak ROM into BIOS vectors without the leading prefetching load, while preserving Thumb mode and the negative/carry CPSR bits used by the nearby exception tests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/exception_test_assertions.rs`.
+  - Added `assert_thumb_exception_entry_refill`.
+  - This helper verifies:
+    - the direct Thumb exception opcode executes from Game Pak
+    - the core switches into ARM exception mode with the expected privilege level
+    - IRQ disable and preserved negative/carry flags match the current exception behavior
+    - SPSR captures the original Thumb CPSR
+    - LR stores the observed Thumb return address for the direct exception path
+    - execution resumes at the BIOS vector and executes the vector instruction
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/thumb_game_pak_exception_tests.rs`.
+  - Added direct regressions for:
+    - Thumb Game Pak software interrupt entry into the supervisor-mode BIOS vector
+    - Thumb Game Pak undefined-instruction entry into the undefined-mode BIOS vector
+
+Observed direct Thumb exception behavior (`WAITCNT=0x0414`):
+- Direct Thumb Game Pak software interrupt executed with an exception-step cycle count of `6`.
+- Direct Thumb Game Pak undefined-instruction trap also executed with an exception-step cycle count of `6`.
+- The direct Thumb exception path stored `lr = 0x0800_0002`, matching a return address one halfword past the faulting opcode at `0x0800_0000`.
+- The BIOS vector instruction executed in ARM state at `1` cycle after the exception transition, confirming the refill now has dedicated direct regression coverage instead of relying only on the prefetch comparison suite.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine thumb_game_pak_exception_ -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed in regression coverage and shared test support only. No production Thumb exception handling, timing logic, or machine execution code changed.
+- No ADR was needed. The work remained inside the existing GBA ARM7TDMI execution-test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same exception timing seam by deciding whether direct ARM taken exception entry from Game Pak should also get its own dedicated regression layer, or refactor the nearby ARM/Thumb exception assertions if the next uncovered case is better expressed through shared helpers.
