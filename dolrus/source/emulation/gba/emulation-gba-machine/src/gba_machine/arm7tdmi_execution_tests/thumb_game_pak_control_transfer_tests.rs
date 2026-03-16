@@ -2,10 +2,10 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
 
 use super::super::GbaMachine;
-use super::control_transfer_test_assertions::assert_thumb_single_control_transfer_refill;
+use super::control_transfer_test_assertions::{assert_thumb_condition_failed_branch_fallthrough, assert_thumb_single_control_transfer_refill};
 use super::execution_test_support::{
-    GamePakPrefetchTargetOpcode, ThumbGamePakPrefetchControlTransferScenario, build_test_cartridge_rom, build_thumb_game_pak_control_transfer_test_machine,
-    write_halfword,
+    GamePakPrefetchTargetOpcode, ThumbGamePakPrefetchControlTransferScenario, build_test_cartridge_rom,
+    build_thumb_game_pak_condition_failed_branch_direct_test_machine, build_thumb_game_pak_control_transfer_test_machine, write_halfword,
 };
 use super::game_pak_prefetch_test_support::{THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO};
 
@@ -119,6 +119,11 @@ fn thumb_game_pak_branch_exchange_control_transfer_refills_the_arm_pipeline_usin
         4,
         4,
     );
+}
+
+#[test]
+fn thumb_game_pak_condition_failed_branch_falls_through_without_a_pipeline_refill() {
+    assert_thumb_condition_failed_branch_fallthrough(build_thumb_game_pak_condition_failed_branch_direct_test_machine(0x0414), 0x0000_D10D, 4);
 }
 
 #[test]

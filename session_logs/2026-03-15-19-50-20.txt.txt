@@ -1,0 +1,48 @@
+Session: 2026-03-15 19:50:20
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active GBA ARM7TDMI Game Pak timing seam.
+- Add the missing direct non-prefetch regression for the Thumb Game Pak condition-failed branch path that previously only existed in the prefetch suite.
+
+Why this task was chosen:
+- The most recent execution log closed the remaining ARM direct condition-failed `pc`-load gap, which made the next nearby asymmetry visible.
+- Repo-state inspection showed the Thumb Game Pak condition-failed branch still had only prefetch coverage in `game_pak_prefetch_tests.rs` and no matching direct fallthrough regression in `thumb_game_pak_control_transfer_tests.rs`.
+- Adding the direct Thumb regression stays inside deterministic GBA emulation test code, fits the current ARM7TDMI/Game Pak timing milestone, and improves confidence in future control-transfer timing changes without inventing new architecture.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `emulation-gba-machine` test support and Thumb control-transfer regressions only. No production emulation logic or crate boundaries changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_thumb_game_pak_condition_failed_branch_direct_test_machine`.
+  - The new builder creates a direct Thumb Game Pak branch-fallthrough scenario without the source prefetching load, preserving Thumb state and a true zero flag so `BNE` fails cleanly.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_test_assertions.rs`.
+  - Added `assert_thumb_condition_failed_branch_fallthrough`.
+  - This helper verifies:
+    - the failed Thumb branch keeps CPSR unchanged
+    - `pc` falls through instead of refilling the pipeline
+    - the two following sequential Thumb instructions still execute normally
+    - the observed direct and sequential cycle counts match the current Game Pak timing behavior
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/thumb_game_pak_control_transfer_tests.rs`.
+  - Added `thumb_game_pak_condition_failed_branch_falls_through_without_a_pipeline_refill`.
+  - The new regression locks in the direct non-prefetch behavior next to the existing taken-branch, BL, BX, and `pop {pc}` tests.
+
+Observed direct Thumb fallthrough counts (`WAITCNT=0x0414`):
+- Condition-failed Thumb Game Pak branch executed with a direct failed-step cycle count of `4`.
+- The following sequential Thumb fallthrough instructions executed at `2` cycles and `2` cycles.
+- This confirms the direct path falls through without a refill while still paying the expected first-instruction Game Pak fetch cost.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine thumb_game_pak_condition_failed_branch_falls_through_without_a_pipeline_refill -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed in regression coverage and shared test support only. No production ARM7TDMI, memory, or timing logic changed.
+- No ADR was needed. The work remained inside the existing `emulation-gba-machine` test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same control-transfer seam by checking for other Thumb/Game Pak cases that still only have prefetch-side assertions, or move into nearby shared timing helpers if the next uncovered direct case is better exposed there.
