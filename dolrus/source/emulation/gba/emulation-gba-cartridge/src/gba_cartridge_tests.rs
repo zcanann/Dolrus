@@ -195,6 +195,21 @@ fn detects_rtc_gpio_support_from_known_game_codes_without_a_rom_signature() {
 }
 
 #[test]
+fn detects_rumble_gpio_support_from_known_game_codes_without_a_rom_signature() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"V49E");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+}
+
+#[test]
 fn exposes_gpio_registers_only_after_the_control_register_enables_readback() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rtc_rom(0x0020_0000);
@@ -369,6 +384,29 @@ fn latches_light_sensor_samples_and_raises_gpio_pin_three_after_enough_clock_edg
             .unwrap(),
         0x08
     );
+}
+
+#[test]
+fn tracks_rumble_motor_state_from_gpio_pin_three_for_rumble_cartridges() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"V49E");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let gpio = cartridge.gpio_mut_for_testing().unwrap();
+    assert!(!gpio.rumble_motor_enabled_for_testing());
+
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x0001);
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, 0x0008);
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0008);
+
+    assert_eq!(read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS), 0x08);
+    assert!(gpio.rumble_motor_enabled_for_testing());
+
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0000);
+
+    assert_eq!(read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS), 0x00);
+    assert!(!gpio.rumble_motor_enabled_for_testing());
 }
 
 #[test]

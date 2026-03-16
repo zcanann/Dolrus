@@ -12,10 +12,13 @@ const LIGHT_SENSOR_GAME_CODES: [[u8; 4]; 7] = [
     *b"U3IJ", *b"U3IE", *b"U3IP", *b"U32J", *b"U32E", *b"U32P", *b"U33J",
 ];
 
+const RUMBLE_GAME_CODES: [[u8; 4]; 4] = [*b"V49J", *b"V49E", *b"V49P", *b"2GBP"];
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct GbaCartridgeHardwareProfile {
     light_sensor_enabled: bool,
     rtc_enabled: bool,
+    rumble_enabled: bool,
 }
 
 impl GbaCartridgeHardwareProfile {
@@ -26,6 +29,7 @@ impl GbaCartridgeHardwareProfile {
         let game_code = header.game_code();
         let hardware_profile = Self {
             light_sensor_enabled: LIGHT_SENSOR_GAME_CODES.contains(game_code),
+            rumble_enabled: RUMBLE_GAME_CODES.contains(game_code),
             rtc_enabled: RTC_SIGNATURES
                 .iter()
                 .any(|signature_bytes| rom_contains_signature(rom_bytes, signature_bytes))
@@ -43,8 +47,12 @@ impl GbaCartridgeHardwareProfile {
         self.rtc_enabled
     }
 
+    pub(crate) const fn rumble_enabled(self) -> bool {
+        self.rumble_enabled
+    }
+
     const fn has_gpio(self) -> bool {
-        self.light_sensor_enabled || self.rtc_enabled
+        self.light_sensor_enabled || self.rtc_enabled || self.rumble_enabled
     }
 }
 

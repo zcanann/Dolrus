@@ -1,6 +1,7 @@
 use crate::gba_cartridge_hardware_profile::GbaCartridgeHardwareProfile;
 use crate::gba_cartridge_light_sensor::GbaCartridgeLightSensor;
 use crate::gba_cartridge_rtc::GbaCartridgeRtc;
+use crate::gba_cartridge_rumble::GbaCartridgeRumble;
 
 pub(crate) const GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS: u32 = 0x0000_00C4;
 pub(crate) const GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS: u32 = 0x0000_00C6;
@@ -16,6 +17,7 @@ pub(crate) struct GbaCartridgeGpio {
     direction: u8,
     light_sensor: Option<GbaCartridgeLightSensor>,
     rtc: Option<GbaCartridgeRtc>,
+    rumble: Option<GbaCartridgeRumble>,
 }
 
 impl GbaCartridgeGpio {
@@ -29,6 +31,7 @@ impl GbaCartridgeGpio {
                 .light_sensor_enabled()
                 .then(GbaCartridgeLightSensor::new),
             rtc: hardware_profile.rtc_enabled().then(GbaCartridgeRtc::new),
+            rumble: hardware_profile.rumble_enabled().then(GbaCartridgeRumble::new),
         }
     }
 
@@ -128,6 +131,10 @@ impl GbaCartridgeGpio {
         if let Some(rtc) = self.rtc.as_mut() {
             let driven_pins = rtc.observe_pins(observed_pin_state);
             observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
+        }
+
+        if let Some(rumble) = self.rumble.as_mut() {
+            rumble.observe_pins(observed_pin_state);
         }
 
         if let Some(light_sensor) = self.light_sensor.as_mut() {
@@ -245,5 +252,13 @@ impl GbaCartridgeGpio {
 
         light_sensor.set_sample_for_testing(configured_sample);
         true
+    }
+
+    pub(crate) fn rumble_motor_enabled_for_testing(&self) -> bool {
+        let Some(rumble) = self.rumble.as_ref() else {
+            return false;
+        };
+
+        rumble.motor_enabled_for_testing()
     }
 }

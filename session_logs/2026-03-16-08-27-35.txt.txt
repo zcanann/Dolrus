@@ -1,0 +1,45 @@
+Session: 2026-03-16 08:27:35
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and the recent cartridge GPIO progress.
+- Extend the cartridge-local GPIO seam with rumble behavior for rumble-only cartridges without introducing host/runtime rumble architecture prematurely.
+
+Why this task was chosen:
+- The previous session log identified rumble or gyro as the next likely peripheral on top of the new RTC and light-sensor GPIO seam.
+- Repo inspection showed the cartridge crate already had a focused hardware-profile and GPIO composition boundary, so rumble was the smallest real hardware slice that could be added without inventing a new runtime sensor or platform-output contract.
+- Keeping this work inside `emulation-gba-cartridge` plus one `emulation-gba-memory` routing regression followed the dependency rules and unblocked future cartridge peripheral work for Drill Dozer-class carts better than meta-work.
+
+Repo-state decision:
+- The worktree was clean before this session.
+- I kept the implementation inside the GBA emulation layer, centered in `emulation-gba-cartridge`, and only touched `emulation-gba-memory` for ROM0 GPIO routing coverage.
+- I modeled rumble as deterministic cartridge-local state only. I did not add a platform or runtime API because host rumble output belongs in higher layers and is not architecture-approved yet.
+- I did not add an ADR because this reused the existing ownership model: the cartridge owns cartridge-local hardware state, and the memory map continues to route CPU accesses into that device.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_rumble.rs`.
+  - Introduced a small cartridge-local rumble state object that latches the effective GPIO pin-3 motor-enable state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_hardware_profile.rs`.
+  - Extended hardware detection with a focused rumble-only game-code table for Drill Dozer and Goodboy Galaxy style carts.
+  - Treated rumble as another GPIO-backed cartridge capability so those cartridges expose the ROM-window GPIO registers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs` and `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`.
+  - Wired optional rumble state into the existing GPIO register block alongside RTC and light sensor behavior.
+  - Added a targeted test helper so regressions can assert the latched rumble motor state without exposing a public API yet.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+  - Added a detection regression proving known rumble carts enable the GPIO window without requiring a ROM signature.
+  - Added a behavior regression proving GPIO pin 3 toggles the cartridge-local rumble motor state on and off.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Added a routing regression proving ROM0 GPIO register accesses are available through rumble game-code detection, not only RTC or Boktai carts.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Rumble is currently emulated as cartridge-local deterministic state only. There is still no higher-layer sink that forwards this to a host controller or event stream.
+- I intentionally limited detection to rumble-only carts for this slice. WarioWare: Twisted! still needs gyro support on the same GPIO seam before its full mixed-hardware profile should be enabled.
+- Tilt, gyro, and any higher-level cartridge hardware reporting surface remain future work.
+
+Next likely task:
+- Extend the same cartridge hardware profile and GPIO seam with deterministic gyro behavior for WarioWare: Twisted!, or implement tilt sensor behavior if the next target is the Yoshi/Koro Koro cartridge path first.
