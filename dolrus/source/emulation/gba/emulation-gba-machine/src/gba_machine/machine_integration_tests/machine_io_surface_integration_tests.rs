@@ -544,9 +544,12 @@ fn machine_starts_and_finishes_master_multiplayer_transfers_through_the_serial_s
 
     assert!(
         machine
-            .finish_serial_transfer(GbaSerialTransferCompletion::Multiplayer {
-                received_data: [0x1111, 0x2222, 0x3333, 0x4444],
-            })
+            .finish_serial_transfer(
+                GbaSerialTransferCompletion::Multiplayer {
+                    received_data: [0x1111, 0x2222, 0x3333, 0x4444],
+                },
+                None
+            )
             .unwrap()
     );
     let completed_port_state = machine.serial_port_state().unwrap();
@@ -634,7 +637,7 @@ fn machine_finishes_normal_32_serial_transfers_and_requests_serial_interrupts() 
     assert_eq!(machine.write_serial_control(0x5082).unwrap(), 0x5086);
     assert!(
         machine
-            .finish_serial_transfer(GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 })
+            .finish_serial_transfer(GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 }, None,)
             .unwrap()
     );
     let serial_port_state = machine.serial_port_state().unwrap();
@@ -674,7 +677,7 @@ fn machine_finishes_serial_transfers_through_the_typed_completion_seam() {
     );
     assert!(
         machine
-            .finish_serial_transfer(GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 })
+            .finish_serial_transfer(GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 }, None,)
             .unwrap()
     );
 
@@ -717,9 +720,12 @@ fn machine_serial_transfer_progress_can_be_advanced_without_bypassing_machine_ow
 
     assert!(
         !machine
-            .finish_serial_transfer(GbaSerialTransferCompletion::Multiplayer {
-                received_data: [0x1111, 0x2222, 0x3333, 0x4444],
-            })
+            .finish_serial_transfer(
+                GbaSerialTransferCompletion::Multiplayer {
+                    received_data: [0x1111, 0x2222, 0x3333, 0x4444],
+                },
+                None
+            )
             .unwrap()
     );
     let completed_state = machine.serial_port_state().unwrap();

@@ -10,7 +10,8 @@ use emulation_gba_timers::GbaTimerId;
 
 use super::super::GbaMachine;
 use super::machine_test_support::{
-    GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, configure_dma_registers, initialize_arm7tdmi_instruction_execution, write_halfword, write_word,
+    GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, GBA_PPU_SCANLINE_CYCLE_COUNT, configure_dma_registers, initialize_arm7tdmi_instruction_execution,
+    write_halfword, write_word,
 };
 
 const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
@@ -479,7 +480,7 @@ fn serial_completion_requests_rearm_a_pending_irq_delivery_delay_without_waiting
 
     assert!(
         machine
-            .finish_serial_transfer(GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 })
+            .finish_serial_transfer(GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 }, None,)
             .unwrap()
     );
 
@@ -519,7 +520,7 @@ fn serial_completion_irqs_can_consume_cycles_that_remain_after_a_local_transfer_
     );
     assert!(
         machine
-            .finish_serial_transfer_with_completion_timing(
+            .finish_serial_transfer(
                 GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 },
                 step_outcome
                     .serial_step_outcome()
@@ -555,7 +556,7 @@ fn multiplayer_serial_completion_irqs_can_consume_cycles_that_remain_after_link_
 
     assert!(
         machine
-            .finish_serial_transfer_with_completion_timing(
+            .finish_serial_transfer(
                 GbaSerialTransferCompletion::Multiplayer {
                     received_data: [0x1111, 0x2222, 0x3333, 0x4444],
                 },
@@ -627,6 +628,73 @@ fn hblank_irqs_consume_cycles_that_remain_after_the_phase_edge_within_one_machin
         .memory_map
         .with_io_register_bank(|register_bank| {
             assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::HBlank.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn vcounter_irqs_consume_cycles_that_remain_after_the_scanline_edge_within_one_machine_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::VCounter.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            machine
+                .ppu_controller
+                .write_display_status(register_bank, 0x0120)?;
+            Ok(())
+        })
+        .unwrap();
+
+    let step_outcome = machine
+        .step(GBA_PPU_SCANLINE_CYCLE_COUNT + POST_HBLANK_EDGE_CYCLE_COUNT)
+        .unwrap();
+
+    assert_eq!(step_outcome.ppu_step_outcome().vcounter_match_count(), 1);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(4));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::VCounter.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn simultaneous_vblank_and_vcounter_irqs_consume_cycles_that_remain_after_the_scanline_edge_within_one_machine_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(
+                u32::from(GBA_IO_REGISTER_IE_OFFSET),
+                GbaInterruptKind::VBlank.bit_mask() | GbaInterruptKind::VCounter.bit_mask(),
+            )?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            machine
+                .ppu_controller
+                .write_display_status(register_bank, 0xA028)?;
+            Ok(())
+        })
+        .unwrap();
+
+    let step_outcome = machine
+        .step((GBA_PPU_SCANLINE_CYCLE_COUNT * 160) + POST_HBLANK_EDGE_CYCLE_COUNT)
+        .unwrap();
+
+    assert_eq!(step_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(step_outcome.ppu_step_outcome().vcounter_match_count(), 1);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(4));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(
+                register_bank.interrupt_request(),
+                GbaInterruptKind::VBlank.bit_mask() | GbaInterruptKind::VCounter.bit_mask()
+            );
             Ok(())
         })
         .unwrap();

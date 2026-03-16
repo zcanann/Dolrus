@@ -693,6 +693,12 @@ fn step_coordinates_normal_8_transfers_across_attached_machines() {
             .completed_transfer_mode(),
         Some(GbaSerialMode::Normal8)
     );
+    assert_eq!(
+        step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer_post_event_cycle_count(),
+        Some(0)
+    );
     assert!(
         step_outcome
             .machine_step_outcome(0)
@@ -770,6 +776,12 @@ fn step_coordinates_normal_32_transfers_across_attached_machines() {
         Some(GbaSerialMode::Normal32)
     );
     assert_eq!(
+        step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer_post_event_cycle_count(),
+        Some(0)
+    );
+    assert_eq!(
         session
             .machine(0)
             .unwrap()
@@ -800,6 +812,12 @@ fn step_surfaces_post_completion_cycle_counts_for_linked_normal_32_transfers() {
     let step_outcome = session.step(259).unwrap();
 
     assert!(step_outcome.normal_link_step_outcome().completed_transfer());
+    assert_eq!(
+        step_outcome
+            .normal_link_step_outcome()
+            .completed_transfer_post_event_cycle_count(),
+        Some(3)
+    );
     assert_eq!(
         step_outcome
             .machine_step_outcome(0)

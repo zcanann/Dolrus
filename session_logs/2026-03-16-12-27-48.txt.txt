@@ -1,0 +1,35 @@
+Session: 2026-03-16 12:27:48
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect recent GBA serial/session timing work and remove unnecessary code that was still keeping the coarse serial completion seam alive inside `emulation-gba-machine`.
+
+Why this task was chosen:
+- The two most recent session logs tightened exact post-completion timing for linked normal and linked multiplayer serial IRQ delivery.
+- Repo state still exposed two machine-level serial completion APIs: one explicit timing-aware path and one coarse wrapper that silently discarded timing metadata.
+- `docs/architecture/dependency-rules.md` kept the cleanup inside deterministic emulation crates, and the wrapper was production-dead outside tests, so removing it was a high-leverage controlled burn with low architectural risk.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/serial.rs`.
+  - Removed the redundant coarse `finish_serial_transfer(...)` wrapper.
+  - Collapsed the machine serial completion surface to a single `finish_serial_transfer(completion, Option<u32>)` seam so callers must state whether exact post-completion timing exists.
+- Updated linked-session callers:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/normal_transfer.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`
+  - Routed linked normal and multiplayer completion through the unified machine seam without changing the exact timing behavior added in the prior sessions.
+- Updated machine integration tests:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`
+  - Replaced coarse completion calls with explicit `None` or exact remaining-cycle metadata so tests keep covering both coarse and timing-aware completion behavior through one API.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The machine layer no longer advertises a second serial completion seam that can accidentally bypass post-completion timing debit.
+- No ADR was needed; this was a surface-area reduction inside an already-established serial timing design.
+
+Next likely task:
+- Reassess nearby GBA serial/session code for any other production-dead convenience seams that preserve coarse behavior after the recent timing refinements; otherwise shift controlled-burn attention to the next small blocker in the current GBA bring-up path.

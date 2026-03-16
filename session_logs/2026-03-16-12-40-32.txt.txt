@@ -1,0 +1,39 @@
+Session: 2026-03-16 12:40:32
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task after the recent linked serial completion timing work.
+- Extend machine-level IRQ delay coverage to the remaining uncovered PPU-origin interrupt edges so future display and boot work cannot regress exact post-edge timing silently.
+
+Why this task was chosen:
+- The recent sessions tightened exact IRQ timing for timers, serial completion, HBlank, and DMA-origin requests, and the current commit history showed that precise IRQ delay accounting is the active correctness seam.
+- `emulation-gba-machine` already had logic to debit post-edge cycles for PPU-origin IRQs, including `VBlank` and `VCounter`, but the integration suite only asserted `HBlank` timing at the machine layer.
+- This stayed inside deterministic emulation crates under `emulation/gba/*`, which matches `docs/architecture/dependency-rules.md`.
+- Adding the missing machine-level regressions was a small, high-leverage task that validates existing behavior without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Imported `GBA_PPU_SCANLINE_CYCLE_COUNT` from the shared machine test support.
+  - Added `vcounter_irqs_consume_cycles_that_remain_after_the_scanline_edge_within_one_machine_step`.
+  - Added `simultaneous_vblank_and_vcounter_irqs_consume_cycles_that_remain_after_the_scanline_edge_within_one_machine_step`.
+  - The new regressions assert that a coarse machine step which overshoots the PPU scanline edge by 3 cycles leaves the IRQ entry delay at `Some(4)` and raises the expected `IF` bits for `VCounter` alone or `VBlank | VCounter` together.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The worktree still includes pre-existing uncommitted serial timing changes from the earlier 2026-03-16 sessions in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/normal_transfer.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_normal_link_step_outcome.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/serial.rs`
+- `session_logs/2026-03-16-12-27-48.txt.txt` and `session_logs/2026-03-16-12-33-28.txt.txt` were already untracked when this session began and were left in place.
+- No ADR was needed; this was regression coverage for an existing machine IRQ timing design.
+
+Next likely task:
+- If IRQ timing tightening continues, add machine-level exact post-edge coverage for `VBlank`-triggered DMA activation, since `HBlank` DMA and timer/audio-origin paths are already covered but the `VBlank` DMA seam is not yet pinned the same way.

@@ -1,0 +1,43 @@
+Session: 2026-03-16 12:33:28
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from current repo state after the recent linked serial completion timing work.
+- Tighten linked normal serial completion timing so the session-owned normal transfer seam preserves and validates exact post-completion cycle metadata the same way linked multiplayer now does.
+
+Why this task was chosen:
+- The two most recent session logs finished exact completion timing for linked multiplayer and removed a redundant machine-level serial completion wrapper, but linked normal transfers still surfaced exact completion timing only indirectly through per-machine step outcomes.
+- `docs/architecture/dependency-rules.md` kept the work inside deterministic emulation crates: `emulation-session-orchestrator` only.
+- Repo state already had the linked session owning normal transfer propagation and completion, so the missing behavior was not new architecture; it was a remaining correctness and API seam gap in the current serial bring-up path.
+- The worktree already contained the prior session's uncommitted serial cleanup in nearby files; this session kept that baseline and extended it rather than reverting it.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_normal_link_step_outcome.rs`.
+  - Replaced the coarse normal completion boolean storage with explicit post-completion cycle metadata.
+  - Added `completed_transfer_post_event_cycle_count()` so callers can read the exact cycles left after a linked normal transfer completed within one session step.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs`.
+  - Routed linked normal completion through the new timing-aware outcome recording path.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/normal_transfer.rs`.
+  - Centralized linked normal completion timing collection at the session seam.
+  - Added validation that every participating machine exposes matching normal transfer completion timing metadata before the session finishes the transfer.
+  - Completed linked normal transfers with one shared post-completion cycle count instead of independently consuming each machine step outcome.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Extended the exact-cycle linked normal 8-bit and linked normal 32-bit regressions to assert zero-slack session-owned completion timing metadata.
+  - Extended the linked normal 32-bit overshoot regression to assert `Some(3)` through the normal link step outcome in addition to the per-machine serial step outcomes.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The repo still has pre-existing uncommitted changes from the 2026-03-16 12:27:48 session in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/serial.rs`
+- `session_logs/2026-03-16-12-27-48.txt.txt` was also already untracked when this session began.
+- No ADR was needed; this was a deterministic-session seam refinement within the existing linked serial design.
+
+Next likely task:
+- With linked multiplayer and linked normal transfers both now publishing exact session-owned completion timing, reassess the next smallest boot-enabling GBA behavior outside serial timing cleanup, likely in a single-console hardware seam rather than more linked-session bookkeeping.

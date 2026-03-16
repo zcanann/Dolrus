@@ -300,7 +300,7 @@ impl GbaLinkedSession {
         let remaining_cycles_after_completion = completion_post_event_cycle_count
             .ok_or_else(|| DolrusError::new("gba linked session expected multiplayer completion timing before finishing a ready transfer"))?;
         for machine in &mut self.machines {
-            machine.finish_serial_transfer_with_completion_timing(
+            machine.finish_serial_transfer(
                 GbaSerialTransferCompletion::Multiplayer { received_data },
                 Some(remaining_cycles_after_completion),
             )?;

@@ -29,13 +29,6 @@ impl GbaMachine {
     pub fn finish_serial_transfer(
         &mut self,
         completion: GbaSerialTransferCompletion,
-    ) -> Result<bool, DolrusError> {
-        self.finish_serial_transfer_with_completion_timing(completion, None)
-    }
-
-    pub fn finish_serial_transfer_with_completion_timing(
-        &mut self,
-        completion: GbaSerialTransferCompletion,
         remaining_cycles_after_completion: Option<u32>,
     ) -> Result<bool, DolrusError> {
         let irq_delay_was_inactive = self.arm7tdmi_irq_entry_delay_remaining_cycles.is_none();
