@@ -1,0 +1,44 @@
+Session: 2026-03-15 22:24:31
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage cleanup task from the recent GBA machine work instead of continuing another narrow timing-only test pass.
+- Split the monolithic GBA machine integration test surface into descriptive subsystem files with shared support helpers.
+
+Why this task was chosen:
+- The recent session logs showed two patterns: the active seam was still GBA machine behavior, and the owner note explicitly called out a risk of spinning on narrowly scoped tests.
+- Repo inspection showed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/tests.rs` had grown into a 2k+ line catch-all file mixing input, display, serial, timer, DMA, and audio integration coverage.
+- That file shape was the clearest cleanup blocker in the recently touched area. Splitting it improves responsibility boundaries, makes future machine work easier to place, and does so without inventing new architecture or changing runtime behavior.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the cleanup entirely inside `emulation-gba-machine`, which stays within the GBA emulation layer and follows `docs/architecture/dependency-rules.md`.
+- No ADR was needed because this was a structural test-module cleanup inside an existing crate, not a cross-layer or architectural decision.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Replaced the old `tests` module entry with `machine_integration_tests`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`.
+  - Kept it declaration-only so the module root stays descriptive and free of implementations.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_test_support.rs`.
+  - Centralized the shared machine test helpers and constants that were previously buried at the bottom of the monolithic test file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_display_input_integration_tests.rs`.
+  - Moved keypad, display/MMIO, scanline/frame, and display register integration coverage into a display/input-focused file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Moved audio-control MMIO, serial/JoyBus/multiplayer, timer register routing, DMA register routing, and machine-owned MMIO dispatch coverage into an IO-surface-focused file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_audio_integration_tests.rs`.
+  - Moved HBlank/VBlank DMA activation, timer/audio stepping, special DMA refill behavior, DMA servicing order, and detached-IO error coverage into a runtime-focused file.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/tests.rs`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed test structure only. No runtime GBA machine behavior changed.
+- The new `machine_integration_tests.rs` root contains declarations only, which keeps the test entrypoint aligned with the file/module placement rule in `docs/architecture/dependency-rules.md`.
+- The most obvious remaining large test-support hotspot in the same seam is `gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`, but I stopped after one coherent cleanup unit.
+
+Next likely task:
+- Prefer resuming implementation work instead of another micro-regression pass: use the recently added cartridge save-type detection to initialize the correct GBA save-device/storage path, unless another monolithic machine test/support file becomes the clearer placement blocker first.

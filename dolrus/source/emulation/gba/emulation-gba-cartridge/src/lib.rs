@@ -1,5 +1,6 @@
 mod gba_cartridge;
 mod gba_cartridge_header;
+mod gba_cartridge_save_device;
 mod gba_cartridge_save_type;
 
 #[cfg(test)]
@@ -7,4 +8,5 @@ mod gba_cartridge_tests;
 
 pub use gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge};
 pub use gba_cartridge_header::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GbaCartridgeHeader};
+pub use gba_cartridge_save_device::GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT;
 pub use gba_cartridge_save_type::GbaCartridgeSaveType;

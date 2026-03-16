@@ -1,6 +1,6 @@
 use emulation_common_bus::BusDevice;
 
-use crate::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType};
+use crate::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType};
 
 #[test]
 fn loads_header_fields_from_rom_bytes() {
@@ -102,6 +102,133 @@ fn rejects_runtime_writes_to_the_rom_window() {
 }
 
 #[test]
+fn routes_sram_backed_save_window_accesses_through_the_cartridge() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0020_0000);
+    rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_1234, 0x5A)
+        .unwrap();
+
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_1234)
+            .unwrap(),
+        0x5A
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_9234)
+            .unwrap(),
+        0x5A
+    );
+}
+
+#[test]
+fn leaves_eeprom_backed_save_window_reads_open_bus_like() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0020_0000);
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_0000, 0x5A)
+        .unwrap();
+
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_0000)
+            .unwrap(),
+        0xFF
+    );
+}
+
+#[test]
+fn supports_flash_program_id_mode_and_bank_switching_sequences() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0020_0000);
+    rom_bytes[0x0100..0x0107].copy_from_slice(b"FLASH_V");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    enter_flash_command_mode(&mut cartridge, 0x90);
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_0000)
+            .unwrap(),
+        0x32
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_0001)
+            .unwrap(),
+        0x1B
+    );
+    exit_flash_id_mode(&mut cartridge);
+
+    program_flash_byte(&mut cartridge, 0x0010, 0xA5);
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_0010)
+            .unwrap(),
+        0xA5
+    );
+
+    switch_flash_bank(&mut cartridge, 1);
+    program_flash_byte(&mut cartridge, 0x0010, 0x3C);
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_0010)
+            .unwrap(),
+        0x3C
+    );
+
+    switch_flash_bank(&mut cartridge, 0);
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_0010)
+            .unwrap(),
+        0xA5
+    );
+}
+
+#[test]
+fn supports_flash_sector_and_chip_erase_sequences() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0020_0000);
+    rom_bytes[0x0100..0x0109].copy_from_slice(b"FLASH1M_V");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    program_flash_byte(&mut cartridge, 0x0123, 0x11);
+    program_flash_byte(&mut cartridge, 0x2345, 0x22);
+
+    erase_flash_sector(&mut cartridge, 0x2000);
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_0123)
+            .unwrap(),
+        0x11
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_2345)
+            .unwrap(),
+        0xFF
+    );
+
+    erase_flash_chip(&mut cartridge);
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_0123)
+            .unwrap(),
+        0xFF
+    );
+}
+
+#[test]
 fn rejects_roms_that_do_not_reach_the_header() {
     let mut cartridge = GbaCartridge::new();
 
@@ -131,4 +258,65 @@ fn build_test_rom(rom_byte_count: usize) -> Vec<u8> {
 
 fn expected_open_bus_byte(local_address: u32) -> u8 {
     (((local_address >> 1) >> ((local_address & 0x1) * 8)) & 0xFF) as u8
+}
+
+fn enter_flash_command_mode(
+    cartridge: &mut GbaCartridge,
+    command: u8,
+) {
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x5555, 0xAA)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x2AAA, 0x55)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x5555, command)
+        .unwrap();
+}
+
+fn exit_flash_id_mode(cartridge: &mut GbaCartridge) {
+    enter_flash_command_mode(cartridge, 0xF0);
+}
+
+fn program_flash_byte(
+    cartridge: &mut GbaCartridge,
+    address_in_bank: u32,
+    value: u8,
+) {
+    enter_flash_command_mode(cartridge, 0xA0);
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + address_in_bank, value)
+        .unwrap();
+}
+
+fn switch_flash_bank(
+    cartridge: &mut GbaCartridge,
+    bank_index: u8,
+) {
+    enter_flash_command_mode(cartridge, 0xB0);
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32, bank_index)
+        .unwrap();
+}
+
+fn erase_flash_sector(
+    cartridge: &mut GbaCartridge,
+    sector_start_address: u32,
+) {
+    enter_flash_command_mode(cartridge, 0x80);
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x5555, 0xAA)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x2AAA, 0x55)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + sector_start_address, 0x30)
+        .unwrap();
+}
+
+fn erase_flash_chip(cartridge: &mut GbaCartridge) {
+    enter_flash_command_mode(cartridge, 0x80);
+    enter_flash_command_mode(cartridge, 0x10);
 }

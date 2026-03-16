@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::{AddressRange, AddressTranslation, BusDevice, BusDeviceHandle, MappedBus};
-use emulation_gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge};
+use emulation_gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge};
 use emulation_gba_firmware::GbaFirmware;
 use emulation_gba_io::{
     GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET,
@@ -49,6 +49,8 @@ const GBA_GAME_PAK_ROM1_START_ADDRESS: u32 = 0x0A00_0000;
 const GBA_GAME_PAK_ROM1_END_ADDRESS: u32 = 0x0BFF_FFFF;
 const GBA_GAME_PAK_ROM2_START_ADDRESS: u32 = 0x0C00_0000;
 const GBA_GAME_PAK_ROM2_END_ADDRESS: u32 = 0x0DFF_FFFF;
+const GBA_GAME_PAK_SAVE_START_ADDRESS: u32 = 0x0E00_0000;
+const GBA_GAME_PAK_SAVE_END_ADDRESS: u32 = 0x0E00_FFFF;
 
 #[derive(Debug)]
 pub struct GbaMemoryMap {
@@ -124,6 +126,11 @@ impl GbaMemoryMap {
             cartridge_handle,
             AddressRange::new(GBA_GAME_PAK_ROM2_START_ADDRESS, GBA_GAME_PAK_ROM2_END_ADDRESS)?,
             cartridge_translation,
+        )?;
+        mapped_bus.register_mapping_with_translation(
+            cartridge_handle,
+            AddressRange::new(GBA_GAME_PAK_SAVE_START_ADDRESS, GBA_GAME_PAK_SAVE_END_ADDRESS)?,
+            AddressTranslation::new(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT as u64)?,
         )?;
 
         Ok(Self {
@@ -335,6 +342,26 @@ impl GbaMemoryMap {
         Ok(self.load_aligned_bytes(address, 1)?[0])
     }
 
+    fn load_game_pak_save_value(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
+        let loaded_byte = u32::from(self.load_byte(address)?);
+
+        Ok(match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => loaded_byte,
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                let duplicated_value = loaded_byte | (loaded_byte << 8);
+                access_width.apply_load_rotation(address, duplicated_value)
+            }
+            Arm7tdmiMemoryAccessWidth::Word => {
+                let duplicated_value = loaded_byte | (loaded_byte << 8) | (loaded_byte << 16) | (loaded_byte << 24);
+                access_width.apply_load_rotation(address, duplicated_value)
+            }
+        })
+    }
+
     fn load_halfword_aligned(
         &mut self,
         aligned_address: u32,
@@ -383,6 +410,21 @@ impl GbaMemoryMap {
             .write_u8(offset_address(aligned_address, 2)?, byte_2)?;
         self.mapped_bus
             .write_u8(offset_address(aligned_address, 3)?, byte_3)
+    }
+
+    fn store_game_pak_save_value(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        let stored_byte = match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => value as u8,
+            Arm7tdmiMemoryAccessWidth::Halfword => ((value >> (8 * (address & 0x1))) & 0xFF) as u8,
+            Arm7tdmiMemoryAccessWidth::Word => ((value >> (8 * (address & 0x3))) & 0xFF) as u8,
+        };
+
+        self.write_u8(address, stored_byte)
     }
 
     fn firmware_mut(&mut self) -> Result<&mut GbaFirmware, DolrusError> {
@@ -497,6 +539,10 @@ impl Arm7tdmiMemory for GbaMemoryMap {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
+        if is_game_pak_save_address(address) {
+            return self.load_game_pak_save_value(address, access_width);
+        }
+
         match access_width {
             Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.load_byte(address)?)),
             Arm7tdmiMemoryAccessWidth::Halfword => {
@@ -518,6 +564,10 @@ impl Arm7tdmiMemory for GbaMemoryMap {
         access_width: Arm7tdmiMemoryAccessWidth,
         value: u32,
     ) -> Result<(), DolrusError> {
+        if is_game_pak_save_address(address) {
+            return self.store_game_pak_save_value(address, access_width, value);
+        }
+
         match access_width {
             Arm7tdmiMemoryAccessWidth::Byte => {
                 let touches_joybus_transmit_registers = touches_joybus_transmit_register_window(address, 1);
@@ -579,6 +629,10 @@ fn is_vram_address(address: u32) -> bool {
 
 fn is_oam_address(address: u32) -> bool {
     (GBA_OAM_START_ADDRESS..=GBA_OAM_END_ADDRESS).contains(&address)
+}
+
+fn is_game_pak_save_address(address: u32) -> bool {
+    (GBA_GAME_PAK_SAVE_START_ADDRESS..=GBA_GAME_PAK_SAVE_END_ADDRESS).contains(&address)
 }
 
 fn touches_joybus_transmit_register_window(
@@ -1072,6 +1126,50 @@ mod tests {
     }
 
     #[test]
+    fn routes_the_game_pak_save_window_through_sram_backed_cartridges() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom_with_save_signature(0x0002_0000, b"SRAM_V");
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        memory_map.write_u8(0x0E00_1234, 0x5A).unwrap();
+
+        assert_eq!(memory_map.read_u8(0x0E00_1234).unwrap(), 0x5A);
+        assert_eq!(memory_map.read_u8(0x0E00_9234).unwrap(), 0x5A);
+    }
+
+    #[test]
+    fn game_pak_save_accesses_follow_byte_wide_load_and_store_rules() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom_with_save_signature(0x0002_0000, b"SRAM_V");
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        memory_map.write_u8(0x0E00_0100, 0xA5).unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0E00_0100, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0xA5A5
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0E00_0100, Arm7tdmiMemoryAccessWidth::Word)
+                .unwrap(),
+            0xA5A5_A5A5
+        );
+
+        memory_map
+            .store(0x0E00_0101, Arm7tdmiMemoryAccessWidth::Halfword, 0x1234)
+            .unwrap();
+        memory_map
+            .store(0x0E00_0102, Arm7tdmiMemoryAccessWidth::Word, 0x1122_3344)
+            .unwrap();
+
+        assert_eq!(memory_map.read_u8(0x0E00_0101).unwrap(), 0x12);
+        assert_eq!(memory_map.read_u8(0x0E00_0102).unwrap(), 0x22);
+    }
+
+    #[test]
     fn detaches_the_io_register_bank_while_exposing_the_remaining_memory_map_for_dma() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
 
@@ -1150,6 +1248,25 @@ mod tests {
     }
 
     #[test]
+    fn detached_dma_memory_view_preserves_game_pak_save_byte_wide_access_rules() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom_with_save_signature(0x0002_0000, b"SRAM_V");
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+        memory_map
+            .with_io_register_bank_and_non_io_memory_mut(|_register_bank, memory| {
+                memory.store(0x0E00_0203, Arm7tdmiMemoryAccessWidth::Word, 0x1122_3344)?;
+                assert_eq!(memory.load(0x0E00_0203, Arm7tdmiMemoryAccessWidth::Word)?, 0x1111_1111);
+
+                Ok(())
+            })
+            .unwrap();
+
+        assert_eq!(memory_map.read_u8(0x0E00_0203).unwrap(), 0x11);
+    }
+
+    #[test]
     fn rejects_detached_io_accesses_from_the_dma_memory_view() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
 
@@ -1178,6 +1295,16 @@ mod tests {
         rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
         rom_bytes[0x00BC] = 3;
         rom_bytes[0x00BD] = GbaCartridgeHeader::compute_checksum_from_rom_bytes(&rom_bytes).unwrap();
+
+        rom_bytes
+    }
+
+    fn build_test_cartridge_rom_with_save_signature(
+        rom_byte_count: usize,
+        save_signature: &[u8],
+    ) -> Vec<u8> {
+        let mut rom_bytes = build_test_cartridge_rom(rom_byte_count);
+        rom_bytes[0x0100..0x0100 + save_signature.len()].copy_from_slice(save_signature);
 
         rom_bytes
     }

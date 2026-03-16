@@ -1,0 +1,63 @@
+Session: 2026-03-15 22:37:40
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the active GBA milestone seam, the architecture docs, and the recent warning to prefer implementation over more narrow test-only churn.
+- Wire the newly detected GBA cartridge save type into an actual cartridge save-device path and route the Game Pak save window through the memory layer.
+
+Why this task was chosen:
+- The most recent execution log added ROM-signature save-type detection but explicitly stopped before using that metadata to select runtime save storage.
+- The most recent cleanup log split `emulation-gba-machine` integration tests and called out cartridge save-device/storage initialization as the preferred next implementation seam.
+- Repo inspection confirmed that `emulation-gba-cartridge` still modeled ROM only, `emulation-gba-memory` only mapped the three ROM windows, and no code consumed `detected_save_type` beyond loader metadata.
+- Implementing cartridge-owned SRAM/Flash save behavior was the smallest architecture-aligned porting step that unblocked later cartridge persistence work better than another cleanup or timing-only pass.
+
+Repo-state decision:
+- The worktree was already dirty when this session started because the prior machine-test cleanup session had not yet been committed. Those changes were:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+  - deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/tests.rs`
+  - added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`
+  - added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_display_input_integration_tests.rs`
+  - added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`
+  - added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_audio_integration_tests.rs`
+  - added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_test_support.rs`
+  - added `session_logs/2026-03-15-22-24-31.txt.txt`
+- I kept those inherited changes because they are non-conflicting, remain inside the GBA emulation layer, and the runbook requires committing the full workspace state rather than discarding earlier session work.
+- This session's implementation stayed inside `emulation-gba-cartridge` and `emulation-gba-memory`, which follows `docs/architecture/dependency-rules.md` because GBA-specific deterministic hardware behavior remains within the GBA emulation layer.
+- No ADR was needed because this change used existing crate boundaries and did not introduce a new cross-layer dependency or architectural exception.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_save_device.rs`.
+  - Introduced cartridge-owned save-device selection from detected save type.
+  - Added SRAM backing storage with 32 KiB mirroring across the 64 KiB Game Pak save window.
+  - Added Flash save behavior with command sequencing for ID mode, byte program, bank switching, sector erase, and chip erase.
+  - Kept an EEPROM placeholder device initialized in the cartridge layer so later DMA/serial EEPROM work has a save seam to grow into without inventing a new owner.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`.
+  - Stored the selected save device alongside ROM/header state.
+  - Routed cartridge local bus reads and writes between the ROM window and the save window.
+  - Preserved ROM read-only behavior while allowing save-window writes to reach SRAM/Flash backing state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`.
+  - Exported `GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT` for the memory crate.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+  - Added SRAM save-window tests.
+  - Added EEPROM save-window no-op/open-bus-like tests.
+  - Added Flash ID/program/bank-switch tests.
+  - Added Flash sector erase and chip erase tests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Mapped the `0x0E00_0000..=0x0E00_FFFF` Game Pak save window to the cartridge device.
+  - Added save-window load/store handling so 16-bit and 32-bit accesses follow GBA byte-wide SRAM/Flash semantics instead of generic RAM behavior.
+  - Added memory-map tests for SRAM save-window routing, byte-wide load/store semantics, and detached DMA-view behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_dma_memory_view.rs`.
+  - Mirrored the same byte-wide Game Pak save access rules in the detached DMA memory view so DMA-side access semantics remain consistent with the normal memory map.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- EEPROM is still only a cartridge-owned placeholder in this session. The save window now intentionally reads as `0xFF` and ignores writes for EEPROM cartridges because EEPROM traffic belongs on the ROM/DMA serial path rather than the flat SRAM/Flash window.
+- Loader metadata still reports the signature-detected save type, not any runtime Flash512-to-Flash1M upgrade caused by a bank-switch command sequence.
+- This session did not add persistent file-backed save loading/writing, RTC-backed cartridge overrides, or title-specific cartridge override tables.
+
+Next likely task:
+- Route EEPROM save accesses through the ROM2 high window and DMA path using the cartridge-owned EEPROM placeholder added here, so EEPROM-backed games stop falling through the save window no-op behavior.

@@ -7,6 +7,8 @@ use crate::gba_vram_access_policy;
 
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
+const GBA_GAME_PAK_SAVE_START_ADDRESS: u32 = 0x0E00_0000;
+const GBA_GAME_PAK_SAVE_END_ADDRESS: u32 = 0x0E00_FFFF;
 const GBA_VRAM_START_ADDRESS: u32 = 0x0600_0000;
 const GBA_VRAM_END_ADDRESS: u32 = 0x06FF_FFFF;
 
@@ -71,6 +73,26 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         Ok(u32::from_le_bytes([byte_0, byte_1, byte_2, byte_3]))
     }
 
+    fn load_game_pak_save_value(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
+        let loaded_byte = u32::from(self.read_u8(address)?);
+
+        Ok(match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => loaded_byte,
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                let duplicated_value = loaded_byte | (loaded_byte << 8);
+                access_width.apply_load_rotation(address, duplicated_value)
+            }
+            Arm7tdmiMemoryAccessWidth::Word => {
+                let duplicated_value = loaded_byte | (loaded_byte << 8) | (loaded_byte << 16) | (loaded_byte << 24);
+                access_width.apply_load_rotation(address, duplicated_value)
+            }
+        })
+    }
+
     fn store_halfword_aligned(
         &mut self,
         aligned_address: u32,
@@ -100,6 +122,21 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         self.write_u8(offset_address(aligned_address, 2)?, byte_2)?;
         self.write_u8(offset_address(aligned_address, 3)?, byte_3)
     }
+
+    fn store_game_pak_save_value(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        let stored_byte = match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => value as u8,
+            Arm7tdmiMemoryAccessWidth::Halfword => ((value >> (8 * (address & 0x1))) & 0xFF) as u8,
+            Arm7tdmiMemoryAccessWidth::Word => ((value >> (8 * (address & 0x3))) & 0xFF) as u8,
+        };
+
+        self.write_u8(address, stored_byte)
+    }
 }
 
 impl Arm7tdmiMemory for GbaDmaMemoryView<'_> {
@@ -108,6 +145,10 @@ impl Arm7tdmiMemory for GbaDmaMemoryView<'_> {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
+        if is_game_pak_save_address(address) {
+            return self.load_game_pak_save_value(address, access_width);
+        }
+
         match access_width {
             Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.read_u8(address)?)),
             Arm7tdmiMemoryAccessWidth::Halfword => {
@@ -129,6 +170,10 @@ impl Arm7tdmiMemory for GbaDmaMemoryView<'_> {
         access_width: Arm7tdmiMemoryAccessWidth,
         value: u32,
     ) -> Result<(), DolrusError> {
+        if is_game_pak_save_address(address) {
+            return self.store_game_pak_save_value(address, access_width, value);
+        }
+
         match access_width {
             Arm7tdmiMemoryAccessWidth::Byte => self.write_u8(address, value as u8),
             Arm7tdmiMemoryAccessWidth::Halfword => {
@@ -151,6 +196,10 @@ fn detached_io_access_error(address: u32) -> DolrusError {
 
 fn is_io_address(address: u32) -> bool {
     (GBA_IO_START_ADDRESS..=GBA_IO_END_ADDRESS).contains(&address)
+}
+
+fn is_game_pak_save_address(address: u32) -> bool {
+    (GBA_GAME_PAK_SAVE_START_ADDRESS..=GBA_GAME_PAK_SAVE_END_ADDRESS).contains(&address)
 }
 
 fn is_vram_address(address: u32) -> bool {

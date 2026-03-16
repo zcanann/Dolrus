@@ -1,12 +1,14 @@
 use common_errors::DolrusError;
 use emulation_common_bus::BusDevice;
 
+use crate::gba_cartridge_save_device::GbaCartridgeSaveDevice;
 use crate::{GbaCartridgeHeader, GbaCartridgeSaveType};
 
 pub const GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT: usize = 0x0200_0000;
 
 const GBA_CLASSIC_NES_ROM_BYTE_COUNT: usize = 0x0010_0000;
 const GBA_CLASSIC_NES_VISIBLE_ROM_BYTE_COUNT: usize = 0x0040_0000;
+const GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS: u32 = GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaCartridge {
@@ -14,6 +16,7 @@ pub struct GbaCartridge {
     header: Option<GbaCartridgeHeader>,
     rom_bytes: Vec<u8>,
     pristine_rom_byte_count: usize,
+    save_device: GbaCartridgeSaveDevice,
     visible_rom_byte_count: usize,
 }
 
@@ -30,6 +33,7 @@ impl GbaCartridge {
             header: None,
             rom_bytes: Vec::new(),
             pristine_rom_byte_count: 0,
+            save_device: GbaCartridgeSaveDevice::None,
             visible_rom_byte_count: 0,
         }
     }
@@ -76,6 +80,7 @@ impl GbaCartridge {
         self.header = Some(parsed_header);
         self.rom_bytes = normalized_rom_bytes;
         self.pristine_rom_byte_count = rom_bytes.len();
+        self.save_device = GbaCartridgeSaveDevice::from_detected_save_type(detected_save_type);
         self.visible_rom_byte_count = visible_rom_byte_count;
         Ok(())
     }
@@ -101,6 +106,21 @@ impl GbaCartridge {
 
         Ok(open_bus_byte(local_address))
     }
+
+    fn read_save_u8(
+        &self,
+        local_address: u32,
+    ) -> u8 {
+        self.save_device.read_u8(local_address)
+    }
+
+    fn write_save_u8(
+        &mut self,
+        local_address: u32,
+        value: u8,
+    ) {
+        self.save_device.write_u8(local_address, value);
+    }
 }
 
 impl BusDevice for GbaCartridge {
@@ -108,7 +128,15 @@ impl BusDevice for GbaCartridge {
         &self,
         address: u32,
     ) -> Result<u8, DolrusError> {
-        self.read_rom_u8(address)
+        if address < GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS {
+            return self.read_rom_u8(address);
+        }
+
+        let Some(save_local_address) = address.checked_sub(GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS) else {
+            return Err(DolrusError::new(format!("gba cartridge local address 0x{address:08X} is out of range")));
+        };
+
+        Ok(self.read_save_u8(save_local_address))
     }
 
     fn write_u8(
@@ -116,7 +144,16 @@ impl BusDevice for GbaCartridge {
         address: u32,
         _value: u8,
     ) -> Result<(), DolrusError> {
-        Err(DolrusError::new(format!("gba cartridge ROM is read-only at local address 0x{address:08X}")))
+        if address < GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS {
+            return Err(DolrusError::new(format!("gba cartridge ROM is read-only at local address 0x{address:08X}")));
+        }
+
+        let Some(save_local_address) = address.checked_sub(GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS) else {
+            return Err(DolrusError::new(format!("gba cartridge local address 0x{address:08X} is out of range")));
+        };
+
+        self.write_save_u8(save_local_address, _value);
+        Ok(())
     }
 }
 

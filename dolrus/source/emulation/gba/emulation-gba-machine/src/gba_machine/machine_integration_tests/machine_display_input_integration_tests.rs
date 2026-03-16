@@ -1,0 +1,620 @@
+use common_types::FrameIndex;
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_gba_input::{GBA_KEY_MASK, GbaKey};
+use emulation_gba_interrupts::GbaInterruptKind;
+use emulation_gba_io::{
+    GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_BG2PB_OFFSET, GBA_IO_REGISTER_BG2VOFS_OFFSET, GBA_IO_REGISTER_BG3X_HI_OFFSET,
+    GBA_IO_REGISTER_BG3X_LO_OFFSET, GBA_IO_REGISTER_BLDALPHA_OFFSET, GBA_IO_REGISTER_BLDCNT_OFFSET, GBA_IO_REGISTER_BLDY_OFFSET,
+    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_WIN1H_OFFSET,
+    GBA_IO_REGISTER_WINOUT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaBackgroundId,
+    GbaBackgroundOffsetAxis, GbaBlendEffect, GbaColorEffectTarget, GbaWindowAxis, GbaWindowControlRegion, GbaWindowId,
+};
+use emulation_gba_ppu::{GbaPpuColor, GbaPpuScanlineOutput};
+
+use super::super::GbaMachine;
+use super::machine_test_support::{
+    GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, GBA_PPU_SCANLINE_CYCLE_COUNT, configure_mode_3_identity_background, read_io_halfword,
+};
+
+#[test]
+fn machine_key_presses_update_the_active_low_keyinput_register() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    assert!(!machine.press_key(GbaKey::A).unwrap());
+    assert!(!machine.press_key(GbaKey::Start).unwrap());
+
+    assert_eq!(
+        machine.input_controller.key_input_register_value(),
+        GBA_KEY_MASK ^ (GbaKey::A.bit_mask() | GbaKey::Start.bit_mask())
+    );
+    assert_eq!(machine.input_controller.pressed_keys_mask(), GbaKey::A.bit_mask() | GbaKey::Start.bit_mask());
+    assert!(machine.input_controller.is_key_pressed(GbaKey::A));
+    assert!(!machine.input_controller.is_key_pressed(GbaKey::B));
+
+    assert!(!machine.release_key(GbaKey::A).unwrap());
+    assert_eq!(machine.input_controller.key_input_register_value(), GBA_KEY_MASK ^ GbaKey::Start.bit_mask());
+}
+
+#[test]
+fn machine_key_control_writes_reevaluate_existing_pressed_keys_for_keypad_irqs() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    assert!(!machine.press_key(GbaKey::A).unwrap());
+    assert_eq!(
+        machine
+            .write_key_control(0x4000 | GbaKey::A.bit_mask())
+            .unwrap(),
+        0x4001
+    );
+
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Keypad.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn machine_press_key_requests_keypad_irqs_when_selected_keys_match() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    assert_eq!(
+        machine
+            .write_key_control(0x4000 | GbaKey::A.bit_mask() | GbaKey::B.bit_mask())
+            .unwrap(),
+        0x4003
+    );
+    assert!(!machine.press_key(GbaKey::L).unwrap());
+    assert!(machine.press_key(GbaKey::B).unwrap());
+
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Keypad.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_routes_key_control_byte_writes_through_input_mmio_dispatch() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    assert!(!machine.press_key(GbaKey::A).unwrap());
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_KEYCNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                u32::from(GbaKey::A.bit_mask()),
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_KEYCNT_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x7C,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_KEYCNT_OFFSET), 0x4001);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Keypad.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_routes_dispstat_byte_writes_through_ppu_mmio_dispatch() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.set_vertical_count_value(3);
+            register_bank.set_display_status_value(0x0002);
+            Ok(())
+        })
+        .unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DISPSTAT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x30,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DISPSTAT_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x03,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_DISPSTAT_OFFSET), 0x0336);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::VCounter.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_exposes_typed_dispcnt_bits_after_split_byte_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xDD,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xD5,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_DISPCNT_OFFSET), 0xD5DD);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            let display_control = register_bank.display_control_register();
+
+            assert_eq!(display_control.display_mode(), 5);
+            assert!(display_control.frame_select());
+            assert!(display_control.forced_blank());
+            assert!(display_control.background_2_enabled());
+            assert!(display_control.object_window_enabled());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn machine_exposes_unified_ppu_scanline_output_for_the_active_display_mode() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.memory_map.write_palette_entry(0, 0x4A52).unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .ppu_controller
+                .write_display_control(register_bank, 0x0005)?;
+            Ok(())
+        })
+        .unwrap();
+
+    let scanline_output = machine.resolve_scanline_output().unwrap();
+
+    assert!(matches!(scanline_output, GbaPpuScanlineOutput::Mode5(_)));
+    assert_eq!(scanline_output.display_mode(), 5);
+    assert_eq!(scanline_output.scanline(), 0);
+    assert_eq!(scanline_output.color(0), Some(GbaPpuColor::new(0x4A52)));
+}
+
+#[test]
+fn machine_visible_frame_captures_each_completed_scanline_within_one_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.memory_map.write_video_ram_halfword(0, 0x001F).unwrap();
+    machine
+        .memory_map
+        .write_video_ram_halfword(240u32 * 2, 0x03E0)
+        .unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .ppu_controller
+                .write_display_control(register_bank, 0x0403)?;
+            machine.ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pa,
+                0x0100,
+            )?;
+            machine.ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pd,
+                0x0100,
+            )?;
+            machine
+                .ppu_controller
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundReferenceAxis::X,
+                    emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                    0,
+                )?;
+            machine
+                .ppu_controller
+                .write_affine_background_reference_halfword(
+                    register_bank,
+                    GbaAffineBackgroundId::Background2,
+                    GbaAffineBackgroundReferenceAxis::Y,
+                    emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                    0,
+                )?;
+            Ok(())
+        })
+        .unwrap();
+
+    let step_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 2).unwrap();
+    let visible_frame = machine.visible_frame();
+
+    assert_eq!(step_outcome.ppu_step_outcome().hblank_start_count(), 2);
+    assert_eq!(visible_frame.captured_scanline_count(), 2);
+    assert!(visible_frame.scanline_captured(0));
+    assert!(visible_frame.scanline_captured(1));
+    assert!(!visible_frame.scanline_captured(2));
+    assert_eq!(visible_frame.color(0, 0), Some(GbaPpuColor::new(0x001F)));
+    assert_eq!(visible_frame.color(1, 0), Some(GbaPpuColor::new(0x03E0)));
+    assert_eq!(visible_frame.color(2, 0), None);
+}
+
+#[test]
+fn machine_visible_frame_is_cleared_when_the_ppu_starts_a_new_frame() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.memory_map.write_palette_entry(0, 0x4210).unwrap();
+
+    let first_hblank_outcome = machine.step(GBA_PPU_HDRAW_CYCLE_COUNT).unwrap();
+
+    assert_eq!(first_hblank_outcome.ppu_step_outcome().hblank_start_count(), 1);
+    assert_eq!(machine.visible_frame().captured_scanline_count(), 1);
+    assert_eq!(machine.visible_frame().color(0, 0), Some(GbaPpuColor::new(0x4210)));
+
+    let frame_restart_outcome = machine
+        .step((GBA_PPU_SCANLINE_CYCLE_COUNT * 228) - GBA_PPU_HDRAW_CYCLE_COUNT)
+        .unwrap();
+
+    assert_eq!(frame_restart_outcome.ppu_step_outcome().frame_start_count(), 1);
+    assert_eq!(machine.visible_frame().captured_scanline_count(), 0);
+    assert!(!machine.visible_frame().scanline_captured(0));
+    assert_eq!(machine.visible_frame().color(0, 0), None);
+}
+
+#[test]
+fn machine_completed_frame_is_latched_at_vblank_entry() {
+    let mut machine = GbaMachine::new().unwrap();
+    configure_mode_3_identity_background(&mut machine);
+    machine.memory_map.write_video_ram_halfword(0, 0x001F).unwrap();
+    machine
+        .memory_map
+        .write_video_ram_halfword(159u32 * 240 * 2, 0x03E0)
+        .unwrap();
+
+    let step_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 160).unwrap();
+
+    let completed_frame = machine.completed_frame().unwrap();
+    assert_eq!(step_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(step_outcome.completed_frame_handoff_count(), 1);
+    assert_eq!(step_outcome.latest_completed_frame_index(), Some(FrameIndex(0)));
+    assert_eq!(completed_frame.frame_index(), FrameIndex(0));
+    assert_eq!(completed_frame.visible_frame().captured_scanline_count(), 160);
+    assert_eq!(completed_frame.visible_frame().color(0, 0), Some(GbaPpuColor::new(0x001F)));
+    assert_eq!(completed_frame.visible_frame().color(159, 0), Some(GbaPpuColor::new(0x03E0)));
+}
+
+#[test]
+fn machine_completed_frame_persists_until_the_next_vblank_handoff() {
+    let mut machine = GbaMachine::new().unwrap();
+    configure_mode_3_identity_background(&mut machine);
+    machine.memory_map.write_video_ram_halfword(0, 0x001F).unwrap();
+
+    let first_frame_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 160).unwrap();
+
+    assert_eq!(first_frame_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(first_frame_outcome.completed_frame_handoff_count(), 1);
+    assert_eq!(first_frame_outcome.latest_completed_frame_index(), Some(FrameIndex(0)));
+    assert_eq!(machine.completed_frame().unwrap().visible_frame().color(0, 0), Some(GbaPpuColor::new(0x001F)));
+
+    machine.memory_map.write_video_ram_halfword(0, 0x03E0).unwrap();
+
+    let next_frame_start_outcome = machine
+        .step((GBA_PPU_SCANLINE_CYCLE_COUNT * 68) + GBA_PPU_HDRAW_CYCLE_COUNT)
+        .unwrap();
+
+    assert_eq!(next_frame_start_outcome.ppu_step_outcome().frame_start_count(), 1);
+    assert_eq!(next_frame_start_outcome.completed_frame_handoff_count(), 0);
+    assert_eq!(next_frame_start_outcome.latest_completed_frame_index(), None);
+    assert_eq!(machine.visible_frame().captured_scanline_count(), 1);
+    assert_eq!(machine.visible_frame().color(0, 0), Some(GbaPpuColor::new(0x03E0)));
+    assert_eq!(machine.completed_frame().unwrap().frame_index(), FrameIndex(0));
+    assert_eq!(machine.completed_frame().unwrap().visible_frame().color(0, 0), Some(GbaPpuColor::new(0x001F)));
+
+    let second_frame_outcome = machine
+        .step((GBA_PPU_SCANLINE_CYCLE_COUNT * 160) - GBA_PPU_HDRAW_CYCLE_COUNT)
+        .unwrap();
+
+    assert_eq!(second_frame_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(second_frame_outcome.completed_frame_handoff_count(), 1);
+    assert_eq!(second_frame_outcome.latest_completed_frame_index(), Some(FrameIndex(1)));
+    assert_eq!(machine.completed_frame().unwrap().frame_index(), FrameIndex(1));
+    assert_eq!(machine.completed_frame().unwrap().visible_frame().color(0, 0), Some(GbaPpuColor::new(0x03E0)));
+}
+
+#[test]
+fn machine_step_outcome_counts_multiple_completed_frame_handoffs_within_one_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    configure_mode_3_identity_background(&mut machine);
+    machine.memory_map.write_video_ram_halfword(0, 0x001F).unwrap();
+
+    let step_outcome = machine
+        .step(GBA_PPU_SCANLINE_CYCLE_COUNT * (160 + 68 + 160))
+        .unwrap();
+
+    assert_eq!(step_outcome.completed_frame_handoff_count(), 2);
+    assert_eq!(step_outcome.latest_completed_frame_index(), Some(FrameIndex(1)));
+    assert_eq!(machine.completed_frame().unwrap().frame_index(), FrameIndex(1));
+}
+
+#[test]
+fn cpu_memory_view_exposes_typed_bg0cnt_fields_after_split_byte_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG0CNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xFF,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG0CNT_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xFF,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BG0CNT_OFFSET), 0xDFFF);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            let background_control = register_bank.background_control_register(GbaBackgroundId::Background0);
+
+            assert_eq!(background_control.priority(), 3);
+            assert_eq!(background_control.character_base_byte_offset(), 0xC000);
+            assert_eq!(background_control.screen_base_byte_offset(), 0xF800);
+            assert!(!background_control.wraparound_enabled());
+            assert_eq!(background_control.screen_size(), 3);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_exposes_typed_bg2vofs_fields_after_split_byte_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG2VOFS_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xCD,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG2VOFS_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xAB,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BG2VOFS_OFFSET), 0x01CD);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            let background_offset = register_bank.background_offset_register(GbaBackgroundId::Background2, GbaBackgroundOffsetAxis::Vertical);
+
+            assert_eq!(background_offset.raw_value(), 0x01CD);
+            assert_eq!(background_offset.pixel_offset(), 0x01CD);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_exposes_typed_bg2pb_fields_after_split_byte_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG2PB_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x80,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG2PB_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xFF,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BG2PB_OFFSET), 0xFF80);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            let affine_parameter =
+                register_bank.affine_background_parameter_register(GbaAffineBackgroundId::Background2, GbaAffineBackgroundParameterComponent::Pb);
+
+            assert_eq!(affine_parameter.raw_value(), 0xFF80);
+            assert_eq!(affine_parameter.signed_value(), -128);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_exposes_typed_bg3x_fields_after_split_byte_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG3X_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x67,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG3X_LO_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x45,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG3X_HI_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xBC,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG3X_HI_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x8A,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BG3X_LO_OFFSET), 0x4567);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BG3X_HI_OFFSET), 0x8ABC);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            let reference_point = register_bank.affine_background_reference_register(GbaAffineBackgroundId::Background3, GbaAffineBackgroundReferenceAxis::X);
+
+            assert_eq!(reference_point.raw_register_value(), 0x8ABC_4567);
+            assert_eq!(reference_point.high_halfword(), 0x8ABC);
+            assert_eq!(reference_point.low_halfword(), 0x4567);
+            assert_eq!(reference_point.sign_extended_value(), 0xFABC_4567u32 as i32);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_exposes_typed_window_fields_after_split_byte_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WIN1H_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x34,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WIN1H_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xAB,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WINOUT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x55,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WINOUT_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xAA,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_WIN1H_OFFSET), 0xAB34);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_WINOUT_OFFSET), 0x2A15);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            let window_bounds = register_bank.window_bounds_register(GbaWindowId::Window1, GbaWindowAxis::Horizontal);
+            let outside_window_control = register_bank.window_control_register(GbaWindowControlRegion::OutsideWindow);
+            let object_window_control = register_bank.window_control_register(GbaWindowControlRegion::ObjectWindow);
+
+            assert_eq!(window_bounds.start_coordinate(), 0xAB);
+            assert_eq!(window_bounds.end_coordinate(), 0x34);
+            assert_eq!(outside_window_control.raw_value(), 0x15);
+            assert!(outside_window_control.background_enabled(GbaBackgroundId::Background0));
+            assert!(outside_window_control.background_enabled(GbaBackgroundId::Background2));
+            assert!(outside_window_control.objects_enabled());
+            assert_eq!(object_window_control.raw_value(), 0x2A);
+            assert!(object_window_control.background_enabled(GbaBackgroundId::Background1));
+            assert!(object_window_control.background_enabled(GbaBackgroundId::Background3));
+            assert!(object_window_control.color_effects_enabled());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn cpu_memory_view_exposes_typed_color_effect_fields_after_split_byte_writes() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BLDCNT_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xFF,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BLDCNT_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xFF,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BLDALPHA_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x1F,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BLDALPHA_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x1F,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BLDY_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0x1F,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BLDY_OFFSET + 1),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xAA,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BLDCNT_OFFSET), 0x3FFF);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BLDALPHA_OFFSET), 0x1F1F);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BLDY_OFFSET), 0x001F);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            let blend_control = register_bank.blend_control_register();
+            let blend_alpha = register_bank.blend_alpha_coefficients_register();
+            let brightness = register_bank.brightness_coefficient_register();
+
+            assert_eq!(blend_control.effect(), GbaBlendEffect::Darken);
+            assert!(blend_control.target_1_enabled(GbaColorEffectTarget::Object));
+            assert!(blend_control.target_2_enabled(GbaColorEffectTarget::Backdrop));
+            assert_eq!(blend_alpha.target_1_coefficient_raw(), 0x1F);
+            assert_eq!(blend_alpha.target_2_coefficient(), 0x10);
+            assert_eq!(brightness.raw_coefficient(), 0x1F);
+            assert_eq!(brightness.effective_coefficient(), 0x10);
+            Ok(())
+        })
+        .unwrap();
+}
