@@ -1,0 +1,32 @@
+Session: 2026-03-16 16:21:24
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the current linked GBA JoyBus owner seam.
+- Tighten owner-side JoyBus servicing so blocked-step retries service the exact blocked request batch instead of implicitly draining every currently pending request.
+
+Why this task was chosen:
+- The two most recent session logs preserved exact blocked JoyBus request snapshots through step reports, run reports, and formatted output.
+- The remaining gap was behavioral: both the headless driver and runner still answered a blocked step by servicing all pending JoyBus work, which was broader than the blocked-step snapshot they had just recorded.
+- Capping auto-service to the blocked batch keeps owner-side coordination deterministic, stays inside the active Phase 6 linked-session seam, and gives future host-control work a narrower primitive without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `service_pending_game_boy_player_joybus_command_batch`, which services at most a requested number of pending JoyBus host commands while still refreshing request snapshots between commands.
+  - Kept `service_pending_game_boy_player_joybus_commands` as the full-drain convenience wrapper by delegating to the new batch method with `usize::MAX`.
+  - Changed both built-in run loops to service only the blocked step's pending request count after recording the blocked snapshot.
+  - Added a regression test proving partial JoyBus servicing leaves the remaining request pending and blocked until a later owner action.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Changed owner-configuration run loops to service only the recorded blocked JoyBus batch size on retry, matching the driver behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this was an owner-control refinement inside existing `app-headless` behavior.
+- Run outcomes still store serviced JoyBus commands as a flat list, so multi-wait runs do not yet explicitly group responses by blocked-step batch.
+
+Next likely task:
+- Surface serviced JoyBus commands in blocked-step batches, or at minimum attach the blocked session-step index to serviced command reports so repeated waits remain correlated without reconstructing chronology from flat lists.

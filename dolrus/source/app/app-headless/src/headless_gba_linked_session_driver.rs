@@ -352,9 +352,19 @@ impl HeadlessGbaLinkedSessionDriver {
     }
 
     pub fn service_pending_game_boy_player_joybus_commands(&mut self) -> Result<Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>, DolrusError> {
+        self.service_pending_game_boy_player_joybus_command_batch(usize::MAX)
+    }
+
+    pub fn service_pending_game_boy_player_joybus_command_batch(
+        &mut self,
+        target_request_count: usize,
+    ) -> Result<Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>, DolrusError> {
         let mut serviced_commands = Vec::new();
 
-        while let Some(serviced_command) = self.service_next_pending_game_boy_player_joybus_command()? {
+        while serviced_commands.len() < target_request_count {
+            let Some(serviced_command) = self.service_next_pending_game_boy_player_joybus_command()? else {
+                break;
+            };
             serviced_commands.push(serviced_command);
         }
 
@@ -382,8 +392,9 @@ impl HeadlessGbaLinkedSessionDriver {
         while run_report.completed_frame_publication_count() < target_completed_frame_publication_count {
             let step_report = self.step(elapsed_cycles_per_step)?;
             if step_report.blocked_on_joybus_host_work() {
+                let blocked_request_count = step_report.pending_joybus_host_command_request_count();
                 run_report.record_blocked_on_joybus_host_work(run_report.session_step_count(), step_report.pending_joybus_host_command_requests().to_vec());
-                run_report.extend_serviced_joybus_commands(self.service_pending_game_boy_player_joybus_commands()?);
+                run_report.extend_serviced_joybus_commands(self.service_pending_game_boy_player_joybus_command_batch(blocked_request_count)?);
                 continue;
             }
 
@@ -405,8 +416,9 @@ impl HeadlessGbaLinkedSessionDriver {
         while run_report.session_step_count() < target_session_step_count {
             let step_report = self.step(elapsed_cycles_per_step)?;
             if step_report.blocked_on_joybus_host_work() {
+                let blocked_request_count = step_report.pending_joybus_host_command_request_count();
                 run_report.record_blocked_on_joybus_host_work(run_report.session_step_count(), step_report.pending_joybus_host_command_requests().to_vec());
-                run_report.extend_serviced_joybus_commands(self.service_pending_game_boy_player_joybus_commands()?);
+                run_report.extend_serviced_joybus_commands(self.service_pending_game_boy_player_joybus_command_batch(blocked_request_count)?);
                 continue;
             }
 
@@ -896,6 +908,106 @@ mod tests {
         );
         assert!(!follow_up_step_report.blocked_on_joybus_host_work());
         assert_eq!(follow_up_step_report.machine_step_outcome_count(), 2);
+        assert!(
+            driver
+                .linked_session()
+                .pending_joybus_host_command_requests()
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn service_pending_game_boy_player_joybus_command_batch_limits_work_to_the_requested_pending_batch() {
+        let session_id = SessionId(107);
+        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_mode_control(0xC000)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_joybus_control(0x0040)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_joybus_transmit_data(0x1122_3344)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(1)
+            .unwrap()
+            .write_serial_mode_control(0xC000)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(1)
+            .unwrap()
+            .write_serial_joybus_control(0x0040)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(1)
+            .unwrap()
+            .write_serial_joybus_status(0x0030)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(1)
+            .unwrap()
+            .write_serial_joybus_transmit_data(0x5566_7788)
+            .unwrap();
+
+        let blocked_step_report = driver.step(0).unwrap();
+        let first_service_batch = driver
+            .service_pending_game_boy_player_joybus_command_batch(1)
+            .unwrap();
+        let partially_serviced_step_report = driver.step(0).unwrap();
+        let second_service_batch = driver
+            .service_pending_game_boy_player_joybus_command_batch(1)
+            .unwrap();
+        let fully_serviced_step_report = driver.step(0).unwrap();
+
+        assert!(blocked_step_report.blocked_on_joybus_host_work());
+        assert_eq!(blocked_step_report.pending_joybus_host_command_request_count(), 2);
+        assert_eq!(first_service_batch.len(), 1);
+        assert_eq!(
+            first_service_batch[0].request().console_handle(),
+            ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
+        );
+        assert_eq!(
+            first_service_batch[0].response(),
+            &GbaGameBoyPlayerJoybusResponse::TransferData {
+                transmit_data: 0x1122_3344,
+                status: 0x08,
+            }
+        );
+        assert!(partially_serviced_step_report.blocked_on_joybus_host_work());
+        assert_eq!(partially_serviced_step_report.pending_joybus_host_command_request_count(), 1);
+        assert_eq!(
+            partially_serviced_step_report.pending_joybus_host_command_requests()[0].console_handle(),
+            ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance)
+        );
+        assert_eq!(second_service_batch.len(), 1);
+        assert_eq!(
+            second_service_batch[0].request().console_handle(),
+            ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance)
+        );
+        assert_eq!(
+            second_service_batch[0].response(),
+            &GbaGameBoyPlayerJoybusResponse::TransferData {
+                transmit_data: 0x5566_7788,
+                status: 0x38,
+            }
+        );
+        assert!(!fully_serviced_step_report.blocked_on_joybus_host_work());
         assert!(
             driver
                 .linked_session()

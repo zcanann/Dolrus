@@ -574,8 +574,9 @@ fn run_until_completed_frame_publication_count_with_input_script(
 
         let step_report = linked_session_driver.step(elapsed_cycles_per_step)?;
         if step_report.blocked_on_joybus_host_work() {
+            let blocked_request_count = step_report.pending_joybus_host_command_request_count();
             run_report.record_blocked_on_joybus_host_work(run_report.session_step_count(), step_report.pending_joybus_host_command_requests().to_vec());
-            run_report.extend_serviced_joybus_commands(linked_session_driver.service_pending_game_boy_player_joybus_commands()?);
+            run_report.extend_serviced_joybus_commands(linked_session_driver.service_pending_game_boy_player_joybus_command_batch(blocked_request_count)?);
             continue;
         }
 
@@ -614,8 +615,9 @@ fn run_for_session_step_count_with_input_script(
 
         let step_report = linked_session_driver.step(elapsed_cycles_per_step)?;
         if step_report.blocked_on_joybus_host_work() {
+            let blocked_request_count = step_report.pending_joybus_host_command_request_count();
             run_report.record_blocked_on_joybus_host_work(run_report.session_step_count(), step_report.pending_joybus_host_command_requests().to_vec());
-            run_report.extend_serviced_joybus_commands(linked_session_driver.service_pending_game_boy_player_joybus_commands()?);
+            run_report.extend_serviced_joybus_commands(linked_session_driver.service_pending_game_boy_player_joybus_command_batch(blocked_request_count)?);
             continue;
         }
 
