@@ -7,12 +7,15 @@ mod serial_inflight_transfer_validation;
 mod serial_port_state;
 mod serial_prepared_multiplayer_validation;
 mod serial_prepared_normal_validation;
+mod serial_step_plan;
+mod serial_step_preparation;
 mod step;
 
 use emulation_gba_loader::GbaProgramLoadReport;
 use emulation_gba_machine::GbaMachine;
 use emulation_gba_serial::GbaSerialTransferRequest;
 use emulation_session_types::SessionTopologySummary;
+use serial_step_plan::GbaLinkedSessionSerialStepPlan;
 
 const GBA_LINKED_MAX_MACHINE_COUNT: usize = 4;
 const GBA_MULTIPLAYER_EMPTY_SLOT_VALUE: u16 = 0xFFFF;

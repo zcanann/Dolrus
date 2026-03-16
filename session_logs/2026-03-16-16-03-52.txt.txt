@@ -1,0 +1,35 @@
+Session: 2026-03-16 16:03:52
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the current linked GBA session seam.
+- Split linked-session serial step planning out of `emulation-session-orchestrator`'s `gba_linked_session/step.rs` so session orchestration and serial transfer preparation stop sharing one file.
+
+Why this task was chosen:
+- The recent session logs closed the immediate JoyBus host-request freshness gaps and explicitly identified the next likely task as splitting `gba_linked_session/step.rs`.
+- This stayed inside the active Phase 6 multi-console GBA orchestration seam and followed the dependency rules by keeping deterministic session coordination in `emulation-session-orchestrator`.
+- The split is an enabling cleanup rather than meta-work for its own sake: future linked-transfer and JoyBus coordination changes no longer need to thread through one file that mixes top-level stepping with serial preparation details.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Registered new focused modules for linked-session serial step planning and preparation.
+  - Re-exported the internal serial step plan into the parent module scope for sibling helpers.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_step_plan.rs`.
+  - Moved the internal `GbaLinkedSessionSerialStepPlan` enum into its own file so the planning state shape has a single home.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_step_preparation.rs`.
+  - Moved `prepare_serial_step`, `prepare_multiplayer_step`, `validate_already_active_multiplayer_topology`, and `prepare_normal_transfer_step` into a dedicated preparation seam.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs`.
+  - Left only the top-level linked-session `step` orchestration path and switched it to use the extracted serial step plan/preparation helpers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this was a responsibility split inside an existing crate and did not introduce new architectural dependencies.
+- Behavior stayed unchanged by design, and the existing linked-session and app-headless regression suites covered the refactor.
+
+Next likely task:
+- Continue the same linked-session cleanup by extracting additional step-coordination seams only if they are still impeding concrete behavior work.
+- Otherwise, return to the next behavior-facing Phase 6 task in the linked-session area, likely around richer host-side reporting or another small GBA integration seam that builds on the now-separated step preparation logic.
