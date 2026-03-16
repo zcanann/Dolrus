@@ -1,0 +1,54 @@
+Session: 2026-03-15 19:13:45
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active GBA ARM7TDMI Game Pak control-transfer timing seam.
+- Add the remaining direct non-load Game Pak control-transfer refill regressions that still only existed in the prefetch suite.
+
+Why this task was chosen:
+- The previous execution session finished the direct status-restoring ARM data-processing `pc`-write seam, and the recent logs pointed to any remaining non-load control-transfer families as the next nearby gap.
+- `control_transfer_tests.rs` still lacked direct refill assertions for several ARM and Thumb control-transfer families even though `game_pak_prefetch_control_transfer_tests.rs` already covered their prefetch behavior.
+- Adding direct refill coverage stayed inside deterministic GBA emulation, matched the README's current GBA bring-up/testing work, and respected the dependency guardrails in `docs/architecture/dependency-rules.md`.
+
+Repo-state decision:
+- The workspace was clean at the start of the session.
+- I kept the work scoped to the existing ARM7TDMI Game Pak control-transfer seam instead of broadening into a new subsystem.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_arm_game_pak_control_transfer_test_machine` for direct ARM Game Pak control-transfer setup without the extra prefetch source instruction.
+  - Added `build_thumb_game_pak_control_transfer_test_machine` for the Thumb equivalent.
+  - Reused the existing scenario/target-opcode support so direct and prefetch tests share the same machine-construction seam where the opcodes line up.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_tests.rs`.
+  - Added direct refill regressions for:
+    - ARM `bl`
+    - ARM `mov pc, r2`
+    - ARM `bx r3` into Thumb
+    - Thumb unconditional `b`
+    - Thumb `bl`
+    - Thumb high-register `mov pc, r8`
+    - Thumb `bx r3` into ARM
+  - Added shared direct-assertion helpers for single-step ARM and Thumb control transfers so the new regressions do not duplicate the same post-transfer assertions.
+  - Added direct scenario constants for relative Thumb/ARM branch families whose direct opcodes differ from the prefetch seam because the instruction addresses changed.
+
+Measured direct refill counts (`WAITCNT=0x0414`):
+- ARM `bl`: control-transfer step `16`, target ARM step `4`, `lr=0x0800_0004`.
+- ARM `mov pc, r2`: control-transfer step `16`, target ARM step `4`.
+- ARM `bx r3` to Thumb: control-transfer step `12`, target Thumb step `2`.
+- Thumb `b`: control-transfer step `10`, target Thumb step `2`.
+- Thumb `bl`: prefix step `4`, suffix step `8`, target Thumb step `2`, final `lr=0x0800_0005`.
+- Thumb `mov pc, r8`: control-transfer step `10`, target Thumb step `2`.
+- Thumb `bx r3` to ARM: control-transfer step `14`, target ARM step `4`.
+
+Verification:
+- `cargo test -p emulation-gba-machine control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed in regression coverage and test-support setup only. No production emulation logic changed.
+- No ADR was needed. The work stayed inside the existing GBA ARM7TDMI execution-test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same direct control-transfer seam by covering the nearby condition-failed `pc`-write families outside the prefetch-focused assertions, or confirm from the remaining targeted timing gaps that the seam is now complete enough to move to the next ARM7TDMI Game Pak timing edge.

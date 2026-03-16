@@ -3,9 +3,35 @@ use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
 
 use super::super::GbaMachine;
 use super::execution_test_support::{
-    build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine, build_arm_game_pak_program_counter_load_prefetch_test_machine,
-    build_arm_game_pak_status_restoring_immediate_program_counter_control_transfer_test_machine,
-    build_arm_game_pak_status_restoring_register_move_program_counter_control_transfer_test_machine, build_test_cartridge_rom, write_halfword, write_word,
+    ArmGamePakPrefetchControlTransferScenario, GamePakPrefetchTargetOpcode, ThumbGamePakPrefetchControlTransferScenario,
+    build_arm_game_pak_control_transfer_test_machine, build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine,
+    build_arm_game_pak_program_counter_load_prefetch_test_machine, build_arm_game_pak_status_restoring_immediate_program_counter_control_transfer_test_machine,
+    build_arm_game_pak_status_restoring_register_move_program_counter_control_transfer_test_machine, build_test_cartridge_rom,
+    build_thumb_game_pak_control_transfer_test_machine, write_halfword, write_word,
+};
+use super::game_pak_prefetch_test_support::{
+    ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO,
+    THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+};
+
+const EMPTY_REGISTER_WRITES: &[(usize, u32)] = &[];
+const THUMB_BRANCH_DIRECT_CONTROL_TRANSFER_OPCODES: &[u16] = &[0xE00E];
+const THUMB_BRANCH_WITH_LINK_DIRECT_CONTROL_TRANSFER_OPCODES: &[u16] = &[0xF000, 0xF80E];
+
+const ARM_BRANCH_WITH_LINK_DIRECT_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> = ArmGamePakPrefetchControlTransferScenario {
+    control_transfer_opcode: 0xEB00_0006,
+    target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_5005),
+    register_writes: EMPTY_REGISTER_WRITES,
+};
+const THUMB_BRANCH_DIRECT_SCENARIO: ThumbGamePakPrefetchControlTransferScenario<'static> = ThumbGamePakPrefetchControlTransferScenario {
+    control_transfer_opcodes: THUMB_BRANCH_DIRECT_CONTROL_TRANSFER_OPCODES,
+    target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2505),
+    register_writes: EMPTY_REGISTER_WRITES,
+};
+const THUMB_BRANCH_WITH_LINK_DIRECT_SCENARIO: ThumbGamePakPrefetchControlTransferScenario<'static> = ThumbGamePakPrefetchControlTransferScenario {
+    control_transfer_opcodes: THUMB_BRANCH_WITH_LINK_DIRECT_CONTROL_TRANSFER_OPCODES,
+    target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2606),
+    register_writes: EMPTY_REGISTER_WRITES,
 };
 
 #[test]
@@ -71,6 +97,60 @@ fn arm_control_transfer_refills_game_pak_pipeline_using_waitcnt_cycles() {
     assert_eq!(target_step.opcode_bits(), 0xE3A0_0007);
     assert_eq!(target_step.cycle_count(), 4);
     assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 7);
+}
+
+#[test]
+fn arm_game_pak_branch_with_link_control_transfer_refills_the_arm_pipeline_using_waitcnt_cycles() {
+    assert_arm_single_control_transfer_refill(
+        build_arm_game_pak_control_transfer_test_machine(0x0414, ARM_BRANCH_WITH_LINK_DIRECT_SCENARIO),
+        0xEB00_0006,
+        16,
+        ArmExecutionMode::Arm,
+        0x0800_0028,
+        Some(0x0800_0004),
+        ArmExecutionMode::Arm,
+        0x0800_0020,
+        0xE3A0_5005,
+        4,
+        5,
+        5,
+    );
+}
+
+#[test]
+fn arm_game_pak_register_move_program_counter_control_transfer_refills_the_arm_pipeline_using_the_register_target_address() {
+    assert_arm_single_control_transfer_refill(
+        build_arm_game_pak_control_transfer_test_machine(0x0414, ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO),
+        0xE1A0_F002,
+        16,
+        ArmExecutionMode::Arm,
+        0x0800_0028,
+        None,
+        ArmExecutionMode::Arm,
+        0x0800_0020,
+        0xE3A0_6006,
+        4,
+        6,
+        6,
+    );
+}
+
+#[test]
+fn arm_game_pak_branch_exchange_control_transfer_refills_the_thumb_pipeline_using_the_target_execution_mode() {
+    assert_arm_single_control_transfer_refill(
+        build_arm_game_pak_control_transfer_test_machine(0x0414, ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO),
+        0xE12F_FF13,
+        12,
+        ArmExecutionMode::Thumb,
+        0x0800_0024,
+        None,
+        ArmExecutionMode::Thumb,
+        0x0800_0020,
+        0x0000_2505,
+        2,
+        5,
+        5,
+    );
 }
 
 #[test]
@@ -214,6 +294,103 @@ fn thumb_control_transfer_refills_pipeline_with_the_target_execution_width() {
     assert_eq!(target_step.opcode_bits(), 0xE3A0_1001);
     assert_eq!(target_step.cycle_count(), 6);
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 1);
+}
+
+#[test]
+fn thumb_game_pak_branch_control_transfer_refills_the_thumb_pipeline_using_waitcnt_cycles() {
+    assert_thumb_single_control_transfer_refill(
+        build_thumb_game_pak_control_transfer_test_machine(0x0414, THUMB_BRANCH_DIRECT_SCENARIO),
+        0x0000_E00E,
+        10,
+        ArmExecutionMode::Thumb,
+        0x0800_0024,
+        None,
+        ArmExecutionMode::Thumb,
+        0x0800_0020,
+        0x0000_2505,
+        2,
+        5,
+        5,
+    );
+}
+
+#[test]
+fn thumb_game_pak_branch_with_link_control_transfer_refills_the_thumb_pipeline_using_waitcnt_cycles() {
+    let mut machine = build_thumb_game_pak_control_transfer_test_machine(0x0414, THUMB_BRANCH_WITH_LINK_DIRECT_SCENARIO);
+
+    let branch_prefix_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(branch_prefix_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(branch_prefix_step.instruction_address(), 0x0800_0000);
+    assert_eq!(branch_prefix_step.opcode_bits(), 0x0000_F000);
+    assert_eq!(branch_prefix_step.cycle_count(), 4);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(14).unwrap(), 0x0800_0004);
+
+    let branch_suffix_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(branch_suffix_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(branch_suffix_step.instruction_address(), 0x0800_0002);
+    assert_eq!(branch_suffix_step.opcode_bits(), 0x0000_F80E);
+    assert_eq!(branch_suffix_step.cycle_count(), 8);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(14).unwrap(), 0x0800_0005);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        ArmExecutionMode::Thumb
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_0024
+    );
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(target_step.instruction_address(), 0x0800_0020);
+    assert_eq!(target_step.opcode_bits(), 0x0000_2606);
+    assert_eq!(target_step.cycle_count(), 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 6);
+}
+
+#[test]
+fn thumb_game_pak_high_register_move_program_counter_control_transfer_refills_the_thumb_pipeline_using_the_register_target_address() {
+    assert_thumb_single_control_transfer_refill(
+        build_thumb_game_pak_control_transfer_test_machine(0x0414, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO),
+        0x0000_46C7,
+        10,
+        ArmExecutionMode::Thumb,
+        0x0800_0024,
+        None,
+        ArmExecutionMode::Thumb,
+        0x0800_0020,
+        0x0000_2606,
+        2,
+        6,
+        6,
+    );
+}
+
+#[test]
+fn thumb_game_pak_branch_exchange_control_transfer_refills_the_arm_pipeline_using_the_target_execution_mode() {
+    assert_thumb_single_control_transfer_refill(
+        build_thumb_game_pak_control_transfer_test_machine(0x0414, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO),
+        0x0000_4718,
+        14,
+        ArmExecutionMode::Arm,
+        0x0800_0028,
+        None,
+        ArmExecutionMode::Arm,
+        0x0800_0020,
+        0xE3A0_4004,
+        4,
+        4,
+        4,
+    );
 }
 
 #[test]
@@ -470,4 +647,110 @@ fn assert_arm_status_restoring_program_counter_control_transfer_refill(
     assert_eq!(target_step.opcode_bits(), 0x0000_2505);
     assert_eq!(target_step.cycle_count(), target_cycle_count);
     assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
+}
+
+fn assert_arm_single_control_transfer_refill(
+    mut machine: GbaMachine,
+    opcode_bits: u32,
+    control_transfer_cycle_count: u32,
+    expected_post_control_transfer_execution_mode: ArmExecutionMode,
+    expected_post_control_transfer_program_counter: u32,
+    expected_link_register_value: Option<u32>,
+    target_execution_mode: ArmExecutionMode,
+    target_instruction_address: u32,
+    target_opcode_bits: u32,
+    target_cycle_count: u32,
+    target_register_index: usize,
+    target_register_value: u32,
+) {
+    let control_transfer_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(control_transfer_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(control_transfer_step.instruction_address(), 0x0800_0000);
+    assert_eq!(control_transfer_step.opcode_bits(), opcode_bits);
+    assert_eq!(control_transfer_step.cycle_count(), control_transfer_cycle_count);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        expected_post_control_transfer_execution_mode
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        expected_post_control_transfer_program_counter
+    );
+    if let Some(link_register_value) = expected_link_register_value {
+        assert_eq!(machine.arm7tdmi_register_file().read_register(14).unwrap(), link_register_value);
+    }
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), target_execution_mode);
+    assert_eq!(target_step.instruction_address(), target_instruction_address);
+    assert_eq!(target_step.opcode_bits(), target_opcode_bits);
+    assert_eq!(target_step.cycle_count(), target_cycle_count);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(target_register_index)
+            .unwrap(),
+        target_register_value
+    );
+}
+
+fn assert_thumb_single_control_transfer_refill(
+    mut machine: GbaMachine,
+    opcode_bits: u32,
+    control_transfer_cycle_count: u32,
+    expected_post_control_transfer_execution_mode: ArmExecutionMode,
+    expected_post_control_transfer_program_counter: u32,
+    expected_link_register_value: Option<u32>,
+    target_execution_mode: ArmExecutionMode,
+    target_instruction_address: u32,
+    target_opcode_bits: u32,
+    target_cycle_count: u32,
+    target_register_index: usize,
+    target_register_value: u32,
+) {
+    let control_transfer_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(control_transfer_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(control_transfer_step.instruction_address(), 0x0800_0000);
+    assert_eq!(control_transfer_step.opcode_bits(), opcode_bits);
+    assert_eq!(control_transfer_step.cycle_count(), control_transfer_cycle_count);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        expected_post_control_transfer_execution_mode
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        expected_post_control_transfer_program_counter
+    );
+    if let Some(link_register_value) = expected_link_register_value {
+        assert_eq!(machine.arm7tdmi_register_file().read_register(14).unwrap(), link_register_value);
+    }
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), target_execution_mode);
+    assert_eq!(target_step.instruction_address(), target_instruction_address);
+    assert_eq!(target_step.opcode_bits(), target_opcode_bits);
+    assert_eq!(target_step.cycle_count(), target_cycle_count);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(target_register_index)
+            .unwrap(),
+        target_register_value
+    );
 }

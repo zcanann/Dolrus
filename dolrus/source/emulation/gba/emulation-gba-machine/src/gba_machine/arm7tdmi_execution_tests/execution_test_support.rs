@@ -179,6 +179,28 @@ pub(super) fn build_arm_game_pak_control_transfer_prefetch_test_machine(
     machine
 }
 
+pub(super) fn build_arm_game_pak_control_transfer_test_machine(
+    waitcnt: u16,
+    scenario: ArmGamePakPrefetchControlTransferScenario<'_>,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&scenario.control_transfer_opcode.to_le_bytes());
+    write_game_pak_prefetch_target_opcode(&mut rom_bytes, scenario.target_opcode);
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            for (register_index, value) in scenario.register_writes {
+                register_file.write_register(*register_index, *value)?;
+            }
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
 pub(super) fn build_arm_game_pak_condition_failed_branch_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
@@ -569,6 +591,31 @@ pub(super) fn build_thumb_game_pak_control_transfer_prefetch_test_machine(
             program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)?;
+            for (register_index, value) in scenario.register_writes {
+                register_file.write_register(*register_index, *value)?;
+            }
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+
+    machine
+}
+
+pub(super) fn build_thumb_game_pak_control_transfer_test_machine(
+    waitcnt: u16,
+    scenario: ThumbGamePakPrefetchControlTransferScenario<'_>,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
+    write_halfwords(&mut rom_bytes, 0x0000, scenario.control_transfer_opcodes);
+    write_game_pak_prefetch_target_opcode(&mut rom_bytes, scenario.target_opcode);
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
             for (register_index, value) in scenario.register_writes {
                 register_file.write_register(*register_index, *value)?;
             }
