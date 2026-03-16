@@ -1,0 +1,43 @@
+Session: 2026-03-16 11:53:47
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task after the recent PPU/DMA IRQ delay refinements.
+- Surface first-overflow timing metadata from `emulation-gba-timers` into `emulation-gba-machine` so timer-origin IRQ delays stop starting at the coarse machine-step boundary.
+
+Why this task was chosen:
+- The two most recent session logs left timer-origin timing as the next explicit seam: timer IRQs still armed the ARM7TDMI seven-cycle delay from the end of `GbaMachine::step()` instead of the actual overflow point.
+- `docs/architecture/gba-porting-order.md` still puts timers ahead of later GBA subsystems, so tightening timer-owned behavior was a better unblocker than inventing new scheduler structure.
+- `docs/architecture/dependency-rules.md` keeps this work inside deterministic emulation. The correct homes were therefore `emulation-gba-timers`, `emulation-gba-audio`, and `emulation-gba-machine`, without any runtime or platform changes.
+- The repository was clean at the start of this session, so I kept the work limited to one timing refinement unit and did not need an ADR.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_step_outcome.rs`.
+  - Replaced raw overflow counts with per-timer summaries that keep both `overflow_count` and the remaining machine-step cycles after the first overflow.
+- Updated `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_controller.rs`.
+  - Computed the post-overflow remaining-cycle budget for direct timers from the prescaler remainder and tick position within the current step.
+  - Threaded that timing metadata through count-up cascades so chained overflows inherit the same source event timing.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs` and `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_timer_step_outcome.rs`.
+  - Recorded the first timer-overflow timing that also first requests a direct-sound DMA refill, when that refill request happens on the first sampled overflow for the channel in the current step.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/audio_dma_request.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Timer-origin IRQ delivery now consumes the cycles that remained after the earliest enabled timer overflow in the current machine step.
+  - Special audio DMA refill requests now surface the earliest known timer-trigger timing for the DMA channels that actually activated, and machine-local IRQ delay accounting uses that timing when available.
+  - If audio DMA activation timing is not known precisely, the machine still falls back to the existing coarse synchronization path instead of inventing unsafe timing.
+- Updated `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_controller_tests.rs`.
+  - Added regressions for direct-timer first-overflow timing and cascaded count-up timing inheritance.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Added a regression proving timer IRQ delay drops from seven cycles to four cycles when one step crosses a timer overflow and then advances three more cycles.
+  - Added a regression proving timer-triggered audio DMA completion IRQs also drop to four cycles under the same post-trigger budget.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Timer-origin IRQ timing is now refined to the first overflow per timer within the step, which is sufficient for the current ARM7TDMI IRQ-delay seam.
+- Timer-triggered audio DMA IRQ timing is only refined when the refill request first appears on the first sampled overflow for the activated channel. If a refill is first requested on a later overflow in the same coarse step, the machine still falls back to coarse end-of-step synchronization.
+- Serial progress and other non-timer local hardware sources still use machine-step granularity unless they publish sub-step event timing back to the machine.
+
+Next likely task:
+- Extend sub-step timing metadata far enough to cover later-overflow timer-driven audio refill events as well, or move to the next smallest timing source that still only needs local machine/hardware metadata instead of scheduler architecture changes.

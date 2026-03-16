@@ -2,6 +2,7 @@ use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioTimerStepOutcome;
 use emulation_gba_dma::GbaDmaTransferTiming;
 use emulation_gba_ppu::GbaPpuStepOutcome;
+use emulation_gba_timers::{GbaTimerId, GbaTimerStepOutcome};
 
 use super::arm7tdmi_irq_delivery::{
     arm7tdmi_irq_entry_delay_remaining_cycles, arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles,
@@ -35,7 +36,7 @@ impl GbaMachine {
             };
 
             if timer_step_outcome.any_overflowed() {
-                synchronize_arm7tdmi_irq_entry_delay(self)?;
+                consume_post_timer_overflow_cycles_if_irq_delay_was_newly_armed(self, &timer_step_outcome)?;
             }
 
             let ppu_runtime_step_outcome = step_ppu_and_capture_visible_frame(self, machine_active_cycle_count)?;
@@ -50,13 +51,17 @@ impl GbaMachine {
         };
         let ppu_step_outcome = ppu_runtime_step_outcome.ppu_step_outcome;
 
-        let (audio_dma_activation_count, audio_dma_transfer_count) = if machine_active_cycle_count == 0 {
-            (0, 0)
+        let (audio_dma_activation_count, audio_dma_transfer_count, first_audio_dma_post_trigger_cycle_count) = if machine_active_cycle_count == 0 {
+            (0, 0, None)
         } else {
             request_audio_dma_refills(self, &audio_step_outcome)?
         };
         if audio_dma_transfer_count != 0 {
-            synchronize_arm7tdmi_irq_entry_delay(self)?;
+            if let Some(first_audio_dma_post_trigger_cycle_count) = first_audio_dma_post_trigger_cycle_count {
+                consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed(self, first_audio_dma_post_trigger_cycle_count)?;
+            } else {
+                synchronize_arm7tdmi_irq_entry_delay(self)?;
+            }
         }
         let (hblank_dma_activation_count, hblank_dma_transfer_count) = if machine_active_cycle_count == 0 {
             (0, 0)
@@ -284,13 +289,14 @@ fn consume_cycles_until_irq_entry_deadline_if_due(
 fn request_audio_dma_refills(
     machine: &mut GbaMachine,
     audio_step_outcome: &GbaAudioTimerStepOutcome,
-) -> Result<(u32, u32), DolrusError> {
+) -> Result<(u32, u32, Option<u32>), DolrusError> {
     let audio_dma_bindings = machine.audio_dma_bindings;
-    let audio_dma_activation_count = {
+    let audio_dma_request_outcome = {
         let dma_controller = &mut machine.dma_controller;
         let memory_map = &machine.memory_map;
         request_special_audio_dma_refills(dma_controller, memory_map, audio_dma_bindings, audio_step_outcome)?
     };
+    let audio_dma_activation_count = audio_dma_request_outcome.activation_count();
 
     let serviced_dma_transfer_count = if audio_dma_activation_count == 0 {
         0
@@ -298,7 +304,11 @@ fn request_audio_dma_refills(
         machine.service_all_pending_dma_transfers()?
     };
 
-    Ok((audio_dma_activation_count, serviced_dma_transfer_count))
+    Ok((
+        audio_dma_activation_count,
+        serviced_dma_transfer_count,
+        audio_dma_request_outcome.first_activation_post_trigger_cycle_count(),
+    ))
 }
 
 fn request_dma_timing(
@@ -399,6 +409,29 @@ fn consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed_by_ppu(
     }
 
     consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed(machine, remaining_cycles_after_phase_edge)
+}
+
+fn consume_post_timer_overflow_cycles_if_irq_delay_was_newly_armed(
+    machine: &mut GbaMachine,
+    timer_step_outcome: &GbaTimerStepOutcome,
+) -> Result<(), DolrusError> {
+    let first_post_overflow_cycle_count = {
+        let memory_map = &machine.memory_map;
+        memory_map.with_io_register_bank(|register_bank| {
+            let interrupt_enable_mask = register_bank.interrupt_enable();
+            Ok(GbaTimerId::ALL
+                .iter()
+                .filter(|timer_id| interrupt_enable_mask & timer_id.interrupt_kind().bit_mask() != 0)
+                .filter_map(|timer_id| timer_step_outcome.first_overflow_post_event_cycle_count(*timer_id))
+                .max())
+        })?
+    };
+
+    if let Some(first_post_overflow_cycle_count) = first_post_overflow_cycle_count {
+        consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed(machine, first_post_overflow_cycle_count)?;
+    }
+
+    Ok(())
 }
 
 fn consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed(

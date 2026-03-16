@@ -100,6 +100,7 @@ impl GbaTimerController {
 
         let prescaler_divider = timer_control.prescaler_divider();
         let channel_state = &mut self.channels[timer_id.index()];
+        let prescaler_cycle_remainder_before_step = channel_state.prescaler_cycle_remainder;
         channel_state.prescaler_cycle_remainder += elapsed_cycles;
 
         let elapsed_timer_ticks = channel_state.prescaler_cycle_remainder / prescaler_divider;
@@ -109,7 +110,15 @@ impl GbaTimerController {
             return Ok(());
         }
 
-        self.advance_timer_by_ticks(register_bank, timer_id, elapsed_timer_ticks, step_outcome)
+        self.advance_timer_by_ticks(
+            register_bank,
+            timer_id,
+            elapsed_timer_ticks,
+            step_outcome,
+            prescaler_divider,
+            prescaler_cycle_remainder_before_step,
+            elapsed_cycles,
+        )
     }
 
     fn advance_timer_by_ticks(
@@ -118,8 +127,12 @@ impl GbaTimerController {
         timer_id: GbaTimerId,
         mut elapsed_timer_ticks: u32,
         step_outcome: &mut GbaTimerStepOutcome,
+        prescaler_divider: u32,
+        prescaler_cycle_remainder_before_step: u32,
+        elapsed_cycles: u32,
     ) -> Result<(), DolrusError> {
         let mut current_counter_value = self.read_counter(register_bank, timer_id)?;
+        let mut advanced_timer_tick_count = 0u32;
 
         while elapsed_timer_ticks > 0 {
             let timer_ticks_until_overflow = GBA_TIMER_OVERFLOW_MODULUS - u32::from(current_counter_value);
@@ -130,8 +143,15 @@ impl GbaTimerController {
                 return Ok(());
             }
 
+            advanced_timer_tick_count += timer_ticks_until_overflow;
+            let remaining_cycles_after_overflow = remaining_cycles_after_timer_tick_count(
+                elapsed_cycles,
+                prescaler_divider,
+                prescaler_cycle_remainder_before_step,
+                advanced_timer_tick_count,
+            );
             elapsed_timer_ticks -= timer_ticks_until_overflow;
-            self.handle_overflow(register_bank, timer_id, step_outcome)?;
+            self.handle_overflow(register_bank, timer_id, step_outcome, remaining_cycles_after_overflow)?;
             current_counter_value = self.channels[timer_id.index()].reload_value;
         }
 
@@ -143,19 +163,20 @@ impl GbaTimerController {
         register_bank: &mut GbaIoRegisterBank,
         timer_id: GbaTimerId,
         step_outcome: &mut GbaTimerStepOutcome,
+        remaining_cycles_after_overflow: u32,
     ) -> Result<(), DolrusError> {
         let timer_control = self.read_control(register_bank, timer_id)?;
         let reload_value = self.channels[timer_id.index()].reload_value;
 
         self.write_counter(register_bank, timer_id, reload_value)?;
-        step_outcome.record_overflow(timer_id);
+        step_outcome.record_overflow(timer_id, remaining_cycles_after_overflow);
 
         if timer_control.irq_enabled() {
             request_interrupt(register_bank, timer_id.interrupt_kind());
         }
 
         if let Some(next_timer_id) = timer_id.next_timer() {
-            self.increment_count_up_timer(register_bank, next_timer_id, step_outcome)?;
+            self.increment_count_up_timer(register_bank, next_timer_id, step_outcome, remaining_cycles_after_overflow)?;
         }
 
         Ok(())
@@ -166,6 +187,7 @@ impl GbaTimerController {
         register_bank: &mut GbaIoRegisterBank,
         timer_id: GbaTimerId,
         step_outcome: &mut GbaTimerStepOutcome,
+        remaining_cycles_after_overflow: u32,
     ) -> Result<(), DolrusError> {
         let timer_control = self.read_control(register_bank, timer_id)?;
         if !timer_control.enabled() || !timer_control.effective_count_up(timer_id) {
@@ -177,7 +199,7 @@ impl GbaTimerController {
         self.write_counter(register_bank, timer_id, incremented_counter_value)?;
 
         if incremented_counter_value == 0 {
-            self.handle_overflow(register_bank, timer_id, step_outcome)?;
+            self.handle_overflow(register_bank, timer_id, step_outcome, remaining_cycles_after_overflow)?;
         }
 
         Ok(())
@@ -208,4 +230,16 @@ impl GbaTimerController {
     ) -> Result<(), DolrusError> {
         register_bank.write_halfword(u32::from(timer_id.counter_register_offset()), counter_value)
     }
+}
+
+fn remaining_cycles_after_timer_tick_count(
+    elapsed_cycles: u32,
+    prescaler_divider: u32,
+    prescaler_cycle_remainder_before_step: u32,
+    elapsed_timer_tick_count: u32,
+) -> u32 {
+    let cycles_until_first_timer_tick = prescaler_divider - prescaler_cycle_remainder_before_step;
+    let elapsed_cycles_until_timer_tick = cycles_until_first_timer_tick + (elapsed_timer_tick_count - 1) * prescaler_divider;
+
+    elapsed_cycles.saturating_sub(elapsed_cycles_until_timer_tick)
 }

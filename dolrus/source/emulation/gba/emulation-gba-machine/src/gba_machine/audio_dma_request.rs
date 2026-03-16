@@ -9,24 +9,38 @@ const GBA_AUDIO_FIFO_DMA_ACTIVATION_OPTIONS: GbaDmaActivationOptions = GbaDmaAct
     .with_transfer_unit_count_override(4)
     .with_transfer_width_override(GbaDmaTransferWidth::Word);
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct GbaAudioDmaRefillRequestOutcome {
+    activation_count: u32,
+    first_activation_post_trigger_cycle_count: Option<u32>,
+}
+
+impl GbaAudioDmaRefillRequestOutcome {
+    pub(super) const fn activation_count(self) -> u32 {
+        self.activation_count
+    }
+
+    pub(super) const fn first_activation_post_trigger_cycle_count(self) -> Option<u32> {
+        self.first_activation_post_trigger_cycle_count
+    }
+}
+
 pub(super) fn request_audio_dma_refills(
     dma_controller: &mut GbaDmaController,
     memory_map: &GbaMemoryMap,
     audio_dma_bindings: [Option<GbaDmaChannelId>; 2],
     audio_step_outcome: &GbaAudioTimerStepOutcome,
-) -> Result<u32, DolrusError> {
+) -> Result<GbaAudioDmaRefillRequestOutcome, DolrusError> {
     if !audio_step_outcome.any_dma_refill_requested() {
-        return Ok(0);
+        return Ok(GbaAudioDmaRefillRequestOutcome::default());
     }
 
     memory_map.with_io_register_bank(|register_bank| {
-        let mut activation_count = 0;
+        let mut request_outcome = GbaAudioDmaRefillRequestOutcome::default();
 
         for audio_channel_id in GbaAudioDirectSoundChannelId::ALL {
-            if !audio_step_outcome
-                .direct_sound_summary(audio_channel_id)
-                .dma_refill_requested()
-            {
+            let direct_sound_summary = audio_step_outcome.direct_sound_summary(audio_channel_id);
+            if !direct_sound_summary.dma_refill_requested() {
                 continue;
             }
 
@@ -35,10 +49,16 @@ pub(super) fn request_audio_dma_refills(
             };
 
             if dma_controller.request_special_with_options(register_bank, bound_dma_channel_id, GBA_AUDIO_FIFO_DMA_ACTIVATION_OPTIONS)? {
-                activation_count += 1;
+                request_outcome.activation_count += 1;
+                if let Some(first_dma_refill_post_trigger_cycle_count) = direct_sound_summary.first_dma_refill_post_trigger_cycle_count() {
+                    request_outcome.first_activation_post_trigger_cycle_count = request_outcome
+                        .first_activation_post_trigger_cycle_count
+                        .map(|recorded_cycle_count| recorded_cycle_count.max(first_dma_refill_post_trigger_cycle_count))
+                        .or(Some(first_dma_refill_post_trigger_cycle_count));
+                }
             }
         }
 
-        Ok(activation_count)
+        Ok(request_outcome)
     })
 }

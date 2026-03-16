@@ -109,6 +109,7 @@ fn steps_direct_timers_at_the_selected_prescaler_and_raises_timer_irqs_on_overfl
         0xFFFF
     );
     assert_eq!(first_step_outcome.overflow_count(GbaTimerId::Timer0), 0);
+    assert_eq!(first_step_outcome.first_overflow_post_event_cycle_count(GbaTimerId::Timer0), None);
     assert!(!first_step_outcome.any_overflowed());
     assert_eq!(
         register_bank
@@ -126,6 +127,7 @@ fn steps_direct_timers_at_the_selected_prescaler_and_raises_timer_irqs_on_overfl
         0xFFFE
     );
     assert_eq!(second_step_outcome.overflow_count(GbaTimerId::Timer0), 1);
+    assert_eq!(second_step_outcome.first_overflow_post_event_cycle_count(GbaTimerId::Timer0), Some(0));
     assert!(second_step_outcome.any_overflowed());
     assert_eq!(
         register_bank
@@ -178,6 +180,7 @@ fn timer_zero_ignores_the_count_up_mode_bit() {
     let step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
 
     assert_eq!(step_outcome.overflow_count(GbaTimerId::Timer0), 1);
+    assert_eq!(step_outcome.first_overflow_post_event_cycle_count(GbaTimerId::Timer0), Some(0));
     assert_eq!(
         register_bank
             .read_halfword(u32::from(GBA_IO_REGISTER_TM0CNT_LO_OFFSET))
@@ -204,6 +207,8 @@ fn cascades_direct_timer_overflows_into_enabled_count_up_timers() {
 
     assert_eq!(step_outcome.overflow_count(GbaTimerId::Timer0), 1);
     assert_eq!(step_outcome.overflow_count(GbaTimerId::Timer1), 1);
+    assert_eq!(step_outcome.first_overflow_post_event_cycle_count(GbaTimerId::Timer0), Some(0));
+    assert_eq!(step_outcome.first_overflow_post_event_cycle_count(GbaTimerId::Timer1), Some(0));
     assert_eq!(
         register_bank
             .read_halfword(u32::from(GBA_IO_REGISTER_TM1CNT_LO_OFFSET))
@@ -222,4 +227,42 @@ fn cascades_direct_timer_overflows_into_enabled_count_up_timers() {
             .unwrap(),
         0x0010
     );
+}
+
+#[test]
+fn records_the_remaining_cycles_after_a_direct_timer_first_overflow_within_one_step() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut timer_controller = GbaTimerController::new();
+
+    timer_controller.write_reload(GbaTimerId::Timer0, 0xFFFE);
+    timer_controller
+        .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+
+    let step_outcome = timer_controller.step(&mut register_bank, 5).unwrap();
+
+    assert_eq!(step_outcome.overflow_count(GbaTimerId::Timer0), 2);
+    assert_eq!(step_outcome.first_overflow_post_event_cycle_count(GbaTimerId::Timer0), Some(3));
+}
+
+#[test]
+fn cascaded_count_up_timers_preserve_the_source_overflow_timing_metadata() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut timer_controller = GbaTimerController::new();
+
+    timer_controller.write_reload(GbaTimerId::Timer0, 0xFFFF);
+    timer_controller.write_reload(GbaTimerId::Timer1, 0xFFFF);
+    timer_controller
+        .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0081)
+        .unwrap();
+    timer_controller
+        .write_control(&mut register_bank, GbaTimerId::Timer1, 0x0084)
+        .unwrap();
+
+    let step_outcome = timer_controller.step(&mut register_bank, 67).unwrap();
+
+    assert_eq!(step_outcome.overflow_count(GbaTimerId::Timer0), 1);
+    assert_eq!(step_outcome.overflow_count(GbaTimerId::Timer1), 1);
+    assert_eq!(step_outcome.first_overflow_post_event_cycle_count(GbaTimerId::Timer0), Some(3));
+    assert_eq!(step_outcome.first_overflow_post_event_cycle_count(GbaTimerId::Timer1), Some(3));
 }

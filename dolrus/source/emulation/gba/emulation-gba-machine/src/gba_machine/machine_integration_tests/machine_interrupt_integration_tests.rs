@@ -1,5 +1,6 @@
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmPrivilegeMode};
+use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_input::GbaKey;
 use emulation_gba_interrupts::GbaInterruptKind;
@@ -207,6 +208,41 @@ fn timer_irqs_raised_during_one_machine_step_wait_for_the_delivery_delay_before_
             .unwrap(),
         ArmPrivilegeMode::Irq
     );
+}
+
+#[test]
+fn timer_irqs_consume_cycles_that_remain_after_the_overflow_within_one_machine_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .timer_controller
+        .write_reload(GbaTimerId::Timer0, 0xFFFF);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Timer0.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            machine
+                .timer_controller
+                .write_control(register_bank, GbaTimerId::Timer0, 0x00C1)
+        })
+        .unwrap();
+
+    let step_outcome = machine.step(64 + POST_HBLANK_EDGE_CYCLE_COUNT).unwrap();
+
+    assert_eq!(
+        step_outcome
+            .timer_step_outcome()
+            .overflow_count(GbaTimerId::Timer0),
+        1
+    );
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(4));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
 }
 
 #[test]
@@ -563,6 +599,46 @@ fn hblank_dma_completion_irqs_consume_cycles_that_remain_after_the_trigger_edge_
 
     assert_eq!(step_outcome.hblank_dma_activation_count(), 1);
     assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(4));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaDmaChannelId::Dma1.interrupt_kind().bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn audio_dma_completion_irqs_consume_cycles_that_remain_after_the_timer_trigger_within_one_machine_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, 0x0200_0080, 0x1122_3344);
+    machine
+        .timer_controller
+        .write_reload(GbaTimerId::Timer0, 0xFFFF);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaDmaChannelId::Dma1.interrupt_kind().bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            machine
+                .audio_controller
+                .write_enable_control(register_bank, 0x0080)?;
+            machine
+                .audio_controller
+                .write_fifo_word(register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0403_0201)?;
+            machine
+                .timer_controller
+                .write_control(register_bank, GbaTimerId::Timer0, 0x0080)?;
+            Ok(())
+        })
+        .unwrap();
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma1, 0x0200_0080, 0x0400_00A0, 1, 0xF640);
+
+    let step_outcome = machine.step(1 + POST_HBLANK_EDGE_CYCLE_COUNT).unwrap();
+
+    assert_eq!(step_outcome.special_dma_activation_count(), 1);
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 4);
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(4));
     machine
         .memory_map

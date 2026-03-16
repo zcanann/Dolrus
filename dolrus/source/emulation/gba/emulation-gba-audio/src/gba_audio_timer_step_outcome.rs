@@ -2,12 +2,17 @@ use crate::{GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioDirectSoundChannelId, 
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct GbaAudioDirectSoundStepSummary {
+    first_dma_refill_post_trigger_cycle_count: Option<u32>,
     dma_refill_requested: bool,
     last_output_sample: i8,
     sample_count: u32,
 }
 
 impl GbaAudioDirectSoundStepSummary {
+    pub const fn first_dma_refill_post_trigger_cycle_count(self) -> Option<u32> {
+        self.first_dma_refill_post_trigger_cycle_count
+    }
+
     pub const fn dma_refill_requested(self) -> bool {
         self.dma_refill_requested
     }
@@ -44,8 +49,12 @@ impl GbaAudioTimerStepOutcome {
         &mut self,
         channel_id: GbaAudioDirectSoundChannelId,
         sample_outcome: GbaAudioDirectSoundSampleOutcome,
+        sample_post_trigger_cycle_count: Option<u32>,
     ) {
         let summary = &mut self.direct_sound_summaries[channel_id.index()];
+        if !summary.dma_refill_requested && sample_outcome.dma_refill_requested() {
+            summary.first_dma_refill_post_trigger_cycle_count = sample_post_trigger_cycle_count;
+        }
         summary.dma_refill_requested |= sample_outcome.dma_refill_requested();
         summary.last_output_sample = sample_outcome.output_sample();
         summary.sample_count += 1;

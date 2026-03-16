@@ -67,11 +67,17 @@ impl GbaAudioController {
         let mut audio_step_outcome = GbaAudioTimerStepOutcome::default();
 
         for channel_id in GbaAudioDirectSoundChannelId::ALL {
-            let overflow_count = timer_step_outcome.overflow_count(direct_sound_control.timer_id(channel_id));
+            let timer_id = direct_sound_control.timer_id(channel_id);
+            let overflow_count = timer_step_outcome.overflow_count(timer_id);
 
-            for _overflow_index in 0..overflow_count {
+            for overflow_index in 0..overflow_count {
                 let sample_outcome = self.direct_sound_channels[channel_id.index()].consume_sample_byte();
-                audio_step_outcome.record_sample(channel_id, sample_outcome);
+                let sample_post_trigger_cycle_count = if overflow_index == 0 {
+                    timer_step_outcome.first_overflow_post_event_cycle_count(timer_id)
+                } else {
+                    None
+                };
+                audio_step_outcome.record_sample(channel_id, sample_outcome, sample_post_trigger_cycle_count);
             }
         }
 
