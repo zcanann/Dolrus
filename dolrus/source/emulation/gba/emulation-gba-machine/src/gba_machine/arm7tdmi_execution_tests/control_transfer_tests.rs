@@ -3,8 +3,11 @@ use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
 
 use super::super::GbaMachine;
 use super::execution_test_support::{
-    build_arm_game_pak_halfword_load_program_counter_writeback_prefetch_test_machine, build_arm_game_pak_load_program_counter_writeback_prefetch_test_machine,
+    build_arm_game_pak_halfword_load_program_counter_prefetch_test_machine, build_arm_game_pak_halfword_load_program_counter_writeback_prefetch_test_machine,
+    build_arm_game_pak_load_program_counter_prefetch_test_machine, build_arm_game_pak_load_program_counter_writeback_prefetch_test_machine,
+    build_arm_game_pak_signed_byte_load_program_counter_prefetch_test_machine,
     build_arm_game_pak_signed_byte_load_program_counter_writeback_prefetch_test_machine,
+    build_arm_game_pak_signed_halfword_load_program_counter_prefetch_test_machine,
     build_arm_game_pak_signed_halfword_load_program_counter_writeback_prefetch_test_machine, build_test_cartridge_rom, write_halfword, write_word,
 };
 
@@ -74,11 +77,60 @@ fn arm_control_transfer_refills_game_pak_pipeline_using_waitcnt_cycles() {
 }
 
 #[test]
+fn arm_game_pak_single_data_transfer_program_counter_load_refills_the_arm_pipeline_using_waitcnt_cycles() {
+    assert_arm_program_counter_load_control_transfer_refill(
+        build_arm_game_pak_load_program_counter_prefetch_test_machine(0x0414),
+        0xE590_F000,
+        18,
+        0x0300_0100,
+        0x0800_0020,
+        4,
+    );
+}
+
+#[test]
+fn arm_game_pak_halfword_program_counter_load_refills_the_bios_pipeline_using_the_loaded_target_address() {
+    assert_arm_program_counter_load_control_transfer_refill(
+        build_arm_game_pak_halfword_load_program_counter_prefetch_test_machine(0x0414),
+        0xE1D0_F0B0,
+        10,
+        0x0300_0100,
+        0x0000_0020,
+        1,
+    );
+}
+
+#[test]
+fn arm_game_pak_signed_byte_program_counter_load_refills_the_bios_pipeline_using_the_loaded_target_address() {
+    assert_arm_program_counter_load_control_transfer_refill(
+        build_arm_game_pak_signed_byte_load_program_counter_prefetch_test_machine(0x0414),
+        0xE1D0_F0D0,
+        10,
+        0x0300_0100,
+        0x0000_0020,
+        1,
+    );
+}
+
+#[test]
+fn arm_game_pak_signed_halfword_program_counter_load_refills_the_bios_pipeline_using_the_loaded_target_address() {
+    assert_arm_program_counter_load_control_transfer_refill(
+        build_arm_game_pak_signed_halfword_load_program_counter_prefetch_test_machine(0x0414),
+        0xE1D0_F0F0,
+        10,
+        0x0300_0100,
+        0x0000_0020,
+        1,
+    );
+}
+
+#[test]
 fn arm_game_pak_single_data_transfer_program_counter_load_with_writeback_refills_the_arm_pipeline_using_waitcnt_cycles() {
-    assert_arm_program_counter_load_control_transfer_refill_with_writeback(
+    assert_arm_program_counter_load_control_transfer_refill(
         build_arm_game_pak_load_program_counter_writeback_prefetch_test_machine(0x0414),
         0xE5B0_F004,
         18,
+        0x0300_0104,
         0x0800_0020,
         4,
     );
@@ -86,10 +138,11 @@ fn arm_game_pak_single_data_transfer_program_counter_load_with_writeback_refills
 
 #[test]
 fn arm_game_pak_halfword_program_counter_load_with_writeback_refills_the_bios_pipeline_using_the_loaded_target_address() {
-    assert_arm_program_counter_load_control_transfer_refill_with_writeback(
+    assert_arm_program_counter_load_control_transfer_refill(
         build_arm_game_pak_halfword_load_program_counter_writeback_prefetch_test_machine(0x0414),
         0xE1F0_F0B4,
         10,
+        0x0300_0104,
         0x0000_0020,
         1,
     );
@@ -97,10 +150,11 @@ fn arm_game_pak_halfword_program_counter_load_with_writeback_refills_the_bios_pi
 
 #[test]
 fn arm_game_pak_signed_byte_program_counter_load_with_writeback_refills_the_bios_pipeline_using_the_loaded_target_address() {
-    assert_arm_program_counter_load_control_transfer_refill_with_writeback(
+    assert_arm_program_counter_load_control_transfer_refill(
         build_arm_game_pak_signed_byte_load_program_counter_writeback_prefetch_test_machine(0x0414),
         0xE1F0_F0D4,
         10,
+        0x0300_0104,
         0x0000_0020,
         1,
     );
@@ -108,10 +162,11 @@ fn arm_game_pak_signed_byte_program_counter_load_with_writeback_refills_the_bios
 
 #[test]
 fn arm_game_pak_signed_halfword_program_counter_load_with_writeback_refills_the_bios_pipeline_using_the_loaded_target_address() {
-    assert_arm_program_counter_load_control_transfer_refill_with_writeback(
+    assert_arm_program_counter_load_control_transfer_refill(
         build_arm_game_pak_signed_halfword_load_program_counter_writeback_prefetch_test_machine(0x0414),
         0xE1F0_F0F4,
         10,
+        0x0300_0104,
         0x0000_0020,
         1,
     );
@@ -331,10 +386,11 @@ fn thumb_game_pak_pop_program_counter_load_refills_the_thumb_pipeline_using_wait
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 5);
 }
 
-fn assert_arm_program_counter_load_control_transfer_refill_with_writeback(
+fn assert_arm_program_counter_load_control_transfer_refill(
     mut machine: GbaMachine,
     opcode_bits: u32,
     load_cycle_count: u32,
+    expected_base_register_value: u32,
     target_instruction_address: u32,
     target_cycle_count: u32,
 ) {
@@ -344,7 +400,7 @@ fn assert_arm_program_counter_load_control_transfer_refill_with_writeback(
     assert_eq!(load_step.instruction_address(), 0x0800_0000);
     assert_eq!(load_step.opcode_bits(), opcode_bits);
     assert_eq!(load_step.cycle_count(), load_cycle_count);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0300_0104);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), expected_base_register_value);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
