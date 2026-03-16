@@ -1,5 +1,7 @@
+mod arm_game_pak_control_transfer_tests;
+mod basic_control_transfer_tests;
 mod basic_execution_tests;
-mod control_transfer_tests;
+mod control_transfer_test_assertions;
 mod execution_test_support;
 mod game_pak_prefetch_control_transfer_tests;
 mod game_pak_prefetch_exception_tests;
@@ -7,3 +9,4 @@ mod game_pak_prefetch_test_support;
 mod game_pak_prefetch_tests;
 mod game_pak_transfer_timing_tests;
 mod instruction_wait_cycle_tests;
+mod thumb_game_pak_control_transfer_tests;

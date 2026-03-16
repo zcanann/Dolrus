@@ -1,0 +1,44 @@
+Session: 2026-03-15 19:34:34
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage cleanup task from the active GBA ARM7TDMI Game Pak control-transfer seam.
+- Split the recently expanded control-transfer regression module into smaller files without changing behavior or widening crate APIs.
+
+Why this task was chosen:
+- The two most recent session logs showed repeated growth in the direct Game Pak control-transfer regression seam.
+- `control_transfer_tests.rs` had grown into a large mixed-responsibility file that combined ARM Game Pak cases, Thumb Game Pak cases, generic smoke tests, and all shared assertion helpers.
+- Splitting that seam is directly aligned with the CODE CLEANUP RUNBOOK, stays inside deterministic GBA emulation test code, and reduces friction for the next nearby porting and timing-test sessions without inventing new architecture.
+
+Repo-state decision:
+- The workspace had no conflicting tracked edits in the active files at the start of the session.
+- I kept the cleanup scoped to `emulation-gba-machine` test modules and did not change production emulation logic or crate boundaries.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Replaced the single `control_transfer_tests` module entry with focused module declarations:
+    - `basic_control_transfer_tests`
+    - `arm_game_pak_control_transfer_tests`
+    - `thumb_game_pak_control_transfer_tests`
+    - `control_transfer_test_assertions`
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_test_assertions.rs`.
+  - Moved all shared assertion helpers here so the control-transfer test files no longer carry helper implementations alongside test cases.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_control_transfer_tests.rs`.
+  - Moved the generic non-Game-Pak control-transfer smoke tests here.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/arm_game_pak_control_transfer_tests.rs`.
+  - Moved all ARM-side Game Pak control-transfer, program-counter load, condition-failed, and status-restoring regressions here.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/thumb_game_pak_control_transfer_tests.rs`.
+  - Moved all Thumb-side Game Pak control-transfer and `pop {pc}` regressions here.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was structural cleanup only. No production emulation behavior or test expectations changed.
+- No ADR was needed. The work stayed within the existing `emulation-gba-machine` test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same cleanup seam by decomposing `execution_test_support.rs`, which remains the main shared hotspot for nearby ARM7TDMI/Game Pak timing and control-transfer work.

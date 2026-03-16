@@ -1,0 +1,63 @@
+Session: 2026-03-15 19:43:55
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the active ARM7TDMI Game Pak control-transfer seam, and the current GBA timing milestone.
+- Add the missing direct non-prefetch regressions for condition-failed ARM Game Pak `pc`-load families that previously only existed in the prefetch suite.
+
+Why this task was chosen:
+- The most recent execution log explicitly called out the remaining condition-failed ARM Game Pak `pc`-load families as the next direct coverage gap after the earlier `pc`-write work.
+- The immediately previous cleanup log split the large control-transfer module into focused files, which reduced friction around the same seam but did not add new behavioral coverage.
+- Adding direct regressions stays inside deterministic GBA emulation test code, fits the current ARM7TDMI/Game Pak timing milestone, and avoids inventing new architecture outside `emulation-gba-machine`.
+
+Repo-state decision:
+- The workspace already contained an uncommitted cleanup from the prior session that split `control_transfer_tests.rs` into smaller modules plus a session log for that work.
+- I kept those uncommitted changes because they align with the same active seam, remain within the existing crate boundary, and passed verification together with this session's additions.
+- I kept the new work scoped to `emulation-gba-machine` ARM7TDMI execution tests and shared test support. No production emulation logic or crate boundaries changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added direct test-machine builders for the remaining condition-failed ARM Game Pak `pc`-load families:
+    - single data transfer load to `pc`
+    - single data transfer load to `pc` with writeback
+    - halfword load to `pc`
+    - halfword load to `pc` with writeback
+    - signed byte load to `pc`
+    - signed byte load to `pc` with writeback
+    - signed halfword load to `pc`
+    - signed halfword load to `pc` with writeback
+    - load multiple with `pc`
+    - special/status-restoring load multiple with `pc`
+  - Added shared private direct-machine builders for:
+    - condition-failed ARM `pc` loads
+    - condition-failed status-restoring ARM `pc` loads
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_test_assertions.rs`.
+  - Added direct fallthrough assertion helpers for condition-failed `pc` loads and status-restoring `pc` loads.
+  - These helpers verify:
+    - the failed instruction still consumes the expected direct cycle count
+    - `pc` falls through instead of refilling the pipeline
+    - later sequential ARM instructions still execute normally
+    - preserved base or loaded registers stay unchanged when relevant
+    - CPSR and SPSR remain unchanged for status-restoring families
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/arm_game_pak_control_transfer_tests.rs`.
+  - Added direct regressions for the newly covered condition-failed ARM Game Pak `pc`-load families.
+  - Added explicit preserved-register expectations for writeback and load-multiple cases so the direct tests now also assert that:
+    - writeback base registers are not updated on condition failure
+    - load-multiple destination registers stay untouched on condition failure
+
+Observed direct fallthrough counts (`WAITCNT=0x0414`):
+- Condition-failed ARM Game Pak `pc` loads covered in this session all executed with a direct failed-step cycle count of `6`.
+- Their sequential fallthrough instructions continued at `4` cycles and `4` cycles, confirming no direct pipeline refill on condition failure.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_condition_failed -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed in regression coverage and shared test support only. No production ARM7TDMI or machine timing logic changed.
+- No ADR was needed. The work remained inside the existing GBA ARM7TDMI execution-test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same direct seam with any remaining Game Pak control-transfer families that still only have prefetch-side assertions, or move one level down into the nearby ARM7TDMI timing helpers if the next uncovered case is easier to expose there.
