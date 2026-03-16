@@ -81,3 +81,152 @@ fn step_rejects_primary_multiplayer_transfer_start_after_machine_0_advanced_its_
     );
     assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
 }
+
+#[test]
+fn step_rejects_duplicate_multiplayer_device_ids_before_start_propagation() {
+    let session_id = SessionId(124);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    assert_eq!(
+        session
+            .machine_mut(1)
+            .unwrap()
+            .set_serial_multiplayer_device_id(0)
+            .unwrap(),
+        0
+    );
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed duplicate multiplayer device id 0 while propagating a transfer start"
+    );
+    assert_eq!(
+        session
+            .machine(0)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .multiplayer_device_id(),
+        0
+    );
+    assert_eq!(
+        session
+            .machine(1)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .multiplayer_device_id(),
+        0
+    );
+}
+
+#[test]
+fn step_rejects_out_of_range_multiplayer_device_ids_before_start_propagation() {
+    let session_id = SessionId(125);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    assert_eq!(
+        session
+            .machine_mut(1)
+            .unwrap()
+            .set_serial_multiplayer_device_id(2)
+            .unwrap(),
+        2
+    );
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed multiplayer device id 2 outside the 2 attached machines while propagating a transfer start"
+    );
+    assert_eq!(
+        session
+            .machine(1)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .multiplayer_device_id(),
+        2
+    );
+}
+
+#[test]
+fn step_rejects_partially_started_multiplayer_transfers_before_start_propagation() {
+    let session_id = SessionId(126);
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(session.machine_mut(2).unwrap(), 0x3333, 0x2002);
+    session
+        .machine_mut(1)
+        .unwrap()
+        .activate_secondary_multiplayer_transfer()
+        .unwrap();
+    let expected_cycle_count = active_multiplayer_cycle_count(session.machine(1).unwrap());
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed 2 active multiplayer transfers across 3 attached machines before start propagation; expected only machine 0 to be active"
+    );
+    assert_eq!(
+        session.machine(1).unwrap().active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 2,
+            device_id: 1,
+            send_data: 0x2222,
+            remaining_cycle_count: expected_cycle_count,
+            total_cycle_count: expected_cycle_count,
+        })
+    );
+    assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
+}
+
+#[test]
+fn step_rejects_diverged_multiplayer_transfer_cycle_counts_before_start_propagation() {
+    let session_id = SessionId(127);
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2003);
+    configure_multiplayer_port(session.machine_mut(2).unwrap(), 0x3333, 0x2002);
+
+    let master_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+    let diverged_machine_1_cycle_count = session
+        .machine(1)
+        .unwrap()
+        .serial_port_state()
+        .unwrap()
+        .configured_transfer_cycle_count()
+        .unwrap();
+
+    assert_ne!(diverged_machine_1_cycle_count, master_cycle_count);
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session expected machine 1 to expose multiplayer transfer cycle count {master_cycle_count}, but found {diverged_machine_1_cycle_count}"
+        )
+    );
+    assert_eq!(
+        session
+            .machine(1)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .configured_transfer_cycle_count(),
+        Some(diverged_machine_1_cycle_count)
+    );
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+}
