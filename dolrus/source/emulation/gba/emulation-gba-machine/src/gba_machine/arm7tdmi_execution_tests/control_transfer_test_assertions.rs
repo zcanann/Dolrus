@@ -73,6 +73,7 @@ pub(super) fn assert_arm_condition_failed_program_counter_write_fallthrough(
     mut machine: GbaMachine,
     opcode_bits: u32,
     instruction_cycle_count: u32,
+    preserved_register_expectations: &[(usize, u32)],
 ) {
     let expected_program_status_register = machine.arm7tdmi_register_file().program_status_register();
     let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
@@ -89,6 +90,7 @@ pub(super) fn assert_arm_condition_failed_program_counter_write_fallthrough(
             .unwrap(),
         0x0800_000C
     );
+    assert_register_expectations(&machine, preserved_register_expectations);
 
     let first_fallthrough_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -97,6 +99,7 @@ pub(super) fn assert_arm_condition_failed_program_counter_write_fallthrough(
     assert_eq!(first_fallthrough_step.opcode_bits(), 0xE3A0_4004);
     assert_eq!(first_fallthrough_step.cycle_count(), 4);
     assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
+    assert_register_expectations(&machine, preserved_register_expectations);
 
     let second_fallthrough_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -105,6 +108,7 @@ pub(super) fn assert_arm_condition_failed_program_counter_write_fallthrough(
     assert_eq!(second_fallthrough_step.opcode_bits(), 0xE3A0_5005);
     assert_eq!(second_fallthrough_step.cycle_count(), 4);
     assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
+    assert_register_expectations(&machine, preserved_register_expectations);
 }
 
 pub(super) fn assert_arm_condition_failed_program_counter_load_fallthrough(

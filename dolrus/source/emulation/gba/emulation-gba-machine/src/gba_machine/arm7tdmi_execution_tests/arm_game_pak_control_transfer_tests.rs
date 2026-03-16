@@ -1,4 +1,4 @@
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister};
 use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
 
 use super::super::GbaMachine;
@@ -10,6 +10,7 @@ use super::control_transfer_test_assertions::{
 };
 use super::execution_test_support::{
     ArmGamePakPrefetchControlTransferScenario, GamePakPrefetchTargetOpcode, build_arm_game_pak_condition_failed_branch_direct_test_machine,
+    build_arm_game_pak_condition_failed_branch_exchange_direct_test_machine, build_arm_game_pak_condition_failed_branch_with_link_direct_test_machine,
     build_arm_game_pak_condition_failed_halfword_load_program_counter_direct_test_machine,
     build_arm_game_pak_condition_failed_halfword_load_program_counter_writeback_direct_test_machine,
     build_arm_game_pak_condition_failed_immediate_program_counter_direct_test_machine,
@@ -140,7 +141,32 @@ fn arm_game_pak_branch_exchange_control_transfer_refills_the_thumb_pipeline_usin
 
 #[test]
 fn arm_game_pak_condition_failed_branch_falls_through_without_a_pipeline_refill() {
-    assert_arm_condition_failed_program_counter_write_fallthrough(build_arm_game_pak_condition_failed_branch_direct_test_machine(0x0414), 0x1A00_0005, 6);
+    assert_arm_condition_failed_program_counter_write_fallthrough(
+        build_arm_game_pak_condition_failed_branch_direct_test_machine(0x0414),
+        0x1A00_0005,
+        6,
+        EMPTY_REGISTER_EXPECTATIONS,
+    );
+}
+
+#[test]
+fn arm_game_pak_condition_failed_branch_with_link_falls_through_without_updating_the_link_register() {
+    assert_arm_condition_failed_program_counter_write_fallthrough(
+        build_arm_game_pak_condition_failed_branch_with_link_direct_test_machine(0x0414),
+        0x1B00_0005,
+        6,
+        &[(ARM_LINK_REGISTER_INDEX, 0x1234_5678)],
+    );
+}
+
+#[test]
+fn arm_game_pak_condition_failed_branch_exchange_falls_through_without_switching_execution_mode() {
+    assert_arm_condition_failed_program_counter_write_fallthrough(
+        build_arm_game_pak_condition_failed_branch_exchange_direct_test_machine(0x0414),
+        0x112F_FF13,
+        6,
+        EMPTY_REGISTER_EXPECTATIONS,
+    );
 }
 
 #[test]
@@ -149,6 +175,7 @@ fn arm_game_pak_condition_failed_register_move_program_counter_write_falls_throu
         build_arm_game_pak_condition_failed_register_move_program_counter_direct_test_machine(0x0414),
         0x11A0_F002,
         6,
+        EMPTY_REGISTER_EXPECTATIONS,
     );
 }
 
@@ -158,6 +185,7 @@ fn arm_game_pak_condition_failed_immediate_program_counter_write_falls_through_w
         build_arm_game_pak_condition_failed_immediate_program_counter_direct_test_machine(0x0414),
         0x128F_F014,
         6,
+        EMPTY_REGISTER_EXPECTATIONS,
     );
 }
 

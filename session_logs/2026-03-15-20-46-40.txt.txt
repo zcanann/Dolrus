@@ -1,0 +1,44 @@
+Session: 2026-03-15 20:46:40
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA ARM7TDMI Game Pak timing seam, and the nearby direct-vs-prefetch audit work.
+- Add the next missing dedicated direct ARM Game Pak control-transfer regressions for condition-failed branch-family instructions that still lacked explicit no-refill coverage.
+
+Why this task was chosen:
+- The recent session logs showed the active seam was still ARM7TDMI Game Pak timing, specifically direct regressions for condition-failed control transfers and nearby helper extraction.
+- Repo-state inspection showed direct ARM Game Pak regressions already existed for `BNE`, data-processing PC writes, PC loads, status-restoring writes, and status-restoring loads, but not for condition-failed `BL` or `BX`.
+- Those two cases are small, concrete, and high-leverage because they verify the branch-family dispatcher suppresses all control-transfer side effects under a failed condition at the machine-timing layer, not just the branch target refill.
+
+Repo-state decision:
+- The worktree was already dirty before this session.
+- I kept the previously uncommitted `execution_test_support.rs` split, the new `execution_test_support/arm_condition_failed_test_machines.rs` file, and the prior session log because they stayed in the same validated ARM7TDMI test-support seam and did not conflict with this task.
+- I kept the scope inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/`.
+- No crate boundaries, runtime layers, or dependency directions changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_test_machines.rs`.
+  - Added `build_arm_game_pak_condition_failed_branch_with_link_direct_test_machine`.
+  - Added `build_arm_game_pak_condition_failed_branch_exchange_direct_test_machine`.
+  - The new builders seed the same untaken ARM Game Pak fallthrough path used by the nearby direct regressions while also seeding the side effects that must stay suppressed:
+    - `BLNE` keeps a sentinel link-register value.
+    - `BXNE` keeps the CPU in ARM mode even though the target register points at a Thumb address.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_test_assertions.rs`.
+  - Extended `assert_arm_condition_failed_program_counter_write_fallthrough` with preserved-register expectations so branch-family fallthrough tests can prove side-effect suppression across the untaken instruction and both fallthrough fetches.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/arm_game_pak_control_transfer_tests.rs`.
+  - Added `arm_game_pak_condition_failed_branch_with_link_falls_through_without_updating_the_link_register`.
+  - Added `arm_game_pak_condition_failed_branch_exchange_falls_through_without_switching_execution_mode`.
+  - Updated the existing direct ARM condition-failed PC-write regressions to use the shared preserved-register assertion surface.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_condition_failed_branch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed in regression coverage and test-support wiring only. No production ARM7TDMI execution or timing logic changed.
+- No ADR was needed. The work remained inside the existing GBA machine test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same direct-vs-prefetch audit in the ARM Game Pak branch-family seam by adding prefetch-side condition-failed `BL` and `BX` regressions, so the untaken branch-family side-effect guarantees are covered under both direct and prefetched fetch paths.

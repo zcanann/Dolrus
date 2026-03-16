@@ -1,0 +1,42 @@
+Session: 2026-03-15 20:40:31
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA ARM7TDMI Game Pak timing seam, and the recent test-harness cleanup sessions.
+- Remove a coherent chunk of unnecessary hotspot code from the overloaded ARM7TDMI execution-test support file without changing production emulation behavior.
+
+Why this task was chosen:
+- The two most recent session logs showed the active seam was still `arm7tdmi_execution_tests`, with the previous work already splitting exception builders out of the monolithic support file and then adding the next direct non-prefetch regression.
+- Repo-state inspection showed `execution_test_support.rs` was still the main friction point at roughly 60 KB, and the next largest coherent family inside it was the ARM condition-failed program-counter builder surface.
+- This was the highest-leverage controlled-burn task because it removed test-harness bulk that was actively getting in the way of nearby timing work, while staying inside the current GBA milestone and not inventing any new architecture.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/`.
+- No production emulation logic, crate boundaries, or dependency directions changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added an `arm_condition_failed_test_machines` submodule and re-exported its public builder surface from the parent support module.
+  - Removed the ARM condition-failed builder family from the monolithic support file.
+  - Reduced the file from about 60,018 bytes to about 31,935 bytes.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_test_machines.rs`.
+  - Moved the ARM condition-failed Game Pak builder family here, including:
+    - branch fallthrough builders
+    - condition-failed data-processing program-counter builders
+    - condition-failed program-counter load builders
+    - condition-failed status-restoring program-counter builders
+    - condition-failed load-multiple/special-load-multiple builders
+  - Kept the parent-module import surface unchanged for existing tests.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was controlled-burn cleanup in the GBA ARM7TDMI test harness only. No runtime or emulation behavior changed.
+- No ADR was needed. The work stayed inside the existing `emulation-gba-machine` test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same controlled-burn pass in `execution_test_support.rs` by extracting or deleting the next largest nearby builder family, likely the remaining Thumb condition-failed or status-restoring control-transfer support, so future ARM7TDMI timing work no longer depends on a single oversized helper file.
