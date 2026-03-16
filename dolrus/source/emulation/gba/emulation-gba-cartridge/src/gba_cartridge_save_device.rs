@@ -1,8 +1,8 @@
 use crate::GbaCartridgeSaveType;
+use crate::gba_cartridge_eeprom_save_device::GbaCartridgeEepromSaveDevice;
 
 pub const GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT: usize = 0x0001_0000;
 
-const GBA_EEPROM_512_BYTE_COUNT: usize = 0x0000_0200;
 const GBA_FLASH_1M_BYTE_COUNT: usize = 0x0002_0000;
 const GBA_FLASH_512_BYTE_COUNT: usize = 0x0001_0000;
 const GBA_SRAM_BYTE_COUNT: usize = 0x0000_8000;
@@ -25,7 +25,7 @@ const FLASH_TERMINATE_COMMAND: u8 = 0xF0;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum GbaCartridgeSaveDevice {
     None,
-    Eeprom { storage_bytes: Vec<u8> },
+    Eeprom(GbaCartridgeEepromSaveDevice),
     Flash(GbaCartridgeFlashSaveDevice),
     Sram { storage_bytes: Vec<u8> },
 }
@@ -33,9 +33,7 @@ pub(crate) enum GbaCartridgeSaveDevice {
 impl GbaCartridgeSaveDevice {
     pub(crate) fn from_detected_save_type(detected_save_type: Option<GbaCartridgeSaveType>) -> Self {
         match detected_save_type {
-            Some(GbaCartridgeSaveType::Eeprom) => Self::Eeprom {
-                storage_bytes: vec![0xFF; GBA_EEPROM_512_BYTE_COUNT],
-            },
+            Some(GbaCartridgeSaveType::Eeprom) => Self::Eeprom(GbaCartridgeEepromSaveDevice::new()),
             Some(GbaCartridgeSaveType::Flash512) => Self::Flash(GbaCartridgeFlashSaveDevice::new(GbaCartridgeFlashChipKind::Flash512)),
             Some(GbaCartridgeSaveType::Flash1M) => Self::Flash(GbaCartridgeFlashSaveDevice::new(GbaCartridgeFlashChipKind::Flash1M)),
             Some(GbaCartridgeSaveType::Sram) => Self::Sram {
@@ -45,12 +43,37 @@ impl GbaCartridgeSaveDevice {
         }
     }
 
+    pub(crate) fn read_eeprom_halfword(&mut self) -> Option<u16> {
+        match self {
+            Self::Eeprom(eeprom_device) => Some(eeprom_device.read_halfword()),
+            Self::None | Self::Flash(_) | Self::Sram { .. } => None,
+        }
+    }
+
+    pub(crate) fn write_eeprom_halfword(
+        &mut self,
+        value: u16,
+        remaining_transfer_unit_count: u32,
+    ) -> bool {
+        if matches!(self, Self::None) {
+            *self = Self::Eeprom(GbaCartridgeEepromSaveDevice::new());
+        }
+
+        match self {
+            Self::Eeprom(eeprom_device) => {
+                eeprom_device.write_halfword(value, remaining_transfer_unit_count);
+                true
+            }
+            Self::None | Self::Flash(_) | Self::Sram { .. } => false,
+        }
+    }
+
     pub(crate) fn read_u8(
         &self,
         local_address: u32,
     ) -> u8 {
         match self {
-            Self::None | Self::Eeprom { .. } => 0xFF,
+            Self::None | Self::Eeprom(_) => 0xFF,
             Self::Flash(flash_device) => flash_device.read_u8(local_address),
             Self::Sram { storage_bytes } => storage_bytes[save_window_offset(local_address, GBA_SRAM_BYTE_COUNT)],
         }
@@ -62,7 +85,7 @@ impl GbaCartridgeSaveDevice {
         value: u8,
     ) {
         match self {
-            Self::None | Self::Eeprom { .. } => {}
+            Self::None | Self::Eeprom(_) => {}
             Self::Flash(flash_device) => flash_device.write_u8(local_address, value),
             Self::Sram { storage_bytes } => {
                 let storage_index = save_window_offset(local_address, GBA_SRAM_BYTE_COUNT);

@@ -1,28 +1,38 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-use emulation_common_bus::BusDevice;
+use emulation_common_bus::{BusDevice, BusDeviceHandle, DetachedMappedBusView};
 use emulation_gba_io::GbaDisplayControl;
 
+use crate::gba_detached_memory::GbaDetachedMemory;
+use crate::gba_memory_device::GbaMemoryDevice;
 use crate::gba_vram_access_policy;
 
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
+const GBA_GAME_PAK_ROM2_EX_START_ADDRESS: u32 = 0x0D00_0000;
+const GBA_GAME_PAK_ROM2_EX_END_ADDRESS: u32 = 0x0DFF_FFFF;
 const GBA_GAME_PAK_SAVE_START_ADDRESS: u32 = 0x0E00_0000;
 const GBA_GAME_PAK_SAVE_END_ADDRESS: u32 = 0x0E00_FFFF;
 const GBA_VRAM_START_ADDRESS: u32 = 0x0600_0000;
 const GBA_VRAM_END_ADDRESS: u32 = 0x06FF_FFFF;
 
 pub(crate) struct GbaDmaMemoryView<'memory> {
-    detached_bus: &'memory mut dyn BusDevice,
+    cartridge_handle: BusDeviceHandle,
+    detached_bus: DetachedMappedBusView<'memory, GbaMemoryDevice>,
     display_control: GbaDisplayControl,
 }
 
 impl<'memory> GbaDmaMemoryView<'memory> {
     pub(crate) fn new(
-        detached_bus: &'memory mut dyn BusDevice,
+        detached_bus: DetachedMappedBusView<'memory, GbaMemoryDevice>,
+        cartridge_handle: BusDeviceHandle,
         display_control: GbaDisplayControl,
     ) -> Self {
-        Self { detached_bus, display_control }
+        Self {
+            cartridge_handle,
+            detached_bus,
+            display_control,
+        }
     }
 
     fn read_u8(
@@ -52,9 +62,13 @@ impl<'memory> GbaDmaMemoryView<'memory> {
     }
 
     fn load_halfword_aligned(
-        &self,
+        &mut self,
         aligned_address: u32,
     ) -> Result<u16, DolrusError> {
+        if let Some(eeprom_value) = self.load_game_pak_rom2_eeprom_halfword(aligned_address)? {
+            return Ok(eeprom_value);
+        }
+
         let lower_byte = self.read_u8(aligned_address)?;
         let upper_byte = self.read_u8(offset_address(aligned_address, 1)?)?;
 
@@ -97,7 +111,12 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         &mut self,
         aligned_address: u32,
         value: u16,
+        remaining_transfer_unit_count: u32,
     ) -> Result<(), DolrusError> {
+        if self.store_game_pak_rom2_eeprom_halfword(aligned_address, value, remaining_transfer_unit_count)? {
+            return Ok(());
+        }
+
         if is_vram_address(aligned_address) && !gba_vram_access_policy::vram_aligned_store_is_writable(aligned_address, self.display_control)? {
             return Ok(());
         }
@@ -136,6 +155,39 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         };
 
         self.write_u8(address, stored_byte)
+    }
+
+    fn cartridge_mut(&mut self) -> Result<&mut emulation_gba_cartridge::GbaCartridge, DolrusError> {
+        self.detached_bus
+            .device_mut(self.cartridge_handle)
+            .and_then(GbaMemoryDevice::as_cartridge_mut)
+            .ok_or_else(|| DolrusError::new("gba cartridge handle is missing from the detached DMA memory view"))
+    }
+
+    fn load_game_pak_rom2_eeprom_halfword(
+        &mut self,
+        aligned_address: u32,
+    ) -> Result<Option<u16>, DolrusError> {
+        if !is_game_pak_rom2_ex_address(aligned_address) {
+            return Ok(None);
+        }
+
+        let cartridge = self.cartridge_mut()?;
+        Ok(cartridge.read_eeprom_halfword())
+    }
+
+    fn store_game_pak_rom2_eeprom_halfword(
+        &mut self,
+        aligned_address: u32,
+        value: u16,
+        remaining_transfer_unit_count: u32,
+    ) -> Result<bool, DolrusError> {
+        if !is_game_pak_rom2_ex_address(aligned_address) {
+            return Ok(false);
+        }
+
+        let cartridge = self.cartridge_mut()?;
+        Ok(cartridge.write_eeprom_halfword(value, remaining_transfer_unit_count))
     }
 }
 
@@ -178,7 +230,33 @@ impl Arm7tdmiMemory for GbaDmaMemoryView<'_> {
             Arm7tdmiMemoryAccessWidth::Byte => self.write_u8(address, value as u8),
             Arm7tdmiMemoryAccessWidth::Halfword => {
                 let aligned_address = access_width.aligned_address(address);
-                self.store_halfword_aligned(aligned_address, value as u16)
+                self.store_halfword_aligned(aligned_address, value as u16, 1)
+            }
+            Arm7tdmiMemoryAccessWidth::Word => {
+                let aligned_address = access_width.aligned_address(address);
+                self.store_word_aligned(aligned_address, value)
+            }
+        }
+    }
+}
+
+impl GbaDetachedMemory for GbaDmaMemoryView<'_> {
+    fn store_dma(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+        remaining_transfer_unit_count: u32,
+    ) -> Result<(), DolrusError> {
+        if is_game_pak_save_address(address) {
+            return self.store_game_pak_save_value(address, access_width, value);
+        }
+
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => self.write_u8(address, value as u8),
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                let aligned_address = access_width.aligned_address(address);
+                self.store_halfword_aligned(aligned_address, value as u16, remaining_transfer_unit_count)
             }
             Arm7tdmiMemoryAccessWidth::Word => {
                 let aligned_address = access_width.aligned_address(address);
@@ -200,6 +278,10 @@ fn is_io_address(address: u32) -> bool {
 
 fn is_game_pak_save_address(address: u32) -> bool {
     (GBA_GAME_PAK_SAVE_START_ADDRESS..=GBA_GAME_PAK_SAVE_END_ADDRESS).contains(&address)
+}
+
+fn is_game_pak_rom2_ex_address(address: u32) -> bool {
+    (GBA_GAME_PAK_ROM2_EX_START_ADDRESS..=GBA_GAME_PAK_ROM2_EX_END_ADDRESS).contains(&address)
 }
 
 fn is_vram_address(address: u32) -> bool {

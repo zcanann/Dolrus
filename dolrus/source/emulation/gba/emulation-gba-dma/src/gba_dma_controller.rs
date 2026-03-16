@@ -126,9 +126,13 @@ impl GbaDmaController {
     where
         Memory: Arm7tdmiMemory + ?Sized,
     {
-        self.service_next_active_transfer_with_destination_store(register_bank, memory, |_, memory, destination_address, access_width, transferred_value| {
-            memory.store(destination_address, access_width, transferred_value)
-        })
+        self.service_next_active_transfer_with_destination_store(
+            register_bank,
+            memory,
+            |_, memory, destination_address, access_width, transferred_value, _remaining_transfer_unit_count| {
+                memory.store(destination_address, access_width, transferred_value)
+            },
+        )
     }
 
     pub fn service_next_active_transfer_with_destination_store<Memory, DestinationStore>(
@@ -139,7 +143,7 @@ impl GbaDmaController {
     ) -> Result<Option<GbaDmaTransferStepOutcome>, DolrusError>
     where
         Memory: Arm7tdmiMemory + ?Sized,
-        DestinationStore: FnMut(&mut GbaIoRegisterBank, &mut Memory, u32, Arm7tdmiMemoryAccessWidth, u32) -> Result<(), DolrusError>,
+        DestinationStore: FnMut(&mut GbaIoRegisterBank, &mut Memory, u32, Arm7tdmiMemoryAccessWidth, u32, u32) -> Result<(), DolrusError>,
     {
         let channel_id = match self.pending_channel() {
             Some(channel_id) => channel_id,
@@ -156,7 +160,15 @@ impl GbaDmaController {
             )
         };
         let transferred_value = memory.load(source_address, transfer_width.access_width())?;
-        destination_store(register_bank, memory, destination_address, transfer_width.access_width(), transferred_value)?;
+        let remaining_transfer_unit_count = self.channels[channel_id.index()].active_remaining_transfer_unit_count;
+        destination_store(
+            register_bank,
+            memory,
+            destination_address,
+            transfer_width.access_width(),
+            transferred_value,
+            remaining_transfer_unit_count,
+        )?;
 
         {
             let channel_state = &mut self.channels[channel_id.index()];

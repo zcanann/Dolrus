@@ -1,0 +1,54 @@
+Session: 2026-03-15 22:56:07
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and the recent cartridge-save progress.
+- Route EEPROM-backed cartridge access through the ROM2 high window and detached DMA path so detected save metadata actually unlocks EEPROM behavior instead of leaving it as a placeholder.
+
+Why this task was chosen:
+- The previous execution log had already finished SRAM/Flash save-device wiring and explicitly called out EEPROM routing through the ROM2 high window and DMA path as the next likely implementation seam.
+- Repo inspection confirmed that EEPROM was still only a placeholder save device returning `0xFF` from the save window, while mGBA reference code handles EEPROM through ROM2 high-window halfword access and DMA transfer sequencing.
+- Implementing this seam stayed within existing GBA crate boundaries and unblocked future cartridge work better than another cleanup or isolated regression pass.
+
+Repo-state decision:
+- The worktree was clean before this session.
+- I kept the work inside `emulation-common-bus`, `emulation-gba-cartridge`, `emulation-gba-memory`, `emulation-gba-dma`, and `emulation-gba-machine`.
+- No ADR was needed because this session used existing ownership boundaries: the cartridge still owns save-device state, memory still owns address routing, and DMA stayed generic while only exposing the transfer-count metadata EEPROM needs.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-common/emulation-common-bus/src/mapped_bus.rs` and `dolrus/source/emulation/emulation-common/emulation-common-bus/src/lib.rs`.
+  - Added a typed detached-bus view export and helper so the GBA detached DMA memory view can access the cartridge device directly while IO remains detached.
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_eeprom_save_device.rs`.
+  - Implemented a cartridge-owned EEPROM state machine with read-pending/read phases, serial bit writes, 64-bit block reads, and 512B-to-8KiB growth when higher block addresses are accessed.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_save_device.rs`, `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`, and `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`.
+  - Replaced the EEPROM placeholder with the new EEPROM device.
+  - Added cartridge helpers for ROM2 high-window halfword EEPROM reads and writes.
+  - Allowed runtime auto-initialization of EEPROM from the cartridge save-device slot when games touch the EEPROM command path without a ROM signature.
+- Added `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_detached_memory.rs`.
+  - Introduced a detached-memory trait that extends `Arm7tdmiMemory` with DMA-aware stores carrying the remaining transfer count.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_dma_memory_view.rs`, `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`, and `dolrus/source/emulation/gba/emulation-gba-memory/src/lib.rs`.
+  - Split the ROM2 and ROM2_EX global windows for clearer placement.
+  - Routed ROM2_EX halfword loads/stores to cartridge EEPROM behavior in both the normal memory map and the detached DMA memory view.
+  - Kept the Game Pak save window behavior for SRAM/Flash unchanged.
+- Updated `dolrus/source/emulation/gba/emulation-gba-dma/src/gba_dma_controller.rs` and `dolrus/source/emulation/gba/emulation-gba-dma/src/gba_dma_controller_tests.rs`.
+  - Extended the custom DMA destination-store callback to receive the pre-transfer remaining unit count.
+  - Added a regression test proving that the callback sees `[2, 1]` for a two-unit transfer.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_service.rs`.
+  - Routed non-IO DMA destinations through the new detached-memory DMA-aware store path so EEPROM writes get the correct transfer-count metadata.
+- Expanded tests in `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs` and `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Added direct EEPROM command-stream coverage in the cartridge crate.
+  - Added runtime auto-init and 8KiB growth coverage for carts without an EEPROM ROM signature.
+  - Added memory-map coverage for ROM2_EX CPU halfword routing and detached DMA EEPROM stream routing.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- EEPROM settle timing is still simplified. The current Rust path returns the idle-ready bit immediately instead of modeling mGBA's delayed busy-to-ready transition.
+- ROM2_EX byte and word access behavior remains non-EEPROM-specific; this session only routed the halfword seam used by the EEPROM protocol and DMA reference path.
+- Runtime EEPROM auto-initialization and 512B-to-8KiB growth change the cartridge save device at runtime, but `detected_save_type()` and loader metadata still report only ROM-signature detection.
+
+Next likely task:
+- Route Game Pak GPIO-backed cartridge behavior into the cartridge seam, starting with RTC-style GPIO register plumbing, so cartridge peripherals stop being the next blocker after save-device wiring.

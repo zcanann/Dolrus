@@ -8,6 +8,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_JOYSTAT_OFFSET, GbaDisplayControl, GbaIoRegisterBank,
 };
 
+use crate::gba_detached_memory::GbaDetachedMemory;
 use crate::gba_dma_memory_view::GbaDmaMemoryView;
 use crate::gba_memory_device::GbaMemoryDevice;
 use crate::gba_memory_region::{GbaMemoryRegion, GbaMemoryWritePolicy};
@@ -48,7 +49,9 @@ const GBA_GAME_PAK_ROM0_END_ADDRESS: u32 = 0x09FF_FFFF;
 const GBA_GAME_PAK_ROM1_START_ADDRESS: u32 = 0x0A00_0000;
 const GBA_GAME_PAK_ROM1_END_ADDRESS: u32 = 0x0BFF_FFFF;
 const GBA_GAME_PAK_ROM2_START_ADDRESS: u32 = 0x0C00_0000;
-const GBA_GAME_PAK_ROM2_END_ADDRESS: u32 = 0x0DFF_FFFF;
+const GBA_GAME_PAK_ROM2_END_ADDRESS: u32 = 0x0CFF_FFFF;
+const GBA_GAME_PAK_ROM2_EX_START_ADDRESS: u32 = 0x0D00_0000;
+const GBA_GAME_PAK_ROM2_EX_END_ADDRESS: u32 = 0x0DFF_FFFF;
 const GBA_GAME_PAK_SAVE_START_ADDRESS: u32 = 0x0E00_0000;
 const GBA_GAME_PAK_SAVE_END_ADDRESS: u32 = 0x0E00_FFFF;
 
@@ -125,6 +128,11 @@ impl GbaMemoryMap {
         mapped_bus.register_mapping_with_translation(
             cartridge_handle,
             AddressRange::new(GBA_GAME_PAK_ROM2_START_ADDRESS, GBA_GAME_PAK_ROM2_END_ADDRESS)?,
+            cartridge_translation,
+        )?;
+        mapped_bus.register_mapping_with_translation(
+            cartridge_handle,
+            AddressRange::new(GBA_GAME_PAK_ROM2_EX_START_ADDRESS, GBA_GAME_PAK_ROM2_EX_END_ADDRESS)?,
             cartridge_translation,
         )?;
         mapped_bus.register_mapping_with_translation(
@@ -322,14 +330,16 @@ impl GbaMemoryMap {
 
     pub fn with_io_register_bank_and_non_io_memory_mut<ResultValue>(
         &mut self,
-        callback: impl FnOnce(&mut GbaIoRegisterBank, &mut dyn Arm7tdmiMemory) -> Result<ResultValue, DolrusError>,
+        callback: impl FnOnce(&mut GbaIoRegisterBank, &mut dyn GbaDetachedMemory) -> Result<ResultValue, DolrusError>,
     ) -> Result<ResultValue, DolrusError> {
+        let cartridge_handle = self.cartridge_handle;
+
         self.mapped_bus
-            .with_detached_device_mut(self.io_register_bank_handle, |io_register_bank_device, detached_bus| {
+            .with_detached_device_view_mut(self.io_register_bank_handle, |io_register_bank_device, detached_bus| {
                 let io_register_bank = io_register_bank_device
                     .as_io_register_bank_mut()
                     .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))?;
-                let mut dma_memory_view = GbaDmaMemoryView::new(detached_bus, io_register_bank.display_control_register());
+                let mut dma_memory_view = GbaDmaMemoryView::new(detached_bus, cartridge_handle, io_register_bank.display_control_register());
 
                 callback(io_register_bank, &mut dma_memory_view)
             })
@@ -366,6 +376,10 @@ impl GbaMemoryMap {
         &mut self,
         aligned_address: u32,
     ) -> Result<u16, DolrusError> {
+        if let Some(eeprom_value) = self.load_game_pak_rom2_eeprom_halfword(aligned_address)? {
+            return Ok(eeprom_value);
+        }
+
         let loaded_bytes = self.load_aligned_bytes(aligned_address, 2)?;
 
         Ok(u16::from_le_bytes([loaded_bytes[0], loaded_bytes[1]]))
@@ -383,6 +397,10 @@ impl GbaMemoryMap {
         aligned_address: u32,
         value: u16,
     ) -> Result<(), DolrusError> {
+        if self.store_game_pak_rom2_eeprom_halfword(aligned_address, value, 1)? {
+            return Ok(());
+        }
+
         if is_vram_address(aligned_address) && !self.vram_aligned_store_is_writable(aligned_address)? {
             return Ok(());
         }
@@ -453,6 +471,32 @@ impl GbaMemoryMap {
             .device(self.cartridge_handle)
             .and_then(GbaMemoryDevice::as_cartridge)
             .ok_or_else(|| DolrusError::new("gba cartridge handle is missing from the GBA memory map"))
+    }
+
+    fn load_game_pak_rom2_eeprom_halfword(
+        &mut self,
+        aligned_address: u32,
+    ) -> Result<Option<u16>, DolrusError> {
+        if !is_game_pak_rom2_ex_address(aligned_address) {
+            return Ok(None);
+        }
+
+        let cartridge = self.cartridge_mut()?;
+        Ok(cartridge.read_eeprom_halfword())
+    }
+
+    fn store_game_pak_rom2_eeprom_halfword(
+        &mut self,
+        aligned_address: u32,
+        value: u16,
+        remaining_transfer_unit_count: u32,
+    ) -> Result<bool, DolrusError> {
+        if !is_game_pak_rom2_ex_address(aligned_address) {
+            return Ok(false);
+        }
+
+        let cartridge = self.cartridge_mut()?;
+        Ok(cartridge.write_eeprom_halfword(value, remaining_transfer_unit_count))
     }
 
     fn vram_byte_store_is_writable(
@@ -635,6 +679,10 @@ fn is_game_pak_save_address(address: u32) -> bool {
     (GBA_GAME_PAK_SAVE_START_ADDRESS..=GBA_GAME_PAK_SAVE_END_ADDRESS).contains(&address)
 }
 
+fn is_game_pak_rom2_ex_address(address: u32) -> bool {
+    (GBA_GAME_PAK_ROM2_EX_START_ADDRESS..=GBA_GAME_PAK_ROM2_EX_END_ADDRESS).contains(&address)
+}
+
 fn touches_joybus_transmit_register_window(
     aligned_address: u32,
     byte_count: u32,
@@ -715,6 +763,8 @@ mod tests {
     use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
     use emulation_gba_cartridge::GbaCartridgeHeader;
     use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM};
+
+    use crate::gba_detached_memory::GbaDetachedMemory;
 
     use super::{GBA_OAM_BYTE_COUNT, GbaMemoryMap};
 
@@ -1170,6 +1220,46 @@ mod tests {
     }
 
     #[test]
+    fn routes_rom2_ex_halfword_accesses_through_the_eeprom_protocol_instead_of_rom_write_protection() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom_with_save_signature(0x0002_0000, b"EEPROM_V");
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        memory_map
+            .store(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword, 0x0001)
+            .unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0001
+        );
+    }
+
+    #[test]
+    fn detached_dma_memory_view_routes_rom2_ex_eeprom_streams_into_cartridge_storage() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        let expected_block_bytes = [0xCA, 0xFE, 0xBA, 0xBE, 0x12, 0x34, 0x56, 0x78];
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+        memory_map
+            .with_io_register_bank_and_non_io_memory_mut(|_register_bank, memory| {
+                write_dma_eeprom_block(memory, 0x0040, 10, expected_block_bytes)?;
+                begin_dma_eeprom_read(memory, 0x0040, 10)?;
+
+                let loaded_block_bytes = read_dma_eeprom_block(memory)?;
+
+                assert_eq!(loaded_block_bytes, expected_block_bytes);
+                assert_eq!(memory.load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)?, 0x0001);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
     fn detaches_the_io_register_bank_while_exposing_the_remaining_memory_map_for_dma() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
 
@@ -1311,5 +1401,84 @@ mod tests {
 
     fn expected_open_bus_byte(local_address: u32) -> u8 {
         (((local_address >> 1) >> ((local_address & 0x1) * 8)) & 0xFF) as u8
+    }
+
+    fn write_dma_eeprom_block(
+        memory: &mut dyn GbaDetachedMemory,
+        block_index: u16,
+        address_bit_count: u32,
+        block_bytes: [u8; 8],
+    ) -> Result<(), common_errors::DolrusError> {
+        let mut remaining_transfer_unit_count = 2 + address_bit_count + 64 + 1;
+
+        write_dma_eeprom_bit(memory, 1, remaining_transfer_unit_count)?;
+        remaining_transfer_unit_count -= 1;
+        write_dma_eeprom_bit(memory, 0, remaining_transfer_unit_count)?;
+        remaining_transfer_unit_count -= 1;
+
+        for address_bit_index in (0..address_bit_count).rev() {
+            let address_bit = (u32::from(block_index) >> address_bit_index) & 0x1;
+            write_dma_eeprom_bit(memory, address_bit as u16, remaining_transfer_unit_count)?;
+            remaining_transfer_unit_count -= 1;
+        }
+
+        for block_byte in block_bytes {
+            for bit_index in (0..8).rev() {
+                let data_bit = (block_byte >> bit_index) & 0x1;
+                write_dma_eeprom_bit(memory, u16::from(data_bit), remaining_transfer_unit_count)?;
+                remaining_transfer_unit_count -= 1;
+            }
+        }
+
+        write_dma_eeprom_bit(memory, 0, remaining_transfer_unit_count)?;
+        Ok(())
+    }
+
+    fn begin_dma_eeprom_read(
+        memory: &mut dyn GbaDetachedMemory,
+        block_index: u16,
+        address_bit_count: u32,
+    ) -> Result<(), common_errors::DolrusError> {
+        let mut remaining_transfer_unit_count = 2 + address_bit_count + 1;
+
+        write_dma_eeprom_bit(memory, 1, remaining_transfer_unit_count)?;
+        remaining_transfer_unit_count -= 1;
+        write_dma_eeprom_bit(memory, 1, remaining_transfer_unit_count)?;
+        remaining_transfer_unit_count -= 1;
+
+        for address_bit_index in (0..address_bit_count).rev() {
+            let address_bit = (u32::from(block_index) >> address_bit_index) & 0x1;
+            write_dma_eeprom_bit(memory, address_bit as u16, remaining_transfer_unit_count)?;
+            remaining_transfer_unit_count -= 1;
+        }
+
+        write_dma_eeprom_bit(memory, 0, remaining_transfer_unit_count)
+    }
+
+    fn read_dma_eeprom_block(memory: &mut dyn GbaDetachedMemory) -> Result<[u8; 8], common_errors::DolrusError> {
+        for _padding_bit_index in 0..4 {
+            assert_eq!(memory.load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)?, 0x0000);
+        }
+
+        let mut block_bytes = [0; 8];
+        for block_byte in &mut block_bytes {
+            let mut assembled_byte = 0u8;
+            for _bit_index in 0..8 {
+                assembled_byte <<= 1;
+                assembled_byte |= (memory.load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)? & 0x1) as u8;
+            }
+
+            *block_byte = assembled_byte;
+        }
+
+        Ok(block_bytes)
+    }
+
+    fn write_dma_eeprom_bit(
+        memory: &mut dyn GbaDetachedMemory,
+        bit: u16,
+        remaining_transfer_unit_count: u32,
+    ) -> Result<(), common_errors::DolrusError> {
+        memory.store_dma(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(bit), remaining_transfer_unit_count)
     }
 }

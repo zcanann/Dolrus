@@ -1,7 +1,8 @@
 use common_errors::DolrusError;
-use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_gba_audio::{GbaAudioController, GbaAudioDirectSoundChannelId};
 use emulation_gba_io::{GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_FIFO_B_LO_OFFSET, GbaIoRegisterBank};
+use emulation_gba_memory::GbaDetachedMemory;
 
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
@@ -15,12 +16,13 @@ pub(super) fn store_dma_destination<Memory>(
     destination_address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
     transferred_value: u32,
+    remaining_transfer_unit_count: u32,
 ) -> Result<(), DolrusError>
 where
-    Memory: Arm7tdmiMemory + ?Sized,
+    Memory: GbaDetachedMemory + ?Sized,
 {
     if !is_io_address(destination_address) {
-        return memory.store(destination_address, access_width, transferred_value);
+        return memory.store_dma(destination_address, access_width, transferred_value, remaining_transfer_unit_count);
     }
 
     let Some(channel_id) = fifo_channel_id(destination_address, access_width) else {

@@ -1,4 +1,5 @@
 mod gba_cartridge;
+mod gba_cartridge_eeprom_save_device;
 mod gba_cartridge_header;
 mod gba_cartridge_save_device;
 mod gba_cartridge_save_type;

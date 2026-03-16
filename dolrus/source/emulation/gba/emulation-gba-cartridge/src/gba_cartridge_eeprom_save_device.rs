@@ -1,0 +1,129 @@
+const GBA_EEPROM_512_BYTE_COUNT: usize = 0x0000_0200;
+const GBA_EEPROM_8K_BYTE_COUNT: usize = 0x0000_2000;
+const EEPROM_DATA_BIT_COUNT: i8 = 64;
+const EEPROM_READ_RESPONSE_BIT_COUNT: i8 = 68;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct GbaCartridgeEepromSaveDevice {
+    command: GbaCartridgeEepromCommand,
+    read_address: u32,
+    read_bits_remaining: i8,
+    storage_bytes: Vec<u8>,
+    write_address: u32,
+}
+
+impl GbaCartridgeEepromSaveDevice {
+    pub(crate) fn new() -> Self {
+        Self {
+            command: GbaCartridgeEepromCommand::None,
+            read_address: 0,
+            read_bits_remaining: 0,
+            storage_bytes: vec![0xFF; GBA_EEPROM_512_BYTE_COUNT],
+            write_address: 0,
+        }
+    }
+
+    pub(crate) fn read_halfword(&mut self) -> u16 {
+        if self.command != GbaCartridgeEepromCommand::Read {
+            return 1;
+        }
+
+        self.read_bits_remaining -= 1;
+        if self.read_bits_remaining < EEPROM_DATA_BIT_COUNT {
+            let bit_step = (EEPROM_DATA_BIT_COUNT - 1 - self.read_bits_remaining) as u32;
+            let byte_index = ((self.read_address + bit_step) >> 3) as usize;
+            self.ensure_storage_for_byte_index(byte_index);
+            if byte_index >= GBA_EEPROM_8K_BYTE_COUNT {
+                return 0x00FF;
+            }
+
+            let data_bit = (self.storage_bytes[byte_index] >> (0x7 - (bit_step & 0x7))) & 0x1;
+            if self.read_bits_remaining == 0 {
+                self.command = GbaCartridgeEepromCommand::None;
+            }
+
+            return u16::from(data_bit);
+        }
+
+        0
+    }
+
+    pub(crate) fn write_halfword(
+        &mut self,
+        value: u16,
+        remaining_transfer_unit_count: u32,
+    ) {
+        let data_bit = (value & 0x1) as u8;
+
+        match self.command {
+            GbaCartridgeEepromCommand::None => {
+                self.command = if data_bit == 0 {
+                    GbaCartridgeEepromCommand::None
+                } else {
+                    GbaCartridgeEepromCommand::Pending
+                };
+            }
+            GbaCartridgeEepromCommand::Pending => {
+                if data_bit == 0 {
+                    self.command = GbaCartridgeEepromCommand::Write;
+                    self.write_address = 0;
+                } else {
+                    self.command = GbaCartridgeEepromCommand::ReadPending;
+                    self.read_address = 0;
+                }
+            }
+            GbaCartridgeEepromCommand::Write => {
+                if remaining_transfer_unit_count > 65 {
+                    self.write_address <<= 1;
+                    self.write_address |= u32::from(data_bit) << 6;
+                } else if remaining_transfer_unit_count == 1 {
+                    self.command = GbaCartridgeEepromCommand::None;
+                } else {
+                    let byte_index = (self.write_address >> 3) as usize;
+                    self.ensure_storage_for_byte_index(byte_index);
+                    if byte_index >= GBA_EEPROM_8K_BYTE_COUNT {
+                        return;
+                    }
+
+                    let bit_index = 0x7 - (self.write_address & 0x7);
+                    let current_byte = &mut self.storage_bytes[byte_index];
+                    *current_byte &= !(1 << bit_index);
+                    *current_byte |= data_bit << bit_index;
+                    self.write_address += 1;
+                }
+            }
+            GbaCartridgeEepromCommand::ReadPending => {
+                if remaining_transfer_unit_count > 1 {
+                    self.read_address <<= 1;
+                    if data_bit != 0 {
+                        self.read_address |= 0x40;
+                    }
+                } else {
+                    self.command = GbaCartridgeEepromCommand::Read;
+                    self.read_bits_remaining = EEPROM_READ_RESPONSE_BIT_COUNT;
+                }
+            }
+            GbaCartridgeEepromCommand::Read => {}
+        }
+    }
+
+    fn ensure_storage_for_byte_index(
+        &mut self,
+        byte_index: usize,
+    ) {
+        if byte_index < GBA_EEPROM_512_BYTE_COUNT || self.storage_bytes.len() >= GBA_EEPROM_8K_BYTE_COUNT {
+            return;
+        }
+
+        self.storage_bytes.resize(GBA_EEPROM_8K_BYTE_COUNT, 0xFF);
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum GbaCartridgeEepromCommand {
+    None,
+    Pending,
+    Write,
+    ReadPending,
+    Read,
+}

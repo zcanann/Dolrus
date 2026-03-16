@@ -85,6 +85,30 @@ impl<Device> MappedBus<Device>
 where
     Device: BusDevice,
 {
+    pub fn with_detached_device_view_mut<ResultValue>(
+        &mut self,
+        detached_device_handle: BusDeviceHandle,
+        callback: impl FnOnce(&mut Device, DetachedMappedBusView<'_, Device>) -> Result<ResultValue, DolrusError>,
+    ) -> Result<ResultValue, DolrusError> {
+        let detached_device_index = detached_device_handle.index();
+        if detached_device_index >= self.devices.len() {
+            return Err(missing_device_handle_error(detached_device_handle));
+        }
+
+        let (devices_before_detached, detached_and_devices_after) = self.devices.split_at_mut(detached_device_index);
+        let (detached_device, devices_after_detached) = detached_and_devices_after
+            .split_first_mut()
+            .ok_or_else(|| missing_device_handle_error(detached_device_handle))?;
+        let detached_bus = DetachedMappedBusView {
+            address_map: &self.address_map,
+            detached_device_handle,
+            devices_after_detached,
+            devices_before_detached,
+        };
+
+        callback(detached_device, detached_bus)
+    }
+
     pub fn read_u8(
         &self,
         address: u32,
@@ -115,23 +139,9 @@ where
         detached_device_handle: BusDeviceHandle,
         callback: impl FnOnce(&mut Device, &mut dyn BusDevice) -> Result<ResultValue, DolrusError>,
     ) -> Result<ResultValue, DolrusError> {
-        let detached_device_index = detached_device_handle.index();
-        if detached_device_index >= self.devices.len() {
-            return Err(missing_device_handle_error(detached_device_handle));
-        }
-
-        let (devices_before_detached, detached_and_devices_after) = self.devices.split_at_mut(detached_device_index);
-        let (detached_device, devices_after_detached) = detached_and_devices_after
-            .split_first_mut()
-            .ok_or_else(|| missing_device_handle_error(detached_device_handle))?;
-        let mut detached_bus = DetachedMappedBusView {
-            address_map: &self.address_map,
-            detached_device_handle,
-            devices_after_detached,
-            devices_before_detached,
-        };
-
-        callback(detached_device, &mut detached_bus)
+        self.with_detached_device_view_mut(detached_device_handle, |detached_device, mut detached_bus| {
+            callback(detached_device, &mut detached_bus)
+        })
     }
 
     fn resolve_device_handle(
@@ -167,7 +177,7 @@ where
     }
 }
 
-struct DetachedMappedBusView<'bus, Device> {
+pub struct DetachedMappedBusView<'bus, Device> {
     address_map: &'bus BusAddressMap<BusDeviceHandle>,
     detached_device_handle: BusDeviceHandle,
     devices_after_detached: &'bus mut [Device],
@@ -175,7 +185,7 @@ struct DetachedMappedBusView<'bus, Device> {
 }
 
 impl<Device> DetachedMappedBusView<'_, Device> {
-    fn device(
+    pub fn device(
         &self,
         device_handle: BusDeviceHandle,
     ) -> Option<&Device> {
@@ -194,7 +204,7 @@ impl<Device> DetachedMappedBusView<'_, Device> {
             .get(device_index - detached_device_index - 1)
     }
 
-    fn device_mut(
+    pub fn device_mut(
         &mut self,
         device_handle: BusDeviceHandle,
     ) -> Option<&mut Device> {

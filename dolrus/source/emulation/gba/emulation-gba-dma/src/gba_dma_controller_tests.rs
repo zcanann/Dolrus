@@ -316,6 +316,49 @@ fn services_lower_numbered_dma_channels_first() {
 }
 
 #[test]
+fn exposes_the_pre_transfer_remaining_count_to_custom_dma_destination_stores() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    let mut observed_remaining_transfer_unit_counts = Vec::new();
+
+    memory_map
+        .store(0x0200_0500, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_1111)
+        .unwrap();
+    memory_map
+        .store(0x0200_0502, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_2222)
+        .unwrap();
+
+    controller
+        .write_source_address(&mut register_bank, GbaDmaChannelId::Dma0, 0x0200_0500)
+        .unwrap();
+    controller
+        .write_destination_address(&mut register_bank, GbaDmaChannelId::Dma0, 0x0300_0500)
+        .unwrap();
+    controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma0, 2)
+        .unwrap();
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma0, 0x8000)
+        .unwrap();
+
+    while controller
+        .service_next_active_transfer_with_destination_store(
+            &mut register_bank,
+            &mut memory_map,
+            |_, memory, destination_address, access_width, transferred_value, remaining_transfer_unit_count| {
+                observed_remaining_transfer_unit_counts.push(remaining_transfer_unit_count);
+                memory.store(destination_address, access_width, transferred_value)
+            },
+        )
+        .unwrap()
+        .is_some()
+    {}
+
+    assert_eq!(observed_remaining_transfer_unit_counts, vec![2, 1]);
+}
+
+#[test]
 fn rejects_the_invalid_dma0_special_timing_trigger() {
     let mut controller = GbaDmaController::new();
     let mut register_bank = GbaIoRegisterBank::new();

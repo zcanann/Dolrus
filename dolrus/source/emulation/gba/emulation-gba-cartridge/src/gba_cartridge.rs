@@ -107,6 +107,19 @@ impl GbaCartridge {
         Ok(open_bus_byte(local_address))
     }
 
+    pub fn read_eeprom_halfword(&mut self) -> Option<u16> {
+        self.save_device.read_eeprom_halfword()
+    }
+
+    pub fn write_eeprom_halfword(
+        &mut self,
+        value: u16,
+        remaining_transfer_unit_count: u32,
+    ) -> bool {
+        self.save_device
+            .write_eeprom_halfword(value, remaining_transfer_unit_count)
+    }
+
     fn read_save_u8(
         &self,
         local_address: u32,

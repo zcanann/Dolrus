@@ -13,8 +13,16 @@ impl GbaMachine {
                 dma_controller.service_next_active_transfer_with_destination_store(
                     register_bank,
                     memory,
-                    |register_bank, memory, destination_address, access_width, transferred_value| {
-                        store_dma_destination(audio_controller, register_bank, memory, destination_address, access_width, transferred_value)
+                    |register_bank, memory, destination_address, access_width, transferred_value, remaining_transfer_unit_count| {
+                        store_dma_destination(
+                            audio_controller,
+                            register_bank,
+                            memory,
+                            destination_address,
+                            access_width,
+                            transferred_value,
+                            remaining_transfer_unit_count,
+                        )
                     },
                 )
             })
