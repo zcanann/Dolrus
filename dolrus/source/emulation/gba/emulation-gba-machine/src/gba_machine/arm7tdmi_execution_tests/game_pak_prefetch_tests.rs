@@ -2,12 +2,16 @@ use emulation_arm_core::ArmExecutionMode;
 
 use super::execution_test_support::{
     build_arm_game_pak_condition_failed_branch_prefetch_test_machine, build_arm_game_pak_condition_failed_halfword_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_condition_failed_halfword_load_program_counter_writeback_prefetch_test_machine,
     build_arm_game_pak_condition_failed_immediate_program_counter_prefetch_test_machine,
     build_arm_game_pak_condition_failed_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_condition_failed_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_condition_failed_load_program_counter_writeback_prefetch_test_machine,
     build_arm_game_pak_condition_failed_register_move_program_counter_prefetch_test_machine,
     build_arm_game_pak_condition_failed_signed_byte_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_condition_failed_signed_byte_load_program_counter_writeback_prefetch_test_machine,
     build_arm_game_pak_condition_failed_signed_halfword_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_condition_failed_signed_halfword_load_program_counter_writeback_prefetch_test_machine,
     build_arm_game_pak_condition_failed_special_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_condition_failed_status_restoring_immediate_program_counter_prefetch_test_machine,
     build_arm_game_pak_condition_failed_status_restoring_register_move_program_counter_prefetch_test_machine,
@@ -151,11 +155,35 @@ fn arm_game_pak_prefetch_survives_a_condition_failed_single_data_transfer_progra
 }
 
 #[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_single_data_transfer_program_counter_load_with_writeback_without_updating_the_base_register() {
+    assert_arm_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_condition_failed_load_program_counter_writeback_prefetch_test_machine,
+        0x15B2_F004,
+        Some(RegisterExpectation {
+            register_index: 2,
+            value: 0x0300_0100,
+        }),
+    );
+}
+
+#[test]
 fn arm_game_pak_prefetch_survives_a_condition_failed_halfword_program_counter_load_and_accelerates_the_fallthrough_fetches() {
     assert_arm_condition_failed_program_counter_load_prefetch_behavior(
         build_arm_game_pak_condition_failed_halfword_load_program_counter_prefetch_test_machine,
         0x11D2_F0B0,
         None,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_halfword_program_counter_load_with_writeback_without_updating_the_base_register() {
+    assert_arm_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_condition_failed_halfword_load_program_counter_writeback_prefetch_test_machine,
+        0x11F2_F0B4,
+        Some(RegisterExpectation {
+            register_index: 2,
+            value: 0x0300_0100,
+        }),
     );
 }
 
@@ -169,11 +197,35 @@ fn arm_game_pak_prefetch_survives_a_condition_failed_signed_byte_program_counter
 }
 
 #[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_signed_byte_program_counter_load_with_writeback_without_updating_the_base_register() {
+    assert_arm_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_condition_failed_signed_byte_load_program_counter_writeback_prefetch_test_machine,
+        0x11F2_F0D4,
+        Some(RegisterExpectation {
+            register_index: 2,
+            value: 0x0300_0100,
+        }),
+    );
+}
+
+#[test]
 fn arm_game_pak_prefetch_survives_a_condition_failed_signed_halfword_program_counter_load_and_accelerates_the_fallthrough_fetches() {
     assert_arm_condition_failed_program_counter_load_prefetch_behavior(
         build_arm_game_pak_condition_failed_signed_halfword_load_program_counter_prefetch_test_machine,
         0x11D2_F0F0,
         None,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_signed_halfword_program_counter_load_with_writeback_without_updating_the_base_register() {
+    assert_arm_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_condition_failed_signed_halfword_load_program_counter_writeback_prefetch_test_machine,
+        0x11F2_F0F4,
+        Some(RegisterExpectation {
+            register_index: 2,
+            value: 0x0300_0100,
+        }),
     );
 }
 

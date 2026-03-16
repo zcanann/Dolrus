@@ -1,0 +1,44 @@
+Session: 2026-03-15 18:38:18
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch timing seam.
+- Add the missing condition-failed Game Pak prefetch regressions for ARM load-to-`pc` writeback variants.
+
+Why this task was chosen:
+- The most recent session had already covered taken-path ARM load-to-`pc` writeback families in `emulation-gba-machine`.
+- The remaining nearby gap was the condition-failed side of the same writeback-sensitive families, which has distinct correctness risk because the failed condition must preserve the prefetched fallthrough timing while also preventing base-register mutation.
+- This stayed inside deterministic GBA emulation, matched the README’s current GBA bring-up work, and fit the placement and dependency guardrails in `docs/architecture/dependency-rules.md`.
+
+Repo-state decision:
+- The workspace was clean at the start of the session.
+- I kept the work scoped to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests`, the active Game Pak prefetch seam from the recent logs.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added condition-failed writeback builders for ARM load-to-`pc` families:
+    - single-data-transfer `ldrne pc, [r2, #4]!`
+    - halfword load with writeback
+    - signed-byte load with writeback
+    - signed-halfword load with writeback
+  - Each builder places the loaded `pc` target at the post-indexed address while keeping the base register seeded at `0x0300_0100`, so the tests can prove that condition failure blocks writeback.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added four regressions covering the new builders.
+  - Each regression verifies that Game Pak prefetch:
+    - still accelerates the failed-condition instruction fetch and subsequent fallthrough fetches
+    - does not perform the blocked control transfer
+    - does not update the base register when the writeback-bearing load condition fails
+  - The new tests assert that `r2` remains `0x0300_0100` for all four writeback variants.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine condition_failed_ -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session remained in regression coverage only and did not change production timing logic.
+- No ADR was needed. The work stayed in the existing GBA ARM7TDMI timing seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Add the corresponding non-prefetch machine-level pipeline-refill coverage for ARM load-to-`pc` writeback paths, since the condition-failed and taken-path Game Pak prefetch regressions are now covered for the single-data-transfer and mode-three families.
