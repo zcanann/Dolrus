@@ -1,0 +1,40 @@
+Session: 2026-03-15 21:56:33
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the active ARM7TDMI Game Pak prefetch seam for unnecessary duplicated test code that is getting in the way.
+- Remove the remaining bottom-of-file cycle-count-only boilerplate from `game_pak_prefetch_tests.rs` by moving it onto shared support helpers.
+
+Why this task was chosen:
+- The recent session logs were both continuing the same Game Pak prefetch helper-cleanup seam and had already reduced the exception and condition-failed cases to shared support.
+- Repo inspection showed that `game_pak_prefetch_tests.rs` still ended with several hand-written cycle-count-only regressions for IWRAM load-multiple, short register-shift waits, and ROM multiply waits.
+- Those tests were still repeating the same baseline-vs-prefetched machine setup and assertion pattern, so removing that duplication was the highest-leverage controlled-burn step that stayed inside the current GBA timing seam without touching production emulation code.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/`.
+- No crate boundaries, dependency directions, or runtime behavior changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Added `assert_prefetch_cycle_counts`.
+  - Added `assert_prefetched_first_instruction_cycle_count`.
+  - Kept the helper surface local to the existing prefetch test-support module so the cleanup stayed inside the active seam.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Replaced the ARM IWRAM load-multiple prefetch cycle-count boilerplate with `assert_prefetch_cycle_counts`.
+  - Replaced the Thumb IWRAM load-multiple prefetch cycle-count boilerplate with `assert_prefetch_cycle_counts`.
+  - Replaced the short ARM register-shift single-step cycle-count boilerplate with `assert_prefetched_first_instruction_cycle_count`.
+  - Replaced the short ARM register-shift two-step cycle-count boilerplate with `assert_prefetch_cycle_counts`.
+  - Replaced the ROM multiply prefetch cycle-count boilerplate with `assert_prefetch_cycle_counts`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was test-only. No ARM7TDMI interpreter, GBA machine execution, or Game Pak prefetch runtime behavior changed.
+- No ADR was needed. The change stayed inside the existing GBA machine test layer and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same controlled-burn pass in `game_pak_prefetch_tests.rs`, most likely by extracting the remaining simple top-of-file cycle-count comparisons into shared helpers where it reduces duplication without obscuring the scenario intent.

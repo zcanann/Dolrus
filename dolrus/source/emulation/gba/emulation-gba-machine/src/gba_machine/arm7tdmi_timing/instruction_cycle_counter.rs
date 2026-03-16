@@ -602,6 +602,64 @@ mod tests {
     }
 
     #[test]
+    fn extends_an_existing_thumb_prefetch_queue_without_exceeding_hardware_capacity() {
+        let mut register_bank = GbaIoRegisterBank::new();
+        register_bank
+            .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4414)
+            .unwrap();
+        let mut cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new(
+            GbaMachineArm7tdmiFetchKind::Sequential,
+            0x0800_0002,
+            ArmExecutionMode::Thumb,
+            Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0002, 7)),
+        );
+
+        cycle_counter
+            .record_load(&register_bank, 0x0800_0002, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap();
+        cycle_counter
+            .record_load(&register_bank, 0x0200_0100, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+
+        let timing_outcome = cycle_counter.finish();
+
+        assert_eq!(timing_outcome.total_cycle_count(), 8);
+        assert_eq!(
+            timing_outcome.game_pak_prefetch_state(),
+            Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0004, 8)),
+        );
+    }
+
+    #[test]
+    fn discards_stale_thumb_prefetch_state_before_banking_new_overlap_credit() {
+        let mut register_bank = GbaIoRegisterBank::new();
+        register_bank
+            .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4414)
+            .unwrap();
+        let mut cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new(
+            GbaMachineArm7tdmiFetchKind::Sequential,
+            0x0800_0002,
+            ArmExecutionMode::Thumb,
+            Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0006, 4)),
+        );
+
+        cycle_counter
+            .record_load(&register_bank, 0x0800_0002, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap();
+        cycle_counter
+            .record_load(&register_bank, 0x0200_0100, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+
+        let timing_outcome = cycle_counter.finish();
+
+        assert_eq!(timing_outcome.total_cycle_count(), 9);
+        assert_eq!(
+            timing_outcome.game_pak_prefetch_state(),
+            Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0004, 6)),
+        );
+    }
+
+    #[test]
     fn converts_the_current_arm_rom_fetch_to_sequential_and_banks_a_future_halfword_when_internal_wait_cycles_overlap() {
         let mut register_bank = GbaIoRegisterBank::new();
         register_bank

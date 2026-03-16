@@ -26,7 +26,8 @@ use super::game_pak_prefetch_test_support::{
     RegisterExpectation, assert_arm_condition_failed_program_counter_load_prefetch_behavior,
     assert_arm_condition_failed_program_counter_write_prefetch_behavior,
     assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior,
-    assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior, assert_thumb_condition_failed_branch_prefetch_behavior,
+    assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior, assert_prefetch_cycle_counts,
+    assert_prefetched_first_instruction_cycle_count, assert_thumb_condition_failed_branch_prefetch_behavior,
 };
 
 const EMPTY_REGISTER_EXPECTATIONS: &[RegisterExpectation] = &[];
@@ -241,51 +242,37 @@ fn thumb_game_pak_prefetch_survives_a_condition_failed_branch_and_accelerates_th
 
 #[test]
 fn arm_game_pak_prefetch_banks_future_fetches_from_the_corrected_iwram_load_multiple_body() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<3>(build_arm_game_pak_iwram_load_multiple_prefetch_test_machine(0x0404));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<3>(build_arm_game_pak_iwram_load_multiple_prefetch_test_machine(0x4404));
-
-    assert_eq!(baseline_cycle_counts, [10, 6, 6]);
-    assert_eq!(prefetched_cycle_counts, [9, 3, 6]);
+    assert_prefetch_cycle_counts(
+        build_arm_game_pak_iwram_load_multiple_prefetch_test_machine,
+        0x0404,
+        0x4404,
+        [10, 6, 6],
+        [9, 3, 6],
+    );
 }
 
 #[test]
 fn thumb_game_pak_prefetch_banks_future_fetches_from_the_corrected_iwram_load_multiple_body() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<3>(build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine(0x0404));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<3>(build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine(0x4404));
-
-    assert_eq!(baseline_cycle_counts, [7, 3, 3]);
-    assert_eq!(prefetched_cycle_counts, [6, 1, 3]);
+    assert_prefetch_cycle_counts(
+        build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine,
+        0x0404,
+        0x4404,
+        [7, 3, 3],
+        [6, 1, 3],
+    );
 }
 
 #[test]
 fn game_pak_prefetch_converts_the_current_arm_fetch_after_a_short_register_shift_wait() {
-    let baseline_cycle_count = build_arm_game_pak_register_shift_prefetch_test_machine(0x0414)
-        .execute_next_arm7tdmi_instruction()
-        .unwrap()
-        .cycle_count();
-    let prefetched_cycle_count = build_arm_game_pak_register_shift_prefetch_test_machine(0x4414)
-        .execute_next_arm7tdmi_instruction()
-        .unwrap()
-        .cycle_count();
-
-    assert_eq!(baseline_cycle_count, 7);
-    assert_eq!(prefetched_cycle_count, 5);
+    assert_prefetched_first_instruction_cycle_count(build_arm_game_pak_register_shift_prefetch_test_machine, 0x0414, 0x4414, 7, 5);
 }
 
 #[test]
 fn game_pak_prefetch_partially_hides_the_following_arm_fetch_after_a_short_register_shift_wait() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<2>(build_arm_game_pak_register_shift_prefetch_test_machine(0x0414));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<2>(build_arm_game_pak_register_shift_prefetch_test_machine(0x4414));
-
-    assert_eq!(baseline_cycle_counts, [7, 4]);
-    assert_eq!(prefetched_cycle_counts, [5, 2]);
+    assert_prefetch_cycle_counts(build_arm_game_pak_register_shift_prefetch_test_machine, 0x0414, 0x4414, [7, 4], [5, 2]);
 }
 
 #[test]
 fn game_pak_prefetch_can_partially_hide_the_second_future_arm_fetch_after_a_rom_multiply_wait() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<3>(build_arm_game_pak_multiply_prefetch_test_machine(0x0414));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<3>(build_arm_game_pak_multiply_prefetch_test_machine(0x4414));
-
-    assert_eq!(baseline_cycle_counts, [10, 4, 4]);
-    assert_eq!(prefetched_cycle_counts, [8, 1, 2]);
+    assert_prefetch_cycle_counts(build_arm_game_pak_multiply_prefetch_test_machine, 0x0414, 0x4414, [10, 4, 4], [8, 1, 2]);
 }

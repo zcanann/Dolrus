@@ -1,0 +1,38 @@
+Session: 2026-03-15 22:03:55
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the active GBA timing seam, and the current milestone goals.
+- Add direct Game Pak prefetch timing regressions that lock down queue reuse and capacity behavior in the ARM7TDMI cycle counter.
+
+Why this task was chosen:
+- The two recent session logs showed an active seam around ARM7TDMI Game Pak prefetch timing, but the most recent work had shifted into helper cleanup rather than new behavior coverage.
+- Repo inspection showed the production timing implementation already models mGBA-style prefetch overlap, including reuse of existing queued halfwords, but the direct cycle-counter tests did not cover that specific rule.
+- Adding queue-extension and stale-state invalidation regressions was the smallest high-value test unit that protected future GBA CPU timing work without inventing new architecture or leaving the current seam.
+
+Repo-state decision:
+- The worktree was already dirty when this session started.
+- The existing edits in `game_pak_prefetch_test_support.rs` and `game_pak_prefetch_tests.rs` matched the immediately previous session log (`2026-03-15-21-56-33.txt.txt`) and were in the same active prefetch seam, so I kept them.
+- I treated those inherited changes as part of the current commit set, verified them with the workspace, and added this session's timing regressions on top rather than discarding or reworking them.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Added `extends_an_existing_thumb_prefetch_queue_without_exceeding_hardware_capacity`.
+  - Added `discards_stale_thumb_prefetch_state_before_banking_new_overlap_credit`.
+  - These tests directly exercise the mGBA-style overlap rule that new internal/non-ROM wait cycles may extend an existing Game Pak prefetch queue, but only up to the eight-halfword hardware limit, and only when the queued address still matches the next sequential fetch.
+- Kept the inherited helper-cleanup edits in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`
+  - Those files were not reworked further this session; they were carried forward and validated.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was test-only. No ARM7TDMI interpreter, GBA machine timing logic, or session orchestration runtime behavior changed.
+- No ADR was needed. The work stayed inside the existing GBA machine timing/test layer and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same Game Pak prefetch timing seam with another direct regression around queue invalidation or reuse at an ARM/control-transfer boundary if coverage still looks thin, otherwise move from helper/test cleanup back into the next missing ARM7TDMI timing behavior that blocks broader GBA execution bring-up.
