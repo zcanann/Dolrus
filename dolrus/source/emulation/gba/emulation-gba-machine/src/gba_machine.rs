@@ -1,4 +1,5 @@
 mod arm7tdmi_execution;
+mod arm7tdmi_irq_delivery;
 mod arm7tdmi_low_power_state;
 mod arm7tdmi_memory;
 mod arm7tdmi_timing;

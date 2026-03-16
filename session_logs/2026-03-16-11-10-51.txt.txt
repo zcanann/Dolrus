@@ -1,0 +1,47 @@
+Session: 2026-03-16 11:10:51
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete cleanup task from the current GBA machine work.
+- Split the machine-local IRQ delivery policy out of `emulation-gba-machine/src/gba_machine/step.rs` and tighten the step-boundary cancel/rearm behavior when the enabled-pending interrupt surface changes.
+
+Why this task was chosen:
+- The two most recent session logs both converged on the same seam: GBA interrupt timing still needed refinement after the recent STOP and IRQ-delay work.
+- Local repo inspection showed `emulation-gba-machine/src/gba_machine/step.rs` had grown into a mixed-responsibility file that now owned general step budgeting, low-power wake rules, IRQ delivery delay policy, DMA servicing, and PPU stepping in one place. That violates the cleanup runbook goal of keeping module responsibilities sharper.
+- `dependency-rules.md` still points this timing policy at the machine layer, so the highest-leverage cleanup was not moving code across crates, but splitting the machine-local IRQ seam into its own file while improving the remaining enabled-pending reschedule behavior that future interrupt work will build on.
+- This also directly supports the README’s stability/determinism goals by making the interrupt timing policy easier to audit and extend without turning `step.rs` into a dumping ground.
+
+Repo-state decision:
+- The worktree was clean at the start of this session.
+- I kept the change entirely inside `emulation-gba-machine`, which is still the correct owner for GBA machine-local interrupt timing policy under the current architecture docs.
+- I did not add an ADR because this is a responsibility split plus a local behavior refinement inside an existing seam, not a new cross-layer architecture decision.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Declared a new `arm7tdmi_irq_delivery` module so IRQ delivery policy no longer lives inline inside the general step loop file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`.
+  - Moved machine-local IRQ delay scheduling, low-power wake checks, and IRQ servicing helpers into a dedicated file.
+  - Added a synchronization helper that observes the current enabled-pending interrupt surface at machine-step boundaries and:
+    - arms a fresh seven-cycle IRQ delay when the surface becomes active with no existing countdown; and
+    - clears any stale countdown when the surface is no longer active.
+  - Kept IRQ vector entry side effects in the machine layer, including clearing the Game Pak prefetch state and sequential-fetch hint after a serviced IRQ.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Removed the inline IRQ scheduling/service/wake helpers and switched the step loop over to the new helper module.
+  - Kept `step.rs` focused on machine budget execution, active-cycle accounting, DMA/PPU stepping, and only the minimal glue needed to consume IRQ deadlines during a step.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Added regressions proving the machine now drops a nearly elapsed IRQ countdown when the enabled-pending surface goes inactive because:
+    - `IE` was cleared; or
+    - `IF` was cleared.
+  - Added follow-on assertions proving that after the surface becomes active again, a fresh machine-local IRQ delivery delay is armed instead of reusing the stale near-expired countdown.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This refinement still works at machine-step boundaries, not from an explicit write-triggered interrupt event surface. If `IE`, `IF`, or `IME` are toggled multiple times between observed machine steps, Dolrus still will not model every mid-step mGBA timing nuance yet.
+- The new tests intentionally validate stable machine-level signals such as the internal countdown state and privilege mode, rather than assuming every instruction boundary completes in a single cycle.
+
+Next likely task:
+- Continue tightening the interrupt seam by deciding whether `IE`/`IF`/`IME` writes should surface explicit machine-local IRQ reschedule hooks, so mid-step interrupt-surface changes stop relying on step-boundary observation alone.

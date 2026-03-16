@@ -1,0 +1,48 @@
+Session: 2026-03-16 11:21:38
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task after the recent IRQ delay split and step-boundary cleanup.
+- Make the machine-local ARM7TDMI IRQ delay react immediately to observed interrupt-surface changes from CPU MMIO writes and machine-level external interrupt request seams, without inventing a broader scheduler rewrite.
+
+Why this task was chosen:
+- The two most recent session logs converged on the same remaining seam: the IRQ delivery delay still depended on coarse step-boundary observation, and explicit `IE`/`IF`/`IME` writes were called out as the next refinement.
+- The README still prioritizes deterministic, stable behavior over premature architecture invention. A targeted IRQ-surface refresh inside `emulation-gba-machine` is a smaller unblocker than attempting a full event-queue rewrite for all GBA devices.
+- `dependency-rules.md` keeps this work in deterministic emulation, and `emulation-gba-machine` already owns ARM7TDMI stepping, low-power wake rules, and IRQ delivery timing. That makes machine-local reschedule hooks the correct placement.
+- I checked the local `mgba/` reference before changing the behavior. `mgba/src/gba/io.c` calls `GBATestIRQ(..., 1)` after `IE`, `IF`, and `IME` writes, and `mgba/src/gba/gba.c` schedules the delayed IRQ event from the current `IE & IF` surface. That matched the refinement target without requiring new architecture.
+
+Repo-state decision:
+- The worktree was not clean at the start of this session. It already contained the uncommitted IRQ seam split and tests recorded in `session_logs/2026-03-16-11-10-51.txt.txt`, plus that session log file itself.
+- I kept those carried-forward changes and built on them. They were coherent with the recorded prior session, matched the dirty files exactly, and were the correct starting point for this next interrupt refinement.
+- I kept the new work inside `emulation-gba-machine`; no ADR was needed because this was a local timing-surface refinement inside an existing machine-owned seam.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`.
+  - Split out a reusable helper that refreshes the machine-local IRQ delay countdown directly from the current IO register bank surface.
+  - Kept the existing machine-level delay policy intact while making it callable from more than just the step loop.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Added ARM7TDMI memory-view access to the machine-owned IRQ delay state.
+  - Refreshed the IRQ delay immediately after CPU MMIO writes that touch `IE`, `IF`, or `IME`.
+  - Refreshed the IRQ delay immediately after controller-owned CPU MMIO writes, so machine-owned register writes that raise interrupts during the write path, such as `KEYCNT`, no longer wait for a later machine step before the delay state is updated.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/keypad.rs`.
+  - Refreshed the IRQ delay after machine-level keypad seams (`press_key`, `release_key`, `set_pressed_keys`, `write_key_control`) so host-driven keypad interrupts rearm immediately.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/serial.rs`.
+  - Refreshed the IRQ delay after machine-level serial seams that can request serial IRQs outside the normal CPU MMIO path, specifically transfer completion and JoyBus command execution.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Added regressions proving:
+    - CPU `IME` writes can rearm a pending IRQ delay immediately when `IE & IF` is already active.
+    - CPU `IF` clears cancel a pending IRQ delay immediately without waiting for another `step()`.
+    - CPU `KEYCNT` writes that raise keypad IRQs through the controller-owned MMIO path arm the delay immediately.
+    - Machine-level serial transfer completion arms the delay immediately when it requests a serial IRQ.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This still does not make timer, DMA, or PPU interrupt requests fully cycle-accurate relative to sub-step hardware events; those sources are still observed at the existing machine-step granularity.
+- The current machine model still cancels stale countdown state when the enabled-pending interrupt surface disappears, which differs from mGBA's internal scheduled-event representation but remains the correct simplification for Dolrus's current coarse machine-step seam.
+
+Next likely task:
+- Continue the same interrupt/timing seam by deciding how to surface timer, DMA, and PPU interrupt requests into the machine with more explicit reschedule hooks or finer-grained stepping, so non-CPU request sources stop depending on end-of-step observation.

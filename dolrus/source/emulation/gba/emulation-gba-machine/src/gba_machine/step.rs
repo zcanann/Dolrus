@@ -1,15 +1,16 @@
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioTimerStepOutcome;
 use emulation_gba_dma::GbaDmaTransferTiming;
-use emulation_gba_interrupts::{GbaInterruptKind, enabled_pending_interrupts, has_enabled_pending_interrupts, service_pending_interrupt_request};
 use emulation_gba_ppu::GbaPpuStepOutcome;
 
+use super::arm7tdmi_irq_delivery::{
+    arm7tdmi_irq_entry_delay_remaining_cycles, arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles,
+    resume_arm7tdmi_from_low_power_state_if_wake_condition_is_met, service_pending_arm7tdmi_interrupt_request,
+    service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
+};
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use crate::GbaMachineStepOutcome;
-
-const GBA_ARM7TDMI_IRQ_ENTRY_DELAY_CYCLE_COUNT: u32 = 7;
-const GBA_STOP_WAKE_INTERRUPT_MASK: u16 = GbaInterruptKind::GamePak.bit_mask() | GbaInterruptKind::Keypad.bit_mask() | GbaInterruptKind::Serial.bit_mask();
 
 impl GbaMachine {
     pub fn step(
@@ -112,7 +113,7 @@ fn execute_arm7tdmi_instruction_budget(
         return Ok(step_outcome);
     }
 
-    schedule_arm7tdmi_irq_entry_delay_if_needed(machine)?;
+    synchronize_arm7tdmi_irq_entry_delay(machine)?;
 
     let overrun_cycle_count = elapsed_cycles.min(machine.arm7tdmi_cycle_overrun);
     machine.arm7tdmi_cycle_overrun -= overrun_cycle_count;
@@ -148,7 +149,7 @@ fn execute_arm7tdmi_instruction_budget(
         if resumed_from_low_power_state {
             service_pending_arm7tdmi_interrupt_request(machine)?;
         } else {
-            schedule_arm7tdmi_irq_entry_delay_if_needed(machine)?;
+            synchronize_arm7tdmi_irq_entry_delay(machine)?;
             consume_cycles_until_irq_entry_deadline_if_due(machine, &mut step_outcome, &mut available_cycles)?;
             if service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine)? {
                 continue;
@@ -201,11 +202,7 @@ fn consume_machine_active_cycles(
     additional_active_cycle_count: u32,
 ) -> Result<(), DolrusError> {
     record_machine_active_cycles(step_outcome, additional_active_cycle_count)?;
-
-    let Some(remaining_irq_entry_delay_cycle_count) = machine.arm7tdmi_irq_entry_delay_remaining_cycles else {
-        return Ok(());
-    };
-    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(remaining_irq_entry_delay_cycle_count.saturating_sub(additional_active_cycle_count));
+    consume_arm7tdmi_irq_entry_delay_cycles(machine, additional_active_cycle_count);
 
     Ok(())
 }
@@ -223,28 +220,12 @@ fn record_low_power_or_idle_machine_cycles(
     record_machine_active_cycles(step_outcome, active_cycle_count)
 }
 
-fn schedule_arm7tdmi_irq_entry_delay_if_needed(machine: &mut GbaMachine) -> Result<(), DolrusError> {
-    if machine.arm7tdmi_irq_entry_delay_remaining_cycles.is_some() {
-        return Ok(());
-    }
-
-    let should_schedule_irq_entry_delay = {
-        let memory_map = &machine.memory_map;
-        memory_map.with_io_register_bank(|register_bank| Ok(has_enabled_pending_interrupts(register_bank)))?
-    };
-    if should_schedule_irq_entry_delay {
-        machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(GBA_ARM7TDMI_IRQ_ENTRY_DELAY_CYCLE_COUNT);
-    }
-
-    Ok(())
-}
-
 fn consume_cycles_until_irq_entry_deadline_if_due(
     machine: &mut GbaMachine,
     step_outcome: &mut GbaMachineArm7tdmiStepOutcome,
     available_cycles: &mut u32,
 ) -> Result<(), DolrusError> {
-    let Some(remaining_irq_entry_delay_cycle_count) = machine.arm7tdmi_irq_entry_delay_remaining_cycles else {
+    let Some(remaining_irq_entry_delay_cycle_count) = arm7tdmi_irq_entry_delay_remaining_cycles(machine) else {
         return Ok(());
     };
     if remaining_irq_entry_delay_cycle_count == 0 || remaining_irq_entry_delay_cycle_count > *available_cycles {
@@ -255,58 +236,6 @@ fn consume_cycles_until_irq_entry_deadline_if_due(
     *available_cycles -= remaining_irq_entry_delay_cycle_count;
     Ok(())
 }
-
-fn resume_arm7tdmi_from_low_power_state_if_wake_condition_is_met(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
-    let Some(_) = machine.arm7tdmi_low_power_state else {
-        return Ok(true);
-    };
-
-    let should_resume = arm7tdmi_low_power_state_wake_condition_is_met(machine)?;
-    if should_resume {
-        machine.arm7tdmi_low_power_state = None;
-    }
-
-    Ok(should_resume)
-}
-
-fn arm7tdmi_low_power_state_wake_condition_is_met(machine: &GbaMachine) -> Result<bool, DolrusError> {
-    let Some(low_power_state) = machine.arm7tdmi_low_power_state else {
-        return Ok(true);
-    };
-
-    let memory_map = &machine.memory_map;
-    Ok(memory_map.with_io_register_bank(|register_bank| {
-        Ok(match low_power_state {
-            GbaMachineArm7tdmiLowPowerState::Halt => has_enabled_pending_interrupts(register_bank),
-            GbaMachineArm7tdmiLowPowerState::Stop => enabled_pending_interrupts(register_bank) & GBA_STOP_WAKE_INTERRUPT_MASK != 0,
-        })
-    })?)
-}
-
-fn service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
-    if !matches!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(0)) {
-        return Ok(false);
-    }
-
-    service_pending_arm7tdmi_interrupt_request(machine)
-}
-
-fn service_pending_arm7tdmi_interrupt_request(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
-    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
-    let interrupt_was_serviced = {
-        let register_file = &mut machine.arm7tdmi_register_file;
-        let memory_map = &machine.memory_map;
-        memory_map.with_io_register_bank(|register_bank| service_pending_interrupt_request(register_bank, register_file))?
-    };
-
-    if interrupt_was_serviced {
-        machine.arm7tdmi_game_pak_prefetch_state = None;
-        machine.arm7tdmi_next_instruction_fetch_is_sequential = false;
-    }
-
-    Ok(interrupt_was_serviced)
-}
-
 fn request_audio_dma_refills(
     machine: &mut GbaMachine,
     audio_step_outcome: &GbaAudioTimerStepOutcome,

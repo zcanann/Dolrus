@@ -1,0 +1,98 @@
+use common_errors::DolrusError;
+use emulation_gba_interrupts::{GbaInterruptKind, enabled_pending_interrupts, has_enabled_pending_interrupts, service_pending_interrupt_request};
+use emulation_gba_io::GbaIoRegisterBank;
+
+use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
+
+const GBA_ARM7TDMI_IRQ_ENTRY_DELAY_CYCLE_COUNT: u32 = 7;
+const GBA_STOP_WAKE_INTERRUPT_MASK: u16 = GbaInterruptKind::GamePak.bit_mask() | GbaInterruptKind::Keypad.bit_mask() | GbaInterruptKind::Serial.bit_mask();
+
+pub(super) fn arm7tdmi_irq_entry_delay_remaining_cycles(machine: &GbaMachine) -> Option<u32> {
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles
+}
+
+pub(super) fn synchronize_arm7tdmi_irq_entry_delay(machine: &mut GbaMachine) -> Result<(), DolrusError> {
+    let irq_entry_delay_remaining_cycles = &mut machine.arm7tdmi_irq_entry_delay_remaining_cycles;
+    let memory_map = &machine.memory_map;
+    memory_map.with_io_register_bank(|register_bank| {
+        synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles);
+        Ok(())
+    })?;
+
+    Ok(())
+}
+
+pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
+    register_bank: &GbaIoRegisterBank,
+    irq_entry_delay_remaining_cycles: &mut Option<u32>,
+) {
+    let has_enabled_pending_interrupts = has_enabled_pending_interrupts(register_bank);
+
+    *irq_entry_delay_remaining_cycles = match (*irq_entry_delay_remaining_cycles, has_enabled_pending_interrupts) {
+        (Some(remaining_cycle_count), true) => Some(remaining_cycle_count),
+        (None, true) => Some(GBA_ARM7TDMI_IRQ_ENTRY_DELAY_CYCLE_COUNT),
+        (_, false) => None,
+    };
+}
+
+pub(super) fn consume_arm7tdmi_irq_entry_delay_cycles(
+    machine: &mut GbaMachine,
+    additional_active_cycle_count: u32,
+) {
+    let Some(remaining_irq_entry_delay_cycle_count) = machine.arm7tdmi_irq_entry_delay_remaining_cycles else {
+        return;
+    };
+
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(remaining_irq_entry_delay_cycle_count.saturating_sub(additional_active_cycle_count));
+}
+
+pub(super) fn resume_arm7tdmi_from_low_power_state_if_wake_condition_is_met(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
+    let Some(_) = machine.arm7tdmi_low_power_state else {
+        return Ok(true);
+    };
+
+    let should_resume = arm7tdmi_low_power_state_wake_condition_is_met(machine)?;
+    if should_resume {
+        machine.arm7tdmi_low_power_state = None;
+    }
+
+    Ok(should_resume)
+}
+
+pub(super) fn arm7tdmi_low_power_state_wake_condition_is_met(machine: &GbaMachine) -> Result<bool, DolrusError> {
+    let Some(low_power_state) = machine.arm7tdmi_low_power_state else {
+        return Ok(true);
+    };
+
+    let memory_map = &machine.memory_map;
+    Ok(memory_map.with_io_register_bank(|register_bank| {
+        Ok(match low_power_state {
+            GbaMachineArm7tdmiLowPowerState::Halt => has_enabled_pending_interrupts(register_bank),
+            GbaMachineArm7tdmiLowPowerState::Stop => enabled_pending_interrupts(register_bank) & GBA_STOP_WAKE_INTERRUPT_MASK != 0,
+        })
+    })?)
+}
+
+pub(super) fn service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
+    if !matches!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(0)) {
+        return Ok(false);
+    }
+
+    service_pending_arm7tdmi_interrupt_request(machine)
+}
+
+pub(super) fn service_pending_arm7tdmi_interrupt_request(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+    let interrupt_was_serviced = {
+        let register_file = &mut machine.arm7tdmi_register_file;
+        let memory_map = &machine.memory_map;
+        memory_map.with_io_register_bank(|register_bank| service_pending_interrupt_request(register_bank, register_file))?
+    };
+
+    if interrupt_was_serviced {
+        machine.arm7tdmi_game_pak_prefetch_state = None;
+        machine.arm7tdmi_next_instruction_fetch_is_sequential = false;
+    }
+
+    Ok(interrupt_was_serviced)
+}

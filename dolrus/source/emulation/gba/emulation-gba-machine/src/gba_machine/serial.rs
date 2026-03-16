@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialJoybusCommandOutcome, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 
-use super::GbaMachine;
+use super::{GbaMachine, arm7tdmi_irq_delivery::synchronize_arm7tdmi_irq_entry_delay};
 
 impl GbaMachine {
     pub fn advance_serial_transfer_cycles(
@@ -27,9 +27,14 @@ impl GbaMachine {
         &mut self,
         completion: GbaSerialTransferCompletion,
     ) -> Result<bool, DolrusError> {
-        let serial_controller = &mut self.serial_controller;
-        self.memory_map
-            .with_io_register_bank_mut(|register_bank| serial_controller.finish_transfer(register_bank, completion))
+        let transfer_completed = {
+            let serial_controller = &mut self.serial_controller;
+            self.memory_map
+                .with_io_register_bank_mut(|register_bank| serial_controller.finish_transfer(register_bank, completion))?
+        };
+        synchronize_arm7tdmi_irq_entry_delay(self)?;
+
+        Ok(transfer_completed)
     }
 
     pub fn activate_secondary_multiplayer_transfer(&mut self) -> Result<(), DolrusError> {
@@ -143,9 +148,14 @@ impl GbaMachine {
         &mut self,
         joybus_command: GbaSerialJoybusCommand,
     ) -> Result<GbaSerialJoybusCommandOutcome, DolrusError> {
-        let serial_controller = &self.serial_controller;
-        self.memory_map
-            .with_io_register_bank_mut(|register_bank| serial_controller.execute_joybus_command(register_bank, joybus_command))
+        let command_outcome = {
+            let serial_controller = &self.serial_controller;
+            self.memory_map
+                .with_io_register_bank_mut(|register_bank| serial_controller.execute_joybus_command(register_bank, joybus_command))?
+        };
+        synchronize_arm7tdmi_irq_entry_delay(self)?;
+
+        Ok(command_outcome)
     }
 
     pub fn pending_serial_joybus_host_command(&self) -> Result<Option<GbaSerialJoybusCommand>, DolrusError> {

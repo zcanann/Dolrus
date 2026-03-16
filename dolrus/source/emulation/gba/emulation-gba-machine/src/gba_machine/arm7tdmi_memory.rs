@@ -7,7 +7,7 @@ use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
-use emulation_gba_io::GBA_IO_REGISTER_POSTFLG_OFFSET;
+use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET};
 use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
@@ -20,6 +20,7 @@ use mmio_ownership::{
 
 use super::{
     GbaMachine,
+    arm7tdmi_irq_delivery::synchronize_arm7tdmi_irq_entry_delay_from_register_bank,
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_timing::{
         GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionCycleCounter,
@@ -34,6 +35,7 @@ const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     audio_controller: &'machine mut GbaAudioController,
     audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
+    arm7tdmi_irq_entry_delay_remaining_cycles: &'machine mut Option<u32>,
     arm7tdmi_low_power_state: &'machine mut Option<GbaMachineArm7tdmiLowPowerState>,
     current_instruction_address: Option<u32>,
     current_instruction_execution_mode: Option<ArmExecutionMode>,
@@ -63,6 +65,7 @@ impl GbaMachine {
         let mut memory_view = GbaMachineArm7tdmiMemoryView {
             audio_controller: &mut self.audio_controller,
             audio_dma_bindings: &mut self.audio_dma_bindings,
+            arm7tdmi_irq_entry_delay_remaining_cycles: &mut self.arm7tdmi_irq_entry_delay_remaining_cycles,
             arm7tdmi_low_power_state: &mut self.arm7tdmi_low_power_state,
             current_instruction_address: None,
             current_instruction_execution_mode: None,
@@ -238,9 +241,10 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         }
 
         if machine_owned_mmio_halfword_kind(aligned_halfword_address).is_none() {
-            return self
-                .memory_map
-                .store(address, Arm7tdmiMemoryAccessWidth::Byte, u32::from(value));
+            self.memory_map
+                .store(address, Arm7tdmiMemoryAccessWidth::Byte, u32::from(value))?;
+            self.refresh_arm7tdmi_irq_entry_delay_if_interrupt_control_write(aligned_halfword_address)?;
+            return Ok(());
         }
 
         let current_halfword = self.read_io_halfword(aligned_halfword_address)?;
@@ -273,6 +277,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
         self.memory_map
             .store(aligned_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(value))
+            .and_then(|_| self.refresh_arm7tdmi_irq_entry_delay_if_interrupt_control_write(aligned_address))
     }
 
     fn route_machine_owned_mmio_halfword_store(
@@ -314,7 +319,8 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                 None => Err(DolrusError::new(format!(
                     "GBA machine ARM7TDMI MMIO address 0x{aligned_address:08X} is not routed through a controller-owned halfword dispatch"
                 ))),
-            })
+            })?;
+        self.refresh_arm7tdmi_irq_entry_delay_from_register_bank()
     }
 
     fn route_audio_mmio_word_store(
@@ -342,6 +348,26 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         let register_offset = local_io_register_offset(aligned_address)?;
         self.memory_map
             .with_io_register_bank(|register_bank| register_bank.read_halfword(u32::from(register_offset)))
+    }
+
+    fn refresh_arm7tdmi_irq_entry_delay_from_register_bank(&mut self) -> Result<(), DolrusError> {
+        let irq_entry_delay_remaining_cycles = &mut *self.arm7tdmi_irq_entry_delay_remaining_cycles;
+        let memory_map = &self.memory_map;
+        memory_map.with_io_register_bank(|register_bank| {
+            synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles);
+            Ok(())
+        })
+    }
+
+    fn refresh_arm7tdmi_irq_entry_delay_if_interrupt_control_write(
+        &mut self,
+        aligned_address: u32,
+    ) -> Result<(), DolrusError> {
+        if !touches_interrupt_control_halfword(aligned_address) {
+            return Ok(());
+        }
+
+        self.refresh_arm7tdmi_irq_entry_delay_from_register_bank()
     }
 
     fn record_load_timing(
@@ -424,4 +450,11 @@ const fn is_bios_address(address: u32) -> bool {
 
 const fn is_system_control_address(address: u32) -> bool {
     address == GBA_IO_START_ADDRESS + GBA_IO_REGISTER_POSTFLG_OFFSET as u32
+}
+
+fn touches_interrupt_control_halfword(aligned_address: u32) -> bool {
+    matches!(
+        local_io_register_offset(aligned_address),
+        Ok(GBA_IO_REGISTER_IE_OFFSET | GBA_IO_REGISTER_IF_OFFSET | GBA_IO_REGISTER_IME_OFFSET)
+    )
 }
