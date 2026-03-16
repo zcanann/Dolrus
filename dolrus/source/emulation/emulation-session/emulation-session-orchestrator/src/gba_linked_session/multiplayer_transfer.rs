@@ -34,14 +34,12 @@ impl GbaLinkedSession {
         elapsed_cycles: u32,
     ) -> Result<Option<u32>, DolrusError> {
         let mut expected_remaining_cycle_count = None;
-        let mut any_transfer_active = false;
 
         for (machine_index, machine) in self.machines.iter().enumerate() {
             let Some(active_transfer) = machine.active_serial_transfer()? else {
                 continue;
             };
 
-            any_transfer_active = true;
             match active_transfer {
                 GbaSerialTransferRequest::Multiplayer { remaining_cycle_count, .. } => match expected_remaining_cycle_count {
                     Some(expected_remaining_cycle_count) if remaining_cycle_count != expected_remaining_cycle_count => {
@@ -63,9 +61,6 @@ impl GbaLinkedSession {
         let Some(remaining_cycle_count) = expected_remaining_cycle_count else {
             return Ok(None);
         };
-        if !any_transfer_active {
-            return Ok(None);
-        }
         if remaining_cycle_count == 0 {
             return Ok(Some(0));
         }
@@ -229,14 +224,12 @@ impl GbaLinkedSession {
         completion_post_event_cycle_count: Option<u32>,
     ) -> Result<Option<u32>, DolrusError> {
         let machine_count = self.machines.len();
-        let expected_connected_device_count = (machine_count - 1) as u8;
         let mut any_transfer_active = false;
         let mut all_transfers_active = true;
         let mut all_transfers_ready = true;
         let mut received_data = [GBA_MULTIPLAYER_EMPTY_SLOT_VALUE; GBA_LINKED_MAX_MACHINE_COUNT];
-        let mut seen_device_ids = [false; GBA_LINKED_MAX_MACHINE_COUNT];
 
-        for (machine_index, machine) in self.machines.iter().enumerate() {
+        for machine in &self.machines {
             let Some(active_transfer) = machine.active_serial_transfer()? else {
                 all_transfers_active = false;
                 all_transfers_ready = false;
@@ -246,31 +239,17 @@ impl GbaLinkedSession {
             any_transfer_active = true;
             match active_transfer {
                 GbaSerialTransferRequest::Multiplayer {
-                    connected_device_count,
                     device_id,
                     send_data,
                     remaining_cycle_count,
-                    total_cycle_count: _,
+                    ..
                 } => {
-                    if connected_device_count != expected_connected_device_count {
-                        return Err(DolrusError::new(format!(
-                            "gba linked session expected connected device count {expected_connected_device_count} for {machine_count} attached machines before completing a multiplayer transfer, but machine {machine_index} reported {connected_device_count}"
-                        )));
-                    }
-
                     let device_index = usize::from(device_id);
                     if device_index >= machine_count {
                         return Err(DolrusError::new(format!(
                             "gba linked session observed multiplayer device id {device_id} outside the {machine_count} attached machines while completing a transfer"
                         )));
                     }
-                    if seen_device_ids[device_index] {
-                        return Err(DolrusError::new(format!(
-                            "gba linked session observed duplicate multiplayer device id {device_id} while completing a transfer"
-                        )));
-                    }
-
-                    seen_device_ids[device_index] = true;
                     received_data[device_index] = send_data;
                     all_transfers_ready &= remaining_cycle_count == 0;
                 }
@@ -285,16 +264,6 @@ impl GbaLinkedSession {
 
         if !any_transfer_active || !all_transfers_active || !all_transfers_ready {
             return Ok(None);
-        }
-
-        if !seen_device_ids[..machine_count]
-            .iter()
-            .all(|device_seen| *device_seen)
-        {
-            return Err(DolrusError::new(format!(
-                "gba linked session expected multiplayer device ids 0..={} across {machine_count} attached machines",
-                machine_count - 1
-            )));
         }
 
         let remaining_cycles_after_completion = completion_post_event_cycle_count

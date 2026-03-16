@@ -126,6 +126,58 @@ fn step_coordinates_multiplayer_transfers_across_attached_machines() {
 }
 
 #[test]
+fn step_completes_multiplayer_transfers_that_are_already_active_before_tracking() {
+    let session_id = SessionId(129);
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(session.machine_mut(2).unwrap(), 0x3333, 0x2002);
+    session
+        .machine_mut(1)
+        .unwrap()
+        .activate_secondary_multiplayer_transfer()
+        .unwrap();
+    session
+        .machine_mut(2)
+        .unwrap()
+        .activate_secondary_multiplayer_transfer()
+        .unwrap();
+
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+    let step_outcome = session.step(total_cycle_count).unwrap();
+
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 3);
+    assert!(
+        !step_outcome
+            .multiplayer_link_step_outcome()
+            .propagated_master_transfer_start()
+    );
+    assert!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer()
+    );
+    assert_eq!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer_post_event_cycle_count(),
+        Some(0)
+    );
+
+    let machine_0_state = session.machine(0).unwrap().serial_port_state().unwrap();
+    let machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+    let machine_2_state = session.machine(2).unwrap().serial_port_state().unwrap();
+
+    assert_eq!(machine_0_state.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0xFFFF]);
+    assert_eq!(machine_1_state.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0xFFFF]);
+    assert_eq!(machine_2_state.multiplayer_receive_data(), [0x1111, 0x2222, 0x3333, 0xFFFF]);
+    assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
+}
+
+#[test]
 fn step_advances_multiplayer_transfers_without_completing_them_until_every_machine_is_ready() {
     let session_id = SessionId(31);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
