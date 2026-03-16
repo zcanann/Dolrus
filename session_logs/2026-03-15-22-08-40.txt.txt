@@ -1,0 +1,34 @@
+Session: 2026-03-15 22:08:40
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the active ARM7TDMI Game Pak prefetch seam, and the current milestone constraints.
+- Add direct control-transfer refill regressions for the ARM7TDMI cycle counter so leftover Game Pak prefetch state is explicitly locked down across ARM/Thumb mode-switch boundaries.
+
+Why this task was chosen:
+- The recent session logs showed a continuing ARM7TDMI Game Pak prefetch timing seam, with the last log explicitly calling out another likely direct regression around queue invalidation or reuse at a control-transfer boundary.
+- Repo inspection showed broad execution-level coverage for Game Pak control transfers, but the lower-level cycle counter still only tested refill cycle totals, not explicit clearing of leftover prefetched halfwords when a control transfer refills a new pipeline.
+- Adding those direct regressions was the smallest high-value unit that hardens future GBA CPU timing work without inventing architecture or leaving the current milestone seam.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/`.
+- No crate placement, dependency direction, or runtime behavior changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Added `clears_remaining_arm_prefetch_queue_when_control_transfer_refills_the_thumb_pipeline`.
+  - Added `clears_remaining_thumb_prefetch_queue_when_control_transfer_refills_the_arm_pipeline`.
+  - These tests directly assert that a prefetched source fetch may still consume Game Pak credit, but any remaining queued halfwords are discarded once `record_control_transfer_pipeline_refill` runs, even when the refill crosses ARM/Thumb execution modes.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was test-only. No ARM7TDMI interpreter, GBA machine execution logic, or control-transfer runtime behavior changed.
+- No ADR was needed. The change stayed inside the existing GBA machine timing/test layer and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same direct timing coverage pass with another cycle-counter regression around stale prefetch invalidation on mismatched sequential fetches or prefetch-disabled transitions, unless a broader missing ARM7TDMI timing behavior becomes the clearer blocker.
