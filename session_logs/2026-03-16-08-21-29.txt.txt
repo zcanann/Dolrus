@@ -1,0 +1,48 @@
+Session: 2026-03-16 08:21:29
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and the recent cartridge GPIO progress.
+- Extend the cartridge-local GPIO seam with Boktai-style light sensor behavior while preserving the existing RTC path.
+
+Why this task was chosen:
+- The previous execution log explicitly called out the light sensor as the next preferred cartridge peripheral on top of the new RTC-capable GPIO seam.
+- Repo inspection showed that RTC GPIO and EEPROM routing were already in place, so Boktai-class cartridges were now blocked by missing light-sensor behavior rather than by missing save-device or ROM-window plumbing.
+- Keeping this work inside `emulation-gba-cartridge` plus a small `emulation-gba-memory` regression matched the dependency rules and unblocked future rumble/gyro/tilt work without inventing a broader loader override architecture first.
+
+Repo-state decision:
+- The worktree was clean before this session.
+- I kept the implementation in the GBA emulation layer, centered in `emulation-gba-cartridge`, and only touched `emulation-gba-memory` for address-routing regression coverage.
+- I replaced the RTC-only hardware detection module with a small internal cartridge hardware profile so the cartridge can describe multiple GPIO-backed peripherals without leaking a public API yet.
+- I did not add an ADR because this session stayed within the existing ownership model: the cartridge owns cartridge-local hardware state, and the memory map continues to route CPU accesses into that device.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_hardware_profile.rs`.
+  - Replaced the RTC-only detection path with a cartridge-local hardware profile that currently detects RTC and Boktai light-sensor support from ROM signatures and a focused game-code table derived from mGBA overrides.
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_light_sensor.rs`.
+  - Implemented a deterministic Boktai-style solar sensor state machine with reset/latch behavior, clock-edge counting, and pin-3 output semantics.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`.
+  - Refactored GPIO construction to use the new hardware profile.
+  - Composed optional RTC and light-sensor handlers on the same GPIO register block, preserving the mGBA ordering where RTC updates happen before solar-sensor output.
+  - Added a focused test helper for latching deterministic light-sensor samples.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs` and `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`.
+  - Switched cartridge ROM loading from RTC-only GPIO detection to the new multi-device hardware profile.
+  - Registered the new cartridge modules and removed the old RTC-only detection module.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+  - Added a Boktai game-code regression proving RTC still works through GPIO without an `SIIRTC_V` signature.
+  - Added a solar-sensor regression proving pin 3 rises only after enough light-sensor clock edges have been observed.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Added a regression proving the ROM0 GPIO window is reachable through game-code-detected Boktai cartridges, not only signature-detected RTC carts.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The light sensor currently uses a deterministic fixed configured sample (`0xFF`) in normal execution. Tests can override it, but there is still no architecture-approved runtime luminance source wired in from a higher layer.
+- Cartridge hardware detection is still intentionally narrow and local to the cartridge crate. It now covers RTC and Boktai light-sensor titles, but it is not yet a general loader-side override database.
+- Rumble, gyro, and tilt still need to be layered onto the same cartridge seam, and loader/reporting surfaces still do not expose detected cartridge hardware publicly.
+
+Next likely task:
+- Extend the same cartridge hardware profile and GPIO seam with the next focused cartridge peripheral, preferably rumble or gyro support for Drill Dozer / WarioWare: Twisted!, unless the growing per-title detection table makes a loader-side override surface the more urgent enabling task first.

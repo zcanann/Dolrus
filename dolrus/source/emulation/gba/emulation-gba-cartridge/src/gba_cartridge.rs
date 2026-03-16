@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 use emulation_common_bus::BusDevice;
 
 use crate::gba_cartridge_gpio::GbaCartridgeGpio;
-use crate::gba_cartridge_rtc_detection::detect_rtc_hardware;
+use crate::gba_cartridge_hardware_profile::GbaCartridgeHardwareProfile;
 use crate::gba_cartridge_save_device::GbaCartridgeSaveDevice;
 use crate::{GbaCartridgeHeader, GbaCartridgeSaveType};
 
@@ -79,7 +79,7 @@ impl GbaCartridge {
         let parsed_header = GbaCartridgeHeader::from_rom_bytes(rom_bytes)?;
         let detected_save_type = GbaCartridgeSaveType::detect_from_rom_bytes(rom_bytes);
         let (normalized_rom_bytes, visible_rom_byte_count) = normalize_rom_bytes(rom_bytes);
-        let detected_gpio = detect_rtc_hardware(rom_bytes, &parsed_header).then(GbaCartridgeGpio::new_rtc);
+        let detected_gpio = GbaCartridgeHardwareProfile::detect(rom_bytes, &parsed_header).map(GbaCartridgeGpio::new);
 
         self.detected_save_type = detected_save_type;
         self.gpio = detected_gpio;

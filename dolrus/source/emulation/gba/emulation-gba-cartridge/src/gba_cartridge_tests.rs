@@ -283,6 +283,95 @@ fn supports_rtc_datetime_reads_through_gpio() {
 }
 
 #[test]
+fn supports_rtc_datetime_reads_for_boktai_game_code_detection() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"U3IE");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let gpio = cartridge.gpio_mut_for_testing().unwrap();
+    write_gpio_command_byte(gpio, build_rtc_command_byte(2, true));
+
+    assert_eq!(read_gpio_data_byte(gpio), 0x00);
+    assert_eq!(read_gpio_data_byte(gpio), 0x01);
+    assert_eq!(read_gpio_data_byte(gpio), 0x01);
+    assert_eq!(read_gpio_data_byte(gpio), 0x06);
+    assert_eq!(read_gpio_data_byte(gpio), 0x00);
+    assert_eq!(read_gpio_data_byte(gpio), 0x00);
+    assert_eq!(read_gpio_data_byte(gpio), 0x00);
+}
+
+#[test]
+fn latches_light_sensor_samples_and_raises_gpio_pin_three_after_enough_clock_edges() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"U3IE");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert!(
+        cartridge
+            .gpio_mut_for_testing()
+            .unwrap()
+            .set_light_sample_for_testing(3)
+    );
+
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x01)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, 0x07)
+        .unwrap();
+
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x02)
+        .unwrap();
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
+            .unwrap(),
+        0x02
+    );
+
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x00)
+        .unwrap();
+    pulse_light_sensor_clock(&mut cartridge);
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+
+    pulse_light_sensor_clock(&mut cartridge);
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x01)
+        .unwrap();
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
+            .unwrap(),
+        0x09
+    );
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x00)
+        .unwrap();
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
+            .unwrap(),
+        0x08
+    );
+}
+
+#[test]
 fn supports_flash_program_id_mode_and_bank_switching_sequences() {
     let mut cartridge = GbaCartridge::new();
     let mut rom_bytes = build_test_rom(0x0020_0000);
@@ -409,6 +498,15 @@ fn build_test_rtc_rom(rom_byte_count: usize) -> Vec<u8> {
 
 fn expected_open_bus_byte(local_address: u32) -> u8 {
     (((local_address >> 1) >> ((local_address & 0x1) * 8)) & 0xFF) as u8
+}
+
+fn pulse_light_sensor_clock(cartridge: &mut GbaCartridge) {
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x01)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x00)
+        .unwrap();
 }
 
 fn begin_eeprom_read(

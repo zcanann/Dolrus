@@ -1274,6 +1274,42 @@ mod tests {
     }
 
     #[test]
+    fn routes_game_pak_rom0_gpio_register_accesses_through_boktai_game_code_detection() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"U3IE");
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        memory_map
+            .store(0x0800_00C8, Arm7tdmiMemoryAccessWidth::Halfword, 0x0001)
+            .unwrap();
+        memory_map
+            .store(0x0800_00C6, Arm7tdmiMemoryAccessWidth::Halfword, 0x0005)
+            .unwrap();
+        memory_map
+            .store(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword, 0x0005)
+            .unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0800_00C8, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0001
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0800_00C6, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0005
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0007
+        );
+    }
+
+    #[test]
     fn detached_dma_memory_view_routes_rom2_ex_eeprom_streams_into_cartridge_storage() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
         let rom_bytes = build_test_cartridge_rom(0x0002_0000);
@@ -1438,6 +1474,17 @@ mod tests {
     fn build_test_cartridge_rom_with_rtc_signature(rom_byte_count: usize) -> Vec<u8> {
         let mut rom_bytes = build_test_cartridge_rom(rom_byte_count);
         rom_bytes[0x0100..0x0108].copy_from_slice(b"SIIRTC_V");
+
+        rom_bytes
+    }
+
+    fn build_test_cartridge_rom_with_game_code(
+        rom_byte_count: usize,
+        game_code: [u8; 4],
+    ) -> Vec<u8> {
+        let mut rom_bytes = build_test_cartridge_rom(rom_byte_count);
+        rom_bytes[0x00AC..0x00B0].copy_from_slice(&game_code);
+        rom_bytes[0x00BD] = GbaCartridgeHeader::compute_checksum_from_rom_bytes(&rom_bytes).unwrap();
 
         rom_bytes
     }

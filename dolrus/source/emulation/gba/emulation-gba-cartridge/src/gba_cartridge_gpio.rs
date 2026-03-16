@@ -1,3 +1,5 @@
+use crate::gba_cartridge_hardware_profile::GbaCartridgeHardwareProfile;
+use crate::gba_cartridge_light_sensor::GbaCartridgeLightSensor;
 use crate::gba_cartridge_rtc::GbaCartridgeRtc;
 
 pub(crate) const GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS: u32 = 0x0000_00C4;
@@ -12,17 +14,21 @@ pub(crate) struct GbaCartridgeGpio {
     write_latch: u8,
     pin_state: u8,
     direction: u8,
-    rtc: GbaCartridgeRtc,
+    light_sensor: Option<GbaCartridgeLightSensor>,
+    rtc: Option<GbaCartridgeRtc>,
 }
 
 impl GbaCartridgeGpio {
-    pub(crate) fn new_rtc() -> Self {
+    pub(crate) fn new(hardware_profile: GbaCartridgeHardwareProfile) -> Self {
         Self {
             read_write_enabled: false,
             write_latch: 0,
             pin_state: 0,
             direction: 0,
-            rtc: GbaCartridgeRtc::new(),
+            light_sensor: hardware_profile
+                .light_sensor_enabled()
+                .then(GbaCartridgeLightSensor::new),
+            rtc: hardware_profile.rtc_enabled().then(GbaCartridgeRtc::new),
         }
     }
 
@@ -116,17 +122,31 @@ impl GbaCartridgeGpio {
     }
 
     fn read_pins(&mut self) {
-        let driven_pins = self.rtc.observe_pins(self.pin_state);
-        self.output_pins(driven_pins);
-    }
+        let direction = self.direction;
+        let mut observed_pin_state = self.pin_state;
 
-    fn output_pins(
-        &mut self,
-        pins: u8,
-    ) {
-        self.pin_state &= self.direction;
-        self.pin_state |= pins & !self.direction & GPIO_PIN_MASK;
+        if let Some(rtc) = self.rtc.as_mut() {
+            let driven_pins = rtc.observe_pins(observed_pin_state);
+            observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
+        }
+
+        if let Some(light_sensor) = self.light_sensor.as_mut() {
+            let driven_pins = light_sensor.observe_pins(observed_pin_state);
+            observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
+        }
+
+        self.pin_state = observed_pin_state;
     }
+}
+
+fn drive_output_pins(
+    direction: u8,
+    pin_state: u8,
+    pins: u8,
+) -> u8 {
+    let mut driven_pin_state = pin_state & direction;
+    driven_pin_state |= pins & !direction & GPIO_PIN_MASK;
+    driven_pin_state
 }
 
 fn register_local_address(local_address: u32) -> Option<u32> {
@@ -211,4 +231,19 @@ fn write_gpio_data_pins(
     value: u16,
 ) {
     write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, value);
+}
+
+#[cfg(test)]
+impl GbaCartridgeGpio {
+    pub(crate) fn set_light_sample_for_testing(
+        &mut self,
+        configured_sample: u8,
+    ) -> bool {
+        let Some(light_sensor) = self.light_sensor.as_mut() else {
+            return false;
+        };
+
+        light_sensor.set_sample_for_testing(configured_sample);
+        true
+    }
 }
