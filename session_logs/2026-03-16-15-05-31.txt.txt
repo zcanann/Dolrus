@@ -1,0 +1,33 @@
+Session: 2026-03-16 15:05:31
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active linked GBA multiplayer seam.
+- Close the reachable validation gap where every multiplayer transfer is already active before the session has tracked it, so topology drift cannot bypass the checks that recent sessions removed from completion.
+
+Why this task was chosen:
+- The two most recent session logs kept the active work area in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator`, specifically linked GBA multiplayer coordination.
+- The previous session deliberately removed duplicate/full device-id and connected-device-count revalidation from multiplayer completion because same-step start propagation already enforced those invariants.
+- Repo state still had a reachable hole before that assumption: if all multiplayer transfers were already active before tracking, `prepare_multiplayer_step` skipped topology validation, `propagate_master_multiplayer_transfer_start` returned early, and completion could proceed without rejecting duplicate device ids or connected-count drift.
+- Tightening that already-active path stayed inside the emulation/session layer, matched the existing multiplayer test split, and unblocked future linked-serial work by making the untracked pre-active seam honest.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs`.
+  - Added `validate_already_active_multiplayer_topology`.
+  - Taught `prepare_multiplayer_step` to invoke that helper when every attached machine already reports an active multiplayer transfer before the session has refreshed ownership.
+  - The new validation rejects connected-device-count drift, out-of-range device ids, duplicate device ids, and incomplete 0..=N topology coverage specifically for the already-active multiplayer path.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`.
+  - Added `step_rejects_duplicate_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking`.
+  - Added `step_rejects_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; the change stayed inside the existing linked-session multiplayer ownership seam.
+- The remaining `multiplayer_completion_post_event_cycle_count` -> `expected multiplayer completion timing before finishing a ready transfer` defensive error branch still exists and still looks like the next simplification target if it is proven dead.
+
+Next likely task:
+- Decide whether the remaining multiplayer completion-timing failure path is actually reachable through any guest-driven mid-step serial change, and either remove that branch or add the focused regression if it can be surfaced through the current session seam.

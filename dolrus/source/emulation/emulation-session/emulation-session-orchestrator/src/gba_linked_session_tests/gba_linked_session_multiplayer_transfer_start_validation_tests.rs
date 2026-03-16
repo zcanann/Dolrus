@@ -230,3 +230,87 @@ fn step_rejects_diverged_multiplayer_transfer_cycle_counts_before_start_propagat
     );
     assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
 }
+
+#[test]
+fn step_rejects_duplicate_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking() {
+    let session_id = SessionId(130);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    session
+        .machine_mut(1)
+        .unwrap()
+        .activate_secondary_multiplayer_transfer()
+        .unwrap();
+    assert_eq!(
+        session
+            .machine_mut(1)
+            .unwrap()
+            .set_serial_multiplayer_device_id(0)
+            .unwrap(),
+        0
+    );
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed duplicate multiplayer device id 0 while coordinating already-active multiplayer transfers"
+    );
+    assert_eq!(
+        session.machine(0).unwrap().active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 1,
+            device_id: 0,
+            send_data: 0x1111,
+            remaining_cycle_count: active_multiplayer_cycle_count(session.machine(0).unwrap()),
+            total_cycle_count: active_multiplayer_cycle_count(session.machine(0).unwrap()),
+        })
+    );
+    assert_eq!(
+        session.machine(1).unwrap().active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 1,
+            device_id: 0,
+            send_data: 0x2222,
+            remaining_cycle_count: active_multiplayer_cycle_count(session.machine(1).unwrap()),
+            total_cycle_count: active_multiplayer_cycle_count(session.machine(1).unwrap()),
+        })
+    );
+}
+
+#[test]
+fn step_rejects_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking() {
+    let session_id = SessionId(131);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    session
+        .machine_mut(1)
+        .unwrap()
+        .activate_secondary_multiplayer_transfer()
+        .unwrap();
+    session
+        .machine_mut(1)
+        .unwrap()
+        .set_serial_connected_device_count(0)
+        .unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session expected connected device count 1 for 2 attached machines while coordinating already-active multiplayer transfers, but machine 1 reported 0"
+    );
+    assert_eq!(
+        session
+            .machine(1)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .connected_device_count(),
+        0
+    );
+}
