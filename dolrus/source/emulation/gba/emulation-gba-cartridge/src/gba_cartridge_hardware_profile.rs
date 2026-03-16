@@ -13,6 +13,7 @@ const LIGHT_SENSOR_GAME_CODES: [[u8; 4]; 7] = [
 ];
 
 const GYRO_GAME_CODES: [[u8; 4]; 3] = [*b"RZWJ", *b"RZWE", *b"RZWP"];
+const TILT_GAME_CODES: [[u8; 4]; 4] = [*b"KHPJ", *b"KYGJ", *b"KYGE", *b"KYGP"];
 
 const RUMBLE_ONLY_GAME_CODES: [[u8; 4]; 4] = [*b"V49J", *b"V49E", *b"V49P", *b"2GBP"];
 
@@ -22,16 +23,17 @@ pub(crate) struct GbaCartridgeHardwareProfile {
     light_sensor_enabled: bool,
     rtc_enabled: bool,
     rumble_enabled: bool,
+    tilt_enabled: bool,
 }
 
 impl GbaCartridgeHardwareProfile {
     pub(crate) fn detect(
         rom_bytes: &[u8],
         header: &GbaCartridgeHeader,
-    ) -> Option<Self> {
+    ) -> Self {
         let game_code = header.game_code();
         let gyro_enabled = GYRO_GAME_CODES.contains(game_code);
-        let hardware_profile = Self {
+        Self {
             gyro_enabled,
             light_sensor_enabled: LIGHT_SENSOR_GAME_CODES.contains(game_code),
             rumble_enabled: RUMBLE_ONLY_GAME_CODES.contains(game_code) || gyro_enabled,
@@ -39,9 +41,8 @@ impl GbaCartridgeHardwareProfile {
                 .iter()
                 .any(|signature_bytes| rom_contains_signature(rom_bytes, signature_bytes))
                 || RTC_GAME_CODES.contains(game_code),
-        };
-
-        hardware_profile.has_gpio().then_some(hardware_profile)
+            tilt_enabled: TILT_GAME_CODES.contains(game_code),
+        }
     }
 
     pub(crate) const fn gyro_enabled(self) -> bool {
@@ -60,7 +61,11 @@ impl GbaCartridgeHardwareProfile {
         self.rumble_enabled
     }
 
-    const fn has_gpio(self) -> bool {
+    pub(crate) const fn tilt_enabled(self) -> bool {
+        self.tilt_enabled
+    }
+
+    pub(crate) const fn has_gpio(self) -> bool {
         self.gyro_enabled || self.light_sensor_enabled || self.rtc_enabled || self.rumble_enabled
     }
 }

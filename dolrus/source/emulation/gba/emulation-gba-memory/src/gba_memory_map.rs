@@ -1382,6 +1382,21 @@ mod tests {
     }
 
     #[test]
+    fn routes_game_pak_save_window_tilt_sensor_accesses_through_known_tilt_game_code_detection() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"KYGE");
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        memory_map.write_u8(0x0E00_8000, 0x55).unwrap();
+        memory_map.write_u8(0x0E00_8100, 0xAA).unwrap();
+
+        assert_eq!(memory_map.read_u8(0x0E00_8200).unwrap(), 0xA0);
+        assert_eq!(memory_map.read_u8(0x0E00_8300).unwrap(), 0x83);
+        assert_eq!(memory_map.read_u8(0x0E00_8400).unwrap(), 0xA0);
+        assert_eq!(memory_map.read_u8(0x0E00_8500).unwrap(), 0x03);
+    }
+
+    #[test]
     fn detached_dma_memory_view_routes_rom2_ex_eeprom_streams_into_cartridge_storage() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
         let rom_bytes = build_test_cartridge_rom(0x0002_0000);

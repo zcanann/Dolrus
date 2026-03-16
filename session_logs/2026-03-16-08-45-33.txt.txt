@@ -1,0 +1,47 @@
+Session: 2026-03-16 08:45:33
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and the recent cartridge peripheral work.
+- Implement the tilt-sensor cartridge path in Rust without inventing a runtime or platform rotation API.
+
+Why this task was chosen:
+- The two most recent session logs explicitly left tilt as the remaining focused cartridge-peripheral slice after rumble and gyro.
+- Repo inspection showed that tilt is not another GPIO-register variant; mGBA routes it through dedicated Game Pak save-window addresses. That made it the highest-leverage next task because it expands the cartridge seam beyond the GPIO register block while still staying fully inside `emulation-gba-cartridge` and `emulation-gba-memory`.
+- This work fits the dependency rules cleanly: cartridge-local hardware state stays in the cartridge crate, and the memory map continues to treat the cartridge as a black-box bus device.
+
+Repo-state decision:
+- The worktree was clean before this session.
+- I kept the implementation in `emulation-gba-cartridge` plus one focused `emulation-gba-memory` routing regression.
+- I modeled tilt as deterministic cartridge-local state with a neutral default sample (`0x03A0` on both axes) and a test-only override hook. I did not add any higher-layer rotation-source abstraction because that belongs in runtime/platform layers and is not architecture-approved yet.
+- I did not add an ADR because this work reused the existing ownership model: cartridge-local hardware state lives in the cartridge crate, and the save-window routing remains a cartridge concern rather than a memory-map special case.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tilt.rs`.
+  - Implemented deterministic tilt-sensor state for the Koro Koro / Yoshi-class cartridge path.
+  - Mirrored the mGBA-visible register behavior at save-window local addresses `0x8000`/`0x8100` for latching and `0x8200`-`0x8500` for sample reads.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_hardware_profile.rs`.
+  - Added known tilt-cartridge game-code detection (`KHPJ`, `KYGJ`, `KYGE`, `KYGP`).
+  - Split hardware-profile detection from GPIO-only presence so tilt-only cartridges can be recognized without synthesizing an empty GPIO device.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs` and `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`.
+  - Added optional tilt state beside the existing GPIO state.
+  - Routed save-window reads and writes through the tilt device before falling back to the save device so tilt cartridges do not alias those addresses as SRAM/flash space.
+  - Added a focused test-only setter for deterministic tilt samples.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+  - Added a detection regression proving a known Yoshi tilt cartridge exposes the tilt save-window registers without a ROM signature.
+  - Added a behavior regression proving Koro Koro-style cartridges latch configured X/Y samples only after the `0x55` then `0xAA` handshake.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Added a routing regression proving `0x0E00_8000`-`0x0E00_8500` accesses on a known tilt cartridge reach the cartridge-local tilt device through the save window.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Tilt currently uses deterministic neutral samples by default and only changes when the cartridge-local latch sequence runs. Tests can override the configured samples, but there is still no higher-layer host rotation source wired in.
+- Save-type detection is still signature-first. Known tilt titles continue to rely on the existing EEPROM auto-initialization path when they touch the ROM2/EEPROM stream without a signature.
+- The hardware/game-code table is still local to the cartridge crate, but it is large enough now that a loader-owned override surface is becoming the next likely cleanup.
+
+Next likely task:
+- Promote cartridge override metadata into a loader-owned or shared metadata surface so save-type and hardware detection stop spreading across cartridge-local tables, or take the smaller follow-up of unifying the existing title tables before adding more per-game exceptions.

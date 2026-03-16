@@ -9,6 +9,7 @@ mod gba_cartridge_rtc;
 mod gba_cartridge_rumble;
 mod gba_cartridge_save_device;
 mod gba_cartridge_save_type;
+mod gba_cartridge_tilt;
 
 #[cfg(test)]
 mod gba_cartridge_tests;

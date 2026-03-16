@@ -225,6 +225,17 @@ fn detects_mixed_rumble_and_gyro_gpio_support_from_warioware_game_codes_without_
 }
 
 #[test]
+fn detects_tilt_save_window_support_from_known_game_codes_without_a_rom_signature() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"KYGE");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    latch_tilt_sensor_samples(&mut cartridge);
+
+    assert_tilt_sensor_samples(&cartridge, 0x03A0, 0x03A0);
+}
+
+#[test]
 fn exposes_gpio_registers_only_after_the_control_register_enables_readback() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rtc_rom(0x0020_0000);
@@ -447,6 +458,23 @@ fn streams_gyro_bits_from_gpio_pin_two_while_tracking_rumble_pin_three_for_wario
 }
 
 #[test]
+fn latches_tilt_sensor_samples_through_save_window_registers_for_koro_koro_cartridges() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"KHPJ");
+    let expected_sample_x = 0x0456;
+    let expected_sample_y = 0x0123;
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    assert!(cartridge.set_tilt_samples_for_testing(expected_sample_x, expected_sample_y));
+
+    assert_tilt_sensor_samples(&cartridge, 0x03A0, 0x03A0);
+
+    latch_tilt_sensor_samples(&mut cartridge);
+
+    assert_tilt_sensor_samples(&cartridge, expected_sample_x, expected_sample_y);
+}
+
+#[test]
 fn supports_flash_program_id_mode_and_bank_switching_sequences() {
     let mut cartridge = GbaCartridge::new();
     let mut rom_bytes = build_test_rom(0x0020_0000);
@@ -582,6 +610,46 @@ fn pulse_light_sensor_clock(cartridge: &mut GbaCartridge) {
     cartridge
         .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x00)
         .unwrap();
+}
+
+fn latch_tilt_sensor_samples(cartridge: &mut GbaCartridge) {
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_8000, 0x55)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_8100, 0xAA)
+        .unwrap();
+}
+
+fn assert_tilt_sensor_samples(
+    cartridge: &GbaCartridge,
+    expected_sample_x: u16,
+    expected_sample_y: u16,
+) {
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_8200)
+            .unwrap(),
+        (expected_sample_x & 0x00FF) as u8
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_8300)
+            .unwrap(),
+        (((expected_sample_x >> 8) & 0x0F) as u8) | 0x80
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_8400)
+            .unwrap(),
+        (expected_sample_y & 0x00FF) as u8
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_8500)
+            .unwrap(),
+        ((expected_sample_y >> 8) & 0x0F) as u8
+    );
 }
 
 fn read_gyro_sample_through_gpio(gpio: &mut GbaCartridgeGpio) -> u16 {
