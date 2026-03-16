@@ -384,16 +384,48 @@ pub(super) fn build_arm_game_pak_load_program_counter_prefetch_test_machine(wait
     machine
 }
 
+pub(super) fn build_arm_game_pak_load_program_counter_writeback_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0800_0000;
+    let data_address = 0x0300_0100;
+    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xE5B0_F004u32.to_le_bytes());
+    rom_bytes[0x0020..0x0024].copy_from_slice(&0xE3A0_3003u32.to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_word(&mut machine, data_address + 4, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS);
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, data_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
 pub(super) fn build_arm_game_pak_halfword_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_mode_three_load_program_counter_prefetch_test_machine(0xE1D0_F0B0, 0x0000_0020, waitcnt)
+}
+
+pub(super) fn build_arm_game_pak_halfword_load_program_counter_writeback_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_mode_three_load_program_counter_writeback_prefetch_test_machine(0xE1F0_F0B4, 0x0000_0020, waitcnt)
 }
 
 pub(super) fn build_arm_game_pak_signed_byte_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_mode_three_load_program_counter_prefetch_test_machine(0xE1D0_F0D0, 0x0000_0020, waitcnt)
 }
 
+pub(super) fn build_arm_game_pak_signed_byte_load_program_counter_writeback_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_mode_three_load_program_counter_writeback_prefetch_test_machine(0xE1F0_F0D4, 0x0000_0020, waitcnt)
+}
+
 pub(super) fn build_arm_game_pak_signed_halfword_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_mode_three_load_program_counter_prefetch_test_machine(0xE1D0_F0F0, 0x0000_0020, waitcnt)
+}
+
+pub(super) fn build_arm_game_pak_signed_halfword_load_program_counter_writeback_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_mode_three_load_program_counter_writeback_prefetch_test_machine(0xE1F0_F0F4, 0x0000_0020, waitcnt)
 }
 
 pub(super) fn build_arm_game_pak_register_shift_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
@@ -708,6 +740,32 @@ fn build_arm_game_pak_mode_three_load_program_counter_prefetch_test_machine(
     machine.load_bios_bytes(&bios_bytes).unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     write_word(&mut machine, data_address, loaded_value);
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, data_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
+fn build_arm_game_pak_mode_three_load_program_counter_writeback_prefetch_test_machine(
+    opcode: u32,
+    loaded_value: u32,
+    waitcnt: u16,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0800_0000;
+    let data_address = 0x0300_0100;
+    let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    bios_bytes[0x0020..0x0024].copy_from_slice(&0xE3A0_3003u32.to_le_bytes());
+    rom_bytes[0x0000..0x0004].copy_from_slice(&opcode.to_le_bytes());
+    machine.load_bios_bytes(&bios_bytes).unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_word(&mut machine, data_address + 4, loaded_value);
     write_waitcnt(&mut machine, waitcnt);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {

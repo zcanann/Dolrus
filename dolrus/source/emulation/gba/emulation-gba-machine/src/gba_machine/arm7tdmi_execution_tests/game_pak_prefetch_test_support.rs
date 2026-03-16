@@ -431,6 +431,29 @@ pub(super) fn assert_arm_mode_three_program_counter_load_prefetch_behavior(
     mut prefetched_machine: GbaMachine,
     opcode_bits: u32,
 ) {
+    assert_arm_mode_three_program_counter_load_prefetch_behavior_with_optional_writeback(&mut baseline_machine, &mut prefetched_machine, opcode_bits, None);
+}
+
+pub(super) fn assert_arm_mode_three_program_counter_load_writeback_prefetch_behavior(
+    mut baseline_machine: GbaMachine,
+    mut prefetched_machine: GbaMachine,
+    opcode_bits: u32,
+    base_writeback_expectation: RegisterExpectation,
+) {
+    assert_arm_mode_three_program_counter_load_prefetch_behavior_with_optional_writeback(
+        &mut baseline_machine,
+        &mut prefetched_machine,
+        opcode_bits,
+        Some(base_writeback_expectation),
+    );
+}
+
+fn assert_arm_mode_three_program_counter_load_prefetch_behavior_with_optional_writeback(
+    baseline_machine: &mut GbaMachine,
+    prefetched_machine: &mut GbaMachine,
+    opcode_bits: u32,
+    base_writeback_expectation: Option<RegisterExpectation>,
+) {
     let baseline_load_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(baseline_load_step.execution_mode(), ArmExecutionMode::Arm);
@@ -444,6 +467,9 @@ pub(super) fn assert_arm_mode_three_program_counter_load_prefetch_behavior(
             .unwrap(),
         0x0000_0028
     );
+    if let Some(register_expectation) = base_writeback_expectation {
+        assert_register_expectation(baseline_machine, register_expectation);
+    }
     let baseline_target_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
     assert_eq!(baseline_target_step.execution_mode(), ArmExecutionMode::Arm);
     assert_eq!(baseline_target_step.instruction_address(), 0x0000_0020);
@@ -470,6 +496,9 @@ pub(super) fn assert_arm_mode_three_program_counter_load_prefetch_behavior(
             .unwrap(),
         0x0000_0028
     );
+    if let Some(register_expectation) = base_writeback_expectation {
+        assert_register_expectation(prefetched_machine, register_expectation);
+    }
     let prefetched_target_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
     assert_eq!(prefetched_target_step.execution_mode(), ArmExecutionMode::Arm);
     assert_eq!(prefetched_target_step.instruction_address(), 0x0000_0020);

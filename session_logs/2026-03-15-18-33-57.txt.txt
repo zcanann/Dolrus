@@ -1,0 +1,56 @@
+Session: 2026-03-15 18:33:57
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch timing seam.
+- Add the missing taken-path Game Pak prefetch regressions for ARM load-to-`pc` writeback variants.
+
+Why this task was chosen:
+- The recent sessions had already added broad Game Pak prefetch coverage for supported control-transfer families in `emulation-gba-machine`.
+- The remaining supported ARM load-to-`pc` families with distinct side effects were the writeback-bearing single-data-transfer and mode-three loads, which exercise different interpreter outcomes than the already-covered non-writeback paths.
+- These regressions stay inside deterministic GBA emulation, align with the README's GBA bring-up goals, and fit the dependency guardrails in `docs/architecture/dependency-rules.md`.
+
+Repo-state decision:
+- The workspace was clean at the start of the session.
+- I kept the work scoped to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests`, the active timing seam from the recent logs.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added a direct Game Pak writeback control-transfer builder for ARM single-data-transfer `ldr pc, [rn, #imm]!`.
+  - Added mode-three writeback builders for:
+    - halfword `pc` loads
+    - signed-byte `pc` loads
+    - signed-halfword `pc` loads
+  - Added a shared mode-three helper that writes the load result at the post-indexed target address so the writeback side effect is observable.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Added a helper for ARM mode-three `pc`-load prefetch assertions that also verifies the base-register writeback result.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added four regressions:
+    - single-data-transfer `pc` load with writeback
+    - halfword `pc` load with writeback
+    - signed-byte `pc` load with writeback
+    - signed-halfword `pc` load with writeback
+  - The new tests verify that Game Pak prefetch still only reduces the current Game Pak fetch and does not carry across the control-transfer refill, while also preserving the writeback side effects:
+    - single-data-transfer writeback updates `r0` to `0x0300_0104`
+    - mode-three writeback updates `r0` to `0x0300_0104`
+  - The single-data-transfer writeback regression verifies:
+    - baseline load timing `22`
+    - prefetched load timing `21`
+    - Game Pak ARM target fetch timing `6`
+  - The mode-three writeback regressions verify:
+    - baseline load timing `11`
+    - prefetched load timing `10`
+    - BIOS ARM target fetch timing `1`
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed in test coverage only and did not change production timing logic.
+- No ADR was needed. The work remained in the existing GBA ARM7TDMI timing seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same seam with the remaining writeback-sensitive condition-failed load families, or add non-prefetch machine-level pipeline-refill coverage for ARM load-to-`pc` writeback paths if the next reference diff points there first.
