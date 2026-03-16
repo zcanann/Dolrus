@@ -201,6 +201,45 @@ fn samples_channel_a_from_timer_zero_and_requests_dma_refill_once_the_fifo_drops
 }
 
 #[test]
+fn records_the_later_timer_overflow_that_first_requests_a_dma_refill() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut timer_controller = GbaTimerController::new();
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0403_0201)
+        .unwrap();
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0807_0605)
+        .unwrap();
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0C0B_0A09)
+        .unwrap();
+    audio_controller
+        .write_fifo_word(&mut register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x100F_0E0D)
+        .unwrap();
+
+    timer_controller.write_reload(GbaTimerId::Timer0, 0xFFFE);
+    timer_controller
+        .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+
+    let timer_step_outcome = timer_controller.step(&mut register_bank, 5).unwrap();
+    let audio_step_outcome = audio_controller
+        .sample_timer_overflows(&register_bank, &timer_step_outcome)
+        .unwrap();
+    let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
+
+    assert_eq!(channel_a_summary.sample_count(), 2);
+    assert_eq!(channel_a_summary.last_output_sample(), 2);
+    assert!(channel_a_summary.dma_refill_requested());
+    assert_eq!(channel_a_summary.first_dma_refill_post_trigger_cycle_count(), Some(1));
+}
+
+#[test]
 fn samples_channel_b_from_timer_one_when_soundcnt_hi_selects_timer_one() {
     let mut audio_controller = GbaAudioController::new();
     let mut register_bank = GbaIoRegisterBank::new();

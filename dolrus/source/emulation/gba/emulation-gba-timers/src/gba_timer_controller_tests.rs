@@ -243,6 +243,8 @@ fn records_the_remaining_cycles_after_a_direct_timer_first_overflow_within_one_s
 
     assert_eq!(step_outcome.overflow_count(GbaTimerId::Timer0), 2);
     assert_eq!(step_outcome.first_overflow_post_event_cycle_count(GbaTimerId::Timer0), Some(3));
+    assert_eq!(step_outcome.overflow_post_event_cycle_count(GbaTimerId::Timer0, 1), Some(1));
+    assert_eq!(step_outcome.overflow_post_event_cycle_count(GbaTimerId::Timer0, 2), None);
 }
 
 #[test]

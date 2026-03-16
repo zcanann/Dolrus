@@ -72,11 +72,7 @@ impl GbaAudioController {
 
             for overflow_index in 0..overflow_count {
                 let sample_outcome = self.direct_sound_channels[channel_id.index()].consume_sample_byte();
-                let sample_post_trigger_cycle_count = if overflow_index == 0 {
-                    timer_step_outcome.first_overflow_post_event_cycle_count(timer_id)
-                } else {
-                    None
-                };
+                let sample_post_trigger_cycle_count = timer_step_outcome.overflow_post_event_cycle_count(timer_id, overflow_index);
                 audio_step_outcome.record_sample(channel_id, sample_outcome, sample_post_trigger_cycle_count);
             }
         }

@@ -648,3 +648,52 @@ fn audio_dma_completion_irqs_consume_cycles_that_remain_after_the_timer_trigger_
         })
         .unwrap();
 }
+
+#[test]
+fn audio_dma_completion_irqs_consume_cycles_that_remain_after_a_later_timer_trigger_within_one_machine_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, 0x0200_00A0, 0x1122_3344);
+    machine
+        .timer_controller
+        .write_reload(GbaTimerId::Timer0, 0xFFFE);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaDmaChannelId::Dma1.interrupt_kind().bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            machine
+                .audio_controller
+                .write_enable_control(register_bank, 0x0080)?;
+            machine
+                .audio_controller
+                .write_fifo_word(register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0403_0201)?;
+            machine
+                .audio_controller
+                .write_fifo_word(register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0807_0605)?;
+            machine
+                .audio_controller
+                .write_fifo_word(register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0C0B_0A09)?;
+            machine
+                .audio_controller
+                .write_fifo_word(register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x100F_0E0D)?;
+            machine
+                .timer_controller
+                .write_control(register_bank, GbaTimerId::Timer0, 0x0080)?;
+            Ok(())
+        })
+        .unwrap();
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma1, 0x0200_00A0, 0x0400_00A0, 1, 0xF640);
+
+    let step_outcome = machine.step(5).unwrap();
+
+    assert_eq!(step_outcome.special_dma_activation_count(), 1);
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 4);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(6));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaDmaChannelId::Dma1.interrupt_kind().bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}

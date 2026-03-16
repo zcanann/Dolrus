@@ -1,9 +1,9 @@
 use crate::{GBA_TIMER_COUNT, GbaTimerId};
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct GbaTimerStepSummary {
-    first_overflow_post_event_cycle_count: Option<u32>,
     overflow_count: u32,
+    overflow_post_event_cycle_counts: Vec<u32>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -29,7 +29,18 @@ impl GbaTimerStepOutcome {
         &self,
         timer_id: GbaTimerId,
     ) -> Option<u32> {
-        self.timer_summaries[timer_id.index()].first_overflow_post_event_cycle_count
+        self.overflow_post_event_cycle_count(timer_id, 0)
+    }
+
+    pub fn overflow_post_event_cycle_count(
+        &self,
+        timer_id: GbaTimerId,
+        overflow_index: u32,
+    ) -> Option<u32> {
+        self.timer_summaries[timer_id.index()]
+            .overflow_post_event_cycle_counts
+            .get(overflow_index as usize)
+            .copied()
     }
 
     pub(crate) fn record_overflow(
@@ -39,8 +50,8 @@ impl GbaTimerStepOutcome {
     ) {
         let summary = &mut self.timer_summaries[timer_id.index()];
         summary.overflow_count += 1;
-        if summary.first_overflow_post_event_cycle_count.is_none() {
-            summary.first_overflow_post_event_cycle_count = Some(remaining_cycles_after_overflow);
-        }
+        summary
+            .overflow_post_event_cycle_counts
+            .push(remaining_cycles_after_overflow);
     }
 }
