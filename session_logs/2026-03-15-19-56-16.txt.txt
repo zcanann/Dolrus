@@ -1,0 +1,51 @@
+Session: 2026-03-15 19:56:16
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the active GBA ARM7TDMI Game Pak timing seam, and the nearby prefetch/exception coverage.
+- Add the missing direct non-prefetch regressions for condition-failed ARM Game Pak exception-family opcodes that previously only had prefetch-side coverage.
+
+Why this task was chosen:
+- The recent sessions closed the direct Game Pak condition-failed control-transfer gaps, which made the adjacent exception seam the next missing direct regression surface.
+- Repo-state inspection showed `game_pak_prefetch_exception_tests.rs` already covered condition-failed software interrupt and undefined instruction opcodes on the prefetch path, but there was no matching direct regression proving they fall through without entering exception state.
+- Adding those direct regressions stays inside deterministic GBA emulation test code, fits the current ARM7TDMI/Game Pak timing milestone, and improves confidence in future exception-timing changes without inventing new architecture.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `emulation-gba-machine` ARM7TDMI execution tests and shared test support only. No production emulation logic or crate boundaries changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Registered new focused exception test modules so the direct exception coverage lives beside the existing Game Pak timing suites.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_arm_game_pak_condition_failed_exception_direct_test_machine`.
+  - The new builder creates a direct ARM Game Pak exception-fallthrough scenario without the source prefetching load, while preserving the zero/carry CPSR setup needed for the `NE`-conditioned exception opcodes to fail cleanly.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/exception_test_assertions.rs`.
+  - Added `assert_arm_condition_failed_exception_fallthrough`.
+  - This helper verifies:
+    - the failed exception opcode keeps CPSR unchanged
+    - no SPSR is created
+    - link register state is untouched
+    - `pc` falls through instead of vectoring into BIOS
+    - the next two sequential ARM instructions still execute normally
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/arm_game_pak_exception_tests.rs`.
+  - Added direct regressions for:
+    - condition-failed ARM software interrupt on Game Pak
+    - condition-failed ARM undefined-instruction trap on Game Pak
+
+Observed direct fallthrough counts (`WAITCNT=0x0414`):
+- Condition-failed ARM Game Pak exception-family opcodes covered in this session executed with a direct failed-step cycle count of `6`.
+- Their sequential fallthrough instructions continued at `4` cycles and `4` cycles, confirming no exception entry and no pipeline refill on the direct path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_condition_failed_ -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed in regression coverage and shared test support only. No production ARM7TDMI, exception-entry logic, or machine timing logic changed.
+- No ADR was needed. The work remained inside the existing GBA ARM7TDMI execution-test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same nearby seam by checking whether Thumb/Game Pak exception timing needs an equivalent direct non-prefetch regression layer, or move one level down into shared ARM7TDMI exception timing helpers if the next uncovered behavior is better exposed there.
