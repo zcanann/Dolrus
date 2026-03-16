@@ -1,0 +1,35 @@
+Session: 2026-03-16 13:22:14
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active GBA linked-session serial seam.
+- Add the still-missing linked normal-transfer countdown validation regressions in the session orchestrator test surface.
+
+Why this task was chosen:
+- The two most recent session logs kept the active work area in `emulation/emulation-session/*`, specifically linked GBA serial coordination inside the orchestrator.
+- The latest log had just finished linked normal serial IRQ timing coverage and called out remaining normal-transfer validation gaps as the next likely work.
+- `docs/architecture/dependency-rules.md` keeps this work inside deterministic emulation-layer crates, and `docs/architecture/gba-porting-order.md` still supports hardening serial/session seams before moving outward.
+- The orchestrator already enforced matching normal-transfer countdown state, so pinning those branches with direct regressions was the smallest enabling task that reduces future porting risk without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_tests.rs`.
+  - Added `step_rejects_primary_normal_transfer_start_after_machine_0_advanced_its_countdown`.
+    - Manually advances machine 0's active `Normal8` countdown before the session can propagate the linked transfer start and verifies the orchestrator rejects the stale pre-propagation state without activating a secondary machine.
+  - Added `step_rejects_diverged_normal_remaining_cycle_counts_after_propagation`.
+    - Starts a linked `Normal8` transfer, lets the session propagate it, then manually advances only machine 1 to prove the orchestrator rejects diverged remaining countdown state before further machine stepping.
+  - Added `step_rejects_diverged_normal_transfer_cycle_counts_after_propagation`.
+    - Starts a linked `Normal32` transfer, then clears and restarts machine 1 locally with external-clock timing so the session sees the same mode but mismatched total cycle count and rejects it.
+  - Added `active_normal_remaining_cycle_count` test helper so the new regressions derive the expected remaining countdown from live machine state instead of hardcoding everything except the known restarted timing constants.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator step_rejects_` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The worktree was clean before this session's edits.
+- No ADR was needed; this session added regression coverage for existing orchestrator validation behavior without changing architecture.
+
+Next likely task:
+- Add direct linked normal-transfer regressions for restart and divergence cases that still clear and re-arm a machine without changing mode, especially where a machine locally re-enters a transfer after session-owned propagation but before completion, so the remaining serial validation seam is as explicit as the multiplayer seam.
