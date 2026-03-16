@@ -1,0 +1,32 @@
+Session: 2026-03-16 15:59:32
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active linked GBA JoyBus owner seam.
+- Tighten owner-side JoyBus host-command batching so servicing multiple pending requests always refreshes the current request snapshot between individual command executions.
+
+Why this task was chosen:
+- The two most recent session logs stayed focused on linked JoyBus host-request freshness and owner-side servicing contracts in `app-headless` and `emulation-session-orchestrator`.
+- The last log explicitly called out one remaining follow-up: batched host-work servicing still iterated a single pending-request snapshot instead of re-querying between commands.
+- This stayed inside the current Phase 6 GBA/linked-session seam, fit the existing crate boundaries, and tightened behavior that future multi-console host orchestration can rely on without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added a private `service_next_pending_game_boy_player_joybus_command` helper that fetches and services only the current first pending JoyBus host request.
+  - Reworked `service_pending_game_boy_player_joybus_commands` to loop over that helper so each serviced command re-queries the live pending-request list before moving on.
+  - Added `service_pending_game_boy_player_joybus_commands_executes_multiple_pending_host_commands_in_console_order`.
+  - Added `service_pending_game_boy_player_joybus_commands_refreshes_remaining_requests_after_partial_service`.
+  - Locked in that multi-console JoyBus host work is serviced in console order and that remaining pending work is refreshed after partial service before the rest of the batch executes.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this stayed within the existing `app-headless` owner boundary and reused the established session/orchestrator request-validation contract.
+- The new private helper does not widen the public API surface; it just makes the stronger batch-refresh behavior explicit in code and tests.
+
+Next likely task:
+- If JoyBus owner-side behavior now feels sufficiently pinned, return to splitting `emulation-session-orchestrator/src/gba_linked_session/step.rs` so serial step planning and coordination stop sharing one file.
+- Otherwise, continue tightening owner-path reporting around blocked JoyBus host-work batches if another uncovered multi-console seam appears.
