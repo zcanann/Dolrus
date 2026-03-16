@@ -1,0 +1,43 @@
+Session: 2026-03-15 22:16:09
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA milestone seam, and the recent warning about spinning on test-only prefetch work.
+- Add ROM-signature save-type detection to the GBA cartridge/loader path so the loader exposes cartridge persistence metadata that future storage and peripheral work can consume.
+
+Why this task was chosen:
+- The recent logs showed several consecutive sessions staying inside ARM7TDMI Game Pak prefetch tests and helper cleanup without moving loader or cartridge behavior forward.
+- Repo inspection showed that `emulation-gba-loader` already reports firmware and cartridge header metadata, but it did not yet expose one of the loader responsibilities called out in the architecture docs: save-type detection.
+- Implementing cartridge save-type detection was the smallest concrete porting step that fit the current architecture, avoided inventing new crates, and directly unblocked future GBA cartridge storage bring-up better than another timing-only regression.
+
+Repo-state decision:
+- The worktree was already dirty when this session started because `session_logs/2026-03-15-22-08-40.txt.txt` had an added owner note.
+- I kept that inherited session-log edit because it is a non-conflicting handoff note on the same active seam and the runbook requires committing all workspace changes.
+- I kept the implementation inside `emulation-gba-cartridge` and `emulation-gba-loader`, which matches the current crate layout and stays within the GBA emulation layer allowed by `docs/architecture/dependency-rules.md`.
+
+What was changed:
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_save_type.rs`.
+  - Introduced `GbaCartridgeSaveType` with ROM-signature detection for `EEPROM_V`, `SRAM_V`, `FLASH_V`, `FLASH512_V`, and `FLASH1M_V`.
+  - Prefers the more specific `FLASH1M_V` signature before generic flash markers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`.
+  - Stored the detected save type when ROM bytes are loaded.
+  - Exposed `detected_save_type()` so higher-level loader code can reuse the cartridge result instead of rescanning ROM bytes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_load_metadata.rs`.
+  - Added `detected_save_type` to loader metadata and exposed it through a getter.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`.
+  - Threaded the cartridge's detected save type into the loader metadata report.
+- Updated cartridge and loader tests.
+  - Added cartridge tests for detected EEPROM signatures, `FLASH1M_V` precedence over generic flash markers, and undetected ROMs.
+  - Added loader tests that assert detected save types are surfaced in `GbaCartridgeLoadMetadata`, plus an explicit undetected case.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session added loader/cartridge metadata behavior only. It did not yet wire save-type detection into persistent storage allocation, GPIO peripheral overrides, or runtime save-device behavior.
+- No ADR was needed. The change stayed within the existing GBA cartridge/loader seam and followed the current dependency rules.
+
+Next likely task:
+- Use the new detected cartridge save type to initialize or select the correct GBA save-device/storage path before runtime accesses start, while keeping room for later title-specific overrides such as RTC-backed or sensor-backed cartridges.

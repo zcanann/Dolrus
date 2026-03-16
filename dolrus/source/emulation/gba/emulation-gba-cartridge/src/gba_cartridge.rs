@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_common_bus::BusDevice;
 
-use crate::GbaCartridgeHeader;
+use crate::{GbaCartridgeHeader, GbaCartridgeSaveType};
 
 pub const GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT: usize = 0x0200_0000;
 
@@ -10,6 +10,7 @@ const GBA_CLASSIC_NES_VISIBLE_ROM_BYTE_COUNT: usize = 0x0040_0000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaCartridge {
+    detected_save_type: Option<GbaCartridgeSaveType>,
     header: Option<GbaCartridgeHeader>,
     rom_bytes: Vec<u8>,
     pristine_rom_byte_count: usize,
@@ -25,6 +26,7 @@ impl Default for GbaCartridge {
 impl GbaCartridge {
     pub fn new() -> Self {
         Self {
+            detected_save_type: None,
             header: None,
             rom_bytes: Vec::new(),
             pristine_rom_byte_count: 0,
@@ -34,6 +36,10 @@ impl GbaCartridge {
 
     pub fn header(&self) -> Option<&GbaCartridgeHeader> {
         self.header.as_ref()
+    }
+
+    pub const fn detected_save_type(&self) -> Option<GbaCartridgeSaveType> {
+        self.detected_save_type
     }
 
     pub const fn pristine_rom_byte_count(&self) -> usize {
@@ -63,8 +69,10 @@ impl GbaCartridge {
         }
 
         let parsed_header = GbaCartridgeHeader::from_rom_bytes(rom_bytes)?;
+        let detected_save_type = GbaCartridgeSaveType::detect_from_rom_bytes(rom_bytes);
         let (normalized_rom_bytes, visible_rom_byte_count) = normalize_rom_bytes(rom_bytes);
 
+        self.detected_save_type = detected_save_type;
         self.header = Some(parsed_header);
         self.rom_bytes = normalized_rom_bytes;
         self.pristine_rom_byte_count = rom_bytes.len();

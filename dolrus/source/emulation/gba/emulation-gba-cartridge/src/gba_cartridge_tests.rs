@@ -1,6 +1,6 @@
 use emulation_common_bus::BusDevice;
 
-use crate::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader};
+use crate::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType};
 
 #[test]
 fn loads_header_fields_from_rom_bytes() {
@@ -44,6 +44,39 @@ fn mirrors_one_mebibyte_roms_four_times() {
     assert_eq!(cartridge.read_rom_u8(0x0011_2345).unwrap(), 0x6C);
     assert_eq!(cartridge.read_rom_u8(0x002F_FFFE).unwrap(), 0xA7);
     assert_eq!(cartridge.read_rom_u8(0x003F_FFFE).unwrap(), 0xA7);
+}
+
+#[test]
+fn detects_standard_save_type_signatures_from_rom_bytes() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0002_0000);
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Eeprom));
+}
+
+#[test]
+fn prefers_flash1m_over_generic_flash_signatures_when_both_are_present() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0002_0000);
+    rom_bytes[0x0100..0x0107].copy_from_slice(b"FLASH_V");
+    rom_bytes[0x0120..0x0129].copy_from_slice(b"FLASH1M_V");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Flash1M));
+}
+
+#[test]
+fn leaves_save_type_undetected_when_no_standard_signature_is_present() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0002_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(cartridge.detected_save_type(), None);
 }
 
 #[test]

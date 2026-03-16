@@ -1,5 +1,5 @@
 use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
-use emulation_gba_cartridge::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GbaCartridgeHeader};
+use emulation_gba_cartridge::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GbaCartridgeHeader, GbaCartridgeSaveType};
 use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM, GbaFirmwareImageKind};
 use emulation_gba_machine::GbaMachineBootPath;
 
@@ -9,7 +9,7 @@ use crate::{GbaProgramLoadRequest, GbaProgramLoader};
 fn loads_a_ready_to_run_machine_with_firmware_and_cartridge_metadata() {
     let mut bios_bytes = [0u8; GBA_FIRMWARE_BIOS_BYTE_COUNT];
     bios_bytes[0x0000..0x0004].copy_from_slice(&GBA_OFFICIAL_BIOS_CHECKSUM.to_le_bytes());
-    let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, Some((0x0100, b"FLASH1M_V")));
 
     let loaded_machine = GbaProgramLoader::load_machine(
         GbaProgramLoadRequest::new()
@@ -25,6 +25,7 @@ fn loads_a_ready_to_run_machine_with_firmware_and_cartridge_metadata() {
     assert_eq!(load_report.boot_path(), GbaMachineBootPath::Bios);
     assert_eq!(firmware_metadata.bios_checksum(), GBA_OFFICIAL_BIOS_CHECKSUM);
     assert_eq!(firmware_metadata.image_kind(), GbaFirmwareImageKind::OfficialGbaBios);
+    assert_eq!(cartridge_metadata.detected_save_type(), Some(GbaCartridgeSaveType::Flash1M));
     assert_eq!(cartridge_metadata.header().game_title_text(), "TEST GAME");
     assert_eq!(cartridge_metadata.header().game_code_text(), "ABCE");
     assert_eq!(cartridge_metadata.pristine_rom_byte_count(), 0x0002_0000);
@@ -41,7 +42,7 @@ fn loads_a_ready_to_run_machine_with_firmware_and_cartridge_metadata() {
 
 #[test]
 fn loads_a_skip_bios_machine_when_only_a_cartridge_is_present() {
-    let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, None);
 
     let loaded_machine = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
 
@@ -124,7 +125,26 @@ fn rejects_invalid_cartridge_bytes_before_building_the_machine() {
     assert_eq!(load_error.message(), "gba cartridge header requires at least 192 bytes but received 191");
 }
 
-fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+#[test]
+fn reports_undetected_save_types_when_the_rom_has_no_standard_signature() {
+    let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, None);
+
+    let loaded_machine = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+
+    assert_eq!(
+        loaded_machine
+            .load_report()
+            .cartridge_metadata()
+            .unwrap()
+            .detected_save_type(),
+        None
+    );
+}
+
+fn build_test_cartridge_rom(
+    rom_byte_count: usize,
+    save_signature: Option<(usize, &[u8])>,
+) -> Vec<u8> {
     let mut rom_bytes = vec![0xFF; rom_byte_count];
 
     rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
@@ -137,6 +157,9 @@ fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
     rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
     rom_bytes[0x00BC] = 3;
     rom_bytes[0x00BD] = GbaCartridgeHeader::compute_checksum_from_rom_bytes(&rom_bytes).unwrap();
+    if let Some((signature_offset, signature_bytes)) = save_signature {
+        rom_bytes[signature_offset..signature_offset + signature_bytes.len()].copy_from_slice(signature_bytes);
+    }
 
     rom_bytes
 }

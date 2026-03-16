@@ -32,3 +32,4 @@ Residual notes:
 
 Next likely task:
 - Continue the same direct timing coverage pass with another cycle-counter regression around stale prefetch invalidation on mismatched sequential fetches or prefetch-disabled transitions, unless a broader missing ARM7TDMI timing behavior becomes the clearer blocker.
+- OWNER: Seems a lot of spinning on tests. Evaluate whether you are stuck in a loop or if these tests are really adding value.

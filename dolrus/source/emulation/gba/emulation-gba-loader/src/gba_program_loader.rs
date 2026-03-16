@@ -67,6 +67,7 @@ fn inspect_cartridge_rom_bytes(cartridge_rom_bytes: &[u8]) -> Result<GbaCartridg
         .ok_or_else(|| DolrusError::new("gba cartridge metadata inspection expected a parsed cartridge header"))?;
 
     Ok(GbaCartridgeLoadMetadata::new(
+        cartridge.detected_save_type(),
         header,
         cartridge.pristine_rom_byte_count(),
         cartridge.visible_rom_byte_count(),
