@@ -1,0 +1,39 @@
+Session: 2026-03-15 18:00:24
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage cleanup task from the active GBA ARM7TDMI Game Pak prefetch seam.
+- Split the oversized `game_pak_prefetch_tests` module into smaller focused test modules without changing behavior.
+
+Why this task was chosen:
+- The two most recent sessions kept extending the same `emulation-gba-machine` Game Pak prefetch regression seam, and the single `game_pak_prefetch_tests.rs` file had grown into a large mixed-responsibility test module.
+- The CODE CLEANUP RUNBOOK explicitly calls for splitting monolithic files/modules and improving folder responsibility boundaries.
+- This stays inside Phase 1/Phase 6 supporting test infrastructure for deterministic GBA emulation and does not invent new architecture beyond the existing docs.
+
+Repo-state decision:
+- The workspace was clean at the start of the session.
+- I kept the work scoped to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests`, the exact recently touched seam from the recent session logs.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Registered two new focused modules: `game_pak_prefetch_control_transfer_tests` and `game_pak_prefetch_test_support`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Moved the control-transfer-specific prefetch regressions out of the old monolithic file.
+  - Kept the tests grouped around program-counter loads, branch-style transfers, and Thumb/ARM mode-switching transfers.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Extracted the shared control-transfer scenarios, register expectation structs, and assertion helpers used across the prefetch regression suite.
+  - Re-exported the prefetch target address constant through the test support seam so the split modules share one source of truth.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Reduced it to the non-control-transfer coverage: steady-state prefetch behavior, condition-failed fallthrough behavior, and latency-hiding/banked-fetch behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was structural cleanup only. No emulator behavior or test expectations were intentionally changed.
+- No ADR was needed. The work remained in the existing deterministic GBA machine test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same cleanup seam by splitting `execution_test_support.rs`, which is still large and now acts as the main remaining concentration point for Game Pak prefetch machine builders.

@@ -1,0 +1,527 @@
+use emulation_arm_core::ArmExecutionMode;
+
+use super::super::GbaMachine;
+pub(super) use super::execution_test_support::GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS;
+use super::execution_test_support::{
+    ArmGamePakPrefetchControlTransferScenario, GamePakPrefetchTargetOpcode, ThumbGamePakPrefetchControlTransferScenario, execute_instruction_cycle_counts,
+};
+
+const EMPTY_REGISTER_WRITES: &[(usize, u32)] = &[];
+const ARM_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES: &[(usize, u32)] = &[(2, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS)];
+const ARM_BRANCH_EXCHANGE_TO_THUMB_REGISTER_WRITES: &[(usize, u32)] = &[(3, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1)];
+const THUMB_BRANCH_CONTROL_TRANSFER_OPCODES: &[u16] = &[0xE00D];
+const THUMB_BRANCH_WITH_LINK_CONTROL_TRANSFER_OPCODES: &[u16] = &[0xF000, 0xF80D];
+const THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_CONTROL_TRANSFER_OPCODES: &[u16] = &[0x46C7];
+const THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES: &[(usize, u32)] = &[(8, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1)];
+const THUMB_BRANCH_EXCHANGE_TO_ARM_CONTROL_TRANSFER_OPCODES: &[u16] = &[0x4718];
+const THUMB_BRANCH_EXCHANGE_TO_ARM_REGISTER_WRITES: &[(usize, u32)] = &[(3, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS)];
+
+pub(super) const ARM_BRANCH_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> = ArmGamePakPrefetchControlTransferScenario {
+    control_transfer_opcode: 0xEA00_0005,
+    target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_4004),
+    register_writes: EMPTY_REGISTER_WRITES,
+};
+pub(super) const ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> = ArmGamePakPrefetchControlTransferScenario {
+    control_transfer_opcode: 0xEB00_0005,
+    target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_5005),
+    register_writes: EMPTY_REGISTER_WRITES,
+};
+pub(super) const ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> =
+    ArmGamePakPrefetchControlTransferScenario {
+        control_transfer_opcode: 0xE1A0_F002,
+        target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_6006),
+        register_writes: ARM_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES,
+    };
+pub(super) const ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> =
+    ArmGamePakPrefetchControlTransferScenario {
+        control_transfer_opcode: 0xE12F_FF13,
+        target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2505),
+        register_writes: ARM_BRANCH_EXCHANGE_TO_THUMB_REGISTER_WRITES,
+    };
+pub(super) const THUMB_BRANCH_PREFETCH_SCENARIO: ThumbGamePakPrefetchControlTransferScenario<'static> = ThumbGamePakPrefetchControlTransferScenario {
+    control_transfer_opcodes: THUMB_BRANCH_CONTROL_TRANSFER_OPCODES,
+    target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2505),
+    register_writes: EMPTY_REGISTER_WRITES,
+};
+pub(super) const THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO: ThumbGamePakPrefetchControlTransferScenario<'static> = ThumbGamePakPrefetchControlTransferScenario {
+    control_transfer_opcodes: THUMB_BRANCH_WITH_LINK_CONTROL_TRANSFER_OPCODES,
+    target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2606),
+    register_writes: EMPTY_REGISTER_WRITES,
+};
+pub(super) const THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO: ThumbGamePakPrefetchControlTransferScenario<'static> =
+    ThumbGamePakPrefetchControlTransferScenario {
+        control_transfer_opcodes: THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_CONTROL_TRANSFER_OPCODES,
+        target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2606),
+        register_writes: THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES,
+    };
+pub(super) const THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO: ThumbGamePakPrefetchControlTransferScenario<'static> =
+    ThumbGamePakPrefetchControlTransferScenario {
+        control_transfer_opcodes: THUMB_BRANCH_EXCHANGE_TO_ARM_CONTROL_TRANSFER_OPCODES,
+        target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_4004),
+        register_writes: THUMB_BRANCH_EXCHANGE_TO_ARM_REGISTER_WRITES,
+    };
+
+#[derive(Clone, Copy)]
+pub(super) struct RegisterExpectation {
+    pub register_index: usize,
+    pub value: u32,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct SingleControlTransferPrefetchExpectation {
+    pub source_execution_mode: ArmExecutionMode,
+    pub source_opcode_bits: u32,
+    pub source_register_expectation: RegisterExpectation,
+    pub baseline_source_cycles: u32,
+    pub prefetched_source_cycles: u32,
+    pub control_transfer_execution_mode: ArmExecutionMode,
+    pub control_transfer_instruction_address: u32,
+    pub control_transfer_opcode_bits: u32,
+    pub baseline_control_transfer_cycles: u32,
+    pub prefetched_control_transfer_cycles: u32,
+    pub post_control_transfer_execution_mode: Option<ArmExecutionMode>,
+    pub post_control_transfer_register_expectation: Option<RegisterExpectation>,
+    pub target_execution_mode: ArmExecutionMode,
+    pub target_instruction_address: u32,
+    pub target_opcode_bits: u32,
+    pub target_cycle_count: u32,
+    pub target_register_expectation: RegisterExpectation,
+}
+
+pub(super) fn assert_single_control_transfer_prefetch_behavior(
+    mut baseline_machine: GbaMachine,
+    mut prefetched_machine: GbaMachine,
+    expectation: SingleControlTransferPrefetchExpectation,
+) {
+    assert_single_control_transfer_machine_behavior(
+        &mut baseline_machine,
+        expectation.baseline_source_cycles,
+        expectation.baseline_control_transfer_cycles,
+        expectation,
+    );
+    assert_single_control_transfer_machine_behavior(
+        &mut prefetched_machine,
+        expectation.prefetched_source_cycles,
+        expectation.prefetched_control_transfer_cycles,
+        expectation,
+    );
+}
+
+pub(super) fn assert_register_expectation(
+    machine: &GbaMachine,
+    register_expectation: RegisterExpectation,
+) {
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(register_expectation.register_index)
+            .unwrap(),
+        register_expectation.value
+    );
+}
+
+pub(super) fn assert_arm_condition_failed_program_counter_data_processing_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+) {
+    let baseline_cycle_counts = execute_instruction_cycle_counts::<4>(build_machine(0x0404));
+    let prefetched_cycle_counts = execute_instruction_cycle_counts::<4>(build_machine(0x4404));
+
+    assert_eq!(baseline_cycle_counts, [14, 6, 6, 6]);
+    assert_eq!(prefetched_cycle_counts, [13, 1, 3, 6]);
+
+    let mut prefetched_machine = build_machine(0x4404);
+    let prefetched_source_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_condition_failed_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_first_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_second_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(prefetched_source_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_source_step.instruction_address(), 0x0800_0000);
+    assert_eq!(prefetched_source_step.opcode_bits(), 0xE590_1000);
+    assert_eq!(prefetched_source_step.cycle_count(), 13);
+    assert_register_expectation(
+        &prefetched_machine,
+        RegisterExpectation {
+            register_index: 1,
+            value: 0xCAFE_BABE,
+        },
+    );
+
+    assert_eq!(prefetched_condition_failed_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_condition_failed_step.instruction_address(), 0x0800_0004);
+    assert_eq!(prefetched_condition_failed_step.opcode_bits(), condition_failed_opcode_bits);
+    assert_eq!(prefetched_condition_failed_step.cycle_count(), 1);
+    assert!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .zero()
+    );
+
+    assert_eq!(prefetched_first_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_first_fallthrough_step.instruction_address(), 0x0800_0008);
+    assert_eq!(prefetched_first_fallthrough_step.opcode_bits(), 0xE3A0_4004);
+    assert_eq!(prefetched_first_fallthrough_step.cycle_count(), 3);
+    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 4, value: 4 });
+
+    assert_eq!(prefetched_second_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_second_fallthrough_step.instruction_address(), 0x0800_000C);
+    assert_eq!(prefetched_second_fallthrough_step.opcode_bits(), 0xE3A0_5005);
+    assert_eq!(prefetched_second_fallthrough_step.cycle_count(), 6);
+    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 5, value: 5 });
+}
+
+pub(super) fn assert_arm_condition_failed_program_counter_load_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+    post_condition_failed_register_expectation: Option<RegisterExpectation>,
+) {
+    let baseline_cycle_counts = execute_instruction_cycle_counts::<4>(build_machine(0x0404));
+    let prefetched_cycle_counts = execute_instruction_cycle_counts::<4>(build_machine(0x4404));
+
+    assert_eq!(baseline_cycle_counts, [14, 6, 6, 6]);
+    assert_eq!(prefetched_cycle_counts, [13, 1, 3, 6]);
+
+    let mut prefetched_machine = build_machine(0x4404);
+    let prefetched_source_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_condition_failed_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_first_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_second_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(prefetched_source_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_source_step.instruction_address(), 0x0800_0000);
+    assert_eq!(prefetched_source_step.opcode_bits(), 0xE590_1000);
+    assert_eq!(prefetched_source_step.cycle_count(), 13);
+    assert_register_expectation(
+        &prefetched_machine,
+        RegisterExpectation {
+            register_index: 1,
+            value: 0xCAFE_BABE,
+        },
+    );
+
+    assert_eq!(prefetched_condition_failed_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_condition_failed_step.instruction_address(), 0x0800_0004);
+    assert_eq!(prefetched_condition_failed_step.opcode_bits(), condition_failed_opcode_bits);
+    assert_eq!(prefetched_condition_failed_step.cycle_count(), 1);
+    assert!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .zero()
+    );
+    if let Some(register_expectation) = post_condition_failed_register_expectation {
+        assert_register_expectation(&prefetched_machine, register_expectation);
+    }
+
+    assert_eq!(prefetched_first_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_first_fallthrough_step.instruction_address(), 0x0800_0008);
+    assert_eq!(prefetched_first_fallthrough_step.opcode_bits(), 0xE3A0_4004);
+    assert_eq!(prefetched_first_fallthrough_step.cycle_count(), 3);
+    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 4, value: 4 });
+
+    assert_eq!(prefetched_second_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_second_fallthrough_step.instruction_address(), 0x0800_000C);
+    assert_eq!(prefetched_second_fallthrough_step.opcode_bits(), 0xE3A0_5005);
+    assert_eq!(prefetched_second_fallthrough_step.cycle_count(), 6);
+    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 5, value: 5 });
+    if let Some(register_expectation) = post_condition_failed_register_expectation {
+        assert_register_expectation(&prefetched_machine, register_expectation);
+    }
+}
+
+pub(super) fn assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+) {
+    let baseline_cycle_counts = execute_instruction_cycle_counts::<4>(build_machine(0x0404));
+    let prefetched_cycle_counts = execute_instruction_cycle_counts::<4>(build_machine(0x4404));
+
+    assert_eq!(baseline_cycle_counts, [14, 6, 6, 6]);
+    assert_eq!(prefetched_cycle_counts, [13, 1, 3, 6]);
+
+    let mut prefetched_machine = build_machine(0x4404);
+    let expected_program_status_register = prefetched_machine
+        .arm7tdmi_register_file()
+        .program_status_register();
+    let expected_saved_program_status_register = prefetched_machine
+        .arm7tdmi_register_file()
+        .saved_program_status_register()
+        .unwrap();
+    let prefetched_source_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_condition_failed_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_first_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_second_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(expected_program_status_register.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(expected_saved_program_status_register.execution_mode(), ArmExecutionMode::Thumb);
+
+    assert_eq!(prefetched_source_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_source_step.instruction_address(), 0x0800_0000);
+    assert_eq!(prefetched_source_step.opcode_bits(), 0xE590_1000);
+    assert_eq!(prefetched_source_step.cycle_count(), 13);
+    assert_register_expectation(
+        &prefetched_machine,
+        RegisterExpectation {
+            register_index: 1,
+            value: 0xCAFE_BABE,
+        },
+    );
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+
+    assert_eq!(prefetched_condition_failed_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_condition_failed_step.instruction_address(), 0x0800_0004);
+    assert_eq!(prefetched_condition_failed_step.opcode_bits(), condition_failed_opcode_bits);
+    assert_eq!(prefetched_condition_failed_step.cycle_count(), 1);
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .unwrap(),
+        expected_saved_program_status_register
+    );
+
+    assert_eq!(prefetched_first_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_first_fallthrough_step.instruction_address(), 0x0800_0008);
+    assert_eq!(prefetched_first_fallthrough_step.opcode_bits(), 0xE3A0_4004);
+    assert_eq!(prefetched_first_fallthrough_step.cycle_count(), 3);
+    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 4, value: 4 });
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+
+    assert_eq!(prefetched_second_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_second_fallthrough_step.instruction_address(), 0x0800_000C);
+    assert_eq!(prefetched_second_fallthrough_step.opcode_bits(), 0xE3A0_5005);
+    assert_eq!(prefetched_second_fallthrough_step.cycle_count(), 6);
+    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 5, value: 5 });
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .unwrap(),
+        expected_saved_program_status_register
+    );
+}
+
+pub(super) fn assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+    post_condition_failed_register_expectation: Option<RegisterExpectation>,
+) {
+    let baseline_cycle_counts = execute_instruction_cycle_counts::<4>(build_machine(0x0404));
+    let prefetched_cycle_counts = execute_instruction_cycle_counts::<4>(build_machine(0x4404));
+
+    assert_eq!(baseline_cycle_counts, [14, 6, 6, 6]);
+    assert_eq!(prefetched_cycle_counts, [13, 1, 3, 6]);
+
+    let mut prefetched_machine = build_machine(0x4404);
+    let expected_program_status_register = prefetched_machine
+        .arm7tdmi_register_file()
+        .program_status_register();
+    let expected_saved_program_status_register = prefetched_machine
+        .arm7tdmi_register_file()
+        .saved_program_status_register()
+        .unwrap();
+    let prefetched_source_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_condition_failed_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_first_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_second_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(expected_program_status_register.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(expected_saved_program_status_register.execution_mode(), ArmExecutionMode::Thumb);
+
+    assert_eq!(prefetched_source_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_source_step.instruction_address(), 0x0800_0000);
+    assert_eq!(prefetched_source_step.opcode_bits(), 0xE590_1000);
+    assert_eq!(prefetched_source_step.cycle_count(), 13);
+    assert_register_expectation(
+        &prefetched_machine,
+        RegisterExpectation {
+            register_index: 1,
+            value: 0xCAFE_BABE,
+        },
+    );
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+
+    assert_eq!(prefetched_condition_failed_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_condition_failed_step.instruction_address(), 0x0800_0004);
+    assert_eq!(prefetched_condition_failed_step.opcode_bits(), condition_failed_opcode_bits);
+    assert_eq!(prefetched_condition_failed_step.cycle_count(), 1);
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .unwrap(),
+        expected_saved_program_status_register
+    );
+    if let Some(register_expectation) = post_condition_failed_register_expectation {
+        assert_register_expectation(&prefetched_machine, register_expectation);
+    }
+
+    assert_eq!(prefetched_first_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_first_fallthrough_step.instruction_address(), 0x0800_0008);
+    assert_eq!(prefetched_first_fallthrough_step.opcode_bits(), 0xE3A0_4004);
+    assert_eq!(prefetched_first_fallthrough_step.cycle_count(), 3);
+    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 4, value: 4 });
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+
+    assert_eq!(prefetched_second_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_second_fallthrough_step.instruction_address(), 0x0800_000C);
+    assert_eq!(prefetched_second_fallthrough_step.opcode_bits(), 0xE3A0_5005);
+    assert_eq!(prefetched_second_fallthrough_step.cycle_count(), 6);
+    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 5, value: 5 });
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .unwrap(),
+        expected_saved_program_status_register
+    );
+    if let Some(register_expectation) = post_condition_failed_register_expectation {
+        assert_register_expectation(&prefetched_machine, register_expectation);
+    }
+}
+
+pub(super) fn assert_arm_mode_three_program_counter_load_prefetch_behavior(
+    mut baseline_machine: GbaMachine,
+    mut prefetched_machine: GbaMachine,
+    opcode_bits: u32,
+) {
+    let baseline_load_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(baseline_load_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(baseline_load_step.instruction_address(), 0x0800_0000);
+    assert_eq!(baseline_load_step.opcode_bits(), opcode_bits);
+    assert_eq!(baseline_load_step.cycle_count(), 11);
+    assert_eq!(
+        baseline_machine
+            .arm7tdmi_register_file()
+            .read_register(15)
+            .unwrap(),
+        0x0000_0028
+    );
+    let baseline_target_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
+    assert_eq!(baseline_target_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(baseline_target_step.instruction_address(), 0x0000_0020);
+    assert_eq!(baseline_target_step.opcode_bits(), 0xE3A0_3003);
+    assert_eq!(baseline_target_step.cycle_count(), 1);
+    assert_eq!(
+        baseline_machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        3
+    );
+
+    let prefetched_load_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(prefetched_load_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_load_step.instruction_address(), 0x0800_0000);
+    assert_eq!(prefetched_load_step.opcode_bits(), opcode_bits);
+    assert_eq!(prefetched_load_step.cycle_count(), 10);
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .read_register(15)
+            .unwrap(),
+        0x0000_0028
+    );
+    let prefetched_target_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    assert_eq!(prefetched_target_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_target_step.instruction_address(), 0x0000_0020);
+    assert_eq!(prefetched_target_step.opcode_bits(), 0xE3A0_3003);
+    assert_eq!(prefetched_target_step.cycle_count(), 1);
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        3
+    );
+}
+
+fn assert_single_control_transfer_machine_behavior(
+    machine: &mut GbaMachine,
+    source_cycle_count: u32,
+    control_transfer_cycle_count: u32,
+    expectation: SingleControlTransferPrefetchExpectation,
+) {
+    let source_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(source_step.execution_mode(), expectation.source_execution_mode);
+    assert_eq!(source_step.instruction_address(), 0x0800_0000);
+    assert_eq!(source_step.opcode_bits(), expectation.source_opcode_bits);
+    assert_eq!(source_step.cycle_count(), source_cycle_count);
+    assert_register_expectation(machine, expectation.source_register_expectation);
+
+    let control_transfer_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(control_transfer_step.execution_mode(), expectation.control_transfer_execution_mode);
+    assert_eq!(control_transfer_step.instruction_address(), expectation.control_transfer_instruction_address);
+    assert_eq!(control_transfer_step.opcode_bits(), expectation.control_transfer_opcode_bits);
+    assert_eq!(control_transfer_step.cycle_count(), control_transfer_cycle_count);
+    if let Some(execution_mode) = expectation.post_control_transfer_execution_mode {
+        assert_eq!(
+            machine
+                .arm7tdmi_register_file()
+                .program_status_register()
+                .execution_mode(),
+            execution_mode
+        );
+    }
+    if let Some(register_expectation) = expectation.post_control_transfer_register_expectation {
+        assert_register_expectation(machine, register_expectation);
+    }
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), expectation.target_execution_mode);
+    assert_eq!(target_step.instruction_address(), expectation.target_instruction_address);
+    assert_eq!(target_step.opcode_bits(), expectation.target_opcode_bits);
+    assert_eq!(target_step.cycle_count(), expectation.target_cycle_count);
+    assert_register_expectation(machine, expectation.target_register_expectation);
+}

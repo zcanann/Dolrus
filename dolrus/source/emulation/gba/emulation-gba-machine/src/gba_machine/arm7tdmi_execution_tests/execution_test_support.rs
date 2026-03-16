@@ -7,6 +7,7 @@ const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
 const GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT: usize = 0x0002_0000;
 const GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
 pub(super) const GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS: u32 = 0x0800_0020;
+const GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS: u32 = 0x0300_0100;
 const GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS: u32 = 0x0200_0300;
 const GAME_PAK_PREFETCH_SOURCE_DATA_VALUE: u32 = 0xCAFE_BABE;
 const ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE: u32 = 0xE590_1000;
@@ -213,6 +214,57 @@ pub(super) fn build_arm_game_pak_condition_failed_immediate_program_counter_pref
     build_arm_game_pak_condition_failed_data_processing_program_counter_prefetch_test_machine(waitcnt, 0x128F_F014, &[])
 }
 
+pub(super) fn build_arm_game_pak_condition_failed_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x1592_F000,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[(GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS)],
+    )
+}
+
+pub(super) fn build_arm_game_pak_condition_failed_halfword_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x11D2_F0B0,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[(GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS, 0x0000_0020)],
+    )
+}
+
+pub(super) fn build_arm_game_pak_condition_failed_signed_byte_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x11D2_F0D0,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[(GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS, 0x0000_0020)],
+    )
+}
+
+pub(super) fn build_arm_game_pak_condition_failed_signed_halfword_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x11D2_F0F0,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[(GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS, 0x0000_0020)],
+    )
+}
+
+pub(super) fn build_arm_game_pak_condition_failed_load_multiple_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x18B2_8008,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[
+            (GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS, 0xAAAA_0003),
+            (
+                GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS + 4,
+                GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
+            ),
+        ],
+    )
+}
+
 pub(super) fn build_arm_game_pak_condition_failed_status_restoring_register_move_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_condition_failed_status_restoring_data_processing_program_counter_prefetch_test_machine(
         waitcnt,
@@ -223,6 +275,21 @@ pub(super) fn build_arm_game_pak_condition_failed_status_restoring_register_move
 
 pub(super) fn build_arm_game_pak_condition_failed_status_restoring_immediate_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_condition_failed_status_restoring_data_processing_program_counter_prefetch_test_machine(waitcnt, 0x13B0_F021, &[])
+}
+
+pub(super) fn build_arm_game_pak_condition_failed_special_load_multiple_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_status_restoring_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x18D2_8008,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[
+            (GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS, 0xBBBB_0003),
+            (
+                GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS + 4,
+                GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1,
+            ),
+        ],
+    )
 }
 
 pub(super) fn build_arm_game_pak_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
@@ -582,6 +649,40 @@ fn build_arm_game_pak_condition_failed_data_processing_program_counter_prefetch_
     machine
 }
 
+fn build_arm_game_pak_condition_failed_program_counter_load_prefetch_test_machine(
+    waitcnt: u16,
+    opcode: u32,
+    register_writes: &[(usize, u32)],
+    data_writes: &[(u32, u32)],
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE.to_le_bytes());
+    rom_bytes[0x0004..0x0008].copy_from_slice(&opcode.to_le_bytes());
+    rom_bytes[0x0008..0x000C].copy_from_slice(&0xE3A0_4004u32.to_le_bytes());
+    rom_bytes[0x000C..0x0010].copy_from_slice(&0xE3A0_5005u32.to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_word(&mut machine, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE);
+    for (address, value) in data_writes {
+        write_word(&mut machine, *address, *value);
+    }
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_zero(true);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)?;
+            for (register_index, value) in register_writes {
+                register_file.write_register(*register_index, *value)?;
+            }
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
 fn build_arm_game_pak_condition_failed_status_restoring_data_processing_program_counter_prefetch_test_machine(
     waitcnt: u16,
     opcode: u32,
@@ -596,6 +697,50 @@ fn build_arm_game_pak_condition_failed_status_restoring_data_processing_program_
     write_game_pak_prefetch_target_opcode(&mut rom_bytes, GamePakPrefetchTargetOpcode::Thumb(0x2808));
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     write_word(&mut machine, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE);
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)?;
+
+            let mut current_program_status_register = register_file.program_status_register();
+            current_program_status_register.set_zero(true);
+            current_program_status_register.set_overflow(true);
+            register_file.apply_cpsr(current_program_status_register)?;
+
+            let mut saved_program_status_register = ArmProgramStatusRegister::from_bits(0);
+            saved_program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            saved_program_status_register.set_privilege_mode(ArmPrivilegeMode::System);
+            saved_program_status_register.set_carry(true);
+            register_file.set_saved_program_status_register(saved_program_status_register)?;
+
+            register_file.write_register(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)?;
+            for (register_index, value) in register_writes {
+                register_file.write_register(*register_index, *value)?;
+            }
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
+fn build_arm_game_pak_condition_failed_status_restoring_program_counter_load_prefetch_test_machine(
+    waitcnt: u16,
+    opcode: u32,
+    register_writes: &[(usize, u32)],
+    data_writes: &[(u32, u32)],
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE.to_le_bytes());
+    rom_bytes[0x0004..0x0008].copy_from_slice(&opcode.to_le_bytes());
+    rom_bytes[0x0008..0x000C].copy_from_slice(&0xE3A0_4004u32.to_le_bytes());
+    rom_bytes[0x000C..0x0010].copy_from_slice(&0xE3A0_5005u32.to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_word(&mut machine, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE);
+    for (address, value) in data_writes {
+        write_word(&mut machine, *address, *value);
+    }
     write_waitcnt(&mut machine, waitcnt);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
