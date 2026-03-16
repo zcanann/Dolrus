@@ -137,6 +137,46 @@ pub(super) fn build_serial_irq_timing_test_bios() -> Vec<u8> {
     bios_bytes
 }
 
+pub(super) fn build_serial_control_write_test_bios(serial_control_value: u16) -> Vec<u8> {
+    build_serial_halfword_write_test_bios(0x28, serial_control_value)
+}
+
+pub(super) fn build_serial_mode_control_write_test_bios(mode_control_value: u16) -> Vec<u8> {
+    build_serial_halfword_write_test_bios(0x34, mode_control_value)
+}
+
+fn build_serial_halfword_write_test_bios(
+    serial_register_offset: u16,
+    register_value: u16,
+) -> Vec<u8> {
+    const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
+    const GBA_SERIAL_CONTROL_WRITE_BASE_ADDRESS: u32 = 0x0400_0100;
+    const ARM_OPCODE_LDR_R0_PC_PLUS_0X08: u32 = 0xE59F_0008;
+    const ARM_OPCODE_LDR_R1_PC_PLUS_0X08: u32 = 0xE59F_1008;
+    const ARM_OPCODE_BRANCH_TO_SELF: u32 = 0xEAFF_FFFE;
+    const ARM_OPCODE_STRH_R1_TO_R0_BASE: u32 = 0xE1C0_10B0;
+
+    let arm_opcode_strh_r1_to_r0_plus_offset =
+        ARM_OPCODE_STRH_R1_TO_R0_BASE | ((u32::from(serial_register_offset) & 0x00F0) << 4) | (u32::from(serial_register_offset) & 0x000F);
+
+    let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
+    let instruction_words = [
+        ARM_OPCODE_LDR_R0_PC_PLUS_0X08,
+        ARM_OPCODE_LDR_R1_PC_PLUS_0X08,
+        arm_opcode_strh_r1_to_r0_plus_offset,
+        ARM_OPCODE_BRANCH_TO_SELF,
+        GBA_SERIAL_CONTROL_WRITE_BASE_ADDRESS,
+        u32::from(register_value),
+    ];
+
+    for (instruction_index, instruction_word) in instruction_words.into_iter().enumerate() {
+        let instruction_address = instruction_index * std::mem::size_of::<u32>();
+        bios_bytes[instruction_address..instruction_address + std::mem::size_of::<u32>()].copy_from_slice(&instruction_word.to_le_bytes());
+    }
+
+    bios_bytes
+}
+
 pub(super) fn build_test_joybus_bootstrap_multiboot_payload() -> Vec<u8> {
     [
         0xE3A0_0301u32,

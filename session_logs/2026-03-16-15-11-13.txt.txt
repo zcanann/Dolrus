@@ -1,0 +1,33 @@
+Session: 2026-03-16 15:11:13
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage unnecessary code in the current linked GBA multiplayer seam and remove it without weakening the session ownership checks that recent sessions added.
+
+Why this task was chosen:
+- The recent work stayed concentrated in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator`, specifically linked GBA multiplayer coordination.
+- The most obvious leftover burn target from repo state was the defensive `expected multiplayer completion timing before finishing a ready transfer` branch in `gba_linked_session/multiplayer_transfer.rs`.
+- That branch no longer matched the surrounding control flow: completion timing is collected immediately before the session advances multiplayer transfer cycles, and the only code path that attempts completion in the same function now always has timing available when a transfer can actually finish.
+- Removing that dead branch reduced conditional/error noise in the emulation/session layer without crossing architecture boundaries or inventing new behavior.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`.
+  - Stopped threading an `Option<u32>` through multiplayer completion just to defend an unreachable missing-timing case.
+  - Simplified `step_multiplayer_link` so completion only runs when precomputed post-event timing exists.
+  - Simplified `complete_ready_multiplayer_transfer` to take the already-proven completion timing directly and return a boolean instead of another optional wrapper.
+  - Removed the now-unnecessary `any_transfer_active` bookkeeping from multiplayer completion.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Added `step_completes_multiplayer_transfers_that_are_already_ready_before_tracking`.
+  - The new regression covers the case where every multiplayer transfer is already active and already at `remaining_cycle_count == 0` before the session steps, proving the simplified zero-cycle completion path still succeeds and records `Some(0)` post-event timing.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; the change stayed inside the existing emulation/session ownership seam.
+- This session intentionally did not expand the architecture or add new serial coordination behavior; it only removed dead completion-path complexity and pinned the already-ready success case with coverage.
+
+Next likely task:
+- Decide whether newly started same-step linked multiplayer transfers can still disappear or locally reconfigure after `prepare_serial_step` but before the session refreshes tracked ownership, and either add the focused regression or close that gap if it is reachable through guest-driven serial writes.

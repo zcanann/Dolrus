@@ -314,3 +314,74 @@ fn step_rejects_multiplayer_connected_count_drift_when_all_transfers_are_already
         0
     );
 }
+
+#[test]
+fn step_rejects_prepared_multiplayer_transfers_cleared_by_guest_execution_before_coordination() {
+    let session_id = SessionId(133);
+    let bios_bytes = build_serial_mode_control_write_test_bios(0xC000);
+    let mut session = GbaLinkedSession::from_loaded_machines(
+        session_id,
+        vec![
+            GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)).unwrap(),
+            GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)).unwrap(),
+        ],
+    )
+    .unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+
+    let step_error = session.step(64).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed machine 0 switch serial mode from Multiplayer to JoyBus after multiplayer coordination was prepared but before the session owner advanced it"
+    );
+    assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+}
+
+#[test]
+fn step_rejects_guest_started_secondary_multiplayer_transfers_before_session_propagation() {
+    let session_id = SessionId(134);
+    let bios_bytes = build_serial_control_write_test_bios(0x2082);
+    let mut session = GbaLinkedSession::from_loaded_machines(
+        session_id,
+        vec![
+            GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)).unwrap(),
+            GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)).unwrap(),
+        ],
+    )
+    .unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+
+    let step_error = session.step(64).unwrap_err();
+    let expected_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed machine 1 locally start a Multiplayer transfer before the session owner propagated it"
+    );
+    assert_eq!(
+        session.machine(0).unwrap().active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 1,
+            device_id: 0,
+            send_data: 0x1111,
+            remaining_cycle_count: expected_cycle_count,
+            total_cycle_count: expected_cycle_count,
+        })
+    );
+    assert_eq!(
+        session.machine(1).unwrap().active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 1,
+            device_id: 1,
+            send_data: 0x2222,
+            remaining_cycle_count: expected_cycle_count,
+            total_cycle_count: expected_cycle_count,
+        })
+    );
+}

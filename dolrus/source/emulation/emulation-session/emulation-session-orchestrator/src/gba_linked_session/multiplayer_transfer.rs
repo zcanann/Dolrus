@@ -22,8 +22,10 @@ impl GbaLinkedSession {
             }
         }
 
-        if let Some(remaining_cycles_after_completion) = self.complete_ready_multiplayer_transfer(completion_post_event_cycle_count)? {
-            step_outcome.record_completed_transfer(remaining_cycles_after_completion);
+        if let Some(remaining_cycles_after_completion) = completion_post_event_cycle_count {
+            if self.complete_ready_multiplayer_transfer(remaining_cycles_after_completion)? {
+                step_outcome.record_completed_transfer(remaining_cycles_after_completion);
+            }
         }
 
         Ok(step_outcome)
@@ -221,10 +223,9 @@ impl GbaLinkedSession {
 
     fn complete_ready_multiplayer_transfer(
         &mut self,
-        completion_post_event_cycle_count: Option<u32>,
-    ) -> Result<Option<u32>, DolrusError> {
+        remaining_cycles_after_completion: u32,
+    ) -> Result<bool, DolrusError> {
         let machine_count = self.machines.len();
-        let mut any_transfer_active = false;
         let mut all_transfers_active = true;
         let mut all_transfers_ready = true;
         let mut received_data = [GBA_MULTIPLAYER_EMPTY_SLOT_VALUE; GBA_LINKED_MAX_MACHINE_COUNT];
@@ -236,7 +237,6 @@ impl GbaLinkedSession {
                 continue;
             };
 
-            any_transfer_active = true;
             match active_transfer {
                 GbaSerialTransferRequest::Multiplayer {
                     device_id,
@@ -262,12 +262,10 @@ impl GbaLinkedSession {
             }
         }
 
-        if !any_transfer_active || !all_transfers_active || !all_transfers_ready {
-            return Ok(None);
+        if !all_transfers_active || !all_transfers_ready {
+            return Ok(false);
         }
 
-        let remaining_cycles_after_completion = completion_post_event_cycle_count
-            .ok_or_else(|| DolrusError::new("gba linked session expected multiplayer completion timing before finishing a ready transfer"))?;
         for machine in &mut self.machines {
             machine.finish_serial_transfer(
                 GbaSerialTransferCompletion::Multiplayer { received_data },
@@ -275,6 +273,6 @@ impl GbaLinkedSession {
             )?;
         }
 
-        Ok(Some(remaining_cycles_after_completion))
+        Ok(true)
     }
 }

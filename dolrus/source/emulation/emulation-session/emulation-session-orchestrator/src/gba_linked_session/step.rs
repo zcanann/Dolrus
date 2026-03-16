@@ -5,10 +5,12 @@ use crate::{GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome, GbaNorma
 
 use super::{GBA_LINKED_MAX_MACHINE_COUNT, GbaLinkedSession};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 enum GbaLinkedSessionSerialStepPlan {
     None,
-    Multiplayer,
+    Multiplayer {
+        prepared_serial_port_states: Vec<GbaSerialPortState>,
+    },
     Normal {
         transfer_mode: GbaSerialMode,
         propagated_primary_transfer_start: bool,
@@ -35,7 +37,8 @@ impl GbaLinkedSession {
             ));
         }
         self.synchronize_serial_mode_compatibility(&serial_port_states)?;
-        let serial_step_plan = self.prepare_serial_step(&serial_port_states)?;
+        let synchronized_serial_port_states = self.collect_serial_port_states()?;
+        let serial_step_plan = self.prepare_serial_step(&synchronized_serial_port_states)?;
         let machine_step_outcomes = self
             .machines
             .iter_mut()
@@ -49,7 +52,8 @@ impl GbaLinkedSession {
 
         match serial_step_plan {
             GbaLinkedSessionSerialStepPlan::None => {}
-            GbaLinkedSessionSerialStepPlan::Multiplayer => {
+            GbaLinkedSessionSerialStepPlan::Multiplayer { prepared_serial_port_states } => {
+                self.validate_prepared_multiplayer_transfer_state(&prepared_serial_port_states)?;
                 multiplayer_link_step_outcome = self.step_multiplayer_link(elapsed_cycles)?;
             }
             GbaLinkedSessionSerialStepPlan::Normal {
@@ -137,7 +141,9 @@ impl GbaLinkedSession {
             self.validate_already_active_multiplayer_topology(serial_port_states)?;
         }
 
-        Ok(GbaLinkedSessionSerialStepPlan::Multiplayer)
+        Ok(GbaLinkedSessionSerialStepPlan::Multiplayer {
+            prepared_serial_port_states: serial_port_states.to_vec(),
+        })
     }
 
     fn validate_already_active_multiplayer_topology(

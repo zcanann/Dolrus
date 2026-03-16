@@ -1,0 +1,39 @@
+Session: 2026-03-16 15:21:36
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active linked GBA multiplayer seam.
+- Close the same-step ownership gap where guest execution can mutate multiplayer serial state after `prepare_serial_step` but before the session refreshes tracked transfer ownership.
+
+Why this task was chosen:
+- The recent session logs stayed concentrated in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator`, specifically linked GBA multiplayer coordination.
+- The previous session had already simplified the dead multiplayer completion-timing branch, but repo state still left a higher-value correctness gap: `prepare_serial_step` decided to coordinate multiplayer work before `machine.step(...)`, yet the multiplayer seam only revalidated live post-step state afterward.
+- That ordering allowed guest code to switch serial mode or self-start secondary multiplayer transfers during `machine.step(...)` without the session rejecting the mutation, which directly weakens the session-orchestrator ownership boundary future linked-serial work depends on.
+
+What was changed this session:
+- Kept the already-present uncommitted multiplayer completion simplification from the previous session instead of reverting it.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs`.
+  - Refreshed serial port state after `synchronize_serial_mode_compatibility`.
+  - Extended the multiplayer step plan to carry a prepared snapshot of synchronized serial state.
+  - Validated that prepared multiplayer state still matches immediately after `machine.step(...)` and before session-owned propagation/completion runs.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_state.rs`.
+  - Added `validate_prepared_multiplayer_transfer_state`.
+  - The new validation rejects post-prepare serial mode switches, prepared-transfer mutation, prepared-transfer restarts, prepared-transfer timing reconfiguration, and guest-started transfers before the session owner propagates them.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Added BIOS helpers that write serial halfword registers through guest execution so linked-session tests can exercise the exact pre/post-prepare seam instead of host-side mutation only.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`.
+  - Added `step_rejects_prepared_multiplayer_transfers_cleared_by_guest_execution_before_coordination`.
+  - Added `step_rejects_guest_started_secondary_multiplayer_transfers_before_session_propagation`.
+  - Both new regressions were confirmed to succeed incorrectly before the fix and now fail with explicit ownership errors.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This commit includes the carried-forward uncommitted multiplayer completion simplification from the prior session (`2026-03-16 15:11:13`) because it was already in the worktree, aligned with the current seam, and passed verification together with the new validation.
+- No ADR was needed; the change stayed inside the existing emulation/session ownership boundary.
+
+Next likely task:
+- Decide whether the remaining linked-session serial seams need the same prepared-state validation pattern, or confirm that the current normal-transfer and JoyBus paths already reject comparable same-step guest mutations without additional tracking.
