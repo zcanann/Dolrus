@@ -1,0 +1,43 @@
+Session: 2026-03-16 13:53:17
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the active linked GBA serial/session seam.
+- Harden linked in-flight transfer validation so same-mode multiplayer baud rewrites are treated as session-owned timing mutations, then add regression coverage.
+
+Why this task was chosen:
+- The two most recent session logs kept the active work area in `emulation/emulation-session/*`, specifically linked GBA serial coordination.
+- The latest log explicitly called out mid-flight cycle-count reconfiguration after propagation as the remaining multiplayer guard gap after payload mutation, countdown divergence, and same-shape restart coverage.
+- `docs/architecture/dependency-rules.md` keeps this work in deterministic emulation-layer crates, and `docs/architecture/gba-porting-order.md` still supports tightening serial/session behavior before moving outward.
+- Repo inspection showed the session only tracked `active_transfer` plus generation, while same-mode multiplayer `SIOCNT` rewrites preserve both and only alter the configured transfer timing exposed by the serial controller.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_port_state.rs`.
+  - Added `configured_transfer_cycle_count` to the serial port snapshot and exposed a getter so higher layers can distinguish active in-flight timing from the currently programmed control bits.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/port_state.rs`.
+  - Preserved the existing active transfer cycle count surface while also recording the currently configured transfer timing in port-state snapshots.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Extended `GbaTrackedInflightTransfer` to remember the configured transfer cycle count alongside generation and request shape.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_state.rs`.
+  - When refreshing tracked in-flight transfers, snapshot the configured transfer timing for each active machine.
+  - When validating tracked state before stepping, reject machines that rewrite an in-flight transfer's configured cycle count even if the active request and generation are unchanged.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`.
+  - Added `same_mode_multiplayer_control_rewrites_update_configured_timing_without_restarting_the_transfer`.
+    - Verifies a same-mode multiplayer `SIOCNT` rewrite preserves generation/countdown ownership but still changes the configured transfer timing surface.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_tests.rs`.
+  - Added `step_rejects_reconfigured_multiplayer_transfer_cycle_counts_after_zero_cycle_propagation`.
+    - Starts a linked multiplayer transfer, lets the session propagate ownership without consuming cycles, rewrites a secondary machine's multiplayer baud bits locally, and verifies the orchestrator rejects the timing mutation before any further session-owned stepping occurs.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-serial same_mode_multiplayer_control_rewrites_update_configured_timing_without_restarting_the_transfer` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator step_rejects_reconfigured_multiplayer_transfer_cycle_counts_after_zero_cycle_propagation` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The worktree was clean before this session's edits.
+- No ADR was needed; this session only tightened existing linked transfer ownership validation and added regression coverage for an uncovered timing mutation path.
+
+Next likely task:
+- Add the matching linked normal-transfer regression for same-mode timing reconfiguration after propagation, so the orchestrator has explicit session-level coverage for this newly hardened guard on both multiplayer and normal serial seams.

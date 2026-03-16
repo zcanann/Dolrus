@@ -16,6 +16,7 @@ const GBA_MULTIPLAYER_EMPTY_SLOT_VALUE: u16 = 0xFFFF;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaTrackedInflightTransfer {
+    configured_transfer_cycle_count: u32,
     generation: u64,
     request: GbaSerialTransferRequest,
 }

@@ -426,6 +426,68 @@ fn step_rejects_diverged_multiplayer_remaining_cycle_counts_after_propagation() 
 }
 
 #[test]
+fn step_rejects_reconfigured_multiplayer_transfer_cycle_counts_after_zero_cycle_propagation() {
+    let session_id = SessionId(114);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+
+    let propagation_step_outcome = session.step(0).unwrap();
+
+    assert!(
+        propagation_step_outcome
+            .multiplayer_link_step_outcome()
+            .propagated_master_transfer_start()
+    );
+    assert!(
+        !propagation_step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer()
+    );
+
+    let initial_machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+    let expected_transfer_cycle_count = initial_machine_1_state
+        .configured_transfer_cycle_count()
+        .unwrap();
+    let expected_transfer_generation = initial_machine_1_state.active_transfer_generation().unwrap();
+
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_control(0x2003)
+        .unwrap();
+
+    let reconfigured_machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
+    let mutated_transfer_cycle_count = reconfigured_machine_1_state
+        .configured_transfer_cycle_count()
+        .unwrap();
+
+    assert_eq!(reconfigured_machine_1_state.active_transfer_generation(), Some(expected_transfer_generation));
+    assert_eq!(active_multiplayer_cycle_count(session.machine(1).unwrap()), expected_transfer_cycle_count);
+    assert_ne!(mutated_transfer_cycle_count, expected_transfer_cycle_count);
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session observed machine 1 mutate its in-flight Multiplayer transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner completed it"
+        )
+    );
+    assert_eq!(active_multiplayer_cycle_count(session.machine(1).unwrap()), expected_transfer_cycle_count);
+    assert_eq!(
+        session
+            .machine(1)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .configured_transfer_cycle_count(),
+        Some(mutated_transfer_cycle_count)
+    );
+}
+
+#[test]
 fn step_rejects_locally_restarted_multiplayer_transfer_after_zero_cycle_propagation() {
     let session_id = SessionId(112);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();

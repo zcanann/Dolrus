@@ -69,6 +69,22 @@ impl GbaLinkedSession {
                         tracked_inflight_transfer_mode
                     )));
                 }
+
+                let current_configured_transfer_cycle_count = serial_port_state
+                    .configured_transfer_cycle_count()
+                    .ok_or_else(|| {
+                        DolrusError::new(format!(
+                            "gba linked session expected machine {machine_index} to expose {:?} transfer timing while validating session-owned transfer state",
+                            tracked_inflight_transfer_mode
+                        ))
+                    })?;
+                if current_configured_transfer_cycle_count != tracked_inflight_transfer.configured_transfer_cycle_count {
+                    self.tracked_inflight_transfers = None;
+                    return Err(DolrusError::new(format!(
+                        "gba linked session observed machine {machine_index} mutate its in-flight {:?} transfer cycle count from {} to {} before the session owner completed it",
+                        tracked_inflight_transfer_mode, tracked_inflight_transfer.configured_transfer_cycle_count, current_configured_transfer_cycle_count
+                    )));
+                }
             }
 
             return Ok(());
@@ -155,6 +171,14 @@ impl GbaLinkedSession {
                     "gba linked session expected machine {machine_index} to expose a transfer generation while refreshing session-owned transfer tracking"
                 ))
             })?;
+            let configured_transfer_cycle_count = serial_port_state
+                .configured_transfer_cycle_count()
+                .ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "gba linked session expected machine {machine_index} to expose {:?} transfer timing while refreshing session-owned transfer tracking",
+                        active_transfer.mode()
+                    ))
+                })?;
 
             active_transfer_count += 1;
             if let Some(expected_transfer_mode) = active_transfer_mode {
@@ -169,6 +193,7 @@ impl GbaLinkedSession {
                 active_transfer_mode = Some(active_transfer.mode());
             }
             tracked_inflight_transfers.push(GbaTrackedInflightTransfer {
+                configured_transfer_cycle_count,
                 generation: active_transfer_generation,
                 request: active_transfer,
             });

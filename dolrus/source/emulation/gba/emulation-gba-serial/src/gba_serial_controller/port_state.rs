@@ -47,6 +47,7 @@ impl GbaSerialController {
             normal_32_data,
             self.active_transfer_generation,
             self.remaining_transfer_cycle_count,
+            configured_transfer_cycle_count,
             self.active_transfer_cycle_count
                 .or(configured_transfer_cycle_count),
             self.uart_activity_pending,

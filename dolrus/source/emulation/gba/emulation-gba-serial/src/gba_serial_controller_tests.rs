@@ -636,6 +636,35 @@ fn advances_multiplayer_transfer_progress_until_the_transfer_is_ready_to_finish(
 }
 
 #[test]
+fn same_mode_multiplayer_control_rewrites_update_configured_timing_without_restarting_the_transfer() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .set_connected_device_count(&mut register_bank, 1)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x2082)
+        .unwrap();
+
+    let initial_state = serial_controller.port_state(&register_bank).unwrap();
+    let initial_generation = initial_state.active_transfer_generation().unwrap();
+
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x2083)
+        .unwrap();
+
+    let reconfigured_state = serial_controller.port_state(&register_bank).unwrap();
+
+    assert_eq!(reconfigured_state.active_transfer_generation(), Some(initial_generation));
+    assert_eq!(reconfigured_state.remaining_transfer_cycle_count(), Some(10_998));
+    assert_eq!(reconfigured_state.transfer_cycle_count(), Some(10_998));
+    assert_eq!(reconfigured_state.configured_transfer_cycle_count(), Some(5_755));
+}
+
+#[test]
 fn advances_normal_32_transfer_progress_until_finish_clears_the_countdown() {
     let mut register_bank = GbaIoRegisterBank::new();
     let mut serial_controller = GbaSerialController::new();

@@ -19,6 +19,7 @@ pub struct GbaSerialPortState {
     normal_32_data: u32,
     active_transfer_generation: Option<u64>,
     remaining_transfer_cycle_count: Option<u32>,
+    configured_transfer_cycle_count: Option<u32>,
     transfer_cycle_count: Option<u32>,
     uart_activity_pending: bool,
 }
@@ -40,6 +41,7 @@ impl GbaSerialPortState {
         normal_32_data: u32,
         active_transfer_generation: Option<u64>,
         remaining_transfer_cycle_count: Option<u32>,
+        configured_transfer_cycle_count: Option<u32>,
         transfer_cycle_count: Option<u32>,
         uart_activity_pending: bool,
     ) -> Self {
@@ -59,6 +61,7 @@ impl GbaSerialPortState {
             normal_32_data,
             active_transfer_generation,
             remaining_transfer_cycle_count,
+            configured_transfer_cycle_count,
             transfer_cycle_count,
             uart_activity_pending,
         }
@@ -122,6 +125,10 @@ impl GbaSerialPortState {
 
     pub const fn remaining_transfer_cycle_count(&self) -> Option<u32> {
         self.remaining_transfer_cycle_count
+    }
+
+    pub const fn configured_transfer_cycle_count(&self) -> Option<u32> {
+        self.configured_transfer_cycle_count
     }
 
     pub const fn transfer_in_progress(&self) -> bool {
