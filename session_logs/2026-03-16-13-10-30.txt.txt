@@ -1,0 +1,48 @@
+Session: 2026-03-16 13:10:30
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from current repo state after the recent GBA machine IRQ test split.
+- Split the oversized linked-session orchestrator test surface by responsibility and add the still-missing regression for multiple pending JoyBus host requests.
+
+Why this task was chosen:
+- The most recent session log identified `emulation-session-orchestrator/src/gba_linked_session_tests.rs` as the next obvious split candidate after the GBA machine timing cleanup.
+- That file had grown into a 1,200+ line catch-all covering session construction, frame publication, multiplayer coordination, normal serial coordination, JoyBus host work, and validation failures in one place.
+- Keeping the active GBA serial and JoyBus seams in focused files is a small enabling task that makes future linked-session behavior work safer and easier to extend without inventing new architecture.
+- The work stayed inside deterministic emulation-layer crates under `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Replaced the monolithic inline test body with focused submodule declarations.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Centralized the shared imports, serial-port setup helpers, multiplayer cycle helpers, and BIOS/multiboot test builders used by the new test modules.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_construction_tests.rs`.
+  - Moved session construction, loaded-machine, sparse-load-report, and keypad-routing coverage into a responsibility-focused file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_frame_publication_tests.rs`.
+  - Moved completed-frame event and publication coverage into a dedicated file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_tests.rs`.
+  - Moved multiplayer readiness, transfer coordination, topology drift, and multiplayer IRQ post-completion timing coverage into one file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_tests.rs`.
+  - Moved linked normal 8-bit and 32-bit transfer coordination plus mismatch/ordering validation into one file.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Moved JoyBus bootstrap, pending host work, packet execution, and stale/invalid host-work validation coverage into one file.
+  - Added `step_surfaces_pending_joybus_host_commands_for_every_pending_console_without_advancing_machine_state`.
+  - The new regression uses three attached GBAs with consoles 0 and 2 pending JoyBus `Transfer` work and asserts that:
+    - both pending requests are surfaced in console-index order,
+    - the session remains blocked on JoyBus host work,
+    - no machine steps or frame publications occur, and
+    - both pending JoyBus payloads remain intact after the blocked step.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_validation_tests.rs`.
+  - Moved linked transfer mode-switch, cleared-transfer, UART, and GPIO validation failures into a dedicated file.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The worktree already contained uncommitted changes from the immediately previous session in `emulation-gba-machine` plus the untracked `session_logs/2026-03-16-12-53-47.txt.txt`; I preserved those changes and verified the workspace with both that prior work and this session's orchestrator split in place.
+- No ADR was needed; this session reorganized active tests and added regression coverage for existing linked-session behavior.
+
+Next likely task:
+- Add linked normal-serial IRQ timing regressions in `emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_tests.rs`, since multiplayer post-completion IRQ timing is pinned now but the linked normal transfer seam still lacks session-level IRQ delivery coverage.

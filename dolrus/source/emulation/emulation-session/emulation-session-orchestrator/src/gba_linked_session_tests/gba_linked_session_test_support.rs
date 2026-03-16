@@ -1,0 +1,130 @@
+pub(super) use common_types::FrameIndex;
+pub(super) use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
+pub(super) use emulation_gba_loader::{GbaProgramLoadRequest, GbaProgramLoader};
+pub(super) use emulation_gba_machine::{GbaMachine, GbaMachineBootPath};
+pub(super) use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
+pub(super) use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
+
+pub(super) use crate::{GbaLinkedSession, GbaLinkedSessionCompletedFrameEvent};
+
+pub(super) const GBA_PPU_SCANLINE_CYCLE_COUNT: u32 = 1232;
+
+pub(super) fn configure_multiplayer_port(
+    machine: &mut GbaMachine,
+    send_data: u16,
+    serial_control_value: u16,
+) {
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_multiplayer_send_data(send_data).unwrap();
+    machine.write_serial_control(serial_control_value).unwrap();
+}
+
+pub(super) fn configure_normal_8_primary_port(
+    machine: &mut GbaMachine,
+    send_data: u8,
+    serial_control_value: u16,
+) {
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_normal_8_data(send_data).unwrap();
+    machine.write_serial_control(serial_control_value).unwrap();
+}
+
+pub(super) fn configure_normal_8_secondary_port(
+    machine: &mut GbaMachine,
+    send_data: u8,
+    serial_control_value: u16,
+) {
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_normal_8_data(send_data).unwrap();
+    machine.write_serial_control(serial_control_value).unwrap();
+}
+
+pub(super) fn configure_normal_32_primary_port(
+    machine: &mut GbaMachine,
+    send_data: u32,
+    serial_control_value: u16,
+) {
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_normal_32_data(send_data).unwrap();
+    machine.write_serial_control(serial_control_value).unwrap();
+}
+
+pub(super) fn configure_normal_32_secondary_port(
+    machine: &mut GbaMachine,
+    send_data: u32,
+    serial_control_value: u16,
+) {
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_normal_32_data(send_data).unwrap();
+    machine.write_serial_control(serial_control_value).unwrap();
+}
+
+pub(super) fn active_multiplayer_cycle_count(machine: &GbaMachine) -> u32 {
+    match machine.active_serial_transfer().unwrap().unwrap() {
+        GbaSerialTransferRequest::Multiplayer { total_cycle_count, .. } => total_cycle_count,
+        GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
+            panic!("expected an active multiplayer transfer")
+        }
+    }
+}
+
+pub(super) fn active_multiplayer_remaining_cycle_count(machine: &GbaMachine) -> u32 {
+    match machine.active_serial_transfer().unwrap().unwrap() {
+        GbaSerialTransferRequest::Multiplayer { remaining_cycle_count, .. } => remaining_cycle_count,
+        GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
+            panic!("expected an active multiplayer transfer")
+        }
+    }
+}
+
+pub(super) fn build_serial_irq_timing_test_bios() -> Vec<u8> {
+    const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
+
+    let serial_interrupt_enable_mask = 0x0080u32;
+    let enable_serial_interrupt_opcode = 0xE3A0_1000 | serial_interrupt_enable_mask;
+    let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
+    let instruction_words = [
+        0xEA00_0007u32,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE3A0_7077,
+        0xEAFF_FFFE,
+        0xE1A0_0000,
+        0xE59F_0014,
+        enable_serial_interrupt_opcode,
+        0xE580_1000,
+        0xE59F_0010,
+        0xE3A0_1001,
+        0xE580_1000,
+        0xEAFF_FFFE,
+        0x0400_0200,
+        0x0000_0000,
+        0x0400_0208,
+    ];
+
+    for (instruction_index, instruction_word) in instruction_words.into_iter().enumerate() {
+        let instruction_address = instruction_index * std::mem::size_of::<u32>();
+        bios_bytes[instruction_address..instruction_address + std::mem::size_of::<u32>()].copy_from_slice(&instruction_word.to_le_bytes());
+    }
+
+    bios_bytes
+}
+
+pub(super) fn build_test_joybus_bootstrap_multiboot_payload() -> Vec<u8> {
+    [
+        0xE3A0_0301u32,
+        0xE280_0C01,
+        0xE3A0_1903,
+        0xE1C0_13B4,
+        0xE3A0_1040,
+        0xE1C0_14B0,
+        0xE3A0_1030,
+        0xE1C0_15B8,
+    ]
+    .into_iter()
+    .flat_map(u32::to_le_bytes)
+    .collect()
+}

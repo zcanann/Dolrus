@@ -1,0 +1,39 @@
+Session: 2026-03-16 12:53:47
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next cleanup task from the active GBA machine timing area.
+- Split the monolithic machine interrupt integration coverage by responsibility and add the still-missing standalone `VBlank` IRQ post-edge timing regressions.
+
+Why this task was chosen:
+- The recent session logs showed that exact machine-level IRQ delay accounting is the current correctness seam for GBA bring-up.
+- `machine_interrupt_integration_tests.rs` had become the active monolithic test surface, and the remaining uncovered PPU-origin gap was standalone `VBlank` IRQ timing without `VCounter` coupling.
+- Splitting PPU-origin interrupt coverage into a dedicated file improves test responsibility boundaries without changing architecture, which matches `docs/architecture/dependency-rules.md` and the CODE CLEANUP RUNBOOK.
+- Adding the missing `VBlank` regressions protects future display and boot work while staying inside deterministic GBA emulation crates under `emulation/gba/*`.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`.
+  - Registered a new `machine_ppu_interrupt_integration_tests` module so PPU-origin IRQ timing coverage is no longer mixed into the general interrupt test file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_ppu_interrupt_integration_tests.rs`.
+  - Moved the existing `HBlank`, `VCounter`, combined `VBlank|VCounter`, `HBlank` DMA completion, and `VBlank` DMA completion IRQ timing regressions into a PPU-focused test file.
+  - Added `vblank_irqs_rearm_a_pending_irq_delivery_delay_before_machine_step_returns`.
+  - Added `vblank_irqs_consume_cycles_that_remain_after_the_scanline_edge_within_one_machine_step`.
+  - The new standalone `VBlank` tests assert that:
+    - stepping exactly to scanline 160 leaves the IRQ entry delay at `Some(7)`,
+    - overshooting that edge by 3 cycles leaves the delay at `Some(4)`, and
+    - no `VCounter` match is reported in either case.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Removed the moved PPU-origin interrupt tests so the file now focuses on timer, CPU-register, keypad, serial, and audio/DMA-origin IRQ delay behavior.
+  - Renamed the local shared overshoot constant from `POST_HBLANK_EDGE_CYCLE_COUNT` to `POST_EVENT_EDGE_CYCLE_COUNT` so the remaining timer/serial/audio assertions use a neutral name that matches their actual role.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The worktree was clean before this session's edits.
+- No ADR was needed; this session only reorganized active tests and added regression coverage for existing machine-step behavior.
+
+Next likely task:
+- Continue the same cleanup pattern in other active oversized GBA test surfaces, with `emulation-session-orchestrator/src/gba_linked_session_tests.rs` as the most obvious next split candidate because linked-session serial and joybus behavior is now large enough to merit separate responsibility-focused files.
