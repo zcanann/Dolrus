@@ -19,7 +19,7 @@ impl GbaMachine {
     ) -> Result<GbaMachineStepOutcome, DolrusError> {
         let arm7tdmi_step_outcome = execute_arm7tdmi_instruction_budget(self, elapsed_cycles)?;
         let machine_active_cycle_count = arm7tdmi_step_outcome.machine_active_cycle_count;
-        let (timer_step_outcome, audio_step_outcome, ppu_step_outcome, serial_step_outcome) = if machine_active_cycle_count == 0 {
+        let (timer_step_outcome, audio_step_outcome, ppu_runtime_step_outcome, serial_step_outcome) = if machine_active_cycle_count == 0 {
             (Default::default(), Default::default(), Default::default(), Default::default())
         } else {
             let timer_step_outcome = {
@@ -34,7 +34,11 @@ impl GbaMachine {
                 memory_map.with_io_register_bank(|register_bank| audio_controller.sample_timer_overflows(register_bank, &timer_step_outcome))?
             };
 
-            let ppu_step_outcome = step_ppu_and_capture_visible_frame(self, machine_active_cycle_count)?;
+            if timer_step_outcome.any_overflowed() {
+                synchronize_arm7tdmi_irq_entry_delay(self)?;
+            }
+
+            let ppu_runtime_step_outcome = step_ppu_and_capture_visible_frame(self, machine_active_cycle_count)?;
 
             let serial_step_outcome = {
                 let serial_controller = &mut self.serial_controller;
@@ -42,23 +46,37 @@ impl GbaMachine {
                 memory_map.with_io_register_bank(|register_bank| serial_controller.step_local_transfer_cycles(register_bank, machine_active_cycle_count))?
             };
 
-            (timer_step_outcome, audio_step_outcome, ppu_step_outcome, serial_step_outcome)
+            (timer_step_outcome, audio_step_outcome, ppu_runtime_step_outcome, serial_step_outcome)
         };
+        let ppu_step_outcome = ppu_runtime_step_outcome.ppu_step_outcome;
 
         let (audio_dma_activation_count, audio_dma_transfer_count) = if machine_active_cycle_count == 0 {
             (0, 0)
         } else {
             request_audio_dma_refills(self, &audio_step_outcome)?
         };
+        if audio_dma_transfer_count != 0 {
+            synchronize_arm7tdmi_irq_entry_delay(self)?;
+        }
         let (hblank_dma_activation_count, hblank_dma_transfer_count) = if machine_active_cycle_count == 0 {
             (0, 0)
         } else {
-            request_dma_timing(self, GbaDmaTransferTiming::HBlank, ppu_step_outcome.hblank_start_count())?
+            request_dma_timing_and_consume_post_trigger_cycles(
+                self,
+                GbaDmaTransferTiming::HBlank,
+                ppu_step_outcome.hblank_start_count(),
+                ppu_runtime_step_outcome.first_hblank_post_edge_cycle_count,
+            )?
         };
         let (vblank_dma_activation_count, vblank_dma_transfer_count) = if machine_active_cycle_count == 0 {
             (0, 0)
         } else {
-            request_dma_timing(self, GbaDmaTransferTiming::VBlank, ppu_step_outcome.vblank_entry_count())?
+            request_dma_timing_and_consume_post_trigger_cycles(
+                self,
+                GbaDmaTransferTiming::VBlank,
+                ppu_step_outcome.vblank_entry_count(),
+                ppu_runtime_step_outcome.first_vblank_post_edge_cycle_count,
+            )?
         };
         let serviced_dma_transfer_count = arm7tdmi_step_outcome
             .serviced_dma_transfer_count
@@ -105,6 +123,30 @@ struct GbaMachineArm7tdmiStepOutcome {
     executed_instruction_count: u32,
     machine_active_cycle_count: u32,
     serviced_dma_transfer_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct GbaMachinePpuRuntimeStepOutcome {
+    first_hblank_post_edge_cycle_count: Option<u32>,
+    first_vblank_post_edge_cycle_count: Option<u32>,
+    ppu_step_outcome: GbaPpuStepOutcome,
+}
+
+impl GbaMachinePpuRuntimeStepOutcome {
+    fn record_ppu_phase_step(
+        &mut self,
+        ppu_step_outcome: GbaPpuStepOutcome,
+        remaining_cycles_after_phase_edge: u32,
+    ) {
+        if ppu_step_outcome.hblank_start_count() != 0 && self.first_hblank_post_edge_cycle_count.is_none() {
+            self.first_hblank_post_edge_cycle_count = Some(remaining_cycles_after_phase_edge);
+        }
+        if ppu_step_outcome.vblank_entry_count() != 0 && self.first_vblank_post_edge_cycle_count.is_none() {
+            self.first_vblank_post_edge_cycle_count = Some(remaining_cycles_after_phase_edge);
+        }
+
+        self.ppu_step_outcome.accumulate(ppu_step_outcome);
+    }
 }
 
 fn execute_arm7tdmi_instruction_budget(
@@ -292,9 +334,9 @@ fn request_dma_timing(
 fn step_ppu_and_capture_visible_frame(
     machine: &mut GbaMachine,
     elapsed_cycles: u32,
-) -> Result<GbaPpuStepOutcome, DolrusError> {
+) -> Result<GbaMachinePpuRuntimeStepOutcome, DolrusError> {
     let mut remaining_cycles = elapsed_cycles;
-    let mut total_step_outcome = GbaPpuStepOutcome::default();
+    let mut total_step_outcome = GbaMachinePpuRuntimeStepOutcome::default();
 
     while remaining_cycles != 0 {
         let cycles_until_next_phase_edge = machine.ppu_controller.cycles_until_next_phase_edge();
@@ -321,9 +363,55 @@ fn step_ppu_and_capture_visible_frame(
             machine.clear_visible_frame();
         }
 
-        total_step_outcome.accumulate(ppu_step_outcome);
         remaining_cycles -= ppu_step_cycles;
+        total_step_outcome.record_ppu_phase_step(ppu_step_outcome, remaining_cycles);
+        consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed_by_ppu(machine, ppu_step_outcome, remaining_cycles)?;
     }
 
     Ok(total_step_outcome)
+}
+
+fn request_dma_timing_and_consume_post_trigger_cycles(
+    machine: &mut GbaMachine,
+    timing: GbaDmaTransferTiming,
+    trigger_count: u32,
+    first_post_trigger_cycle_count: Option<u32>,
+) -> Result<(u32, u32), DolrusError> {
+    let (activation_count, serviced_dma_transfer_count) = request_dma_timing(machine, timing, trigger_count)?;
+    if activation_count != 0 {
+        if let Some(first_post_trigger_cycle_count) = first_post_trigger_cycle_count {
+            consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed(machine, first_post_trigger_cycle_count)?;
+        } else {
+            synchronize_arm7tdmi_irq_entry_delay(machine)?;
+        }
+    }
+
+    Ok((activation_count, serviced_dma_transfer_count))
+}
+
+fn consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed_by_ppu(
+    machine: &mut GbaMachine,
+    ppu_step_outcome: GbaPpuStepOutcome,
+    remaining_cycles_after_phase_edge: u32,
+) -> Result<(), DolrusError> {
+    if ppu_step_outcome.hblank_start_count() == 0 && ppu_step_outcome.vblank_entry_count() == 0 && ppu_step_outcome.vcounter_match_count() == 0 {
+        return Ok(());
+    }
+
+    consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed(machine, remaining_cycles_after_phase_edge)
+}
+
+fn consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed(
+    machine: &mut GbaMachine,
+    remaining_cycles_after_event: u32,
+) -> Result<(), DolrusError> {
+    // The CPU budget was already consumed for this coarse machine step, so late hardware IRQs need to
+    // debit the cycles that elapsed after their own edge before the next `step()` begins.
+    let irq_delay_was_inactive = machine.arm7tdmi_irq_entry_delay_remaining_cycles.is_none();
+    synchronize_arm7tdmi_irq_entry_delay(machine)?;
+    if irq_delay_was_inactive && machine.arm7tdmi_irq_entry_delay_remaining_cycles.is_some() {
+        consume_arm7tdmi_irq_entry_delay_cycles(machine, remaining_cycles_after_event);
+    }
+
+    Ok(())
 }

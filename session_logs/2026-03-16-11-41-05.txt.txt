@@ -1,0 +1,40 @@
+Session: 2026-03-16 11:41:05
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task after the recent IRQ delay refresh work.
+- Tighten machine-local ARM7TDMI IRQ entry delay accounting for PPU phase-edge IRQs and HBlank/VBlank-triggered DMA completion IRQs, so the delay debits cycles that already elapsed after the edge within the current `GbaMachine::step()` call.
+
+Why this task was chosen:
+- The two most recent session logs left the next useful seam explicit: non-CPU IRQ sources still started the seven-cycle ARM7TDMI delay from the machine-step boundary instead of the actual sub-step event point.
+- `docs/architecture/dependency-rules.md` keeps this policy in deterministic emulation and specifically in `emulation-gba-machine`; no new runtime or scheduler abstraction was justified.
+- `docs/architecture/gba-porting-order.md` still favors smaller hardware seams over speculative architecture work. The PPU path already steps at phase edges, so it was the smallest available refinement that improved timing fidelity without inventing timer event plumbing first.
+- I checked the local mGBA reference while deciding the task. `mgba/src/gba/gba.c` still schedules the delayed IRQ event from `GBATestIRQ(...)`, and `mgba/src/gba/video.c` threads `cyclesLate` through HBlank/VBlank DMA and video timing paths. That supported refining phase-edge timing before broader scheduler work.
+
+Repo-state decision:
+- The worktree was clean at the start of this session.
+- I kept the work inside `emulation-gba-machine`; no ADR was needed because this is still a local timing refinement inside an existing machine-owned seam.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Added a machine-local `GbaMachinePpuRuntimeStepOutcome` that keeps the aggregated `GbaPpuStepOutcome` plus the first post-edge cycle budget remaining after HBlank and VBlank edges.
+  - Synchronized coarse timer-originated IRQ delay state before entering the PPU sub-step loop so later PPU refinements do not accidentally attribute earlier timer IRQs to a later phase edge.
+  - During PPU phase-edge stepping, the machine now synchronizes delayed IRQ state immediately after HBlank/VBlank/VCounter-capable edges and consumes the cycles that remain after that edge when a new IRQ delay is first armed.
+  - Kept audio DMA timing coarse, but synchronized it before HBlank/VBlank DMA processing so later scanline DMA refinements do not misattribute audio-originated DMA IRQs.
+  - Refined HBlank/VBlank DMA timing so if a DMA-trigger edge is the first source to arm the delayed IRQ state during the current machine step, the machine now debits the cycles that remained after that trigger edge rather than always leaving a full seven cycles at step return.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Added a regression proving HBlank IRQ delay state drops from seven cycles to four cycles when one machine step crosses the HBlank edge and then advances three more cycles.
+  - Added a regression proving HBlank-triggered DMA completion IRQ delay state drops from seven cycles to four cycles under the same post-edge budget.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Timer overflows still arm the delayed IRQ countdown at machine-step granularity because `emulation-gba-timers` only reports overflow counts, not the cycle position of the first overflow within the step.
+- Audio-triggered DMA and locally stepped serial progress still use coarse machine-step timing for the same reason: they do not yet publish sub-step event timing back to `emulation-gba-machine`.
+- This change improves the remaining-delay value exposed at the end of a step and therefore improves when the next `step()` call vectors into IRQ, but it still does not retroactively interleave CPU instruction execution around late hardware events inside the same coarse machine step.
+
+Next likely task:
+- Surface first-event timing metadata out of `emulation-gba-timers` so timer IRQs and timer-driven audio DMA can start the ARM7TDMI IRQ delay from the actual overflow point instead of the machine-step boundary.
