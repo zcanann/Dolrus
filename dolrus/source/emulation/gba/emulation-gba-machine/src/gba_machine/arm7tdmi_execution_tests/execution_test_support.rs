@@ -290,6 +290,27 @@ pub(super) fn build_arm_game_pak_branch_prefetch_test_machine(waitcnt: u16) -> G
     machine
 }
 
+pub(super) fn build_arm_game_pak_branch_with_link_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0800_0000;
+    let data_address = 0x0200_0300;
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xE590_1000u32.to_le_bytes());
+    rom_bytes[0x0004..0x0008].copy_from_slice(&0xEB00_0005u32.to_le_bytes());
+    rom_bytes[0x0020..0x0024].copy_from_slice(&0xE3A0_5005u32.to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_word(&mut machine, data_address, 0xCAFE_BABE);
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, data_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
 pub(super) fn build_arm_game_pak_branch_exchange_to_thumb_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0800_0000;
@@ -307,6 +328,31 @@ pub(super) fn build_arm_game_pak_branch_exchange_to_thumb_prefetch_test_machine(
             register_file.write_register(0, data_address)?;
             register_file.write_register(3, target_instruction_address + 1)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
+pub(super) fn build_thumb_game_pak_branch_with_link_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0800_0000;
+    let data_address = 0x0200_0300;
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0002].copy_from_slice(&0x6801u16.to_le_bytes());
+    rom_bytes[0x0002..0x0004].copy_from_slice(&0xF000u16.to_le_bytes());
+    rom_bytes[0x0004..0x0006].copy_from_slice(&0xF80Du16.to_le_bytes());
+    rom_bytes[0x0020..0x0022].copy_from_slice(&0x2606u16.to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_word(&mut machine, data_address, 0xCAFE_BABE);
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, data_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
         })
         .unwrap();
 

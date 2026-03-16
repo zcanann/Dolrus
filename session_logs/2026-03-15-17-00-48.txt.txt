@@ -1,0 +1,48 @@
+Session: 2026-03-15 17:00:48
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch/control-transfer timing seam.
+- Add the missing ROM-origin branch-with-link prefetch regressions in `emulation-gba-machine` for both ARM and Thumb control-transfer paths.
+
+Why this task was chosen:
+- The two most recent session logs stayed in the same `emulation-gba-machine` Game Pak prefetch seam and explicitly pointed at remaining same-width program-counter-writing control transfers after the `BX` and plain branch cases landed.
+- `docs/architecture/dependency-rules.md` kept this work inside deterministic GBA emulation in the existing machine crate, so no new placement or architecture decision was needed.
+- The branch-with-link family was the next smallest enabling gap because it completes the immediate-branch control-transfer family with direct machine-level coverage for link-register side effects and, in Thumb mode, the two-halfword `BL` sequence.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the work scoped to `dolrus/source/emulation/gba/emulation-gba-machine` and did not move code across crates or layers.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_arm_game_pak_branch_with_link_prefetch_test_machine`.
+  - Added `build_thumb_game_pak_branch_with_link_prefetch_test_machine`.
+  - The ARM builder executes a ROM-origin `LDR r1, [r0]`, then an ARM `BL` to a ROM target at `0x0800_0020`.
+  - The Thumb builder executes a ROM-origin `LDR r1, [r0]`, then a two-halfword Thumb `BL` sequence (`0xF000`, `0xF80D`) to a ROM target at `0x0800_0020`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `arm_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transfer`.
+  - Added `thumb_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transfer`.
+  - The new ARM regression confirms:
+    - under `WAITCNT = 0x0404`, the ROM-origin load costs `14` cycles, the `BL` costs `19` cycles, and the ARM target step costs `6` cycles;
+    - under `WAITCNT = 0x4404`, the ROM-origin load drops to `13` cycles and the prefetched `BL` drops to `14` cycles, while the ARM target step stays `6` cycles;
+    - the link register is written to `0x0800_0008`, matching the ARM return address while proving prefetched ROM credit does not survive the control-transfer refill.
+  - The new Thumb regression confirms:
+    - under `WAITCNT = 0x0404`, the ROM-origin load costs `11` cycles, the `BL` prefix costs `3` cycles, the `BL` suffix costs `10` cycles, and the Thumb target step costs `3` cycles;
+    - under `WAITCNT = 0x4404`, the ROM-origin load drops to `10` cycles, the prefetched `BL` prefix drops to `1` cycle, and the prefetched `BL` suffix drops to `8` cycles, while the Thumb target step stays `3` cycles;
+    - the prefix writes link register `0x0800_0006`, the suffix overwrites it with return address `0x0800_0007`, and prefetched ROM credit helps the current Thumb `BL` fetches but does not leak across the control transfer into the refilled target pipeline.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine branch_with_link_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was regression-focused only. No production timing or execution logic changed.
+- I initially asserted the Thumb `BL` prefix link-register value after the suffix had already rewritten it. I corrected the test to assert machine state between the prefix and suffix steps.
+- No ADR was needed. The work stayed in the current `emulation-gba-machine` seam and matched the placement rules in `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue through the remaining ROM-origin Game Pak prefetch/control-transfer families in the same machine-level timing seam, prioritizing other program-counter writes that still lack direct regressions, such as conditional control-transfer variants if they materially alter prefetch consumption before refill.
