@@ -4,8 +4,12 @@ use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
 use super::super::GbaMachine;
 use super::execution_test_support::{
     ArmGamePakPrefetchControlTransferScenario, GamePakPrefetchTargetOpcode, ThumbGamePakPrefetchControlTransferScenario,
-    build_arm_game_pak_control_transfer_test_machine, build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine,
-    build_arm_game_pak_program_counter_load_prefetch_test_machine, build_arm_game_pak_status_restoring_immediate_program_counter_control_transfer_test_machine,
+    build_arm_game_pak_condition_failed_immediate_program_counter_direct_test_machine,
+    build_arm_game_pak_condition_failed_register_move_program_counter_direct_test_machine,
+    build_arm_game_pak_condition_failed_status_restoring_immediate_program_counter_direct_test_machine,
+    build_arm_game_pak_condition_failed_status_restoring_register_move_program_counter_direct_test_machine, build_arm_game_pak_control_transfer_test_machine,
+    build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine, build_arm_game_pak_program_counter_load_prefetch_test_machine,
+    build_arm_game_pak_status_restoring_immediate_program_counter_control_transfer_test_machine,
     build_arm_game_pak_status_restoring_register_move_program_counter_control_transfer_test_machine, build_test_cartridge_rom,
     build_thumb_game_pak_control_transfer_test_machine, write_halfword, write_word,
 };
@@ -150,6 +154,42 @@ fn arm_game_pak_branch_exchange_control_transfer_refills_the_thumb_pipeline_usin
         2,
         5,
         5,
+    );
+}
+
+#[test]
+fn arm_game_pak_condition_failed_register_move_program_counter_write_falls_through_without_a_pipeline_refill() {
+    assert_arm_condition_failed_program_counter_write_fallthrough(
+        build_arm_game_pak_condition_failed_register_move_program_counter_direct_test_machine(0x0414),
+        0x11A0_F002,
+        6,
+    );
+}
+
+#[test]
+fn arm_game_pak_condition_failed_immediate_program_counter_write_falls_through_without_a_pipeline_refill() {
+    assert_arm_condition_failed_program_counter_write_fallthrough(
+        build_arm_game_pak_condition_failed_immediate_program_counter_direct_test_machine(0x0414),
+        0x128F_F014,
+        6,
+    );
+}
+
+#[test]
+fn arm_game_pak_condition_failed_status_restoring_register_move_program_counter_write_falls_through_without_restoring_spsr() {
+    assert_arm_condition_failed_status_restoring_program_counter_write_fallthrough(
+        build_arm_game_pak_condition_failed_status_restoring_register_move_program_counter_direct_test_machine(0x0414),
+        0x11B0_F002,
+        6,
+    );
+}
+
+#[test]
+fn arm_game_pak_condition_failed_status_restoring_immediate_program_counter_write_falls_through_without_restoring_spsr() {
+    assert_arm_condition_failed_status_restoring_program_counter_write_fallthrough(
+        build_arm_game_pak_condition_failed_status_restoring_immediate_program_counter_direct_test_machine(0x0414),
+        0x13B0_F021,
+        6,
     );
 }
 
@@ -646,6 +686,93 @@ fn assert_arm_status_restoring_program_counter_control_transfer_refill(
     assert_eq!(target_step.instruction_address(), target_instruction_address);
     assert_eq!(target_step.opcode_bits(), 0x0000_2505);
     assert_eq!(target_step.cycle_count(), target_cycle_count);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
+}
+
+fn assert_arm_condition_failed_program_counter_write_fallthrough(
+    mut machine: GbaMachine,
+    opcode_bits: u32,
+    instruction_cycle_count: u32,
+) {
+    let expected_program_status_register = machine.arm7tdmi_register_file().program_status_register();
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(instruction_step.opcode_bits(), opcode_bits);
+    assert_eq!(instruction_step.cycle_count(), instruction_cycle_count);
+    assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_000C
+    );
+
+    let first_fallthrough_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(first_fallthrough_step.instruction_address(), 0x0800_0004);
+    assert_eq!(first_fallthrough_step.opcode_bits(), 0xE3A0_4004);
+    assert_eq!(first_fallthrough_step.cycle_count(), 4);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
+
+    let second_fallthrough_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(second_fallthrough_step.instruction_address(), 0x0800_0008);
+    assert_eq!(second_fallthrough_step.opcode_bits(), 0xE3A0_5005);
+    assert_eq!(second_fallthrough_step.cycle_count(), 4);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
+}
+
+fn assert_arm_condition_failed_status_restoring_program_counter_write_fallthrough(
+    mut machine: GbaMachine,
+    opcode_bits: u32,
+    instruction_cycle_count: u32,
+) {
+    let expected_program_status_register = machine.arm7tdmi_register_file().program_status_register();
+    let expected_saved_program_status_register = machine
+        .arm7tdmi_register_file()
+        .saved_program_status_register()
+        .unwrap();
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(instruction_step.opcode_bits(), opcode_bits);
+    assert_eq!(instruction_step.cycle_count(), instruction_cycle_count);
+    assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .unwrap(),
+        expected_saved_program_status_register
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_000C
+    );
+
+    let first_fallthrough_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(first_fallthrough_step.instruction_address(), 0x0800_0004);
+    assert_eq!(first_fallthrough_step.opcode_bits(), 0xE3A0_4004);
+    assert_eq!(first_fallthrough_step.cycle_count(), 4);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
+
+    let second_fallthrough_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(second_fallthrough_step.instruction_address(), 0x0800_0008);
+    assert_eq!(second_fallthrough_step.opcode_bits(), 0xE3A0_5005);
+    assert_eq!(second_fallthrough_step.cycle_count(), 4);
     assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
 }
 

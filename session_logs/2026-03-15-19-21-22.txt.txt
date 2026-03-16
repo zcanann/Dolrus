@@ -1,0 +1,58 @@
+Session: 2026-03-15 19:21:22
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the active ARM7TDMI Game Pak control-transfer seam, and the remaining nearby timing gaps.
+- Add direct non-prefetch regressions for the uncovered condition-failed ARM Game Pak `pc`-write families that previously only existed in the prefetch-focused suite.
+
+Why this task was chosen:
+- The two most recent execution logs finished the direct taken-control-transfer coverage for ARM and Thumb non-load families, then explicitly pointed at the nearby condition-failed `pc`-write gap as the next likely unit.
+- `control_transfer_tests.rs` still had no direct assertions for condition-failed ARM `pc`-write instructions even though `game_pak_prefetch_tests.rs` already covered their prefetch-retention behavior.
+- Adding those direct regressions stayed inside deterministic GBA emulation, fit the current ARM7TDMI/Game Pak timing milestone, and respected the placement guardrails in `docs/architecture/dependency-rules.md`.
+
+Repo-state decision:
+- The workspace was clean at the start of the session.
+- I kept the work scoped to the existing ARM7TDMI execution-test seam instead of broadening into a new subsystem or touching production emulation logic.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added direct builder helpers for condition-failed ARM Game Pak `pc`-write scenarios:
+    - `build_arm_game_pak_condition_failed_register_move_program_counter_direct_test_machine`
+    - `build_arm_game_pak_condition_failed_immediate_program_counter_direct_test_machine`
+    - `build_arm_game_pak_condition_failed_status_restoring_register_move_program_counter_direct_test_machine`
+    - `build_arm_game_pak_condition_failed_status_restoring_immediate_program_counter_direct_test_machine`
+  - Added shared private direct-machine builders for:
+    - condition-failed ARM data-processing `pc` writes
+    - condition-failed status-restoring ARM data-processing `pc` writes
+  - Reused the existing ROM layout and program-status setup patterns from the prefetch builders so the new direct tests exercise the same instruction families without introducing a separate machine-construction style.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_tests.rs`.
+  - Added direct fallthrough regressions for:
+    - condition-failed ARM `movne pc, r2`
+    - condition-failed ARM `movne pc, #imm`
+    - condition-failed ARM `movnes pc, r2`
+    - condition-failed ARM `movnes pc, #imm`
+  - Added dedicated direct assertion helpers that verify:
+    - the condition-failed opcode step and cycle count
+    - the post-step biased fallthrough `pc`
+    - preserved CPSR state for the non-status-restoring forms
+    - preserved CPSR and preserved SPSR for the status-restoring forms
+    - continued sequential fallthrough execution of the next two ARM instructions without a pipeline refill
+
+Measured direct fallthrough counts (`WAITCNT=0x0414`):
+- condition-failed ARM `movne pc, r2`: condition-failed step `6`, first fallthrough step `4`, second fallthrough step `4`
+- condition-failed ARM `movne pc, #imm`: condition-failed step `6`, first fallthrough step `4`, second fallthrough step `4`
+- condition-failed ARM `movnes pc, r2`: condition-failed step `6`, first fallthrough step `4`, second fallthrough step `4`, SPSR not restored
+- condition-failed ARM `movnes pc, #imm`: condition-failed step `6`, first fallthrough step `4`, second fallthrough step `4`, SPSR not restored
+
+Verification:
+- `cargo test -p emulation-gba-machine control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed in regression coverage and direct machine-setup helpers only. No production emulation logic changed.
+- No ADR was needed. The work stayed inside the existing GBA ARM7TDMI execution-test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same direct seam with the remaining condition-failed ARM Game Pak `pc`-load families that still only exist in the prefetch suite, starting with non-status and status-restoring load-multiple / load-to-`pc` cases.
