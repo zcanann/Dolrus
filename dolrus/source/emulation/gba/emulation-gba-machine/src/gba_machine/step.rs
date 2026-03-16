@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioTimerStepOutcome;
 use emulation_gba_dma::GbaDmaTransferTiming;
+use emulation_gba_interrupts::service_pending_interrupt_request;
 use emulation_gba_ppu::GbaPpuStepOutcome;
 
 use super::GbaMachine;
@@ -106,6 +107,7 @@ fn execute_arm7tdmi_instruction_budget(
     }
 
     while available_cycles != 0 {
+        service_pending_arm7tdmi_interrupt_request(machine)?;
         let instruction_step = machine.execute_next_arm7tdmi_instruction()?;
         if instruction_step.cycle_count() == 0 {
             return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle instruction"));
@@ -128,6 +130,21 @@ fn execute_arm7tdmi_instruction_budget(
     }
 
     Ok(step_outcome)
+}
+
+fn service_pending_arm7tdmi_interrupt_request(machine: &mut GbaMachine) -> Result<(), DolrusError> {
+    let interrupt_was_serviced = {
+        let register_file = &mut machine.arm7tdmi_register_file;
+        let memory_map = &machine.memory_map;
+        memory_map.with_io_register_bank(|register_bank| service_pending_interrupt_request(register_bank, register_file))?
+    };
+
+    if interrupt_was_serviced {
+        machine.arm7tdmi_game_pak_prefetch_state = None;
+        machine.arm7tdmi_next_instruction_fetch_is_sequential = false;
+    }
+
+    Ok(())
 }
 
 fn request_audio_dma_refills(

@@ -1,0 +1,42 @@
+Session: 2026-03-16 09:50:51
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs.
+- Wire existing GBA interrupt request bits into machine-level ARM7TDMI IRQ entry with focused regression coverage.
+
+Why this task was chosen:
+- The recent logs closed the BIOS visibility seam and cartridge detection cleanup, so the next useful step needed to unlock more existing hardware behavior rather than opening a new subsystem.
+- Repo inspection showed `emulation-gba-interrupts` already had a coherent interrupt service seam, and timers, DMA, serial, keypad, and PPU code were already able to raise `IF` bits through the IO register bank.
+- The blocking gap was that `emulation-gba-machine` never consumed pending interrupt requests, so those subsystems could set flags but could not drive the CPU into the BIOS IRQ vector.
+- This fit the dependency rules cleanly because the work stayed inside the GBA emulation layer and used an existing crate instead of inventing a new runtime or scheduler abstraction.
+
+Repo-state decision:
+- The worktree was clean at the start of this session.
+- I kept the change scoped to `emulation-gba-machine` plus its tests and one dependency declaration.
+- I did not add an ADR because this is an implementation completion inside the existing GBA machine/interrupt split, not a new architectural decision.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/Cargo.toml`.
+  - Promoted `emulation-gba-interrupts` from a test-only dependency to a runtime dependency so the machine layer can service pending IRQ requests through the existing interrupt seam.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Added machine-level IRQ servicing before each instruction boundary inside the ARM7TDMI budget loop.
+  - Reused `emulation_gba_interrupts::service_pending_interrupt_request` instead of duplicating IRQ policy in the machine crate.
+  - Cleared machine-local Game Pak prefetch state and forced the next fetch to be non-sequential when an IRQ exception is taken so exception entry behaves like a control-transfer boundary.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Added a regression proving a pre-existing pending IRQ enters the BIOS vector before the next program instruction executes.
+  - Added a regression proving a timer overflow that raises `IF` during one machine step enters the BIOS IRQ vector once the next instruction boundary is reached.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`.
+  - Registered the new interrupt integration test module.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session deliberately kept the current coarse `GbaMachine::step()` model. IRQs that become pending during the non-CPU portions of a large step are still taken at the next instruction boundary rather than through a new sub-step event scheduler.
+- The machine now reaches the BIOS IRQ vector, but it does not yet model mGBA's explicit IRQ delay scheduling or HALT/STOP wakeup semantics. Those should stay in the GBA machine/timing seam instead of leaking into device crates.
+
+Next likely task:
+- Add the next smallest machine-local interrupt timing behavior that unblocks firmware and system-control bring-up, likely IRQ delay or HALT/STOP wakeup handling, while keeping that policy in `emulation-gba-machine`.
