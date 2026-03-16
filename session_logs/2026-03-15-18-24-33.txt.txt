@@ -1,0 +1,49 @@
+Session: 2026-03-15 18:24:33
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch timing seam.
+- Add the missing taken-path Game Pak prefetch regressions for ARM status-restoring data-processing `pc` writes.
+
+Why this task was chosen:
+- The recent sessions had already covered most taken and condition-failed control-transfer families in the `emulation-gba-machine` Game Pak prefetch seam.
+- The remaining supported control-transfer path with distinct state side effects was ARM data-processing `pc` writes that restore CPSR from SPSR, which exercise a different execution-outcome path than the already-covered special `LDM^` control transfers.
+- These regressions stay inside deterministic GBA emulation, align with the README's GBA bring-up goals, and fit the dependency guardrails in `docs/architecture/dependency-rules.md`.
+
+Repo-state decision:
+- The workspace was clean at the start of the session.
+- I kept the work scoped to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests`, the active timing seam from the recent logs.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added builders for taken status-restoring ARM data-processing `pc` write scenarios:
+    - register-source `pc` write restoring Thumb mode into a Game Pak target
+    - immediate-source `pc` write restoring Thumb mode into a BIOS target
+  - Added a shared helper that configures Supervisor mode, seeds SPSR, and writes either Game Pak or BIOS target opcodes while keeping the source fetch on Game Pak for the prefetch seam.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added two regressions:
+    - taken status-restoring register `pc` write from Game Pak
+    - taken status-restoring immediate `pc` write from Game Pak
+  - The new tests verify that Game Pak prefetch reduces only the current control-transfer fetch and never carries across the restored-mode pipeline refill.
+  - The register-source test verifies:
+    - source timing `14 -> 13`
+    - control-transfer timing `13 -> 8`
+    - Thumb Game Pak target fetch timing `3`
+  - The immediate-source test verifies:
+    - source timing `14 -> 13`
+    - control-transfer timing `8 -> 3`
+    - Thumb BIOS target fetch timing `1`
+  - Both tests also verify that CPSR is restored from SPSR before the target instruction executes.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine status_restoring_ -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed in test coverage only and did not change production timing logic.
+- No ADR was needed. The work stayed within the existing GBA ARM7TDMI timing seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same Game Pak prefetch seam with any remaining supported `pc`-load/control-transfer families that still carry distinct side effects, especially writeback-bearing load families, or move into targeted production timing work if a reference diff now exposes a mismatch.
