@@ -1,0 +1,43 @@
+Session: 2026-03-15 21:31:34
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the current ARM7TDMI Game Pak timing seam, and the remaining duplicated prefetch control-transfer assertions.
+- Replace the remaining hand-rolled multi-step Game Pak prefetch control-transfer regressions with shared helper coverage for ARM status-restoring `pc` data-processing transfers and Thumb branch-with-link.
+
+Why this task was chosen:
+- The two recent session logs stayed in the same ARM7TDMI Game Pak control-transfer timing audit and explicitly called out the remaining manual prefetch regressions as the next likely continuation.
+- Repo inspection showed that `game_pak_prefetch_control_transfer_tests.rs` still had three inline multi-step assertion blocks after the earlier helper pass: the two ARM status-restoring data-processing `pc` transfers and Thumb branch-with-link.
+- Converting those cases was the smallest high-leverage step because it removed duplicated step-by-step assertion code while tightening the shared post-transfer refill checks that later timing work depends on.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/`.
+- No production emulation logic, crate boundaries, or dependency directions changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Added `StatusRestoringProgramCounterControlTransferPrefetchExpectation` and `assert_status_restoring_program_counter_control_transfer_prefetch_behavior`.
+  - Added `ThumbBranchWithLinkControlTransferPrefetchExpectation` and `assert_thumb_branch_with_link_control_transfer_prefetch_behavior`.
+  - Added the private machine-level helper implementations that now assert:
+    - the source step timing and source register write;
+    - the post-transfer refilled `PC`;
+    - restored execution mode via the restored `CPSR` for status-restoring ARM transfers;
+    - staged link-register writes across Thumb branch-with-link prefix/suffix execution.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Migrated the status-restoring register-move `pc` prefetch regression to the new shared helper.
+  - Migrated the status-restoring immediate `pc` prefetch regression to the new shared helper.
+  - Migrated the Thumb branch-with-link prefetch regression to the new shared helper.
+  - Removed the no-longer-needed direct `ARM_PROGRAM_COUNTER_REGISTER_INDEX` import from that test module.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was test-only. No runtime ARM7TDMI, GBA machine, or prefetch execution logic changed.
+- No ADR was needed. The work stayed inside the existing GBA machine test layer and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same cleanup pass for the remaining manual Game Pak prefetch control-transfer regressions, especially the single-data-transfer `pc` load baseline/prefetched assertions that still duplicate the same source-step and refill checks instead of using a shared helper surface.

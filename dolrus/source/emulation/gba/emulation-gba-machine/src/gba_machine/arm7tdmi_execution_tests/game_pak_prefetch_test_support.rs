@@ -1,4 +1,4 @@
-use emulation_arm_core::ArmExecutionMode;
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::GbaMachine;
 pub(super) use super::execution_test_support::GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS;
@@ -88,6 +88,33 @@ pub(super) struct SingleControlTransferPrefetchExpectation {
     pub target_register_expectation: RegisterExpectation,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct StatusRestoringProgramCounterControlTransferPrefetchExpectation {
+    pub control_transfer_opcode_bits: u32,
+    pub baseline_control_transfer_cycles: u32,
+    pub prefetched_control_transfer_cycles: u32,
+    pub target_instruction_address: u32,
+    pub target_opcode_bits: u32,
+    pub target_cycle_count: u32,
+    pub target_register_expectation: RegisterExpectation,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ThumbBranchWithLinkControlTransferPrefetchExpectation {
+    pub branch_prefix_opcode_bits: u32,
+    pub baseline_branch_prefix_cycles: u32,
+    pub prefetched_branch_prefix_cycles: u32,
+    pub branch_prefix_link_register_value: u32,
+    pub branch_suffix_opcode_bits: u32,
+    pub baseline_branch_suffix_cycles: u32,
+    pub prefetched_branch_suffix_cycles: u32,
+    pub branch_suffix_link_register_value: u32,
+    pub target_instruction_address: u32,
+    pub target_opcode_bits: u32,
+    pub target_cycle_count: u32,
+    pub target_register_expectation: RegisterExpectation,
+}
+
 pub(super) fn assert_single_control_transfer_prefetch_behavior(
     mut baseline_machine: GbaMachine,
     mut prefetched_machine: GbaMachine,
@@ -103,6 +130,46 @@ pub(super) fn assert_single_control_transfer_prefetch_behavior(
         &mut prefetched_machine,
         expectation.prefetched_source_cycles,
         expectation.prefetched_control_transfer_cycles,
+        expectation,
+    );
+}
+
+pub(super) fn assert_status_restoring_program_counter_control_transfer_prefetch_behavior(
+    mut baseline_machine: GbaMachine,
+    mut prefetched_machine: GbaMachine,
+    expectation: StatusRestoringProgramCounterControlTransferPrefetchExpectation,
+) {
+    assert_status_restoring_program_counter_control_transfer_machine_behavior(
+        &mut baseline_machine,
+        14,
+        expectation.baseline_control_transfer_cycles,
+        expectation,
+    );
+    assert_status_restoring_program_counter_control_transfer_machine_behavior(
+        &mut prefetched_machine,
+        13,
+        expectation.prefetched_control_transfer_cycles,
+        expectation,
+    );
+}
+
+pub(super) fn assert_thumb_branch_with_link_control_transfer_prefetch_behavior(
+    mut baseline_machine: GbaMachine,
+    mut prefetched_machine: GbaMachine,
+    expectation: ThumbBranchWithLinkControlTransferPrefetchExpectation,
+) {
+    assert_thumb_branch_with_link_control_transfer_machine_behavior(
+        &mut baseline_machine,
+        11,
+        expectation.baseline_branch_prefix_cycles,
+        expectation.baseline_branch_suffix_cycles,
+        expectation,
+    );
+    assert_thumb_branch_with_link_control_transfer_machine_behavior(
+        &mut prefetched_machine,
+        10,
+        expectation.prefetched_branch_prefix_cycles,
+        expectation.prefetched_branch_suffix_cycles,
         expectation,
     );
 }
@@ -547,6 +614,59 @@ fn assert_arm_mode_three_program_counter_load_prefetch_behavior_with_optional_wr
     );
 }
 
+fn assert_status_restoring_program_counter_control_transfer_machine_behavior(
+    machine: &mut GbaMachine,
+    source_cycle_count: u32,
+    control_transfer_cycle_count: u32,
+    expectation: StatusRestoringProgramCounterControlTransferPrefetchExpectation,
+) {
+    let expected_program_status_register = machine
+        .arm7tdmi_register_file()
+        .saved_program_status_register()
+        .unwrap();
+    let expected_post_control_transfer_program_counter = expectation.target_instruction_address
+        + match expected_program_status_register.execution_mode() {
+            ArmExecutionMode::Arm => 8,
+            ArmExecutionMode::Thumb => 4,
+        };
+    let source_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(source_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(source_step.instruction_address(), 0x0800_0000);
+    assert_eq!(source_step.opcode_bits(), 0xE590_1000);
+    assert_eq!(source_step.cycle_count(), source_cycle_count);
+    assert_register_expectation(
+        machine,
+        RegisterExpectation {
+            register_index: 1,
+            value: 0xCAFE_BABE,
+        },
+    );
+
+    let control_transfer_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(control_transfer_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(control_transfer_step.instruction_address(), 0x0800_0004);
+    assert_eq!(control_transfer_step.opcode_bits(), expectation.control_transfer_opcode_bits);
+    assert_eq!(control_transfer_step.cycle_count(), control_transfer_cycle_count);
+    assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        expected_post_control_transfer_program_counter
+    );
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), expected_program_status_register.execution_mode());
+    assert_eq!(target_step.instruction_address(), expectation.target_instruction_address);
+    assert_eq!(target_step.opcode_bits(), expectation.target_opcode_bits);
+    assert_eq!(target_step.cycle_count(), expectation.target_cycle_count);
+    assert_register_expectation(machine, expectation.target_register_expectation);
+}
+
 fn assert_single_control_transfer_machine_behavior(
     machine: &mut GbaMachine,
     source_cycle_count: u32,
@@ -592,6 +712,72 @@ fn assert_single_control_transfer_machine_behavior(
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(target_step.execution_mode(), expectation.target_execution_mode);
+    assert_eq!(target_step.instruction_address(), expectation.target_instruction_address);
+    assert_eq!(target_step.opcode_bits(), expectation.target_opcode_bits);
+    assert_eq!(target_step.cycle_count(), expectation.target_cycle_count);
+    assert_register_expectation(machine, expectation.target_register_expectation);
+}
+
+fn assert_thumb_branch_with_link_control_transfer_machine_behavior(
+    machine: &mut GbaMachine,
+    source_cycle_count: u32,
+    branch_prefix_cycle_count: u32,
+    branch_suffix_cycle_count: u32,
+    expectation: ThumbBranchWithLinkControlTransferPrefetchExpectation,
+) {
+    let expected_post_control_transfer_program_counter = expectation.target_instruction_address + 4;
+    let source_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(source_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(source_step.instruction_address(), 0x0800_0000);
+    assert_eq!(source_step.opcode_bits(), 0x0000_6801);
+    assert_eq!(source_step.cycle_count(), source_cycle_count);
+    assert_register_expectation(
+        machine,
+        RegisterExpectation {
+            register_index: 1,
+            value: 0xCAFE_BABE,
+        },
+    );
+
+    let branch_prefix_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(branch_prefix_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(branch_prefix_step.instruction_address(), 0x0800_0002);
+    assert_eq!(branch_prefix_step.opcode_bits(), expectation.branch_prefix_opcode_bits);
+    assert_eq!(branch_prefix_step.cycle_count(), branch_prefix_cycle_count);
+    assert_register_expectation(
+        machine,
+        RegisterExpectation {
+            register_index: ARM_LINK_REGISTER_INDEX,
+            value: expectation.branch_prefix_link_register_value,
+        },
+    );
+
+    let branch_suffix_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(branch_suffix_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(branch_suffix_step.instruction_address(), 0x0800_0004);
+    assert_eq!(branch_suffix_step.opcode_bits(), expectation.branch_suffix_opcode_bits);
+    assert_eq!(branch_suffix_step.cycle_count(), branch_suffix_cycle_count);
+    assert_register_expectation(
+        machine,
+        RegisterExpectation {
+            register_index: ARM_LINK_REGISTER_INDEX,
+            value: expectation.branch_suffix_link_register_value,
+        },
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        expected_post_control_transfer_program_counter
+    );
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Thumb);
     assert_eq!(target_step.instruction_address(), expectation.target_instruction_address);
     assert_eq!(target_step.opcode_bits(), expectation.target_opcode_bits);
     assert_eq!(target_step.cycle_count(), expectation.target_cycle_count);
