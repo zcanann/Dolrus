@@ -49,17 +49,17 @@ impl GbaLinkedSession {
         request: GbaLinkedSessionJoybusHostCommandRequest,
         command: GbaGameBoyPlayerJoybusCommand,
     ) -> Result<(), DolrusError> {
+        let console_index = request.console_index();
         let expected_command = request.game_boy_player_joybus_command();
         if command != expected_command {
             return Err(DolrusError::new(format!(
                 "gba linked session expected pending Game Boy Player JoyBus command {:?} for console {}, but received {:?}",
-                expected_command,
-                request.console_index(),
-                command
+                expected_command, console_index, command
             )));
         }
 
-        let current_serial_port_state = self.machine(request.console_index())?.serial_port_state()?;
+        let current_serial_port_state = self.machine(console_index)?.serial_port_state()?;
+        request.validate_console_handle(self.topology_summary().console_handles()[console_index])?;
         request.validate_pending_serial_port_state(&current_serial_port_state)
     }
 }

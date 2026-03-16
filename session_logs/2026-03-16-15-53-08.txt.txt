@@ -1,0 +1,36 @@
+Session: 2026-03-16 15:53:08
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active linked GBA JoyBus seam.
+- Tighten pending JoyBus host-request ownership so copied requests cannot be replayed against the wrong linked session.
+
+Why this task was chosen:
+- The recent session logs stayed focused on linked GBA JoyBus request freshness and owner-driven servicing inside `emulation-session-orchestrator` and `app-headless`.
+- Repo state was clean, so the next leverage point was not preserving prior work but closing the remaining ownership gap in the same seam.
+- `GbaLinkedSessionJoybusHostCommandRequest` already carried a full `ConsoleHandle`, but pending-request execution only validated the command and current serial snapshot. That left cross-session or wrong-console-handle replays unpinned, which would be a bad contract for future higher-layer host orchestration.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_joybus_host_command_request.rs`.
+  - Added explicit console-handle validation for pending JoyBus host requests.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Validated the request's `ConsoleHandle` against the linked session topology before accepting pending host work.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Added `session_rejects_pending_game_boy_player_joybus_requests_from_a_different_session`.
+  - Added `session_rejects_pending_game_boy_player_joybus_requests_with_the_wrong_console_kind`.
+  - Locked in that mismatched requests are rejected without consuming pending JoyBus work.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Re-exported the pending-request type for the new regression tests.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this stayed inside the existing `emulation-session-orchestrator` ownership boundary and did not introduce a new architectural dependency.
+- The change tightened a public request contract that higher layers can rely on when they cache or shuttle pending JoyBus work.
+
+Next likely task:
+- Continue in the same JoyBus owner seam by checking whether batched host-work servicing should refresh pending-request snapshots between individual command executions when multiple pending requests exist.
+- If that path is already sufficiently covered, return to splitting `gba_linked_session/step.rs` so serial planning and coordination stop sharing one file.

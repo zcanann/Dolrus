@@ -5,7 +5,7 @@ pub(super) use emulation_gba_machine::{GbaMachine, GbaMachineBootPath};
 pub(super) use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 pub(super) use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
-pub(super) use crate::{GbaLinkedSession, GbaLinkedSessionCompletedFrameEvent};
+pub(super) use crate::{GbaLinkedSession, GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionJoybusHostCommandRequest};
 
 pub(super) const GBA_PPU_SCANLINE_CYCLE_COUNT: u32 = 1232;
 

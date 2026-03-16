@@ -41,6 +41,25 @@ impl GbaLinkedSessionJoybusHostCommandRequest {
         usize::from(self.console_handle.console_index)
     }
 
+    pub(crate) fn validate_console_handle(
+        &self,
+        expected_console_handle: ConsoleHandle,
+    ) -> Result<(), DolrusError> {
+        if self.console_handle != expected_console_handle {
+            return Err(DolrusError::new(format!(
+                "gba linked session expected pending JoyBus host command for session {} {:?} console {}, but received session {} {:?} console {}",
+                expected_console_handle.session_id.0,
+                expected_console_handle.console_kind,
+                expected_console_handle.console_index,
+                self.console_handle.session_id.0,
+                self.console_handle.console_kind,
+                self.console_handle.console_index
+            )));
+        }
+
+        Ok(())
+    }
+
     pub(crate) fn validate_pending_serial_port_state(
         &self,
         current_serial_port_state: &GbaSerialPortState,
