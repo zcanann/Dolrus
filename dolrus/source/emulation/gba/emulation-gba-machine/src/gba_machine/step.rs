@@ -1,12 +1,14 @@
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioTimerStepOutcome;
 use emulation_gba_dma::GbaDmaTransferTiming;
-use emulation_gba_interrupts::{has_enabled_pending_interrupts, service_pending_interrupt_request};
+use emulation_gba_interrupts::{GbaInterruptKind, enabled_pending_interrupts, has_enabled_pending_interrupts, service_pending_interrupt_request};
 use emulation_gba_ppu::GbaPpuStepOutcome;
 
-use super::GbaMachine;
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
+use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use crate::GbaMachineStepOutcome;
+
+const GBA_STOP_WAKE_INTERRUPT_MASK: u16 = GbaInterruptKind::GamePak.bit_mask() | GbaInterruptKind::Keypad.bit_mask() | GbaInterruptKind::Serial.bit_mask();
 
 impl GbaMachine {
     pub fn step(
@@ -14,31 +16,47 @@ impl GbaMachine {
         elapsed_cycles: u32,
     ) -> Result<GbaMachineStepOutcome, DolrusError> {
         let arm7tdmi_step_outcome = execute_arm7tdmi_instruction_budget(self, elapsed_cycles)?;
-        let timer_step_outcome = {
-            let timer_controller = &mut self.timer_controller;
-            let memory_map = &mut self.memory_map;
-            memory_map.with_io_register_bank_mut(|register_bank| timer_controller.step(register_bank, elapsed_cycles))?
+        let (timer_step_outcome, audio_step_outcome, ppu_step_outcome, serial_step_outcome) = if arm7tdmi_step_outcome.machine_clock_stopped {
+            (Default::default(), Default::default(), Default::default(), Default::default())
+        } else {
+            let timer_step_outcome = {
+                let timer_controller = &mut self.timer_controller;
+                let memory_map = &mut self.memory_map;
+                memory_map.with_io_register_bank_mut(|register_bank| timer_controller.step(register_bank, elapsed_cycles))?
+            };
+
+            let audio_step_outcome = {
+                let audio_controller = &mut self.audio_controller;
+                let memory_map = &self.memory_map;
+                memory_map.with_io_register_bank(|register_bank| audio_controller.sample_timer_overflows(register_bank, &timer_step_outcome))?
+            };
+
+            let ppu_step_outcome = step_ppu_and_capture_visible_frame(self, elapsed_cycles)?;
+
+            let serial_step_outcome = {
+                let serial_controller = &mut self.serial_controller;
+                let memory_map = &self.memory_map;
+                memory_map.with_io_register_bank(|register_bank| serial_controller.step_local_transfer_cycles(register_bank, elapsed_cycles))?
+            };
+
+            (timer_step_outcome, audio_step_outcome, ppu_step_outcome, serial_step_outcome)
         };
 
-        let audio_step_outcome = {
-            let audio_controller = &mut self.audio_controller;
-            let memory_map = &self.memory_map;
-            memory_map.with_io_register_bank(|register_bank| audio_controller.sample_timer_overflows(register_bank, &timer_step_outcome))?
+        let (audio_dma_activation_count, audio_dma_transfer_count) = if arm7tdmi_step_outcome.machine_clock_stopped {
+            (0, 0)
+        } else {
+            request_audio_dma_refills(self, &audio_step_outcome)?
         };
-
-        let ppu_step_outcome = step_ppu_and_capture_visible_frame(self, elapsed_cycles)?;
-
-        let serial_step_outcome = {
-            let serial_controller = &mut self.serial_controller;
-            let memory_map = &self.memory_map;
-            memory_map.with_io_register_bank(|register_bank| serial_controller.step_local_transfer_cycles(register_bank, elapsed_cycles))?
+        let (hblank_dma_activation_count, hblank_dma_transfer_count) = if arm7tdmi_step_outcome.machine_clock_stopped {
+            (0, 0)
+        } else {
+            request_dma_timing(self, GbaDmaTransferTiming::HBlank, ppu_step_outcome.hblank_start_count())?
         };
-
-        let (audio_dma_activation_count, audio_dma_transfer_count) = request_audio_dma_refills(self, &audio_step_outcome)?;
-        let (hblank_dma_activation_count, hblank_dma_transfer_count) =
-            request_dma_timing(self, GbaDmaTransferTiming::HBlank, ppu_step_outcome.hblank_start_count())?;
-        let (vblank_dma_activation_count, vblank_dma_transfer_count) =
-            request_dma_timing(self, GbaDmaTransferTiming::VBlank, ppu_step_outcome.vblank_entry_count())?;
+        let (vblank_dma_activation_count, vblank_dma_transfer_count) = if arm7tdmi_step_outcome.machine_clock_stopped {
+            (0, 0)
+        } else {
+            request_dma_timing(self, GbaDmaTransferTiming::VBlank, ppu_step_outcome.vblank_entry_count())?
+        };
         let serviced_dma_transfer_count = arm7tdmi_step_outcome
             .serviced_dma_transfer_count
             .checked_add(audio_dma_transfer_count)
@@ -79,6 +97,7 @@ impl GbaMachine {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct GbaMachineArm7tdmiStepOutcome {
     executed_instruction_count: u32,
+    machine_clock_stopped: bool,
     serviced_dma_transfer_count: u32,
 }
 
@@ -98,6 +117,13 @@ fn execute_arm7tdmi_instruction_budget(
     let mut available_cycles = elapsed_cycles - machine.arm7tdmi_cycle_overrun;
     machine.arm7tdmi_cycle_overrun = 0;
 
+    if matches!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop))
+        && !resume_arm7tdmi_from_low_power_state_if_wake_condition_is_met(machine)?
+    {
+        step_outcome.machine_clock_stopped = true;
+        return Ok(step_outcome);
+    }
+
     step_outcome.serviced_dma_transfer_count = step_outcome
         .serviced_dma_transfer_count
         .checked_add(machine.service_all_pending_dma_transfers()?)
@@ -105,12 +131,12 @@ fn execute_arm7tdmi_instruction_budget(
     if !machine.arm7tdmi_execution_enabled {
         return Ok(step_outcome);
     }
-    if !resume_halted_arm7tdmi_if_interrupt_is_enabled(machine)? {
+    if !resume_arm7tdmi_from_low_power_state_if_wake_condition_is_met(machine)? {
         return Ok(step_outcome);
     }
 
     while available_cycles != 0 {
-        if !resume_halted_arm7tdmi_if_interrupt_is_enabled(machine)? {
+        if !resume_arm7tdmi_from_low_power_state_if_wake_condition_is_met(machine)? {
             break;
         }
 
@@ -139,17 +165,22 @@ fn execute_arm7tdmi_instruction_budget(
     Ok(step_outcome)
 }
 
-fn resume_halted_arm7tdmi_if_interrupt_is_enabled(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
-    if !machine.arm7tdmi_halted {
+fn resume_arm7tdmi_from_low_power_state_if_wake_condition_is_met(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
+    let Some(low_power_state) = machine.arm7tdmi_low_power_state else {
         return Ok(true);
-    }
+    };
 
     let should_resume = {
         let memory_map = &machine.memory_map;
-        memory_map.with_io_register_bank(|register_bank| Ok(has_enabled_pending_interrupts(register_bank)))?
+        memory_map.with_io_register_bank(|register_bank| {
+            Ok(match low_power_state {
+                GbaMachineArm7tdmiLowPowerState::Halt => has_enabled_pending_interrupts(register_bank),
+                GbaMachineArm7tdmiLowPowerState::Stop => enabled_pending_interrupts(register_bank) & GBA_STOP_WAKE_INTERRUPT_MASK != 0,
+            })
+        })?
     };
     if should_resume {
-        machine.arm7tdmi_halted = false;
+        machine.arm7tdmi_low_power_state = None;
     }
 
     Ok(should_resume)

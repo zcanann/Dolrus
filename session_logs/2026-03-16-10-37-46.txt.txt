@@ -1,0 +1,57 @@
+Session: 2026-03-16 10:37:46
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete GBA task from repo state, the current milestone, and the recent STOP/HALT system-control work.
+- Model STOP as a real machine-owned low-power state in `emulation-gba-machine` with explicit wake rules, without pushing policy back down into `emulation-gba-io`.
+
+Why this task was chosen:
+- The two most recent session logs tightened BIOS-only `POSTFLG/HALTCNT` writes and then removed the latched visible STOP bit, and both logs explicitly pointed at real STOP-state handling as the next unfinished seam.
+- Repo inspection showed `emulation-gba-machine` already owned the system-control policy, ARM7TDMI stepping, DMA servicing, timer/PPU/serial stepping, and interrupt wake checks, so STOP behavior could be completed inside the correct deterministic machine layer.
+- This is the smallest architecture-safe unblocker for future firmware/system-control bring-up because BIOS STOP requests now transition into a machine state instead of silently falling through as “not HALT”.
+- I checked both the local `mgba/` reference and GBATEK hardware docs before finalizing wake behavior. The useful stable rule is that STOP wake sources are limited to keypad, serial, and Game Pak interrupts as enabled in `IE`; I kept that policy in `emulation-gba-machine`.
+
+Repo-state decision:
+- The worktree was not clean at the start of this session. It already contained the prior uncommitted STOP-bit cleanup in:
+  - `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_write_rules.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+  - `session_logs/2026-03-16-10-21-10.txt.txt`
+- I kept those changes because they are the direct prerequisite for real STOP-state handling and do not conflict with `dependency-rules.md`.
+- I kept the new behavior entirely inside `emulation-gba-machine`. The IO crate remains a masked register surface, while low-power state and wake policy stay in the GBA machine layer.
+- I did not add an ADR because this is implementation completion inside the existing machine/system-control seam, not a new architecture decision.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_low_power_state.rs`.
+  - Introduced an internal `GbaMachineArm7tdmiLowPowerState` enum with `Halt` and `Stop` variants.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Replaced the HALT-only boolean with `arm7tdmi_low_power_state`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`.
+  - Reset low-power state through BIOS boot, skip-BIOS boot, and full machine reset paths.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/system_control.rs`.
+  - BIOS-issued `HALTCNT` writes now enter `Halt` or `Stop` based on the STOP bit instead of only modeling HALT.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Routed CPU-visible system-control writes through the new low-power state storage.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Preserved HALT wake behavior on any enabled pending interrupt.
+  - Added STOP wake filtering so only enabled keypad/serial/Game Pak interrupt sources can wake the machine.
+  - Suppressed machine-local timer/audio/PPU/serial stepping and follow-on DMA timing requests when STOP persists at the start of a step without a valid wake source.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+  - Reworked HALT assertions to target the new low-power state enum.
+  - Added regressions proving STOP does not latch the visible STOP bit.
+  - Added regressions proving STOP freezes machine-local stepping.
+  - Added regressions proving timer IRQs do not wake STOP.
+  - Added regressions proving keypad wake requests resume STOP both for mainline execution and for IRQ-vector entry when `IME` allows servicing.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- STOP wake currently uses the existing machine-local enabled-pending interrupt surface (`IE & IF`) as the wake proxy because Dolrus does not yet model a separate STOP-only external wake latch. That is sufficient for the current seam, but exact IF suppression during STOP would need a later interrupt/event refinement.
+- Mid-step STOP entry still freezes the machine on subsequent steps rather than cutting off timer/PPU/serial progress partway through the current coarse machine step. I intentionally did not redesign the broader cycle scheduler in this session.
+- I left the carried-forward IO STOP-bit cleanup untouched beyond building new machine behavior on top of it.
+
+Next likely task:
+- If STOP fidelity needs another pass, tighten the interrupt/event seam so STOP wake sources can be represented without depending on the generic `IF` storage path; otherwise continue with the next machine-local interrupt/timing refinement that supports firmware bring-up without violating the current layering rules.

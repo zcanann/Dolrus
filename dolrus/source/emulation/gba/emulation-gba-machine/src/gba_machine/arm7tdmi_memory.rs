@@ -20,6 +20,7 @@ use mmio_ownership::{
 
 use super::{
     GbaMachine,
+    arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_timing::{
         GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionCycleCounter,
         GbaMachineArm7tdmiInstructionTimingOutcome,
@@ -33,7 +34,7 @@ const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     audio_controller: &'machine mut GbaAudioController,
     audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
-    arm7tdmi_halted: &'machine mut bool,
+    arm7tdmi_low_power_state: &'machine mut Option<GbaMachineArm7tdmiLowPowerState>,
     current_instruction_address: Option<u32>,
     current_instruction_execution_mode: Option<ArmExecutionMode>,
     dma_controller: &'machine mut GbaDmaController,
@@ -62,7 +63,7 @@ impl GbaMachine {
         let mut memory_view = GbaMachineArm7tdmiMemoryView {
             audio_controller: &mut self.audio_controller,
             audio_dma_bindings: &mut self.audio_dma_bindings,
-            arm7tdmi_halted: &mut self.arm7tdmi_halted,
+            arm7tdmi_low_power_state: &mut self.arm7tdmi_low_power_state,
             current_instruction_address: None,
             current_instruction_execution_mode: None,
             dma_controller: &mut self.dma_controller,
@@ -231,7 +232,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                 if address & 0x1 == 0 {
                     write_post_boot_flag(register_bank, value)
                 } else {
-                    write_halt_control_byte(register_bank, value, self.arm7tdmi_halted)
+                    write_halt_control_byte(register_bank, value, self.arm7tdmi_low_power_state)
                 }
             });
         }
@@ -263,7 +264,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
             return self
                 .memory_map
-                .with_io_register_bank_mut(|register_bank| write_system_control_halfword(register_bank, value, self.arm7tdmi_halted));
+                .with_io_register_bank_mut(|register_bank| write_system_control_halfword(register_bank, value, self.arm7tdmi_low_power_state));
         }
 
         if machine_owned_mmio_halfword_kind(aligned_address).is_some() {

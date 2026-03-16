@@ -27,6 +27,7 @@ const GBA_IO_DMA3_CONTROL_HIGH_BYTE_MASK: u8 = 0xFF;
 const GBA_IO_DISPSTAT_CPU_WRITABLE_LOW_BYTE_MASK: u8 = 0x38;
 const GBA_IO_KEYCNT_MASK: u16 = 0xC3FF;
 const GBA_IO_IME_MASK: u16 = 0x0001;
+const GBA_IO_HALTCNT_VISIBLE_MASK: u8 = 0x7F;
 pub(crate) const GBA_IO_POSTFLG_MASK: u8 = 0x01;
 pub(crate) const GBA_IO_KEYINPUT_MASK: u16 = 0x03FF;
 pub(crate) const GBA_IO_RCNT_MASK: u16 = 0xC1FF;
@@ -222,7 +223,7 @@ impl GbaIoRegisterBank {
                 self.write_byte_unchecked(local_address, 0);
             }
             GBA_IO_REGISTER_POSTFLG_OFFSET => self.write_byte_unchecked(local_address, value & GBA_IO_POSTFLG_MASK),
-            GBA_IO_REGISTER_HALTCNT_OFFSET => self.write_byte_unchecked(local_address, value),
+            GBA_IO_REGISTER_HALTCNT_OFFSET => self.write_byte_unchecked(local_address, value & GBA_IO_HALTCNT_VISIBLE_MASK),
             _ => self.write_byte_unchecked(local_address, value),
         }
     }
