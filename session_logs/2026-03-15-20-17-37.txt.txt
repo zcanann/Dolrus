@@ -1,0 +1,44 @@
+Session: 2026-03-15 20:17:37
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the current ARM7TDMI Game Pak timing seam, and the recent direct exception-regression work.
+- Split the active exception-test machine builders out of the overloaded shared execution-test support file to reduce friction for the next nearby timing-porting session.
+
+Why this task was chosen:
+- The recent direct ARM/Thumb Game Pak exception and control-transfer sessions had largely closed the obvious missing regression surface in this seam.
+- Repo-state inspection showed `arm7tdmi_execution_tests/execution_test_support.rs` had become the main hotspot for nearby work at roughly 66 KB, mixing prefetch, control-transfer, exception, and generic machine-construction helpers in one file.
+- This was the next smallest enabling task that improved future porting velocity without inventing any new architecture beyond the existing `emulation-gba-machine` test seam.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/`.
+- No production emulation logic, crate boundaries, runtime layers, or architecture placement changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added a focused `exception_test_machines` submodule and re-exported the existing exception-machine builder surface from the parent support module.
+  - Removed the ARM/Thumb exception-builder implementations from the monolithic support file so it now keeps only the shared surface and the remaining non-exception helpers.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/exception_test_machines.rs`.
+  - Moved the six exception-machine builders here:
+    - `build_arm_game_pak_exception_prefetch_test_machine`
+    - `build_arm_game_pak_exception_direct_test_machine`
+    - `build_arm_game_pak_condition_failed_exception_prefetch_test_machine`
+    - `build_arm_game_pak_condition_failed_exception_direct_test_machine`
+    - `build_thumb_game_pak_exception_prefetch_test_machine`
+    - `build_thumb_game_pak_exception_direct_test_machine`
+  - Reduced local duplication by introducing private ARM/Thumb exception builder helpers that parameterize whether a prefetch source instruction is present.
+  - Preserved the existing parent-module import surface for all current tests.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_exception -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was structural cleanup inside the GBA ARM7TDMI execution-test harness only. No machine timing behavior, exception semantics, or runtime behavior changed.
+- No ADR was needed. The work remained inside the existing `emulation-gba-machine` seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue decomposing the remaining `execution_test_support.rs` control-transfer/status-restoring builder families if staying in this enabling seam, or use the cleaner exception support split to resume the next uncovered ARM7TDMI Game Pak timing behavior without re-auditing the entire shared helper file first.

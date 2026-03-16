@@ -1,0 +1,204 @@
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+
+use super::super::super::GbaMachine;
+use super::{
+    ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE,
+    GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT, GBA_BIOS_BYTE_COUNT, THUMB_GAME_PAK_PREFETCH_SOURCE_OPCODE,
+    build_test_cartridge_rom, write_halfwords, write_waitcnt, write_word,
+};
+
+pub(in super::super) fn build_arm_game_pak_exception_prefetch_test_machine(
+    waitcnt: u16,
+    exception_opcode: u32,
+    vector_instruction_address: u32,
+    vector_opcode: u32,
+) -> GbaMachine {
+    build_arm_game_pak_exception_test_machine(
+        waitcnt,
+        Some(ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE),
+        exception_opcode,
+        vector_instruction_address,
+        vector_opcode,
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_exception_direct_test_machine(
+    waitcnt: u16,
+    exception_opcode: u32,
+    vector_instruction_address: u32,
+    vector_opcode: u32,
+) -> GbaMachine {
+    build_arm_game_pak_exception_test_machine(waitcnt, None, exception_opcode, vector_instruction_address, vector_opcode)
+}
+
+pub(in super::super) fn build_arm_game_pak_condition_failed_exception_prefetch_test_machine(
+    waitcnt: u16,
+    exception_opcode: u32,
+) -> GbaMachine {
+    build_arm_game_pak_condition_failed_exception_test_machine(waitcnt, Some(ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE), exception_opcode)
+}
+
+pub(in super::super) fn build_arm_game_pak_condition_failed_exception_direct_test_machine(
+    waitcnt: u16,
+    exception_opcode: u32,
+) -> GbaMachine {
+    build_arm_game_pak_condition_failed_exception_test_machine(waitcnt, None, exception_opcode)
+}
+
+pub(in super::super) fn build_thumb_game_pak_exception_prefetch_test_machine(
+    waitcnt: u16,
+    exception_opcode: u16,
+    vector_instruction_address: u32,
+    vector_opcode: u32,
+) -> GbaMachine {
+    build_thumb_game_pak_exception_test_machine(
+        waitcnt,
+        Some(THUMB_GAME_PAK_PREFETCH_SOURCE_OPCODE),
+        exception_opcode,
+        vector_instruction_address,
+        vector_opcode,
+    )
+}
+
+pub(in super::super) fn build_thumb_game_pak_exception_direct_test_machine(
+    waitcnt: u16,
+    exception_opcode: u16,
+    vector_instruction_address: u32,
+    vector_opcode: u32,
+) -> GbaMachine {
+    build_thumb_game_pak_exception_test_machine(waitcnt, None, exception_opcode, vector_instruction_address, vector_opcode)
+}
+
+fn build_arm_game_pak_exception_test_machine(
+    waitcnt: u16,
+    prefetch_source_opcode: Option<u32>,
+    exception_opcode: u32,
+    vector_instruction_address: u32,
+    vector_opcode: u32,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
+    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
+
+    if let Some(source_opcode) = prefetch_source_opcode {
+        rom_bytes[0x0000..0x0004].copy_from_slice(&source_opcode.to_le_bytes());
+        rom_bytes[0x0004..0x0008].copy_from_slice(&exception_opcode.to_le_bytes());
+    } else {
+        rom_bytes[0x0000..0x0004].copy_from_slice(&exception_opcode.to_le_bytes());
+    }
+
+    bios_bytes[vector_instruction_address as usize..vector_instruction_address as usize + 4].copy_from_slice(&vector_opcode.to_le_bytes());
+    machine.load_bios_bytes(&bios_bytes).unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    if prefetch_source_opcode.is_some() {
+        write_word(&mut machine, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE);
+    }
+
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_negative(true);
+            program_status_register.set_carry(true);
+            register_file.apply_cpsr(program_status_register)?;
+
+            if prefetch_source_opcode.is_some() {
+                register_file.write_register(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)?;
+            }
+
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
+fn build_arm_game_pak_condition_failed_exception_test_machine(
+    waitcnt: u16,
+    prefetch_source_opcode: Option<u32>,
+    exception_opcode: u32,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
+
+    if let Some(source_opcode) = prefetch_source_opcode {
+        rom_bytes[0x0000..0x0004].copy_from_slice(&source_opcode.to_le_bytes());
+        rom_bytes[0x0004..0x0008].copy_from_slice(&exception_opcode.to_le_bytes());
+        rom_bytes[0x0008..0x000C].copy_from_slice(&0xE3A0_4004u32.to_le_bytes());
+        rom_bytes[0x000C..0x0010].copy_from_slice(&0xE3A0_5005u32.to_le_bytes());
+    } else {
+        rom_bytes[0x0000..0x0004].copy_from_slice(&exception_opcode.to_le_bytes());
+        rom_bytes[0x0004..0x0008].copy_from_slice(&0xE3A0_4004u32.to_le_bytes());
+        rom_bytes[0x0008..0x000C].copy_from_slice(&0xE3A0_5005u32.to_le_bytes());
+    }
+
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    if prefetch_source_opcode.is_some() {
+        write_word(&mut machine, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE);
+    }
+
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_zero(true);
+            program_status_register.set_carry(true);
+            register_file.apply_cpsr(program_status_register)?;
+
+            if prefetch_source_opcode.is_some() {
+                register_file.write_register(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)?;
+            }
+
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
+fn build_thumb_game_pak_exception_test_machine(
+    waitcnt: u16,
+    prefetch_source_opcode: Option<u16>,
+    exception_opcode: u16,
+    vector_instruction_address: u32,
+    vector_opcode: u32,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
+    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
+
+    if let Some(source_opcode) = prefetch_source_opcode {
+        write_halfwords(&mut rom_bytes, 0x0000, &[source_opcode, exception_opcode]);
+    } else {
+        write_halfwords(&mut rom_bytes, 0x0000, &[exception_opcode]);
+    }
+
+    bios_bytes[vector_instruction_address as usize..vector_instruction_address as usize + 4].copy_from_slice(&vector_opcode.to_le_bytes());
+    machine.load_bios_bytes(&bios_bytes).unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    if prefetch_source_opcode.is_some() {
+        write_word(&mut machine, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE);
+    }
+
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            program_status_register.set_negative(true);
+            program_status_register.set_carry(true);
+            register_file.apply_cpsr(program_status_register)?;
+
+            if prefetch_source_opcode.is_some() {
+                register_file.write_register(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)?;
+            }
+
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+
+    machine
+}
