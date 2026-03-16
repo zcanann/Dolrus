@@ -1,0 +1,44 @@
+Session: 2026-03-16 10:59:32
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete GBA task after the recent STOP-state timing work.
+- Add a machine-local ARM7TDMI IRQ delivery delay in `emulation-gba-machine` so enabled pending IRQs no longer vector immediately during normal CPU execution.
+
+Why this task was chosen:
+- The two most recent session logs finished the STOP-state bring-up and then explicitly called out interrupt/timing refinement as the next likely seam.
+- Local repo inspection showed `emulation-gba-machine` already owns the ARM7TDMI step budget, overrun accounting, low-power coordination, DMA servicing, and machine-local clock ownership, so IRQ delivery latency belongs there under `dependency-rules.md`.
+- I checked the local `mgba/` reference before changing behavior. `mgba/src/gba/gba.c` schedules IRQ delivery through `GBA_IRQ_DELAY` instead of entering the vector immediately when `IE & IF` becomes nonzero, so Dolrus needed a matching machine-local delay concept.
+- This is a smaller unblocker than inventing a broader event scheduler or reworking HALT/STOP architecture again. It improves interrupt timing fidelity while staying inside the existing machine seam.
+
+Repo-state decision:
+- The worktree was clean at the start of this session.
+- I kept the change entirely inside `emulation-gba-machine`; the IO crate remains a masked register bank, while delivery timing policy stays in the deterministic machine layer.
+- I did not add an ADR because this is a machine-local timing refinement inside an existing boundary, not a new architectural decision.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Added machine-owned IRQ delivery delay state to `GbaMachine`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`.
+  - Reset the IRQ delivery delay state through BIOS boot, skip-BIOS boot, multiboot boot, and full machine reset paths.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Added a machine-local IRQ delivery countdown with a seven-cycle delay, based on the local mGBA reference.
+  - Counted elapsed active machine cycles and ARM7TDMI overrun cycles against the pending IRQ delivery delay.
+  - Prevented new instruction execution from starting once the delivery deadline falls inside the current coarse machine budget, so the vector transition happens at the machine boundary instead of after another instruction slips through.
+  - Kept the prior HALT/STOP wake-and-vector behavior intact by preserving the explicit low-power resume path; the new delay only changes the normal running CPU path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Reworked the running-CPU interrupt regressions so they now prove:
+    - a preexisting pending IRQ still allows the current mainline instruction to complete before the delivery delay expires; and
+    - timer IRQs raised during machine-local stepping do not enter the BIOS IRQ vector on the immediately following instruction boundary.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The IRQ delay is still scheduled from the machine’s observed enabled-pending state during stepping, not from a dedicated explicit IE/IF/IME write-triggered event surface like mGBA’s timing queue. This is good enough for the current machine seam, but exact reschedule behavior after IME/IE/IF writes remains a later interrupt/event refinement.
+- HALT and STOP keep their current wake behavior. This session intentionally did not retime low-power wake delivery beyond preserving the already-tested semantics.
+
+Next likely task:
+- Refine the interrupt/event seam so IRQ delivery scheduling reacts to explicit IE/IF/IME changes and other request sources with cycle-accurate rescheduling, instead of relying on step-boundary observation inside `emulation-gba-machine`.

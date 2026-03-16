@@ -10,7 +10,7 @@ const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
 const GBA_IRQ_VECTOR_ADDRESS: usize = 0x0000_0018;
 
 #[test]
-fn machine_step_services_a_preexisting_pending_irq_before_the_next_program_instruction() {
+fn preexisting_pending_irqs_wait_for_the_machine_delivery_delay_before_entering_the_irq_vector() {
     let mut bios_bytes = [0u8; GBA_BIOS_BYTE_COUNT];
     let program_instruction_address = 0x0200_0100;
     bios_bytes[GBA_IRQ_VECTOR_ADDRESS..GBA_IRQ_VECTOR_ADDRESS + 4].copy_from_slice(&0xE3A0_0077u32.to_le_bytes());
@@ -18,6 +18,7 @@ fn machine_step_services_a_preexisting_pending_irq_before_the_next_program_instr
     let mut machine = GbaMachine::new().unwrap();
     machine.load_bios_bytes(&bios_bytes).unwrap();
     write_word(&mut machine, program_instruction_address, 0xE3A0_1001);
+    write_word(&mut machine, program_instruction_address + 4, 0xE3A0_2002);
     initialize_arm7tdmi_instruction_execution(&mut machine, program_instruction_address);
     machine
         .memory_map
@@ -32,14 +33,58 @@ fn machine_step_services_a_preexisting_pending_irq_before_the_next_program_instr
     let step_outcome = machine.step(1).unwrap();
 
     assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 1);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x77);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
             .read_register(ARM_LINK_REGISTER_INDEX)
             .unwrap(),
-        program_instruction_address + 8
+        0
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        program_instruction_address + 12
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::System
+    );
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+
+    let mut irq_vector_step_count = 1;
+    loop {
+        let step_outcome = machine.step(1).unwrap();
+        irq_vector_step_count += 1;
+        if step_outcome.executed_arm7tdmi_instruction_count() == 0 {
+            continue;
+        }
+        break;
+    }
+
+    assert!(irq_vector_step_count > 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x77);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_LINK_REGISTER_INDEX)
+            .unwrap(),
+        program_instruction_address + 12
     );
     assert_eq!(
         machine
@@ -62,17 +107,10 @@ fn machine_step_services_a_preexisting_pending_irq_before_the_next_program_instr
             .program_status_register()
             .irq_disabled()
     );
-    machine
-        .memory_map
-        .with_io_register_bank(|register_bank| {
-            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Timer0.bit_mask());
-            Ok(())
-        })
-        .unwrap();
 }
 
 #[test]
-fn timer_irqs_raised_during_one_machine_step_enter_the_irq_vector_on_the_next_step() {
+fn timer_irqs_raised_during_one_machine_step_wait_for_the_delivery_delay_before_entering_the_irq_vector() {
     let mut bios_bytes = [0u8; GBA_BIOS_BYTE_COUNT];
     let program_instruction_address = 0x0200_0200;
     bios_bytes[GBA_IRQ_VECTOR_ADDRESS..GBA_IRQ_VECTOR_ADDRESS + 4].copy_from_slice(&0xE3A0_2033u32.to_le_bytes());
@@ -109,20 +147,43 @@ fn timer_irqs_raised_during_one_machine_step_enter_the_irq_vector_on_the_next_st
         })
         .unwrap();
 
-    let mut second_step_outcome = None;
-    for _step_index in 0..8 {
+    let mut delayed_mainline_step_outcome = None;
+    for _step_index in 0..16 {
         let step_outcome = machine.step(1).unwrap();
         if step_outcome.executed_arm7tdmi_instruction_count() != 0 {
-            second_step_outcome = Some(step_outcome);
+            delayed_mainline_step_outcome = Some(step_outcome);
             break;
         }
     }
-    let second_step_outcome =
-        second_step_outcome.expect("expected a pending timer IRQ to enter the BIOS vector once the next instruction boundary was reached");
+    let delayed_mainline_step_outcome = delayed_mainline_step_outcome
+        .expect("expected the next executed instruction to remain on the mainline while the IRQ delivery delay was still counting down");
 
-    assert_eq!(second_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(delayed_mainline_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::System
+    );
+
+    let mut irq_vector_step_outcome = None;
+    for _step_index in 0..16 {
+        let step_outcome = machine.step(1).unwrap();
+        if step_outcome.executed_arm7tdmi_instruction_count() != 0 {
+            irq_vector_step_outcome = Some(step_outcome);
+            break;
+        }
+    }
+    let irq_vector_step_outcome =
+        irq_vector_step_outcome.expect("expected a pending timer IRQ to enter the BIOS vector once the delayed delivery window elapsed");
+
+    assert_eq!(irq_vector_step_outcome.executed_arm7tdmi_instruction_count(), 1);
     assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x33);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
