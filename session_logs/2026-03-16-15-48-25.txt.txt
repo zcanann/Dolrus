@@ -1,0 +1,34 @@
+Session: 2026-03-16 15:48:25
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active linked GBA JoyBus seam.
+- Lock in the remaining stale-request coverage around JoyBus host work instead of starting a larger refactor.
+
+Why this task was chosen:
+- The recent EXECUTION and CODE CLEANUP sessions both stayed focused on linked GBA serial ownership inside `emulation-session-orchestrator`, especially around surfaced JoyBus host work.
+- Repo state still had the immediately prior cleanup session present as uncommitted workspace changes, so the first decision was whether to keep it. I kept it because it matched the latest session log exactly, stayed inside the existing orchestrator boundary, and still passed verification.
+- The latest EXECUTION log explicitly called out two unpinned behaviors after the JoyBus snapshot hardening work: status-bit mutation before service, and proof that the headless driver services fresh requests across blocked-step retries instead of caching a stale request object.
+
+What was changed this session:
+- Retained the uncommitted serial helper split from the prior session after verifying it still fit the existing architecture and test surface.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Added `session_rejects_pending_game_boy_player_joybus_requests_if_joybus_status_changes_before_service`.
+  - Locked in stale-request rejection when JoyBus status bits change before the request is serviced.
+  - Documented the observed masked JoyBus status transition used by the implementation (`0x0008 -> 0x0038`).
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `service_pending_game_boy_player_joybus_commands_refreshes_request_snapshots_after_a_blocked_step`.
+  - Verified the headless driver re-queries the current pending JoyBus request after a blocked step and does not reuse a stale snapshot.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this stayed inside existing session-orchestrator and app-headless ownership boundaries.
+- The new status regression clarified real JoyBus register masking behavior rather than introducing new behavior.
+
+Next likely task:
+- Continue locking down linked JoyBus host-work behavior in the runner/owner path if another uncovered stale-snapshot seam appears.
+- Otherwise, return to structural cleanup by splitting `gba_linked_session/step.rs` into serial planning vs coordination once the active JoyBus behavior seam feels fully pinned.

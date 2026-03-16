@@ -3,7 +3,10 @@ mod frame_publication;
 mod keypad;
 mod multiplayer_transfer;
 mod normal_transfer;
-mod serial_state;
+mod serial_inflight_transfer_validation;
+mod serial_port_state;
+mod serial_prepared_multiplayer_validation;
+mod serial_prepared_normal_validation;
 mod step;
 
 use emulation_gba_loader::GbaProgramLoadReport;
