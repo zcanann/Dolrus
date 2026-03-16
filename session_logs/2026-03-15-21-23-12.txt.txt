@@ -1,0 +1,45 @@
+Session: 2026-03-15 21:23:12
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the current ARM7TDMI Game Pak timing seam.
+- Replace the remaining manual block-transfer program-counter control-transfer timing regressions with a shared refill assertion helper so direct and prefetch tests lock the same post-transfer state down.
+
+Why this task was chosen:
+- The recent session logs kept extending the same ARM7TDMI Game Pak control-transfer seam, first by splitting condition-failed builders and then by tightening exception-entry refill assertions.
+- Repo inspection showed that the remaining direct and prefetch block-transfer control-transfer regressions still hand-rolled the same refill checks for ARM `LDM ... , {pc}`, special status-restoring `LDM^ ... , {pc}`, and Thumb `POP {..., pc}`.
+- Converting those cases to a shared helper was the next smallest high-leverage step because it removed duplicated assertion logic while also tightening the intermediate post-transfer execution-mode, program-counter, and writeback checks that future timing work depends on.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/`.
+- No production emulation logic, crate boundaries, or dependency directions changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_test_assertions.rs`.
+  - Added `assert_block_transfer_program_counter_control_transfer_refill`, a shared helper for block-transfer control transfers that asserts:
+    - the executed instruction mode, address, opcode, and cycle count;
+    - the post-transfer execution mode and refilled `PC`;
+    - any expected post-transfer register writes before the target instruction executes;
+    - the final target instruction step and its register effect.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/arm_game_pak_control_transfer_tests.rs`.
+  - Migrated the direct ARM load-multiple and special status-restoring load-multiple `pc` control-transfer regressions to the shared helper.
+  - Tightened the direct ARM load-multiple regression to keep asserting base-register writeback and the loaded register state through the shared post-transfer expectation surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/thumb_game_pak_control_transfer_tests.rs`.
+  - Migrated the direct Thumb `POP {..., pc}` regression to the shared helper.
+  - Preserved the stack-pointer writeback assertion in the shared post-transfer expectations.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Migrated the baseline and prefetched ARM load-multiple, special status-restoring load-multiple, and Thumb `POP {..., pc}` regressions to the shared helper.
+  - Tightened those prefetch regressions to assert the post-transfer refilled `PC` explicitly instead of only checking the target step, and added register-writeback assertions for the ARM load-multiple and Thumb `POP` cases.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was test-only. No runtime ARM7TDMI or GBA machine execution code changed.
+- No ADR was needed. The work stayed within the existing GBA machine test layer and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same timing-helper pass for the remaining manual multi-step control-transfer regressions in `game_pak_prefetch_control_transfer_tests.rs`, especially Thumb branch-with-link and the ARM status-restoring data-processing cases that still inline their intermediate-state assertions.

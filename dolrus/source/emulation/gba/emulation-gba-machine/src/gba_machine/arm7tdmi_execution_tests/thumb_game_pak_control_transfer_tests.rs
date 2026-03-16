@@ -2,7 +2,10 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
 
 use super::super::GbaMachine;
-use super::control_transfer_test_assertions::{assert_thumb_condition_failed_branch_fallthrough, assert_thumb_single_control_transfer_refill};
+use super::control_transfer_test_assertions::{
+    assert_block_transfer_program_counter_control_transfer_refill, assert_thumb_condition_failed_branch_fallthrough,
+    assert_thumb_single_control_transfer_refill,
+};
 use super::execution_test_support::{
     GamePakPrefetchTargetOpcode, ThumbGamePakPrefetchControlTransferScenario, build_test_cartridge_rom,
     build_thumb_game_pak_condition_failed_branch_direct_test_machine, build_thumb_game_pak_control_transfer_test_machine, write_halfword,
@@ -155,27 +158,18 @@ fn thumb_game_pak_pop_program_counter_load_refills_the_thumb_pipeline_using_wait
         })
         .unwrap();
 
-    let block_transfer_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(block_transfer_step.execution_mode(), ArmExecutionMode::Thumb);
-    assert_eq!(block_transfer_step.instruction_address(), instruction_address);
-    assert_eq!(block_transfer_step.opcode_bits(), 0x0000_BD01);
-    assert_eq!(block_transfer_step.cycle_count(), 18);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0xCAFE_BABE);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(13).unwrap(), data_address + 8);
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
-            .unwrap(),
-        target_instruction_address + 4
+    assert_block_transfer_program_counter_control_transfer_refill(
+        machine,
+        ArmExecutionMode::Thumb,
+        instruction_address,
+        0x0000_BD01,
+        18,
+        ArmExecutionMode::Thumb,
+        &[(0, 0xCAFE_BABE), (13, data_address + 8)],
+        target_instruction_address,
+        0x0000_2105,
+        2,
+        1,
+        5,
     );
-
-    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Thumb);
-    assert_eq!(target_step.instruction_address(), target_instruction_address);
-    assert_eq!(target_step.opcode_bits(), 0x0000_2105);
-    assert_eq!(target_step.cycle_count(), 2);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 5);
 }

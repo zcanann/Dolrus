@@ -34,6 +34,62 @@ pub(super) fn assert_arm_program_counter_load_control_transfer_refill(
     assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
 }
 
+pub(super) fn assert_block_transfer_program_counter_control_transfer_refill(
+    mut machine: GbaMachine,
+    instruction_execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    opcode_bits: u32,
+    control_transfer_cycle_count: u32,
+    post_control_transfer_execution_mode: ArmExecutionMode,
+    post_control_transfer_register_expectations: &[(usize, u32)],
+    target_instruction_address: u32,
+    target_opcode_bits: u32,
+    target_cycle_count: u32,
+    target_register_index: usize,
+    target_register_value: u32,
+) {
+    let expected_post_control_transfer_program_counter = target_instruction_address
+        + match post_control_transfer_execution_mode {
+            ArmExecutionMode::Arm => 8,
+            ArmExecutionMode::Thumb => 4,
+        };
+    let block_transfer_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(block_transfer_step.execution_mode(), instruction_execution_mode);
+    assert_eq!(block_transfer_step.instruction_address(), instruction_address);
+    assert_eq!(block_transfer_step.opcode_bits(), opcode_bits);
+    assert_eq!(block_transfer_step.cycle_count(), control_transfer_cycle_count);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        post_control_transfer_execution_mode
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        expected_post_control_transfer_program_counter
+    );
+    assert_register_expectations(&machine, post_control_transfer_register_expectations);
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), post_control_transfer_execution_mode);
+    assert_eq!(target_step.instruction_address(), target_instruction_address);
+    assert_eq!(target_step.opcode_bits(), target_opcode_bits);
+    assert_eq!(target_step.cycle_count(), target_cycle_count);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(target_register_index)
+            .unwrap(),
+        target_register_value
+    );
+}
+
 pub(super) fn assert_arm_status_restoring_program_counter_control_transfer_refill(
     mut machine: GbaMachine,
     opcode_bits: u32,

@@ -7,6 +7,7 @@ use super::control_transfer_test_assertions::{
     assert_arm_condition_failed_status_restoring_program_counter_load_fallthrough,
     assert_arm_condition_failed_status_restoring_program_counter_write_fallthrough, assert_arm_program_counter_load_control_transfer_refill,
     assert_arm_single_control_transfer_refill, assert_arm_status_restoring_program_counter_control_transfer_refill,
+    assert_block_transfer_program_counter_control_transfer_refill,
 };
 use super::execution_test_support::{
     ArmGamePakPrefetchControlTransferScenario, GamePakPrefetchTargetOpcode, build_arm_game_pak_condition_failed_branch_direct_test_machine,
@@ -429,29 +430,20 @@ fn arm_game_pak_load_multiple_program_counter_load_refills_the_arm_pipeline_usin
         })
         .unwrap();
 
-    let block_transfer_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(block_transfer_step.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(block_transfer_step.instruction_address(), instruction_address);
-    assert_eq!(block_transfer_step.opcode_bits(), 0xE8B0_8002);
-    assert_eq!(block_transfer_step.cycle_count(), 25);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), data_address + 8);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0xAAAA_0001);
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
-            .unwrap(),
-        target_instruction_address + 8
+    assert_block_transfer_program_counter_control_transfer_refill(
+        machine,
+        ArmExecutionMode::Arm,
+        instruction_address,
+        0xE8B0_8002,
+        25,
+        ArmExecutionMode::Arm,
+        &[(0, data_address + 8), (1, 0xAAAA_0001)],
+        target_instruction_address,
+        0xE3A0_3003,
+        4,
+        3,
+        3,
     );
-
-    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(target_step.instruction_address(), target_instruction_address);
-    assert_eq!(target_step.opcode_bits(), 0xE3A0_3003);
-    assert_eq!(target_step.cycle_count(), 4);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
 }
 
 #[test]
@@ -507,33 +499,18 @@ fn arm_special_game_pak_load_multiple_program_counter_load_refills_the_thumb_pip
         })
         .unwrap();
 
-    let block_transfer_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(block_transfer_step.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(block_transfer_step.instruction_address(), instruction_address);
-    assert_eq!(block_transfer_step.opcode_bits(), 0xE8D0_8002);
-    assert_eq!(block_transfer_step.cycle_count(), 21);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0xBBBB_0002);
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .execution_mode(),
-        ArmExecutionMode::Thumb
+    assert_block_transfer_program_counter_control_transfer_refill(
+        machine,
+        ArmExecutionMode::Arm,
+        instruction_address,
+        0xE8D0_8002,
+        21,
+        ArmExecutionMode::Thumb,
+        &[(1, 0xBBBB_0002)],
+        target_instruction_address,
+        0x0000_2207,
+        2,
+        2,
+        7,
     );
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
-            .unwrap(),
-        target_instruction_address + 4
-    );
-
-    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Thumb);
-    assert_eq!(target_step.instruction_address(), target_instruction_address);
-    assert_eq!(target_step.opcode_bits(), 0x0000_2207);
-    assert_eq!(target_step.cycle_count(), 2);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 7);
 }
