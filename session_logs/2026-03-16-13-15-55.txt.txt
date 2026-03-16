@@ -1,0 +1,34 @@
+Session: 2026-03-16 13:15:55
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete task from the current GBA linked-session seam.
+- Add the still-missing linked normal-serial IRQ timing regressions in the session orchestrator test surface.
+
+Why this task was chosen:
+- The most recent session log explicitly called out linked normal-serial IRQ timing as the next likely gap after multiplayer IRQ timing was pinned.
+- The active work area is still `emulation/emulation-session/*` coordinating GBA serial behavior, so extending coverage here is a small enabling task that hardens an active seam without inventing new architecture.
+- `docs/architecture/dependency-rules.md` keeps this work squarely inside deterministic emulation-layer crates, and `docs/architecture/gba-porting-order.md` supports continuing to firm up serial/session behavior before moving outward.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_tests.rs`.
+  - Added `step_consumes_post_completion_cycles_for_linked_normal_8_serial_irqs`.
+  - Added `step_consumes_post_completion_cycles_for_linked_normal_32_serial_irqs`.
+  - Added a local `run_linked_normal_serial_irq_timing_test` helper to build two BIOS-backed machines, step them through the shared serial IRQ setup program, run a linked normal transfer with 3 post-completion cycles, and verify that both consoles remain out of the IRQ vector until the next 5-cycle step.
+  - Added a local `active_normal_cycle_count` helper so the tests derive the linked normal transfer duration from the active session state instead of hardcoding the countdown.
+- The new regressions pin both normal-transfer completion branches at the session seam:
+  - `Normal8` completion now proves that the session forwards post-completion cycles into per-machine serial IRQ delivery state.
+  - `Normal32` completion now proves the same end-to-end behavior for the 32-bit branch, matching the already-covered multiplayer seam.
+
+Verification:
+- `cargo test -p emulation-session-orchestrator step_consumes_post_completion_cycles_for_linked_normal` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The worktree was clean before this session's edits.
+- No ADR was needed; this session added regression coverage for existing linked-session behavior without changing architecture.
+
+Next likely task:
+- Add focused linked normal-transfer validation regressions for diverged countdown state after propagation, since the orchestrator now enforces matching active normal transfers but still has less direct regression coverage for those error paths than the multiplayer seam.
