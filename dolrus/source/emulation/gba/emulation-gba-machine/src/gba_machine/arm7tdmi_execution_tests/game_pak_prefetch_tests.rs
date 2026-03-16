@@ -5,12 +5,14 @@ use super::execution_test_support::{
     ArmGamePakPrefetchControlTransferScenario, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS, GamePakPrefetchTargetOpcode,
     ThumbGamePakPrefetchControlTransferScenario, build_arm_game_pak_condition_failed_branch_prefetch_test_machine,
     build_arm_game_pak_condition_failed_immediate_program_counter_prefetch_test_machine,
-    build_arm_game_pak_condition_failed_register_move_program_counter_prefetch_test_machine, build_arm_game_pak_control_transfer_prefetch_test_machine,
-    build_arm_game_pak_halfword_load_program_counter_prefetch_test_machine, build_arm_game_pak_iwram_load_multiple_prefetch_test_machine,
-    build_arm_game_pak_literal_load_test_machine, build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine,
-    build_arm_game_pak_load_program_counter_prefetch_test_machine, build_arm_game_pak_multiply_prefetch_test_machine, build_arm_game_pak_prefetch_test_machine,
-    build_arm_game_pak_register_shift_prefetch_test_machine, build_arm_game_pak_signed_byte_load_program_counter_prefetch_test_machine,
-    build_arm_game_pak_signed_halfword_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_condition_failed_register_move_program_counter_prefetch_test_machine,
+    build_arm_game_pak_condition_failed_status_restoring_immediate_program_counter_prefetch_test_machine,
+    build_arm_game_pak_condition_failed_status_restoring_register_move_program_counter_prefetch_test_machine,
+    build_arm_game_pak_control_transfer_prefetch_test_machine, build_arm_game_pak_halfword_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_iwram_load_multiple_prefetch_test_machine, build_arm_game_pak_literal_load_test_machine,
+    build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine, build_arm_game_pak_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_multiply_prefetch_test_machine, build_arm_game_pak_prefetch_test_machine, build_arm_game_pak_register_shift_prefetch_test_machine,
+    build_arm_game_pak_signed_byte_load_program_counter_prefetch_test_machine, build_arm_game_pak_signed_halfword_load_program_counter_prefetch_test_machine,
     build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine, build_thumb_game_pak_condition_failed_branch_prefetch_test_machine,
     build_thumb_game_pak_control_transfer_prefetch_test_machine, build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine,
     build_thumb_game_pak_literal_load_test_machine, build_thumb_game_pak_pop_program_counter_prefetch_test_machine, build_thumb_game_pak_prefetch_test_machine,
@@ -509,6 +511,22 @@ fn arm_game_pak_prefetch_survives_a_condition_failed_immediate_program_counter_w
 }
 
 #[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_status_restoring_register_move_program_counter_write_without_restoring_spsr() {
+    assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior(
+        build_arm_game_pak_condition_failed_status_restoring_register_move_program_counter_prefetch_test_machine,
+        0x11B0_F002,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_status_restoring_immediate_program_counter_write_without_restoring_spsr() {
+    assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior(
+        build_arm_game_pak_condition_failed_status_restoring_immediate_program_counter_prefetch_test_machine,
+        0x13B0_F021,
+    );
+}
+
+#[test]
 fn thumb_game_pak_prefetch_survives_a_condition_failed_branch_and_accelerates_the_fallthrough_fetches() {
     let baseline_cycle_counts = execute_instruction_cycle_counts::<4>(build_thumb_game_pak_condition_failed_branch_prefetch_test_machine(0x0404));
     let prefetched_cycle_counts = execute_instruction_cycle_counts::<4>(build_thumb_game_pak_condition_failed_branch_prefetch_test_machine(0x4404));
@@ -969,6 +987,100 @@ fn assert_arm_condition_failed_program_counter_data_processing_prefetch_behavior
     assert_eq!(prefetched_second_fallthrough_step.opcode_bits(), 0xE3A0_5005);
     assert_eq!(prefetched_second_fallthrough_step.cycle_count(), 6);
     assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 5, value: 5 });
+}
+
+fn assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+) {
+    let baseline_cycle_counts = execute_instruction_cycle_counts::<4>(build_machine(0x0404));
+    let prefetched_cycle_counts = execute_instruction_cycle_counts::<4>(build_machine(0x4404));
+
+    assert_eq!(baseline_cycle_counts, [14, 6, 6, 6]);
+    assert_eq!(prefetched_cycle_counts, [13, 1, 3, 6]);
+
+    let mut prefetched_machine = build_machine(0x4404);
+    let expected_program_status_register = prefetched_machine
+        .arm7tdmi_register_file()
+        .program_status_register();
+    let expected_saved_program_status_register = prefetched_machine
+        .arm7tdmi_register_file()
+        .saved_program_status_register()
+        .unwrap();
+    let prefetched_source_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_condition_failed_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_first_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let prefetched_second_fallthrough_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(expected_program_status_register.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(expected_saved_program_status_register.execution_mode(), ArmExecutionMode::Thumb);
+
+    assert_eq!(prefetched_source_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_source_step.instruction_address(), 0x0800_0000);
+    assert_eq!(prefetched_source_step.opcode_bits(), 0xE590_1000);
+    assert_eq!(prefetched_source_step.cycle_count(), 13);
+    assert_register_expectation(
+        &prefetched_machine,
+        RegisterExpectation {
+            register_index: 1,
+            value: 0xCAFE_BABE,
+        },
+    );
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+
+    assert_eq!(prefetched_condition_failed_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_condition_failed_step.instruction_address(), 0x0800_0004);
+    assert_eq!(prefetched_condition_failed_step.opcode_bits(), condition_failed_opcode_bits);
+    assert_eq!(prefetched_condition_failed_step.cycle_count(), 1);
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .unwrap(),
+        expected_saved_program_status_register
+    );
+
+    assert_eq!(prefetched_first_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_first_fallthrough_step.instruction_address(), 0x0800_0008);
+    assert_eq!(prefetched_first_fallthrough_step.opcode_bits(), 0xE3A0_4004);
+    assert_eq!(prefetched_first_fallthrough_step.cycle_count(), 3);
+    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 4, value: 4 });
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+
+    assert_eq!(prefetched_second_fallthrough_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(prefetched_second_fallthrough_step.instruction_address(), 0x0800_000C);
+    assert_eq!(prefetched_second_fallthrough_step.opcode_bits(), 0xE3A0_5005);
+    assert_eq!(prefetched_second_fallthrough_step.cycle_count(), 6);
+    assert_register_expectation(&prefetched_machine, RegisterExpectation { register_index: 5, value: 5 });
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register(),
+        expected_program_status_register
+    );
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .unwrap(),
+        expected_saved_program_status_register
+    );
 }
 
 fn assert_arm_mode_three_program_counter_load_prefetch_behavior(

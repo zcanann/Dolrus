@@ -1,0 +1,45 @@
+Session: 2026-03-15 17:45:53
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch/control-transfer timing seam.
+- Add the missing condition-failed privileged `MOVS pc, ...` prefetch regressions in `emulation-gba-machine`.
+
+Why this task was chosen:
+- The previous two sessions covered condition-failed branches and non-`S` ARM data-processing writes to `pc`, but they still left a distinct control-flow side-effect seam uncovered.
+- Privileged `MOVS pc, ...` is materially different from the already-covered families because a taken path would restore SPSR and may switch execution mode, so the condition-failed path needs explicit machine-level coverage to prove those side effects do not fire and that Game Pak prefetch credit survives on the sequential fallthrough path.
+- `docs/architecture/dependency-rules.md` kept the work inside deterministic GBA emulation tests in the existing machine crate, so no crate movement or ADR work was needed.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the work scoped to `dolrus/source/emulation/gba/emulation-gba-machine` in the existing ARM7TDMI execution test seam.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_arm_game_pak_condition_failed_status_restoring_register_move_program_counter_prefetch_test_machine`.
+  - Added `build_arm_game_pak_condition_failed_status_restoring_immediate_program_counter_prefetch_test_machine`.
+  - Added a shared private builder for condition-failed privileged ARM data-processing instructions that would execute `MOVS pc, ...` behavior if taken.
+  - Seeded supervisor mode, a distinct saved program status register in Thumb/System mode, and `Z = 1` so both opcodes fail their `NE` condition without restoring SPSR or switching modes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Imported the new builders into the Game Pak prefetch regression suite.
+  - Added `arm_game_pak_prefetch_survives_a_condition_failed_status_restoring_register_move_program_counter_write_without_restoring_spsr`.
+    - Covers `MOVSNE pc, r2` (`0x11B0_F002`) with `r2` seeded to a Thumb-mode ROM target that would be reachable if the condition passed.
+  - Added `arm_game_pak_prefetch_survives_a_condition_failed_status_restoring_immediate_program_counter_write_without_restoring_spsr`.
+    - Covers `MOVSNE pc, #0x21` (`0x13B0_F021`), which would also target the ROM control-transfer address in Thumb mode if the condition passed.
+  - Added a shared assertion helper for condition-failed privileged `MOVS pc` fallthrough behavior.
+  - Both regressions confirm baseline cycle counts `[14, 6, 6, 6]` under `WAITCNT = 0x0404`.
+  - Both regressions confirm prefetched cycle counts `[13, 1, 3, 6]` under `WAITCNT = 0x4404`.
+  - Both regressions verify execution stays sequential at `0x0800_0008` and `0x0800_000C`, with no unintended control transfer, no SPSR restore, and no execution-mode switch away from ARM.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed only test support and regression coverage in `emulation-gba-machine`. No production timing or execution logic changed.
+- No ADR was needed. The work stayed in the existing GBA machine timing seam and matched `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same Game Pak prefetch seam with any remaining condition-failed control-transfer families whose failed path has distinct side effects beyond simple sequential fallthrough, especially if additional ARM or Thumb `pc`-write cases still lack machine-level coverage.
