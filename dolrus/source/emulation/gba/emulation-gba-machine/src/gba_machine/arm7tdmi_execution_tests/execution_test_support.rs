@@ -540,6 +540,33 @@ pub(super) fn build_arm_game_pak_exception_prefetch_test_machine(
     machine
 }
 
+pub(super) fn build_arm_game_pak_exception_direct_test_machine(
+    waitcnt: u16,
+    exception_opcode: u32,
+    vector_instruction_address: u32,
+    vector_opcode: u32,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
+    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&exception_opcode.to_le_bytes());
+    bios_bytes[vector_instruction_address as usize..vector_instruction_address as usize + 4].copy_from_slice(&vector_opcode.to_le_bytes());
+    machine.load_bios_bytes(&bios_bytes).unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_negative(true);
+            program_status_register.set_carry(true);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
 pub(super) fn build_arm_game_pak_condition_failed_exception_prefetch_test_machine(
     waitcnt: u16,
     exception_opcode: u32,

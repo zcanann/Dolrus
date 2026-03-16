@@ -81,6 +81,88 @@ pub(super) fn assert_arm_condition_failed_exception_fallthrough(
     );
 }
 
+pub(super) fn assert_arm_exception_entry_refill(
+    mut machine: GbaMachine,
+    opcode_bits: u32,
+    instruction_cycle_count: u32,
+    vector_instruction_address: u32,
+    vector_opcode_bits: u32,
+    target_register_index: usize,
+    target_register_value: u32,
+    expected_privilege_mode: ArmPrivilegeMode,
+) {
+    let expected_saved_program_status_register = machine.arm7tdmi_register_file().program_status_register();
+    let exception_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(expected_saved_program_status_register.execution_mode(), ArmExecutionMode::Arm);
+
+    assert_eq!(exception_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(exception_step.instruction_address(), 0x0800_0000);
+    assert_eq!(exception_step.opcode_bits(), opcode_bits);
+    assert_eq!(exception_step.cycle_count(), instruction_cycle_count);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        ArmExecutionMode::Arm
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        expected_privilege_mode
+    );
+    assert!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .irq_disabled()
+    );
+    assert!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .negative()
+    );
+    assert!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .carry()
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .unwrap(),
+        expected_saved_program_status_register
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_LINK_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_0004
+    );
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(target_step.instruction_address(), vector_instruction_address);
+    assert_eq!(target_step.opcode_bits(), vector_opcode_bits);
+    assert_eq!(target_step.cycle_count(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(target_register_index)
+            .unwrap(),
+        target_register_value
+    );
+}
+
 pub(super) fn assert_thumb_exception_entry_refill(
     mut machine: GbaMachine,
     opcode_bits: u32,

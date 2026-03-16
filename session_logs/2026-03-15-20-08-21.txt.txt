@@ -1,0 +1,52 @@
+Session: 2026-03-15 20:08:21
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the active GBA ARM7TDMI Game Pak timing seam, and the recent direct exception-regression work.
+- Add the missing direct non-prefetch ARM Game Pak exception-entry regressions that were still only covered through the prefetch comparison suite.
+
+Why this task was chosen:
+- The two most recent session logs closed the direct condition-failed ARM exception path and the direct Thumb taken exception path.
+- Repo-state inspection showed `game_pak_prefetch_exception_tests.rs` already covered taken ARM software-interrupt and undefined-instruction transfers, but there was still no dedicated direct ARM regression proving the actual Game Pak-to-BIOS exception transition without a leading prefetch source instruction.
+- This stayed in the same deterministic ARM7TDMI timing seam, improved confidence in future exception-timing changes, and did not require any new architecture beyond the existing test support.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `emulation-gba-machine` ARM7TDMI execution tests and shared test support only. No production emulation logic, crate boundaries, or architecture placement changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_arm_game_pak_exception_direct_test_machine`.
+  - The new builder creates a direct ARM Game Pak exception-entry setup into BIOS vectors without the leading ROM load used by the prefetch comparison suite, while preserving the negative/carry CPSR bits expected by the nearby exception tests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/exception_test_assertions.rs`.
+  - Added `assert_arm_exception_entry_refill`.
+  - This helper verifies:
+    - the direct ARM exception opcode executes from Game Pak
+    - the core remains in ARM state while switching into the expected exception privilege mode
+    - IRQ disable and preserved negative/carry flags match current exception behavior
+    - SPSR captures the original ARM CPSR
+    - LR stores the observed direct ARM return address
+    - execution resumes at the BIOS vector and executes the vector instruction
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/arm_game_pak_exception_tests.rs`.
+  - Added direct regressions for:
+    - ARM Game Pak software interrupt entry into the supervisor-mode BIOS vector
+    - ARM Game Pak undefined-instruction entry into the undefined-mode BIOS vector
+
+Observed direct ARM exception behavior (`WAITCNT=0x0414`):
+- Direct ARM Game Pak software interrupt executed with an exception-step cycle count of `8`.
+- Direct ARM Game Pak undefined-instruction trap also executed with an exception-step cycle count of `8`.
+- The direct ARM exception path stored `lr = 0x0800_0004`, matching a return address one word past the faulting opcode at `0x0800_0000`.
+- The BIOS vector instruction executed in ARM state at `1` cycle after the exception transition, confirming the direct ROM-to-BIOS refill now has dedicated regression coverage instead of relying only on the prefetch comparison suite.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_ -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed in regression coverage and shared test support only. No production ARM7TDMI exception handling, timing logic, or machine execution code changed.
+- No ADR was needed. The work remained inside the existing GBA ARM7TDMI execution-test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same nearby timing seam by checking whether any remaining direct non-prefetch Game Pak exception/control-transfer cases still rely only on baseline-vs-prefetch comparison coverage, and add the next smallest dedicated regression if one exists.
