@@ -1,0 +1,42 @@
+Session: 2026-03-15 18:55:56
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the recently touched GBA ARM7TDMI Game Pak control-transfer timing seam for unnecessary code or tests that were getting in the way.
+- Remove redundant test scaffolding in that seam without changing behavior coverage.
+
+Why this task was chosen:
+- The two most recent sessions added direct refill regressions for non-writeback and writeback ARM load-to-`pc` families, which made `execution_test_support.rs` accumulate a cluster of tiny one-off builder functions for the same underlying machine shapes.
+- Those wrappers were not adding new behavior coverage. They were just mirroring individual instruction families, which made the active test seam harder to extend and more "too Dolphin" than the architecture docs call for.
+- Replacing them with smaller generic builders stayed inside deterministic GBA emulation, respected the dependency guardrails in `docs/architecture/dependency-rules.md`, and directly reduced friction for the next control-transfer timing additions.
+
+Repo-state decision:
+- The workspace was clean at the start of the session.
+- I kept the burn scoped to the recent GBA ARM7TDMI execution test seam rather than broadening into unrelated cleanup.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Replaced the single-data-transfer load-to-`pc` no-writeback and writeback builder split with one generic builder that takes the opcode, loaded target value, and writeback shape.
+  - Replaced the mode-three load-to-`pc` no-writeback and writeback helper split with one generic builder that covers halfword, signed-byte, and signed-halfword forms.
+  - Deleted the six trivial wrapper builders that only forwarded fixed opcodes into the shared mode-three helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_tests.rs`.
+  - Switched the direct refill regressions to the new generic builder surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Switched the Game Pak prefetch control-transfer regressions to the same generic builder surface.
+
+Controlled-burn outcome:
+- Removed redundant test-only scaffolding in the active control-transfer seam.
+- Reduced the touched area by 114 deleted lines versus 41 inserted lines.
+- Kept the behavior coverage intact while making future status-restoring and load-to-`pc` timing additions use shared Rust-native seams instead of per-instruction wrapper names.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No production timing logic changed in this session. This was test-surface removal and consolidation only.
+- No ADR was needed. The change stayed within existing test support and did not introduce a new architectural decision.
+
+Next likely task:
+- Continue the active ARM7TDMI control-transfer timing seam by adding the remaining direct refill coverage for status-restoring `pc`-write families, now using the reduced generic builder surface instead of reintroducing instruction-specific wrappers.

@@ -1,13 +1,8 @@
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode};
 
 use super::execution_test_support::{
-    build_arm_game_pak_control_transfer_prefetch_test_machine, build_arm_game_pak_halfword_load_program_counter_prefetch_test_machine,
-    build_arm_game_pak_halfword_load_program_counter_writeback_prefetch_test_machine, build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine,
-    build_arm_game_pak_load_program_counter_prefetch_test_machine, build_arm_game_pak_load_program_counter_writeback_prefetch_test_machine,
-    build_arm_game_pak_signed_byte_load_program_counter_prefetch_test_machine,
-    build_arm_game_pak_signed_byte_load_program_counter_writeback_prefetch_test_machine,
-    build_arm_game_pak_signed_halfword_load_program_counter_prefetch_test_machine,
-    build_arm_game_pak_signed_halfword_load_program_counter_writeback_prefetch_test_machine,
+    build_arm_game_pak_control_transfer_prefetch_test_machine, build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine,
+    build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine, build_arm_game_pak_program_counter_load_prefetch_test_machine,
     build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_status_restoring_immediate_program_counter_prefetch_test_machine,
     build_arm_game_pak_status_restoring_register_move_program_counter_prefetch_test_machine, build_thumb_game_pak_control_transfer_prefetch_test_machine,
@@ -24,7 +19,7 @@ use super::game_pak_prefetch_test_support::{
 
 #[test]
 fn arm_game_pak_prefetch_does_not_carry_across_single_data_transfer_program_counter_control_transfer() {
-    let mut baseline_machine = build_arm_game_pak_load_program_counter_prefetch_test_machine(0x0404);
+    let mut baseline_machine = build_arm_game_pak_program_counter_load_prefetch_test_machine(0xE590_F000, 0x0800_0020, false, 0x0404);
     let baseline_load_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(baseline_load_step.execution_mode(), ArmExecutionMode::Arm);
@@ -51,7 +46,7 @@ fn arm_game_pak_prefetch_does_not_carry_across_single_data_transfer_program_coun
         3
     );
 
-    let mut prefetched_machine = build_arm_game_pak_load_program_counter_prefetch_test_machine(0x4404);
+    let mut prefetched_machine = build_arm_game_pak_program_counter_load_prefetch_test_machine(0xE590_F000, 0x0800_0020, false, 0x4404);
     let prefetched_load_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(prefetched_load_step.execution_mode(), ArmExecutionMode::Arm);
@@ -81,7 +76,7 @@ fn arm_game_pak_prefetch_does_not_carry_across_single_data_transfer_program_coun
 
 #[test]
 fn arm_game_pak_prefetch_does_not_carry_across_single_data_transfer_program_counter_control_transfer_with_writeback() {
-    let mut baseline_machine = build_arm_game_pak_load_program_counter_writeback_prefetch_test_machine(0x0404);
+    let mut baseline_machine = build_arm_game_pak_program_counter_load_prefetch_test_machine(0xE5B0_F004, 0x0800_0020, true, 0x0404);
     let baseline_load_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(baseline_load_step.execution_mode(), ArmExecutionMode::Arm);
@@ -115,7 +110,7 @@ fn arm_game_pak_prefetch_does_not_carry_across_single_data_transfer_program_coun
         3
     );
 
-    let mut prefetched_machine = build_arm_game_pak_load_program_counter_writeback_prefetch_test_machine(0x4404);
+    let mut prefetched_machine = build_arm_game_pak_program_counter_load_prefetch_test_machine(0xE5B0_F004, 0x0800_0020, true, 0x4404);
     let prefetched_load_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(prefetched_load_step.execution_mode(), ArmExecutionMode::Arm);
@@ -153,8 +148,8 @@ fn arm_game_pak_prefetch_does_not_carry_across_single_data_transfer_program_coun
 #[test]
 fn arm_game_pak_prefetch_reduces_halfword_program_counter_load_fetch_before_a_bios_control_transfer_refill() {
     assert_arm_mode_three_program_counter_load_prefetch_behavior(
-        build_arm_game_pak_halfword_load_program_counter_prefetch_test_machine(0x0404),
-        build_arm_game_pak_halfword_load_program_counter_prefetch_test_machine(0x4404),
+        build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(0xE1D0_F0B0, 0x0000_0020, false, 0x0404),
+        build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(0xE1D0_F0B0, 0x0000_0020, false, 0x4404),
         0xE1D0_F0B0,
     );
 }
@@ -162,8 +157,8 @@ fn arm_game_pak_prefetch_reduces_halfword_program_counter_load_fetch_before_a_bi
 #[test]
 fn arm_game_pak_prefetch_reduces_halfword_program_counter_load_fetch_with_writeback_before_a_bios_control_transfer_refill() {
     assert_arm_mode_three_program_counter_load_writeback_prefetch_behavior(
-        build_arm_game_pak_halfword_load_program_counter_writeback_prefetch_test_machine(0x0404),
-        build_arm_game_pak_halfword_load_program_counter_writeback_prefetch_test_machine(0x4404),
+        build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(0xE1F0_F0B4, 0x0000_0020, true, 0x0404),
+        build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(0xE1F0_F0B4, 0x0000_0020, true, 0x4404),
         0xE1F0_F0B4,
         RegisterExpectation {
             register_index: 0,
@@ -175,8 +170,8 @@ fn arm_game_pak_prefetch_reduces_halfword_program_counter_load_fetch_with_writeb
 #[test]
 fn arm_game_pak_prefetch_reduces_signed_byte_program_counter_load_fetch_before_a_bios_control_transfer_refill() {
     assert_arm_mode_three_program_counter_load_prefetch_behavior(
-        build_arm_game_pak_signed_byte_load_program_counter_prefetch_test_machine(0x0404),
-        build_arm_game_pak_signed_byte_load_program_counter_prefetch_test_machine(0x4404),
+        build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(0xE1D0_F0D0, 0x0000_0020, false, 0x0404),
+        build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(0xE1D0_F0D0, 0x0000_0020, false, 0x4404),
         0xE1D0_F0D0,
     );
 }
@@ -184,8 +179,8 @@ fn arm_game_pak_prefetch_reduces_signed_byte_program_counter_load_fetch_before_a
 #[test]
 fn arm_game_pak_prefetch_reduces_signed_byte_program_counter_load_fetch_with_writeback_before_a_bios_control_transfer_refill() {
     assert_arm_mode_three_program_counter_load_writeback_prefetch_behavior(
-        build_arm_game_pak_signed_byte_load_program_counter_writeback_prefetch_test_machine(0x0404),
-        build_arm_game_pak_signed_byte_load_program_counter_writeback_prefetch_test_machine(0x4404),
+        build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(0xE1F0_F0D4, 0x0000_0020, true, 0x0404),
+        build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(0xE1F0_F0D4, 0x0000_0020, true, 0x4404),
         0xE1F0_F0D4,
         RegisterExpectation {
             register_index: 0,
@@ -197,8 +192,8 @@ fn arm_game_pak_prefetch_reduces_signed_byte_program_counter_load_fetch_with_wri
 #[test]
 fn arm_game_pak_prefetch_reduces_signed_halfword_program_counter_load_fetch_before_a_bios_control_transfer_refill() {
     assert_arm_mode_three_program_counter_load_prefetch_behavior(
-        build_arm_game_pak_signed_halfword_load_program_counter_prefetch_test_machine(0x0404),
-        build_arm_game_pak_signed_halfword_load_program_counter_prefetch_test_machine(0x4404),
+        build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(0xE1D0_F0F0, 0x0000_0020, false, 0x0404),
+        build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(0xE1D0_F0F0, 0x0000_0020, false, 0x4404),
         0xE1D0_F0F0,
     );
 }
@@ -206,8 +201,8 @@ fn arm_game_pak_prefetch_reduces_signed_halfword_program_counter_load_fetch_befo
 #[test]
 fn arm_game_pak_prefetch_reduces_signed_halfword_program_counter_load_fetch_with_writeback_before_a_bios_control_transfer_refill() {
     assert_arm_mode_three_program_counter_load_writeback_prefetch_behavior(
-        build_arm_game_pak_signed_halfword_load_program_counter_writeback_prefetch_test_machine(0x0404),
-        build_arm_game_pak_signed_halfword_load_program_counter_writeback_prefetch_test_machine(0x4404),
+        build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(0xE1F0_F0F4, 0x0000_0020, true, 0x0404),
+        build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(0xE1F0_F0F4, 0x0000_0020, true, 0x4404),
         0xE1F0_F0F4,
         RegisterExpectation {
             register_index: 0,

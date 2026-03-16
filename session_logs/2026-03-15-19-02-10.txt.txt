@@ -1,0 +1,51 @@
+Session: 2026-03-15 19:02:10
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the active ARM7TDMI Game Pak control-transfer timing seam, and the existing uncommitted workspace changes.
+- Add the remaining direct non-prefetch status-restoring ARM data-processing `pc`-write refill regressions that restore Thumb mode.
+
+Why this task was chosen:
+- The recent execution session completed the direct non-writeback and writeback ARM load-to-`pc` refill coverage, and the controlled-burn session immediately after it reduced the helper surface around that seam.
+- The next uncovered direct machine-level gap in `control_transfer_tests.rs` was the status-restoring ARM data-processing family: `movs pc, r2` and `movs pc, #imm`, both of which restore CPSR/SPSR state and refill the Thumb pipeline.
+- This stayed inside deterministic GBA emulation, matched the README's current GBA bring-up work, and fit the dependency and placement rules in `docs/architecture/dependency-rules.md`.
+
+Repo-state decision:
+- The workspace was not clean at the start of the session.
+- I kept the existing uncommitted controlled-burn diff in the ARM7TDMI Game Pak control-transfer seam because it matched `session_logs/2026-03-15-18-55-56.txt.txt`, remained architecture-safe, and integrated cleanly with the new direct refill coverage.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added direct builder helpers for status-restoring ARM data-processing `pc` writes:
+    - `build_arm_game_pak_status_restoring_register_move_program_counter_control_transfer_test_machine`
+    - `build_arm_game_pak_status_restoring_immediate_program_counter_control_transfer_test_machine`
+  - Added a shared private builder for direct status-restoring data-processing control transfers so the new direct tests can set up restored Thumb-state targets without reintroducing instruction-specific inline machine setup.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_tests.rs`.
+  - Added direct non-prefetch refill regressions for:
+    - status-restoring register-move `movs pc, r2`
+    - status-restoring immediate `movs pc, #imm`
+  - Added a dedicated assertion helper that verifies:
+    - the ARM control-transfer opcode and cycle count
+    - restored CPSR equality with the saved program status register
+    - the post-transfer Thumb program counter refill address
+    - the target Thumb instruction execution and result
+  - The focused run confirmed these `WAITCNT=0x0414` direct counts:
+    - `movs pc, r2`: control-transfer step `12`, Game Pak Thumb target step `2`
+    - `movs pc, #imm`: control-transfer step `8`, BIOS Thumb target step `1`
+- Kept the existing uncommitted controlled-burn consolidation from the prior session in:
+  - `control_transfer_tests.rs`
+  - `execution_test_support.rs`
+  - `game_pak_prefetch_control_transfer_tests.rs`
+
+Verification:
+- `cargo test -p emulation-gba-machine control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session remained in regression coverage and test-support setup only. No production emulation logic changed.
+- No ADR was needed. The change stayed inside the existing GBA ARM7TDMI execution-test seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the direct ARM7TDMI Game Pak control-transfer seam by covering any remaining non-load control-transfer families that still only have prefetch-oriented assertions, or confirm from reference diffs that the seam is complete enough to move to the next nearby timing gap.
