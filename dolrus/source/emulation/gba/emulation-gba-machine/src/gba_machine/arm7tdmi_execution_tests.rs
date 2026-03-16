@@ -2,6 +2,7 @@ mod basic_execution_tests;
 mod control_transfer_tests;
 mod execution_test_support;
 mod game_pak_prefetch_control_transfer_tests;
+mod game_pak_prefetch_exception_tests;
 mod game_pak_prefetch_test_support;
 mod game_pak_prefetch_tests;
 mod game_pak_transfer_timing_tests;

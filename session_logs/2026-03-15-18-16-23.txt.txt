@@ -1,0 +1,64 @@
+Session: 2026-03-15 18:16:23
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch timing seam.
+- Add the missing exception-family Game Pak prefetch regressions for ARM and Thumb control transfers into BIOS vectors, plus ARM condition-failed exception fallthrough coverage.
+
+Why this task was chosen:
+- The recent sessions kept extending the same `emulation-gba-machine` ARM7TDMI Game Pak prefetch seam and had already covered most branch- and `pc`-load-style control transfers.
+- The remaining supported control-transfer family without dedicated Game Pak prefetch coverage was the exception path: ARM `SWI`, ARM undefined-instruction traps, Thumb `SWI`, Thumb undefined-instruction traps, and ARM condition-failed exception opcodes.
+- These tests stay inside deterministic GBA emulation, fit the README's GBA bring-up goals, and remain within the dependency guardrails in `docs/architecture/dependency-rules.md`.
+
+Repo-state decision:
+- The workspace was clean at the start of the session.
+- I kept the work scoped to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests`, the current active timing seam from the recent logs.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+  - Registered a new focused test module: `game_pak_prefetch_exception_tests`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added builders for ARM exception-prefetch scenarios that start from a Game Pak source load and then execute:
+    - ARM `SWI`
+    - ARM undefined-instruction trap
+    - ARM condition-failed exception opcodes with fallthrough instructions
+  - Added builders for Thumb exception-prefetch scenarios that start from a Game Pak source load and then execute:
+    - Thumb `SWI`
+    - Thumb undefined-instruction trap
+  - The new builders load BIOS vector opcodes explicitly so the post-exception refill target stays deterministic.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_exception_tests.rs`.
+  - Added six regressions:
+    - ARM `SWI` transfer into BIOS vector `0x0000_0008`
+    - ARM undefined-instruction transfer into BIOS vector `0x0000_0004`
+    - ARM condition-failed `SWI`
+    - ARM condition-failed undefined-instruction trap
+    - Thumb `SWI` transfer into BIOS vector `0x0000_0008`
+    - Thumb undefined-instruction transfer into BIOS vector `0x0000_0004`
+  - The taken-path tests verify that Game Pak prefetch only reduces the current exception-opcode fetch and does not carry across the BIOS refill:
+    - ARM exception step timing: baseline `8`, prefetched `3`
+    - Thumb exception step timing: baseline `5`, prefetched `3`
+    - BIOS target fetch timing remains `1`
+  - The ARM condition-failed tests verify the fallthrough timing stays:
+    - baseline `[14, 6, 6, 6]`
+    - prefetched `[13, 1, 3, 6]`
+  - The new tests also verify exception side effects:
+    - correct privilege mode transition
+    - forced ARM execution mode on exception entry
+    - preserved CPSR flags
+    - IRQ disable bit set on taken exceptions
+    - correct saved program status register contents
+    - correct link-register values
+    - no saved-program-status-register exposure or link-register mutation on condition-failed exceptions
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_exception_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session kept work inside `emulation-gba-machine` test coverage and did not change production timing logic.
+- No ADR was needed. The work remained in the existing deterministic GBA timing seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Move from exception-family regression expansion to targeted production timing work or reference-diff investigation in the same Game Pak prefetch seam, since the supported ARM7TDMI control-transfer families now have broad dedicated prefetch coverage.
