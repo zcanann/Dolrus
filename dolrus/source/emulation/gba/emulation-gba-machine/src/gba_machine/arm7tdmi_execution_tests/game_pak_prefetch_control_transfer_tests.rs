@@ -1,4 +1,4 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::execution_test_support::{
     build_arm_game_pak_control_transfer_prefetch_test_machine, build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine,
@@ -678,6 +678,13 @@ fn thumb_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transf
             .unwrap(),
         0x0800_0007
     );
+    assert_eq!(
+        baseline_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 4
+    );
     let baseline_target_step = baseline_machine.execute_next_arm7tdmi_instruction().unwrap();
     assert_eq!(baseline_target_step.execution_mode(), ArmExecutionMode::Thumb);
     assert_eq!(baseline_target_step.instruction_address(), 0x0800_0020);
@@ -728,6 +735,13 @@ fn thumb_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transf
             .read_register(ARM_LINK_REGISTER_INDEX)
             .unwrap(),
         0x0800_0007
+    );
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 4
     );
     let prefetched_target_step = prefetched_machine.execute_next_arm7tdmi_instruction().unwrap();
     assert_eq!(prefetched_target_step.execution_mode(), ArmExecutionMode::Thumb);

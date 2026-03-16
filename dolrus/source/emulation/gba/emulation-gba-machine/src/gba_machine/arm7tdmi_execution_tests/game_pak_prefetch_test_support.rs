@@ -553,6 +553,11 @@ fn assert_single_control_transfer_machine_behavior(
     control_transfer_cycle_count: u32,
     expectation: SingleControlTransferPrefetchExpectation,
 ) {
+    let expected_post_control_transfer_program_counter = expectation.target_instruction_address
+        + match expectation.target_execution_mode {
+            ArmExecutionMode::Arm => 8,
+            ArmExecutionMode::Thumb => 4,
+        };
     let source_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(source_step.execution_mode(), expectation.source_execution_mode);
@@ -567,6 +572,10 @@ fn assert_single_control_transfer_machine_behavior(
     assert_eq!(control_transfer_step.instruction_address(), expectation.control_transfer_instruction_address);
     assert_eq!(control_transfer_step.opcode_bits(), expectation.control_transfer_opcode_bits);
     assert_eq!(control_transfer_step.cycle_count(), control_transfer_cycle_count);
+    assert_eq!(
+        machine.arm7tdmi_register_file().read_register(15).unwrap(),
+        expected_post_control_transfer_program_counter
+    );
     if let Some(execution_mode) = expectation.post_control_transfer_execution_mode {
         assert_eq!(
             machine

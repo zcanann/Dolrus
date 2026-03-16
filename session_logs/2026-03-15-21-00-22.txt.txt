@@ -1,0 +1,40 @@
+Session: 2026-03-15 21:00:22
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state, the current GBA ARM7TDMI Game Pak timing seam, and the recent direct-vs-prefetch audit work.
+- Tighten the Game Pak prefetch control-transfer regression surface so it explicitly verifies the post-transfer program counter refill target instead of only cycles, modes, and target execution.
+
+Why this task was chosen:
+- The two recent session logs closed the missing ARM condition-failed `BL` and `BX` branch-family regressions on the direct and prefetched Game Pak seams.
+- A follow-up audit showed the next obvious Thumb condition-failed `BL`/`BX` idea was invalid because those Thumb instructions are unconditional, so inventing that seam would have conflicted with the ISA rather than the docs.
+- Repo-state inspection found a real nearby gap instead: the shared Game Pak prefetch control-transfer assertions did not verify the post-transfer `PC` refill target at all, which is central to the timing seam the recent sessions were hardening.
+- This was the smallest high-leverage continuation because it stayed inside `emulation-gba-machine` timing regressions, strengthened future control-transfer bring-up, and did not require inventing any new architecture.
+
+Repo-state decision:
+- The worktree was clean before this session's edits.
+- I kept the scope inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/`.
+- No production emulation logic, crate boundaries, or dependency directions changed.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Tightened `assert_single_control_transfer_machine_behavior` so every single-step Game Pak prefetch control-transfer regression now asserts the post-transfer program counter value before the target instruction executes.
+  - The helper now derives the expected refilled `PC` from the target execution mode:
+    - ARM targets refill to `target + 8`.
+    - Thumb targets refill to `target + 4`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added explicit post-suffix `PC` assertions to the manual Thumb `BL` prefetch regression for both baseline and prefetched paths.
+  - Added the `ARM_PROGRAM_COUNTER_REGISTER_INDEX` import needed by the new Thumb `BL` assertions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session only strengthened regression coverage and shared test assertions in the GBA machine timing seam. No production ARM7TDMI or Game Pak prefetch behavior changed.
+- No ADR was needed. The work stayed inside the existing GBA machine test layer and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same Game Pak timing audit by looking for other nearby prefetched control-transfer or exception regressions that still rely on target execution alone without explicitly asserting the intermediate refill state, or move to the next concrete ARM7TDMI timing seam once this assertion surface looks complete.
