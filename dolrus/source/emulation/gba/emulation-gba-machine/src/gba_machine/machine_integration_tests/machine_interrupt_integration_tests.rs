@@ -539,6 +539,42 @@ fn serial_completion_irqs_can_consume_cycles_that_remain_after_a_local_transfer_
 }
 
 #[test]
+fn multiplayer_serial_completion_irqs_can_consume_cycles_that_remain_after_link_completion() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Serial.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_multiplayer_send_data(0x5566).unwrap();
+    machine.write_serial_control(0x6080).unwrap();
+
+    assert!(
+        machine
+            .finish_serial_transfer_with_completion_timing(
+                GbaSerialTransferCompletion::Multiplayer {
+                    received_data: [0x1111, 0x2222, 0x3333, 0x4444],
+                },
+                Some(POST_HBLANK_EDGE_CYCLE_COUNT),
+            )
+            .unwrap()
+    );
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(4));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Serial.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn hblank_irqs_rearm_a_pending_irq_delivery_delay_before_machine_step_returns() {
     let mut machine = GbaMachine::new().unwrap();
     machine

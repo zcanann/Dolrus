@@ -1,0 +1,39 @@
+Session: 2026-03-16 12:22:32
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task after the linked normal-serial timing refinement.
+- Refine linked multiplayer serial completion timing so session-owned countdown completion also consumes the cycles that remain after the transfer finishes within one coarse `GbaLinkedSession::step(...)` call.
+
+Why this task was chosen:
+- The most recent session log explicitly left linked multiplayer serial completion timing as the remaining coarse serial-owned IRQ seam after local normal timing was tightened.
+- `docs/architecture/gba-porting-order.md` still places serial ahead of later machine/link follow-up work, so closing the remaining multiplayer timing gap stayed on the current dependency-ordered path.
+- `docs/architecture/dependency-rules.md` kept the change inside deterministic emulation crates: `emulation-session-orchestrator` and `emulation-gba-machine`.
+- Repo state already had the linked session owning multiplayer countdown progression and completion; the missing behavior was exact post-completion timing metadata and consumption, not a new scheduler design.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_multiplayer_link_step_outcome.rs`.
+  - Replaced the coarse completion boolean with completion timing metadata so linked multiplayer steps now expose the exact cycle count that remained after the transfer completed.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`.
+  - Computed multiplayer post-completion timing before the shared linked countdown advances.
+  - Routed linked multiplayer completion through `finish_serial_transfer_with_completion_timing(...)` so newly armed serial IRQ delivery delay can consume the remaining in-step cycles.
+  - Added a defensive error if a ready linked multiplayer transfer somehow reaches completion without timing metadata.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Added a machine-level regression proving multiplayer serial completion IRQs debit the remaining post-completion cycles just like the normal serial seam.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Extended the exact-cycle linked multiplayer regression to assert zero-slack completion timing metadata.
+  - Added a multiplayer overshoot regression that surfaces `Some(3)` post-completion cycles from the linked-session outcome.
+  - Added an end-to-end loaded-BIOS regression proving linked multiplayer completion timing shortens serial IRQ delivery enough for the IRQ vector to execute on the next small step.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Linked normal and linked multiplayer transfer completion now both preserve exact sub-step completion timing when the transfer becomes ready and is completed in the same session step.
+- The linked multiplayer outcome now publishes completion timing metadata directly, which gives callers a stable seam for future regression work without leaking a broader scheduler abstraction.
+- The new BIOS-backed session regression relies on a synthetic 16 KiB BIOS image that enables serial IRQ delivery and loops until the linked session finishes a transfer.
+
+Next likely task:
+- With both linked normal and linked multiplayer countdown timing tightened, reassess the next smallest GBA enabling seam from current repo state and the porting order, likely shifting from serial timing cleanup toward the next boot-enabling hardware behavior instead of introducing more session-layer scheduling machinery.

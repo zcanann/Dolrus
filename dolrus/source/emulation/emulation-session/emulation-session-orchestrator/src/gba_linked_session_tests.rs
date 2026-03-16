@@ -458,6 +458,12 @@ fn step_coordinates_multiplayer_transfers_across_attached_machines() {
             .multiplayer_link_step_outcome()
             .completed_transfer()
     );
+    assert_eq!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer_post_event_cycle_count(),
+        Some(0)
+    );
     assert!(
         !step_outcome
             .machine_step_outcome(0)
@@ -517,6 +523,129 @@ fn step_advances_multiplayer_transfers_without_completing_them_until_every_machi
     assert_eq!(active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()), total_cycle_count - 1);
     assert_eq!(active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()), total_cycle_count - 1);
     assert_eq!(active_multiplayer_remaining_cycle_count(session.machine(2).unwrap()), total_cycle_count - 1);
+}
+
+#[test]
+fn step_surfaces_post_completion_cycle_counts_for_linked_multiplayer_transfers() {
+    let session_id = SessionId(102);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2083);
+    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2003);
+
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+    let step_outcome = session.step(total_cycle_count + 3).unwrap();
+
+    assert!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer()
+    );
+    assert_eq!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer_post_event_cycle_count(),
+        Some(3)
+    );
+}
+
+#[test]
+fn step_consumes_post_completion_cycles_for_linked_multiplayer_serial_irqs() {
+    std::thread::Builder::new()
+        .name("emulation-session-multiplayer-serial-irq-timing-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(103);
+            let bios_bytes = build_serial_irq_timing_test_bios();
+            let mut session = GbaLinkedSession::from_loaded_machines(
+                session_id,
+                vec![
+                    GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)).unwrap(),
+                    GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)).unwrap(),
+                ],
+            )
+            .unwrap();
+
+            session.step(64).unwrap();
+            assert_eq!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .arm7tdmi_register_file()
+                    .read_register(7)
+                    .unwrap(),
+                0
+            );
+            assert_eq!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .arm7tdmi_register_file()
+                    .read_register(7)
+                    .unwrap(),
+                0
+            );
+
+            configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x6083);
+            configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x6003);
+
+            let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+            let transfer_step_outcome = session.step(total_cycle_count + 3).unwrap();
+
+            assert!(
+                transfer_step_outcome
+                    .multiplayer_link_step_outcome()
+                    .completed_transfer()
+            );
+            assert_eq!(
+                transfer_step_outcome
+                    .multiplayer_link_step_outcome()
+                    .completed_transfer_post_event_cycle_count(),
+                Some(3)
+            );
+            assert_eq!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .arm7tdmi_register_file()
+                    .read_register(7)
+                    .unwrap(),
+                0
+            );
+            assert_eq!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .arm7tdmi_register_file()
+                    .read_register(7)
+                    .unwrap(),
+                0
+            );
+
+            session.step(5).unwrap();
+
+            assert_eq!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .arm7tdmi_register_file()
+                    .read_register(7)
+                    .unwrap(),
+                0x77
+            );
+            assert_eq!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .arm7tdmi_register_file()
+                    .read_register(7)
+                    .unwrap(),
+                0x77
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
 
 #[test]
@@ -1203,6 +1332,42 @@ fn active_multiplayer_remaining_cycle_count(machine: &emulation_gba_machine::Gba
             panic!("expected an active multiplayer transfer")
         }
     }
+}
+
+fn build_serial_irq_timing_test_bios() -> Vec<u8> {
+    const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
+
+    let serial_interrupt_enable_mask = 0x0080u32;
+    let enable_serial_interrupt_opcode = 0xE3A0_1000 | serial_interrupt_enable_mask;
+    let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
+    let instruction_words = [
+        0xEA00_0007u32,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE3A0_7077,
+        0xEAFF_FFFE,
+        0xE1A0_0000,
+        0xE59F_0014,
+        enable_serial_interrupt_opcode,
+        0xE580_1000,
+        0xE59F_0010,
+        0xE3A0_1001,
+        0xE580_1000,
+        0xEAFF_FFFE,
+        0x0400_0200,
+        0x0000_0000,
+        0x0400_0208,
+    ];
+
+    for (instruction_index, instruction_word) in instruction_words.into_iter().enumerate() {
+        let instruction_address = instruction_index * std::mem::size_of::<u32>();
+        bios_bytes[instruction_address..instruction_address + std::mem::size_of::<u32>()].copy_from_slice(&instruction_word.to_le_bytes());
+    }
+
+    bios_bytes
 }
 
 fn build_test_joybus_bootstrap_multiboot_payload() -> Vec<u8> {
