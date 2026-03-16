@@ -223,6 +223,10 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
     ) -> Result<(), DolrusError> {
         let aligned_halfword_address = address & !1;
         if is_system_control_address(aligned_halfword_address) {
+            if !self.current_instruction_executes_in_bios() {
+                return Ok(());
+            }
+
             return self.memory_map.with_io_register_bank_mut(|register_bank| {
                 if address & 0x1 == 0 {
                     write_post_boot_flag(register_bank, value)
@@ -253,6 +257,10 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         value: u16,
     ) -> Result<(), DolrusError> {
         if is_system_control_address(aligned_address) {
+            if !self.current_instruction_executes_in_bios() {
+                return Ok(());
+            }
+
             return self
                 .memory_map
                 .with_io_register_bank_mut(|register_bank| write_system_control_halfword(register_bank, value, self.arm7tdmi_halted));

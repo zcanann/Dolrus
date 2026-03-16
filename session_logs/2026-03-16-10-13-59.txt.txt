@@ -1,0 +1,38 @@
+Session: 2026-03-16 10:13:59
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs.
+- Tighten the GBA machine system-control seam so CPU writes to `POSTFLG/HALTCNT` only work while the ARM7TDMI is executing in BIOS, matching mGBA’s active-region behavior.
+
+Why this task was chosen:
+- The previous session added HALT wakeup handling but explicitly left BIOS-only `POSTFLG/HALTCNT` access looser than mGBA.
+- Repo inspection showed the machine already had a dedicated system-control seam in `emulation-gba-machine`, so access gating could be completed without inventing new architecture or leaking policy back into `emulation-gba-io`.
+- This is a small but high-leverage unblocker for firmware/system-control bring-up because BIOS code can now rely on a concrete CPU-visible boundary that matches the reference behavior more closely.
+- I checked the local `mgba/` source to confirm the reference rule before changing semantics. `mgba/src/gba/io.c` gates `GBA_REG_POSTFLG` writes on `activeRegion == GBA_REGION_BIOS` and ignores/logs them otherwise.
+
+Repo-state decision:
+- The worktree was clean at the start of this session.
+- I kept the change scoped to `emulation-gba-machine` so the policy remains in the deterministic GBA machine layer, consistent with `dependency-rules.md`.
+- I did not add an ADR because this is implementation completion inside the existing machine/system-control boundary, not a new architectural decision.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Gated CPU-visible `POSTFLG/HALTCNT` byte and halfword stores so they are ignored unless the current ARM7TDMI instruction address is in BIOS space.
+  - Left raw IO register bank behavior unchanged so machine/boot/test setup code can still seed register state directly when appropriate.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+  - Reworked HALT coverage so the tests request HALT through an actual BIOS-executed `STRB` to `HALTCNT` instead of a direct memory-view store that would now be correctly blocked outside BIOS execution.
+  - Added a regression proving BIOS execution can still clear `POSTFLG`.
+  - Added a regression proving non-BIOS execution cannot clear `POSTFLG`, cannot write `HALTCNT`, and cannot spuriously enter HALT.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- STOP is still not modeled as a distinct low-power state. BIOS-visible STOP requests remain on the existing machine seam but do not yet implement keypad/serial/gamepak wake behavior.
+- The new access rule is intentionally CPU-path specific. Internal machine initialization and tests that write the raw IO register bank directly still bypass CPU visibility checks, which is useful for setup and matches the separation between register surface and machine policy.
+
+Next likely task:
+- Continue in the same seam by modeling STOP state and its wake conditions in `emulation-gba-machine` without pushing policy down into `emulation-gba-io`.
