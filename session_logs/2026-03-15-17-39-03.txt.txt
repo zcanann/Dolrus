@@ -1,0 +1,45 @@
+Session: 2026-03-15 17:39:03
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch/control-transfer timing seam.
+- Add the missing condition-failed ARM data-processing-to-`pc` prefetch regressions in `emulation-gba-machine`.
+
+Why this task was chosen:
+- The recent sessions covered taken control transfers plus condition-failed branch fallthrough, but the ARM data-processing families that can write `pc` still lacked machine-level fallthrough coverage when their condition fails.
+- Those paths are distinct from the branch family because they flow through `ArmDataProcessingExecutionOutcome` and rely on `writes_program_counter()` staying false for `ConditionFailed`.
+- `docs/architecture/dependency-rules.md` kept the work inside deterministic GBA emulation tests in the existing machine crate, so no crate movement or ADR work was needed.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the work scoped to `dolrus/source/emulation/gba/emulation-gba-machine` in the existing ARM7TDMI execution test seam.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_arm_game_pak_condition_failed_register_move_program_counter_prefetch_test_machine`.
+  - Added `build_arm_game_pak_condition_failed_immediate_program_counter_prefetch_test_machine`.
+  - Added a shared private builder for condition-failed ARM data-processing instructions that would write `pc` if executed.
+  - Seeded `Z = 1` so both opcodes fail their `NE` condition and stay on the sequential fallthrough path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Imported the new builders into the Game Pak prefetch suite.
+  - Added `arm_game_pak_prefetch_survives_a_condition_failed_register_move_program_counter_write_and_accelerates_the_fallthrough_fetches`.
+    - Covers `MOVNE pc, r2` (`0x11A0_F002`) with `r2` seeded to the usual ROM control-transfer target.
+  - Added `arm_game_pak_prefetch_survives_a_condition_failed_immediate_program_counter_write_and_accelerates_the_fallthrough_fetches`.
+    - Covers `ADDNE pc, pc, #0x14` (`0x128F_F014`), which would target the same ROM control-transfer address if the condition passed.
+  - Added a shared assertion helper for ARM condition-failed data-processing-to-`pc` fallthrough behavior.
+  - Both regressions confirm baseline cycle counts `[14, 6, 6, 6]` under `WAITCNT = 0x0404`.
+  - Both regressions confirm prefetched cycle counts `[13, 1, 3, 6]` under `WAITCNT = 0x4404`.
+  - Both regressions verify execution remains sequential at `0x0800_0008` and `0x0800_000C`, with no unintended control transfer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed only test support and regression coverage in `emulation-gba-machine`. No production timing or execution logic changed.
+- No ADR was needed. The work stayed in the existing GBA machine timing seam and matched `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the same Game Pak prefetch seam with any remaining ARM condition-failed `pc`-write families that use distinct execution outcomes or side effects, especially SPSR-restoring `MOVS pc, rx` style cases if they are still uncovered.
