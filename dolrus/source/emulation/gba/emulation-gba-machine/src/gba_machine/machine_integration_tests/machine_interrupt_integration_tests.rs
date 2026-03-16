@@ -759,6 +759,66 @@ fn hblank_dma_completion_irqs_consume_cycles_that_remain_after_the_trigger_edge_
 }
 
 #[test]
+fn vblank_dma_completion_irqs_rearm_a_pending_irq_delivery_delay_before_machine_step_returns() {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, 0x0200_0070, 0x5B5B);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaDmaChannelId::Dma0.interrupt_kind().bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, 0x0200_0070, 0x0300_0070, 1, 0xD000);
+
+    let step_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 160).unwrap();
+
+    assert_eq!(step_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(step_outcome.vblank_dma_activation_count(), 1);
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaDmaChannelId::Dma0.interrupt_kind().bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn vblank_dma_completion_irqs_consume_cycles_that_remain_after_the_trigger_edge_within_one_machine_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, 0x0200_0070, 0x5B5B);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaDmaChannelId::Dma0.interrupt_kind().bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, 0x0200_0070, 0x0300_0070, 1, 0xD000);
+
+    let step_outcome = machine
+        .step((GBA_PPU_SCANLINE_CYCLE_COUNT * 160) + POST_HBLANK_EDGE_CYCLE_COUNT)
+        .unwrap();
+
+    assert_eq!(step_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(step_outcome.vblank_dma_activation_count(), 1);
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(4));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaDmaChannelId::Dma0.interrupt_kind().bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn audio_dma_completion_irqs_consume_cycles_that_remain_after_the_timer_trigger_within_one_machine_step() {
     let mut machine = GbaMachine::new().unwrap();
     write_word(&mut machine, 0x0200_0080, 0x1122_3344);
