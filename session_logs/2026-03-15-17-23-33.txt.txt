@@ -1,0 +1,64 @@
+Session: 2026-03-15 17:23:33
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested session logs.
+- Determine the highest-leverage next concrete task from repo state and the recent GBA machine Game Pak prefetch/control-transfer seam.
+- Remove redundant test-support code that was actively getting in the way of continuing that seam cleanly.
+
+Why this task was chosen:
+- The two most recent session logs kept extending the same `emulation-gba-machine` Game Pak prefetch regression seam by adding more dedicated builders and long copy-pasted assertion blocks.
+- That harness bulk was not adding architecture value anymore. It was making the next coverage additions slower to review and easier to drift, which fits the CONTROLLED BURN goal of removing code that actively gets in the way.
+- `docs/architecture/dependency-rules.md` kept the work inside deterministic GBA emulation tests in the existing machine crate, so no crate movement or ADR work was needed.
+
+Repo-state decision:
+- The workspace was clean at the start of this session.
+- I kept the work scoped to `dolrus/source/emulation/gba/emulation-gba-machine` and did not move code across crates or layers.
+
+What was changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `GamePakPrefetchTargetOpcode`.
+  - Added `ArmGamePakPrefetchControlTransferScenario` and `ThumbGamePakPrefetchControlTransferScenario`.
+  - Added shared `build_arm_game_pak_control_transfer_prefetch_test_machine`.
+  - Added shared `build_thumb_game_pak_control_transfer_prefetch_test_machine`.
+  - Added shared ROM target-writing helpers for ARM/Thumb control-transfer scenarios.
+  - Deleted the dedicated per-scenario builders for:
+    - ARM branch immediate prefetch.
+    - ARM branch-with-link prefetch.
+    - ARM register `MOV pc, rx` prefetch.
+    - ARM `BX` to Thumb prefetch.
+    - Thumb unconditional branch prefetch.
+    - Thumb branch-with-link prefetch.
+    - Thumb high-register `MOV pc, rx` prefetch.
+    - Thumb `BX` to ARM prefetch.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added reusable scenario constants for the branch-like control-transfer families.
+  - Added `RegisterExpectation`.
+  - Added `SingleControlTransferPrefetchExpectation`.
+  - Added shared single-step control-transfer assertion helpers to replace repeated baseline/prefetched assertion blocks.
+  - Rewrote the following regressions to use the shared builders/assertions:
+    - `arm_game_pak_prefetch_does_not_carry_across_branch_immediate_control_transfer`.
+    - `arm_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transfer`.
+    - `arm_game_pak_prefetch_does_not_carry_across_register_move_program_counter_control_transfer`.
+    - `arm_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfer_when_switching_to_thumb_mode`.
+    - `thumb_game_pak_prefetch_does_not_carry_across_unconditional_branch_control_transfer`.
+    - `thumb_game_pak_prefetch_does_not_carry_across_high_register_move_program_counter_control_transfer`.
+    - `thumb_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfer_when_switching_to_arm_mode`.
+  - Repointed the existing Thumb `BL` regression to the shared Thumb control-transfer builder while keeping its explicit two-halfword link-register assertions.
+- Net diff for the two touched files after formatting:
+  - 434 insertions.
+  - 665 deletions.
+  - Net reduction: 231 lines.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed only test support and test code. No production timing or execution logic changed.
+- No ADR was needed. The work stayed in the current `emulation-gba-machine` seam and matched the placement rules in `docs/architecture/dependency-rules.md`.
+- The workspace contained only the two expected modified files after verification.
+
+Next likely task:
+- Continue the controlled burn in the same seam if the remaining first-instruction control-transfer regressions (`LDR pc`, `POP {.., pc}`, load-multiple PC cases) still justify more helper extraction.
+- Otherwise resume adding the remaining uncovered Game Pak prefetch/control-transfer variants now that the shared scenario builders and single-step assertion helper exist.
