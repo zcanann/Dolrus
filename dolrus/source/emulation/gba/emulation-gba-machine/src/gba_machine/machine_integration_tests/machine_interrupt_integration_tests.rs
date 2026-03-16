@@ -1,5 +1,6 @@
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmPrivilegeMode};
+use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_input::GbaKey;
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET};
@@ -7,7 +8,9 @@ use emulation_gba_serial::GbaSerialTransferCompletion;
 use emulation_gba_timers::GbaTimerId;
 
 use super::super::GbaMachine;
-use super::machine_test_support::{GBA_IO_START_ADDRESS, initialize_arm7tdmi_instruction_execution, write_word};
+use super::machine_test_support::{
+    GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, configure_dma_registers, initialize_arm7tdmi_instruction_execution, write_halfword, write_word,
+};
 
 const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
 const GBA_IRQ_VECTOR_ADDRESS: usize = 0x0000_0018;
@@ -149,6 +152,7 @@ fn timer_irqs_raised_during_one_machine_step_wait_for_the_delivery_delay_before_
             Ok(())
         })
         .unwrap();
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
 
     let mut delayed_mainline_step_outcome = None;
     for _step_index in 0..16 {
@@ -447,6 +451,62 @@ fn serial_completion_requests_rearm_a_pending_irq_delivery_delay_without_waiting
         .memory_map
         .with_io_register_bank(|register_bank| {
             assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Serial.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn hblank_irqs_rearm_a_pending_irq_delivery_delay_before_machine_step_returns() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::HBlank.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            machine
+                .ppu_controller
+                .write_display_status(register_bank, 0x0010)?;
+            Ok(())
+        })
+        .unwrap();
+
+    let step_outcome = machine.step(GBA_PPU_HDRAW_CYCLE_COUNT).unwrap();
+
+    assert_eq!(step_outcome.ppu_step_outcome().hblank_start_count(), 1);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::HBlank.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn hblank_dma_completion_irqs_rearm_a_pending_irq_delivery_delay_before_machine_step_returns() {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, 0x0200_0060, 0x4A4A);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaDmaChannelId::Dma1.interrupt_kind().bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma1, 0x0200_0060, 0x0300_0060, 1, 0xE000);
+
+    let step_outcome = machine.step(GBA_PPU_HDRAW_CYCLE_COUNT).unwrap();
+
+    assert_eq!(step_outcome.hblank_dma_activation_count(), 1);
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaDmaChannelId::Dma1.interrupt_kind().bit_mask());
             Ok(())
         })
         .unwrap();

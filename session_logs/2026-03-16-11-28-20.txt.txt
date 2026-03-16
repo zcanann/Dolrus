@@ -1,0 +1,37 @@
+Session: 2026-03-16 11:28:20
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task after the recent IRQ write-trigger refinements.
+- Make the machine-local ARM7TDMI IRQ entry delay publish non-CPU interrupt-surface changes before `GbaMachine::step()` returns, without inventing a new scheduler architecture.
+
+Why this task was chosen:
+- The two most recent session logs converged on the same remaining seam: timer, PPU, and DMA interrupt requests still left `arm7tdmi_irq_entry_delay_remaining_cycles` stale until the next machine step started.
+- The README still favors deterministic, auditable behavior and smaller enabling steps over premature architecture invention. Refreshing the machine-owned IRQ delay at the end of the current machine step is a smaller unblocker than attempting a cycle-accurate event scheduler rewrite.
+- `dependency-rules.md` keeps this timing policy in deterministic emulation and specifically in the GBA machine layer. The correct placement was therefore `emulation-gba-machine`, not a new runtime or common scheduling abstraction.
+- I checked local mGBA references while deciding the task. `mgba/src/gba/gba.c` still centralizes delayed IRQ scheduling through `GBATestIRQ`, which confirmed that keeping the policy machine-owned is consistent even though Dolrus is still using a coarser machine-step seam.
+
+Repo-state decision:
+- The worktree was clean at the start of this session.
+- I kept the work inside `emulation-gba-machine`; no ADR was needed because this is a local machine-step timing refinement inside an existing ownership boundary.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - After the post-CPU hardware phase and DMA servicing complete, the machine now refreshes `arm7tdmi_irq_entry_delay_remaining_cycles` from the current IO register bank before `step()` returns.
+  - This covers timer overflows, PPU IRQ edges, and DMA completion IRQs that occur during the current machine step, so the machine no longer exposes stale IRQ-delay state until the next call to `step()`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Tightened the existing timer IRQ delay regression to assert that the countdown is already armed when the first timer-overflow step returns.
+  - Added a regression proving PPU HBlank IRQs arm the machine-local IRQ entry delay before `step()` returns.
+  - Added a regression proving HBlank-triggered DMA completion IRQs arm the machine-local IRQ entry delay before `step()` returns.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This does not make timer, PPU, or DMA interrupt delivery cycle-accurate within a large machine step. The countdown is now refreshed by the end of the current machine step rather than waiting for the next step, but the hardware sources are still observed at machine-step granularity.
+- A future refinement can only go further by either threading sub-step event timing information out of the hardware controllers or by restructuring GBA machine stepping into finer-grained slices.
+
+Next likely task:
+- Continue tightening the interrupt seam by deciding whether timer/PPU/DMA hardware steps should surface finer-grained interrupt timing metadata into `emulation-gba-machine`, so non-CPU IRQ sources can start the seven-cycle entry delay from the actual sub-step event point instead of the machine-step boundary.

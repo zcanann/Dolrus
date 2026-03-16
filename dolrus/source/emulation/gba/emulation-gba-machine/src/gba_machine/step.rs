@@ -76,6 +76,9 @@ impl GbaMachine {
                     .frame_index(),
             )
         };
+        if machine_active_cycle_count != 0 || serviced_dma_transfer_count != 0 {
+            synchronize_arm7tdmi_irq_entry_delay(self)?;
+        }
 
         let mut step_outcome = GbaMachineStepOutcome::new(ppu_step_outcome, timer_step_outcome, audio_step_outcome, serial_step_outcome);
         step_outcome.record_executed_arm7tdmi_instructions(arm7tdmi_step_outcome.executed_instruction_count);
