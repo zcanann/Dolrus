@@ -1,8 +1,8 @@
 use emulation_common_bus::BusDevice;
 
 use crate::gba_cartridge_gpio::{
-    GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, build_rtc_command_byte,
-    read_gpio_data_byte, read_gpio_low_byte, write_gpio_command_byte, write_gpio_data_byte, write_gpio_halfword,
+    GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, GbaCartridgeGpio,
+    build_rtc_command_byte, read_gpio_data_byte, read_gpio_low_byte, write_gpio_command_byte, write_gpio_data_byte, write_gpio_halfword,
 };
 use crate::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType};
 
@@ -198,6 +198,21 @@ fn detects_rtc_gpio_support_from_known_game_codes_without_a_rom_signature() {
 fn detects_rumble_gpio_support_from_known_game_codes_without_a_rom_signature() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"V49E");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS)
+            .unwrap(),
+        0x00
+    );
+}
+
+#[test]
+fn detects_mixed_rumble_and_gyro_gpio_support_from_warioware_game_codes_without_a_rom_signature() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"RZWE");
 
     cartridge.load_rom_bytes(&rom_bytes).unwrap();
 
@@ -410,6 +425,28 @@ fn tracks_rumble_motor_state_from_gpio_pin_three_for_rumble_cartridges() {
 }
 
 #[test]
+fn streams_gyro_bits_from_gpio_pin_two_while_tracking_rumble_pin_three_for_warioware_cartridges() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"RZWE");
+    let expected_sample = 0xA5C3;
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let gpio = cartridge.gpio_mut_for_testing().unwrap();
+    assert!(gpio.set_gyro_sample_for_testing(expected_sample));
+    assert!(!gpio.rumble_motor_enabled_for_testing());
+
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x0001);
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, 0x000B);
+
+    assert_eq!(read_gyro_sample_through_gpio(gpio), expected_sample);
+    assert!(gpio.rumble_motor_enabled_for_testing());
+
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0000);
+    assert!(!gpio.rumble_motor_enabled_for_testing());
+}
+
+#[test]
 fn supports_flash_program_id_mode_and_bank_switching_sequences() {
     let mut cartridge = GbaCartridge::new();
     let mut rom_bytes = build_test_rom(0x0020_0000);
@@ -545,6 +582,21 @@ fn pulse_light_sensor_clock(cartridge: &mut GbaCartridge) {
     cartridge
         .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x00)
         .unwrap();
+}
+
+fn read_gyro_sample_through_gpio(gpio: &mut GbaCartridgeGpio) -> u16 {
+    let mut assembled_sample = 0u16;
+
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0009);
+    assembled_sample |= u16::from((read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS) >> 2) & 0x1) << 15;
+
+    for bit_index in (0..15).rev() {
+        write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x000A);
+        write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0008);
+        assembled_sample |= u16::from((read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS) >> 2) & 0x1) << bit_index;
+    }
+
+    assembled_sample
 }
 
 fn begin_eeprom_read(

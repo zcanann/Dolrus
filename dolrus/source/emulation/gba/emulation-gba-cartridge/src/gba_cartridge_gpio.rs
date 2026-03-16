@@ -1,3 +1,4 @@
+use crate::gba_cartridge_gyro::GbaCartridgeGyro;
 use crate::gba_cartridge_hardware_profile::GbaCartridgeHardwareProfile;
 use crate::gba_cartridge_light_sensor::GbaCartridgeLightSensor;
 use crate::gba_cartridge_rtc::GbaCartridgeRtc;
@@ -15,6 +16,7 @@ pub(crate) struct GbaCartridgeGpio {
     write_latch: u8,
     pin_state: u8,
     direction: u8,
+    gyro: Option<GbaCartridgeGyro>,
     light_sensor: Option<GbaCartridgeLightSensor>,
     rtc: Option<GbaCartridgeRtc>,
     rumble: Option<GbaCartridgeRumble>,
@@ -27,6 +29,7 @@ impl GbaCartridgeGpio {
             write_latch: 0,
             pin_state: 0,
             direction: 0,
+            gyro: hardware_profile.gyro_enabled().then(GbaCartridgeGyro::new),
             light_sensor: hardware_profile
                 .light_sensor_enabled()
                 .then(GbaCartridgeLightSensor::new),
@@ -130,6 +133,11 @@ impl GbaCartridgeGpio {
 
         if let Some(rtc) = self.rtc.as_mut() {
             let driven_pins = rtc.observe_pins(observed_pin_state);
+            observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
+        }
+
+        if let Some(gyro) = self.gyro.as_mut() {
+            let driven_pins = gyro.observe_pins(observed_pin_state);
             observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
         }
 
@@ -242,6 +250,18 @@ fn write_gpio_data_pins(
 
 #[cfg(test)]
 impl GbaCartridgeGpio {
+    pub(crate) fn set_gyro_sample_for_testing(
+        &mut self,
+        configured_sample: u16,
+    ) -> bool {
+        let Some(gyro) = self.gyro.as_mut() else {
+            return false;
+        };
+
+        gyro.set_sample_for_testing(configured_sample);
+        true
+    }
+
     pub(crate) fn set_light_sample_for_testing(
         &mut self,
         configured_sample: u8,

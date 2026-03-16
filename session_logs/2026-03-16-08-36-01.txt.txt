@@ -1,0 +1,44 @@
+Session: 2026-03-16 08:36:01
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete GBA task from repo state and the recent cartridge GPIO progress.
+- Extend the cartridge-local GPIO seam with deterministic gyroscope behavior and enable the mixed rumble+gyro WarioWare: Twisted! cartridge profile without inventing a higher-layer rotation source.
+
+Why this task was chosen:
+- The two most recent session logs explicitly identified gyro or tilt as the next likely cartridge-peripheral slice after light sensor and rumble.
+- Repo inspection showed the current cartridge GPIO seam was already structured for multiple cartridge-local devices, but it had only been exercised by single-purpose carts plus Boktai RTC/light combinations.
+- WarioWare: Twisted! was the highest-leverage next step because it forces the seam to support a mixed hardware profile (`rumble + gyro`) while still staying fully inside the cartridge and memory layers allowed by the dependency rules.
+
+Repo-state decision:
+- The worktree was clean before this session.
+- I kept the work in `emulation-gba-cartridge` plus one focused `emulation-gba-memory` routing regression.
+- I modeled gyro as deterministic cartridge-local state with a fixed neutral default sample and a test-only override hook. I did not add a runtime or platform sensor API because that belongs in higher layers and is not architecture-approved yet.
+- I did not add an ADR because this work reused the existing ownership model: the cartridge owns cartridge-local hardware state, and the memory map continues to route ROM-window GPIO accesses into that device.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gyro.rs`.
+  - Implemented cartridge-local gyroscope state that latches a deterministic sample and shifts it out on the WarioWare GPIO pins in the same ordering mGBA uses.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_hardware_profile.rs`.
+  - Added WarioWare: Twisted! game-code detection and treated those titles as mixed `rumble + gyro` GPIO-backed cartridges.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs` and `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`.
+  - Wired optional gyro state into the existing GPIO composition path between RTC and rumble, matching mGBA device ordering.
+  - Added a focused test helper so cartridge tests can inject deterministic gyro samples without exposing a public API.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+  - Added a WarioWare detection regression proving known mixed rumble+gyro cartridges expose the GPIO window without a ROM signature.
+  - Added a behavior regression proving GPIO pin 2 shifts out a configured gyro sample while GPIO pin 3 continues to track rumble state for the same cartridge.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Added a routing regression proving ROM0 GPIO register accesses are available through WarioWare game-code detection, not only RTC, Boktai, or rumble-only carts.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Gyro currently uses a deterministic neutral default sample (`0x0700`) in normal execution. Tests can override it, but there is still no higher-layer runtime rotation source wired in.
+- Tilt-sensor behavior is still separate work because mGBA models tilt through dedicated ROM-window addresses instead of the GPIO register triplet.
+- Cartridge hardware detection remains intentionally local to the cartridge crate. The per-title table is still small enough that a loader-side override surface is not yet necessary.
+
+Next likely task:
+- Implement the Yoshi-style tilt sensor path as the next focused cartridge peripheral slice, or promote cartridge override metadata into a loader-owned surface if the title-detection table starts spreading beyond a small, local list.
