@@ -11,7 +11,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_TM3CNT_LO_OFFSET, GBA_IO_REGISTER_WININ_OFFSET, GBA_IO_REGISTER_WINOUT_OFFSET, GbaAffineBackgroundId, GbaBackgroundId, GbaWindowId,
 };
 
-use super::io_register_addressing::GBA_IO_START_ADDRESS;
+use super::mmio_addressing::GBA_IO_START_ADDRESS;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineOwnedMmioHalfwordKind {

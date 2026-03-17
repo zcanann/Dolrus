@@ -1,12 +1,16 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_dma::GbaDmaChannelId;
+use emulation_gba_interrupts::GbaInterruptKind;
+use emulation_gba_io::{GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET};
+use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode};
 use emulation_gba_timers::GbaTimerId;
 
 use super::super::GbaMachine;
 use super::machine_test_support::{
     GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, GBA_PPU_SCANLINE_CYCLE_COUNT, assert_no_pending_dma, configure_dma_channel, configure_dma_registers,
-    initialize_arm7tdmi_instruction_execution, read_halfword, step_machine_until_executed_arm7tdmi_instruction_count, write_halfword, write_word,
+    initialize_arm7tdmi_instruction_execution, read_halfword, read_io_halfword, step_machine_until_executed_arm7tdmi_instruction_count, write_halfword,
+    write_word,
 };
 
 #[test]
@@ -507,8 +511,74 @@ fn services_fifo_targeted_special_dma_through_the_audio_controller() {
 }
 
 #[test]
-fn reports_an_explicit_error_when_dma_targets_unsupported_detached_io_space() {
+fn services_immediate_dma_transfers_into_timer_mmio_through_the_machine_dispatch() {
     let mut machine = GbaMachine::new().unwrap();
+    let source_address = 0x0200_00C0;
+    let destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_TM0CNT_LO_OFFSET);
+
+    write_word(&mut machine, source_address, 0x00C0_FFFE);
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, source_address, destination_address, 1, 0x8400);
+
+    let dma_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+
+    assert_eq!(dma_transfer_outcome.destination_address(), destination_address);
+    assert_eq!(machine.timer_controller.reload_value(GbaTimerId::Timer0), 0xFFFE);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_TM0CNT_LO_OFFSET), 0xFFFE);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_TM0CNT_HI_OFFSET), 0x00C0);
+    assert_no_pending_dma(&machine);
+
+    let first_step_outcome = machine.step(1).unwrap();
+    let second_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(
+        first_step_outcome
+            .timer_step_outcome()
+            .overflow_count(GbaTimerId::Timer0),
+        0
+    );
+    assert_eq!(
+        second_step_outcome
+            .timer_step_outcome()
+            .overflow_count(GbaTimerId::Timer0),
+        1
+    );
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn services_immediate_dma_transfers_into_joybus_transmit_mmio_through_the_machine_dispatch() {
+    let mut machine = GbaMachine::new().unwrap();
+    let source_address = 0x0200_00E0;
+    let destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET);
+
+    write_word(&mut machine, source_address, 0x1122_3344);
+    machine.write_serial_mode_control(0xC000).unwrap();
+    machine.write_serial_joybus_status(0x0030).unwrap();
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, source_address, destination_address, 1, 0x8400);
+
+    let dma_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let serial_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(dma_transfer_outcome.destination_address(), destination_address);
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::JoyBus);
+    assert_eq!(serial_port_state.joybus_status(), 0x0038);
+    assert_eq!(serial_port_state.joybus_transmit_data(), 0x1122_3344);
+    assert_eq!(machine.pending_serial_joybus_host_command().unwrap(), Some(GbaSerialJoybusCommand::Transfer));
+    assert_eq!(serial_port_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn reports_an_explicit_error_when_dma_targets_dma_owned_io_space() {
+    let mut machine = GbaMachine::new().unwrap();
+    let destination_address = GBA_IO_START_ADDRESS + u32::from(GbaDmaChannelId::Dma1.source_register_offsets().0);
+
     write_halfword(&mut machine, 0x0200_0090, 0xABCD);
 
     machine
@@ -519,7 +589,7 @@ fn reports_an_explicit_error_when_dma_targets_unsupported_detached_io_space() {
                 .write_source_address(register_bank, GbaDmaChannelId::Dma0, 0x0200_0090)?;
             machine
                 .dma_controller
-                .write_destination_address(register_bank, GbaDmaChannelId::Dma0, 0x0400_0130)?;
+                .write_destination_address(register_bank, GbaDmaChannelId::Dma0, destination_address)?;
             machine
                 .dma_controller
                 .write_transfer_unit_count(register_bank, GbaDmaChannelId::Dma0, 1)?;
@@ -533,6 +603,6 @@ fn reports_an_explicit_error_when_dma_targets_unsupported_detached_io_space() {
 
     assert_eq!(
         detached_io_access_error.message(),
-        "gba machine DMA cannot write detached IO address 0x04000130; only Direct Sound FIFO word stores are currently supported"
+        "gba machine DMA cannot yet route DMA-owned IO address 0x040000BC; controller-cached DMA register writes still need a dedicated two-phase service path"
     );
 }

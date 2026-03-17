@@ -1,0 +1,47 @@
+Session: 2026-03-16 17:26:31
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA porting task from repo state and current milestone work.
+- Extend GBA DMA destination handling so machine-owned MMIO writes can route through the same controller ownership boundaries already used by CPU MMIO stores.
+
+Why this task was chosen:
+- The README and GBA porting order keep the current focus on building out credible GBA hardware behavior inside the Rust architecture rather than app-layer meta-work.
+- The recent session logs were concentrated on `app-headless` reporting cleanup; the next higher-leverage emulator task was a real hardware gap in DMA destination routing.
+- Before this session, DMA destination stores only supported a narrow Direct Sound FIFO MMIO path and otherwise errored for detached IO targets, which blocks further timer, serial, and other MMIO-driven behavior that real games use.
+- Full DMA-to-DMA-register destination support is still constrained by the current DMA controller service shape, so the smallest enabling task was to route all non-DMA-owned machine MMIO destinations first without inventing new architecture.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/mmio_addressing.rs`.
+  - Centralized machine-level IO register address decoding that had previously lived under the CPU memory path.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/mmio_ownership.rs`.
+  - Centralized machine MMIO ownership classification so CPU and DMA paths share the same address-to-owner rules.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/mmio_store.rs`.
+  - Added shared helpers for machine-routed halfword and word MMIO stores across input, PPU, serial, timers, and IRQ-delay state surfaces.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Registered the new MMIO helper modules at the machine layer.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Removed the nested MMIO addressing and ownership helpers from the CPU memory module.
+  - Reused the new shared machine MMIO store helpers for non-DMA-owned CPU halfword MMIO stores while preserving the existing DMA-register-specific path.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory/io_register_addressing.rs`.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory/mmio_ownership.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`.
+  - Replaced the broad “only Direct Sound FIFO word stores are supported” limitation with machine-routed MMIO destination handling for non-DMA-owned IO writes.
+  - Added explicit errors for unsupported byte-wide IO DMA writes, system-control targets, and DMA-owned register targets.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_service.rs`.
+  - Passed the extra machine controller references needed for shared MMIO dispatch during DMA destination stores.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_audio_integration_tests.rs`.
+  - Added integration coverage proving immediate DMA can write into timer MMIO and JoyBus transmit MMIO through the machine dispatch path.
+  - Replaced the older generic blocker expectation with an explicit DMA-owned-IO error case that documents the remaining unsupported path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- DMA destination writes that target DMA-owned IO registers are still intentionally rejected. Supporting those safely needs a dedicated two-phase service path so the controller can stage MMIO register side effects without conflicting with its cached transfer state.
+- No ADR was needed because this work stayed within the existing `emulation-gba-machine` placement boundaries and reused the current controller ownership model instead of introducing a new layer.
+
+Next likely task:
+- Refactor DMA servicing so DMA-owned IO destinations can be applied through a dedicated staged path, allowing DMA register destination writes without violating the current controller borrow and cache assumptions.

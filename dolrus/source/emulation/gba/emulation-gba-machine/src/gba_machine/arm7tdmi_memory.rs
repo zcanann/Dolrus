@@ -1,6 +1,3 @@
-mod io_register_addressing;
-mod mmio_ownership;
-
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
@@ -12,11 +9,6 @@ use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
-use io_register_addressing::{GBA_IO_START_ADDRESS, local_io_register_offset, next_halfword_address};
-use mmio_ownership::{
-    GbaMachineOwnedMmioHalfwordKind, audio_mmio_word_register_offset, dma_channel_id_for_register_offset, machine_owned_mmio_halfword_kind,
-    machine_owned_mmio_halfword_kind_for_register_offset,
-};
 
 use super::{
     GbaMachine,
@@ -27,6 +19,12 @@ use super::{
         GbaMachineArm7tdmiInstructionTimingOutcome,
     },
     dma_audio_binding::refresh_audio_dma_binding_for_channel,
+    mmio_addressing::{GBA_IO_START_ADDRESS, local_io_register_offset, next_halfword_address},
+    mmio_ownership::{
+        GbaMachineOwnedMmioHalfwordKind, audio_mmio_word_register_offset, dma_channel_id_for_register_offset, machine_owned_mmio_halfword_kind,
+        machine_owned_mmio_halfword_kind_for_register_offset,
+    },
+    mmio_store::store_machine_mmio_halfword,
     system_control::{write_halt_control_byte, write_post_boot_flag, write_system_control_halfword},
 };
 
@@ -240,7 +238,8 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             });
         }
 
-        if machine_owned_mmio_halfword_kind(aligned_halfword_address).is_none() {
+        let machine_owned_mmio_kind = machine_owned_mmio_halfword_kind(aligned_halfword_address);
+        if machine_owned_mmio_kind.is_none() {
             self.memory_map
                 .store(address, Arm7tdmiMemoryAccessWidth::Byte, u32::from(value))?;
             self.refresh_arm7tdmi_irq_entry_delay_if_interrupt_control_write(aligned_halfword_address)?;
@@ -253,7 +252,29 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         } else {
             (current_halfword & 0x00FF) | (u16::from(value) << 8)
         };
-        self.route_machine_owned_mmio_halfword_store(aligned_halfword_address, next_halfword)
+        if machine_owned_mmio_kind == Some(GbaMachineOwnedMmioHalfwordKind::Dma) {
+            return self.route_machine_owned_mmio_halfword_store(aligned_halfword_address, next_halfword);
+        }
+
+        let audio_controller = &mut self.audio_controller;
+        let input_controller = &mut self.input_controller;
+        let ppu_controller = &mut self.ppu_controller;
+        let serial_controller = &mut self.serial_controller;
+        let timer_controller = &mut self.timer_controller;
+        let irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
+        self.memory_map.with_io_register_bank_mut(|register_bank| {
+            store_machine_mmio_halfword(
+                audio_controller,
+                input_controller,
+                ppu_controller,
+                serial_controller,
+                timer_controller,
+                irq_entry_delay_remaining_cycles,
+                register_bank,
+                aligned_halfword_address,
+                next_halfword,
+            )
+        })
     }
 
     fn store_halfword(
@@ -271,8 +292,30 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                 .with_io_register_bank_mut(|register_bank| write_system_control_halfword(register_bank, value, self.arm7tdmi_low_power_state));
         }
 
-        if machine_owned_mmio_halfword_kind(aligned_address).is_some() {
-            return self.route_machine_owned_mmio_halfword_store(aligned_address, value);
+        if let Ok(register_offset) = local_io_register_offset(aligned_address) {
+            if machine_owned_mmio_halfword_kind_for_register_offset(register_offset) == Some(GbaMachineOwnedMmioHalfwordKind::Dma) {
+                return self.route_machine_owned_mmio_halfword_store(aligned_address, value);
+            }
+
+            let audio_controller = &mut self.audio_controller;
+            let input_controller = &mut self.input_controller;
+            let ppu_controller = &mut self.ppu_controller;
+            let serial_controller = &mut self.serial_controller;
+            let timer_controller = &mut self.timer_controller;
+            let irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
+            return self.memory_map.with_io_register_bank_mut(|register_bank| {
+                store_machine_mmio_halfword(
+                    audio_controller,
+                    input_controller,
+                    ppu_controller,
+                    serial_controller,
+                    timer_controller,
+                    irq_entry_delay_remaining_cycles,
+                    register_bank,
+                    aligned_address,
+                    value,
+                )
+            });
         }
 
         self.memory_map
@@ -298,26 +341,12 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                     })?;
                     refresh_audio_dma_binding_for_channel(register_bank, self.audio_dma_bindings, dma_channel_id)
                 }
-                Some(GbaMachineOwnedMmioHalfwordKind::Audio) => self
-                    .audio_controller
-                    .write_mmio_halfword(register_bank, register_offset, value),
-                Some(GbaMachineOwnedMmioHalfwordKind::Input) => self
-                    .input_controller
-                    .write_mmio_halfword(register_bank, register_offset, value)
-                    .map(|_| ()),
-                Some(GbaMachineOwnedMmioHalfwordKind::Ppu) => self
-                    .ppu_controller
-                    .write_mmio_halfword(register_bank, register_offset, value)
-                    .map(|_| ()),
-                Some(GbaMachineOwnedMmioHalfwordKind::Serial) => self
-                    .serial_controller
-                    .write_mmio_halfword(register_bank, register_offset, value)
-                    .map(|_| ()),
-                Some(GbaMachineOwnedMmioHalfwordKind::Timer) => self
-                    .timer_controller
-                    .write_mmio_halfword(register_bank, register_offset, value),
                 None => Err(DolrusError::new(format!(
                     "GBA machine ARM7TDMI MMIO address 0x{aligned_address:08X} is not routed through a controller-owned halfword dispatch"
+                ))),
+                Some(other_kind) => Err(DolrusError::new(format!(
+                    "GBA machine ARM7TDMI DMA-routed MMIO address 0x{aligned_address:08X} unexpectedly resolved to non-DMA owner {:?}",
+                    other_kind
                 ))),
             })?;
         self.refresh_arm7tdmi_irq_entry_delay_from_register_bank()
