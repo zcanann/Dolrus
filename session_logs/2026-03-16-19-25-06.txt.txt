@@ -1,0 +1,37 @@
+Session: 2026-03-16 19:25:06
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA execution task from repo state and the active Direct Sound DMA machine-step seam.
+- Add dual-channel machine-step coverage for simultaneous special-audio refill requests so both activation/service behavior and aggregated IRQ-delay timing are documented before more audio integration work lands.
+
+Why this task was chosen:
+- The two most recent session logs finished the restored-`Special` resume path for `ChannelA` / `Timer0` and `ChannelB` / `Timer1`, then explicitly pointed to dual-channel machine-step coverage as the next likely gap.
+- Repo state kept the active work localized to `emulation-gba-machine`, especially the machine-owned Direct Sound refill path, DMA bindings, and IRQ-delay accounting.
+- This stays inside the current GBA milestone and documents a machine-level contract future audio/DMA integration can rely on without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_activation_integration_tests.rs`.
+  - Added `audio_fifo_refill_requests_activate_both_bound_special_dma_channels_within_one_machine_step`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+  - Added `simultaneous_audio_dma_completion_irqs_consume_cycles_that_remain_after_the_earliest_dual_channel_trigger_within_one_machine_step`.
+- The new tests prove that:
+  - `ChannelA` / `DMA1` and `ChannelB` / `DMA2` can both request special-audio FIFO refills in the same `GbaMachine::step()` and both bindings activate successfully.
+  - one coarse machine step services both four-word DMA refill bursts, so `special_dma_activation_count == 2` and `serviced_dma_transfer_count == 8`.
+  - refilled FIFO data remains isolated to the correct channel after the simultaneous activation, which shows up in later per-channel Direct Sound output samples.
+  - when two refill-triggering timer edges happen at different times in the same step, the machine uses the earliest refill edge for IRQ-delay consumption by aggregating the larger remaining post-trigger cycle count.
+  - simultaneous DMA completion IRQs for `DMA1` and `DMA2` both latch in `IF`, while the machine-level IRQ delay is debited only once from the earliest dual-channel trigger edge.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine audio_fifo_refill_requests_activate_both_bound_special_dma_channels_within_one_machine_step` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine simultaneous_audio_dma_completion_irqs_consume_cycles_that_remain_after_the_earliest_dual_channel_trigger_within_one_machine_step` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No emulator implementation change was required; the existing machine/audio/DMA path already satisfied the dual-channel contract once covered.
+- No ADR was needed because this session only extended machine-level test coverage for an existing architecture seam.
+
+Next likely task:
+- Continue the same machine/audio seam by covering mixed dual-channel restore scenarios where one channel resumes from an already-latched special DMA binding while the other resumes from a fresh post-disable latch in the same coarse `step()`.
