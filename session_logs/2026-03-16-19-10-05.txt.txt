@@ -1,0 +1,35 @@
+Session: 2026-03-16 19:10:05
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA execution task from repo state and the active DMA/audio machine seam.
+- Add machine-step coverage for timer-driven Direct Sound refill resumption after DMA-owned control rewrites restore `Special` timing on FIFO-backed DMA channels.
+
+Why this task was chosen:
+- The most recent session logs covered rebinding and latch behavior for restored `Special` timing only through direct DMA requests, leaving the actual `GbaMachine::step()` timer-driven resume path undocumented.
+- Repo state kept the active work localized to `emulation-gba-machine` around Direct Sound refill requests, DMA-owned MMIO rewrites, and machine-owned audio DMA bindings.
+- This stays inside the current GBA bring-up path and adds the missing machine-level contract future DMA/audio integration will rely on: once `Special` timing is restored, timer-driven refills must resume at the correct step boundary, with the already-enabled path preserving the latched cursor and the re-enabled path re-latching from the programmed base.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_control_integration_tests.rs`.
+  - Added `timer_driven_refills_resume_without_re_latching_when_dma_owned_control_rewrites_restore_special_timing_while_enabled`.
+  - Added `timer_driven_refills_resume_from_a_fresh_latch_when_dma_owned_control_rewrites_restore_special_timing_after_re_enable`.
+- The new tests prove that:
+  - restoring `Special` timing through a DMA-owned control rewrite while the channel stays enabled allows the next timer-driven refill request to reactivate the bound DMA channel during `GbaMachine::step()`,
+  - that resumed timer-driven activation records the refill timing inside the audio step summary (`first_dma_refill_post_trigger_cycle_count`) and services a four-word special DMA burst in the same machine step,
+  - the already-enabled resume path keeps the previously advanced DMA source cursor, which becomes visible in later Direct Sound output samples,
+  - the disable/re-enable resume path re-latches from the programmed base source address, which produces the expected earlier source bytes once the refilled FIFO data reaches the speaker path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine timer_driven_refills_resume_` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No emulator implementation change was required; the current machine step path already matched the expected resumed refill behavior.
+- While shaping the assertions, the tests were kept focused on Channel A because default Direct Sound configuration can still produce unrelated refill requests on the other channel when master audio is enabled.
+- No ADR was needed because this session extended machine-level behavioral coverage for an existing architecture seam.
+
+Next likely task:
+- Continue the same DMA/audio seam by adding the equivalent restored-`Special` timer-driven coverage for Direct Sound Channel B / Timer 1 selection, so resumed binding behavior is documented for both Direct Sound timer routing configurations.
