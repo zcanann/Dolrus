@@ -11,7 +11,7 @@ use emulation_gba_timers::GbaTimerStepOutcome;
 
 use crate::{
     GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioBiasControl, GbaAudioDirectSoundChannel, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundControl,
-    GbaAudioEnableControl, GbaAudioTimerStepOutcome,
+    GbaAudioEnableControl, GbaAudioTimerStepOutcome, GbaAudioWaveChannelControl, GbaAudioWaveRam,
 };
 
 const MASTER_AUDIO_DISABLE_CLEARED_REGISTER_OFFSETS: [u16; 11] = [
@@ -32,6 +32,8 @@ const SOUNDCNT_HI_DIRECT_SOUND_HIGH_BYTE_MASK: u16 = 0xFF00;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaAudioController {
     direct_sound_channels: [GbaAudioDirectSoundChannel; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
+    wave_channel_control: GbaAudioWaveChannelControl,
+    wave_ram: GbaAudioWaveRam,
 }
 
 impl Default for GbaAudioController {
@@ -47,6 +49,8 @@ impl GbaAudioController {
                 GbaAudioDirectSoundChannel::new(),
                 GbaAudioDirectSoundChannel::new(),
             ],
+            wave_channel_control: GbaAudioWaveChannelControl::default(),
+            wave_ram: GbaAudioWaveRam::new(),
         }
     }
 
@@ -126,7 +130,7 @@ impl GbaAudioController {
     }
 
     pub fn write_enable_control(
-        &self,
+        &mut self,
         register_bank: &mut GbaIoRegisterBank,
         enable_control_value: u16,
     ) -> Result<GbaAudioEnableControl, DolrusError> {
@@ -134,8 +138,11 @@ impl GbaAudioController {
         let enable_control = self.read_enable_control(register_bank)?;
 
         if !enable_control.master_enabled() {
+            self.wave_channel_control.reset();
             clear_master_audio_disable_visible_register_state(register_bank)?;
         }
+
+        self.synchronize_visible_wave_ram_window(register_bank)?;
 
         Ok(enable_control)
     }
@@ -153,6 +160,63 @@ impl GbaAudioController {
         register_bank.write_halfword(u32::from(upper_register_offset), (readback_word >> 16) as u16)?;
 
         Ok(readback_word)
+    }
+
+    pub(crate) fn write_wave_channel_control_low(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        control_value: u16,
+    ) -> Result<u16, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET), control_value)?;
+        let stored_control_value = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET))?;
+        self.wave_channel_control
+            .apply_control_low(stored_control_value);
+        self.synchronize_visible_wave_ram_window(register_bank)?;
+
+        Ok(stored_control_value)
+    }
+
+    pub(crate) fn write_wave_channel_control_high(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        control_value: u16,
+    ) -> Result<u16, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET), control_value)?;
+        let stored_control_value = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET))?;
+        self.wave_channel_control
+            .apply_control_high(stored_control_value);
+
+        Ok(stored_control_value)
+    }
+
+    pub(crate) fn write_wave_ram_word(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        word_index: usize,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        let accessible_bank_index = self.visible_wave_ram_bank_index(register_bank)?;
+        self.wave_ram
+            .write_visible_word(register_bank, accessible_bank_index, word_index, value)
+    }
+
+    fn visible_wave_ram_bank_index(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<usize, DolrusError> {
+        let master_enabled = self.read_enable_control(register_bank)?.master_enabled();
+        Ok(self
+            .wave_channel_control
+            .accessible_wave_ram_bank_index(master_enabled))
+    }
+
+    fn synchronize_visible_wave_ram_window(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+    ) -> Result<(), DolrusError> {
+        let accessible_bank_index = self.visible_wave_ram_bank_index(register_bank)?;
+        self.wave_ram
+            .synchronize_visible_window(register_bank, accessible_bank_index)
     }
 }
 

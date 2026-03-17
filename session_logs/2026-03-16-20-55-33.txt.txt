@@ -1,0 +1,47 @@
+Session: 2026-03-16 20:55:33
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from repo state and the current audio/MMIO seam.
+- Port the first concrete channel 3 Wave RAM ownership behavior into `emulation-gba-audio` so future PSG work can build on audio-owned state instead of the raw IO register bank.
+
+Why this task was chosen:
+- The two most recent session logs showed the active seam was still GBA audio MMIO ownership, with the last task widening write routing to the PSG control surface but explicitly leaving Wave RAM out because it needed channel 3 state decisions.
+- Repo state showed `emulation-gba-audio` still had no PSG-side internal state at all, which meant Wave RAM would have to stay in the raw IO bank and would later require an ownership reshuffle before channel 3 porting could continue.
+- The dependency rules and GBA porting notes both favor establishing Rust-native subsystem ownership seams before translating deeper behavior, so adding a minimal channel 3 control state plus Wave RAM-backed MMIO writes was the smallest enabling task that unblocked later PSG work.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_wave_channel_control.rs`.
+  - Introduced the first concrete PSG-side state in `emulation-gba-audio` for channel 3 bank selection, wave-dimension tracking, and output-level tracking.
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_wave_ram.rs`.
+  - Added hidden two-bank Wave RAM storage plus logic to mirror the currently accessible bank back into the visible IO register window.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs`.
+  - Extended `GbaAudioController` to own the new channel 3 control state and hidden Wave RAM storage.
+  - Added channel 3 control write helpers.
+  - Reprojected the visible Wave RAM window after `SOUND3CNT_LO` changes and after master-audio enable/disable changes.
+  - Reset the internal channel 3 control state on master-audio disable alongside the already-ported visible register clearing.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/register_write_dispatch.rs`.
+  - Routed `SOUND3CNT_LO`, `SOUND3CNT_HI`, and Wave RAM halfword/word writes through `GbaAudioController`.
+  - Kept FIFO ownership behavior intact while extending audio-owned word routing to cover Wave RAM.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller_tests.rs`.
+  - Added coverage for Wave RAM halfword composition, bank switching through `SOUND3CNT_LO`, and master-audio disable remapping the visible Wave RAM window back to bank 1.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/mmio_ownership.rs`.
+  - Marked Wave RAM offsets as audio-owned MMIO and extended the word-owned audio register list to include the Wave RAM lower-word offsets.
+  - Extended the ownership tests to cover Wave RAM.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added a machine-level MMIO routing test proving CPU word writes to Wave RAM flow through the audio controller and preserve banked remapping behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-audio -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_io_surface -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally stopped at Wave RAM ownership and channel 3 control tracking. It did not yet port actual PSG waveform playback or channel 3 timing behavior.
+- The visible Wave RAM window is now driven from audio-owned banked state, but broader mGBA master-disable edge cases for all PSG register writes and reads are still not fully ported. That can build on this seam later without moving Wave RAM ownership again.
+- No ADR was needed because the change stayed inside the existing `emulation-gba-audio` and machine MMIO ownership boundaries.
+
+Next likely task:
+- Continue the channel 3 seam by porting the next concrete PSG behavior that depends on this ownership boundary, most likely tighter `SOUND3CNT_LO`/`SOUND3CNT_HI` semantics or the first Wave channel playback/timing state that consumes the banked Wave RAM data.

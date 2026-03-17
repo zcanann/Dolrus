@@ -6,8 +6,9 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_JOYCNT_OFFSET,
     GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_SIODATA32_HI_OFFSET,
     GBA_IO_REGISTER_SIODATA32_LO_OFFSET, GBA_IO_REGISTER_SIOMLT_SEND_OFFSET, GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET,
-    GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
-    GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
+    GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
+    GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET,
 };
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferCompletion, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 use emulation_gba_timers::GbaTimerId;
@@ -101,6 +102,57 @@ fn cpu_memory_view_routes_audio_fifo_word_writes_through_audio_mmio_dispatch() {
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_FIFO_A_LO_OFFSET), 0x0000);
     assert_eq!(channel_a_summary.sample_count(), 1);
     assert_eq!(channel_a_summary.last_output_sample(), 0x44);
+}
+
+#[test]
+fn cpu_memory_view_routes_wave_ram_word_writes_through_audio_mmio_dispatch() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0080,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0000,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x1122_3344,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0040,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x5566_7788,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0000,
+            )
+        })
+        .unwrap();
+
+    let visible_wave_ram_word = machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.load(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Word,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(visible_wave_ram_word, 0x1122_3344);
 }
 
 #[test]

@@ -1,7 +1,8 @@
 use emulation_gba_io::{
     GBA_IO_REGISTER_FIFO_A_HI_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET,
-    GBA_IO_REGISTER_SOUND3CNT_X_OFFSET, GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
-    GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank,
+    GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_X_OFFSET, GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET,
+    GbaIoRegisterBank,
 };
 use emulation_gba_timers::{GbaTimerController, GbaTimerId};
 
@@ -252,6 +253,84 @@ fn audio_mmio_word_writes_route_fifo_accesses_through_the_audio_controller() {
 }
 
 #[test]
+fn audio_mmio_halfword_writes_route_wave_ram_through_the_sound3_bank_window() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, 0x0000)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET, 0x3344)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET + 2, 0x1122)
+        .unwrap();
+
+    assert_eq!(read_register_word(&register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET), 0x1122_3344);
+
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, 0x0040)
+        .unwrap();
+
+    assert_eq!(read_register_word(&register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET), 0x0000_0000);
+
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET, 0x7788)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET + 2, 0x5566)
+        .unwrap();
+
+    assert_eq!(read_register_word(&register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET), 0x5566_7788);
+
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, 0x0000)
+        .unwrap();
+
+    assert_eq!(read_register_word(&register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET), 0x1122_3344);
+}
+
+#[test]
+fn disabling_master_audio_reprojects_the_visible_wave_ram_window_to_bank_one() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, 0x0000)
+        .unwrap();
+    audio_controller
+        .write_mmio_word(&mut register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET, 0x1122_3344)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, 0x0040)
+        .unwrap();
+    audio_controller
+        .write_mmio_word(&mut register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET, 0x5566_7788)
+        .unwrap();
+
+    assert_eq!(read_register_word(&register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET), 0x5566_7788);
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0000)
+        .unwrap();
+
+    assert_eq!(read_register_word(&register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET), 0x1122_3344);
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+
+    assert_eq!(read_register_word(&register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET), 0x1122_3344);
+}
+
+#[test]
 fn samples_channel_a_from_timer_zero_and_requests_dma_refill_once_the_fifo_drops_below_four_words() {
     let mut audio_controller = GbaAudioController::new();
     let mut register_bank = GbaIoRegisterBank::new();
@@ -437,4 +516,18 @@ fn mirrors_fifo_writes_into_the_mmio_register_window_with_mgba_style_readback() 
             .unwrap(),
         0x0000
     );
+}
+
+fn read_register_word(
+    register_bank: &GbaIoRegisterBank,
+    lower_register_offset: u16,
+) -> u32 {
+    let lower_halfword = register_bank
+        .read_halfword(u32::from(lower_register_offset))
+        .unwrap();
+    let upper_halfword = register_bank
+        .read_halfword(u32::from(lower_register_offset + 2))
+        .unwrap();
+
+    u32::from(lower_halfword) | (u32::from(upper_halfword) << 16)
 }

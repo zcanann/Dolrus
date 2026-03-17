@@ -4,7 +4,9 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET,
     GBA_IO_REGISTER_SOUND2CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_X_OFFSET,
     GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
-    GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank,
+    GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_WAVE_RAM0_HI_OFFSET, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET,
+    GBA_IO_REGISTER_WAVE_RAM1_HI_OFFSET, GBA_IO_REGISTER_WAVE_RAM1_LO_OFFSET, GBA_IO_REGISTER_WAVE_RAM2_HI_OFFSET, GBA_IO_REGISTER_WAVE_RAM2_LO_OFFSET,
+    GBA_IO_REGISTER_WAVE_RAM3_HI_OFFSET, GBA_IO_REGISTER_WAVE_RAM3_LO_OFFSET, GbaIoRegisterBank,
 };
 
 use crate::GbaAudioDirectSoundChannelId;
@@ -19,12 +21,28 @@ impl GbaAudioController {
         value: u16,
     ) -> Result<(), DolrusError> {
         match register_offset {
+            GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET => self
+                .write_wave_channel_control_low(register_bank, value)
+                .map(|_| ()),
+            GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET => self
+                .write_wave_channel_control_high(register_bank, value)
+                .map(|_| ()),
             offset if is_passthrough_audio_control_register_offset(offset) => register_bank.write_halfword(u32::from(offset), value),
             GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET => self
                 .write_direct_sound_control(register_bank, value)
                 .map(|_| ()),
             GBA_IO_REGISTER_SOUNDCNT_X_OFFSET => self.write_enable_control(register_bank, value).map(|_| ()),
             GBA_IO_REGISTER_SOUNDBIAS_OFFSET => self.write_bias_control(register_bank, value).map(|_| ()),
+            offset if is_wave_ram_halfword_register_offset(offset) => {
+                let (word_index, lower_register_offset, upper_register_offset) = wave_ram_window_for_register_offset(register_offset).ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "GBA audio Wave RAM halfword register offset 0x{register_offset:04X} does not map to a Wave RAM word"
+                    ))
+                })?;
+                let next_wave_ram_word =
+                    compose_register_word_after_halfword_write(register_bank, lower_register_offset, upper_register_offset, register_offset, value)?;
+                self.write_wave_ram_word(register_bank, word_index, next_wave_ram_word)
+            }
             _ => {
                 let channel_id = fifo_channel_id_for_register_offset(register_offset).ok_or_else(|| {
                     DolrusError::new(format!(
@@ -44,18 +62,31 @@ impl GbaAudioController {
         register_offset: u16,
         value: u32,
     ) -> Result<(), DolrusError> {
-        let channel_id = match register_offset {
-            GBA_IO_REGISTER_FIFO_A_LO_OFFSET => GbaAudioDirectSoundChannelId::ChannelA,
-            GBA_IO_REGISTER_FIFO_B_LO_OFFSET => GbaAudioDirectSoundChannelId::ChannelB,
-            _ => {
-                return Err(DolrusError::new(format!(
-                    "GBA audio MMIO word register offset 0x{register_offset:04X} is not owned by the audio controller"
-                )));
+        match register_offset {
+            GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET
+            | GBA_IO_REGISTER_WAVE_RAM1_LO_OFFSET
+            | GBA_IO_REGISTER_WAVE_RAM2_LO_OFFSET
+            | GBA_IO_REGISTER_WAVE_RAM3_LO_OFFSET => {
+                let word_index = wave_ram_word_index_for_lower_offset(register_offset).ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "GBA audio Wave RAM word register offset 0x{register_offset:04X} is not owned by the audio controller"
+                    ))
+                })?;
+                self.write_wave_ram_word(register_bank, word_index, value)
             }
-        };
-
-        self.write_fifo_word(register_bank, channel_id, value)
-            .map(|_| ())
+            GBA_IO_REGISTER_FIFO_A_LO_OFFSET | GBA_IO_REGISTER_FIFO_B_LO_OFFSET => {
+                let channel_id = if register_offset == GBA_IO_REGISTER_FIFO_A_LO_OFFSET {
+                    GbaAudioDirectSoundChannelId::ChannelA
+                } else {
+                    GbaAudioDirectSoundChannelId::ChannelB
+                };
+                self.write_fifo_word(register_bank, channel_id, value)
+                    .map(|_| ())
+            }
+            _ => Err(DolrusError::new(format!(
+                "GBA audio MMIO word register offset 0x{register_offset:04X} is not owned by the audio controller"
+            ))),
+        }
     }
 }
 
@@ -77,6 +108,38 @@ fn compose_fifo_word_after_halfword_write(
     }
 }
 
+fn wave_ram_window_for_register_offset(register_offset: u16) -> Option<(usize, u16, u16)> {
+    match register_offset {
+        GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET | GBA_IO_REGISTER_WAVE_RAM0_HI_OFFSET => {
+            Some((0, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET, GBA_IO_REGISTER_WAVE_RAM0_HI_OFFSET))
+        }
+        GBA_IO_REGISTER_WAVE_RAM1_LO_OFFSET | GBA_IO_REGISTER_WAVE_RAM1_HI_OFFSET => {
+            Some((1, GBA_IO_REGISTER_WAVE_RAM1_LO_OFFSET, GBA_IO_REGISTER_WAVE_RAM1_HI_OFFSET))
+        }
+        GBA_IO_REGISTER_WAVE_RAM2_LO_OFFSET | GBA_IO_REGISTER_WAVE_RAM2_HI_OFFSET => {
+            Some((2, GBA_IO_REGISTER_WAVE_RAM2_LO_OFFSET, GBA_IO_REGISTER_WAVE_RAM2_HI_OFFSET))
+        }
+        GBA_IO_REGISTER_WAVE_RAM3_LO_OFFSET | GBA_IO_REGISTER_WAVE_RAM3_HI_OFFSET => {
+            Some((3, GBA_IO_REGISTER_WAVE_RAM3_LO_OFFSET, GBA_IO_REGISTER_WAVE_RAM3_HI_OFFSET))
+        }
+        _ => None,
+    }
+}
+
+fn wave_ram_word_index_for_lower_offset(register_offset: u16) -> Option<usize> {
+    match register_offset {
+        GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET => Some(0),
+        GBA_IO_REGISTER_WAVE_RAM1_LO_OFFSET => Some(1),
+        GBA_IO_REGISTER_WAVE_RAM2_LO_OFFSET => Some(2),
+        GBA_IO_REGISTER_WAVE_RAM3_LO_OFFSET => Some(3),
+        _ => None,
+    }
+}
+
+fn is_wave_ram_halfword_register_offset(register_offset: u16) -> bool {
+    wave_ram_window_for_register_offset(register_offset).is_some()
+}
+
 fn fifo_channel_id_for_register_offset(register_offset: u16) -> Option<GbaAudioDirectSoundChannelId> {
     match register_offset {
         GBA_IO_REGISTER_FIFO_A_LO_OFFSET | GBA_IO_REGISTER_FIFO_A_HI_OFFSET => Some(GbaAudioDirectSoundChannelId::ChannelA),
@@ -93,8 +156,6 @@ fn is_passthrough_audio_control_register_offset(register_offset: u16) -> bool {
             | GBA_IO_REGISTER_SOUND1CNT_X_OFFSET
             | GBA_IO_REGISTER_SOUND2CNT_LO_OFFSET
             | GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET
-            | GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET
-            | GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET
             | GBA_IO_REGISTER_SOUND3CNT_X_OFFSET
             | GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET
             | GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET
@@ -111,4 +172,22 @@ fn read_register_word(
     let upper_halfword = register_bank.read_halfword(u32::from(upper_register_offset))?;
 
     Ok(u32::from(lower_halfword) | (u32::from(upper_halfword) << 16))
+}
+
+fn compose_register_word_after_halfword_write(
+    register_bank: &GbaIoRegisterBank,
+    lower_register_offset: u16,
+    upper_register_offset: u16,
+    register_offset: u16,
+    value: u16,
+) -> Result<u32, DolrusError> {
+    let current_word = read_register_word(register_bank, lower_register_offset, upper_register_offset)?;
+
+    match register_offset {
+        offset if offset == lower_register_offset => Ok((current_word & 0xFFFF_0000) | u32::from(value)),
+        offset if offset == upper_register_offset => Ok((current_word & 0x0000_FFFF) | (u32::from(value) << 16)),
+        _ => Err(DolrusError::new(format!(
+            "GBA audio register pair 0x{lower_register_offset:04X}/0x{upper_register_offset:04X} does not contain halfword offset 0x{register_offset:04X}"
+        ))),
+    }
 }
