@@ -1,0 +1,32 @@
+Session: 2026-03-16 18:05:07
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the recently touched GBA DMA/audio machine seam for unnecessary code or tests that bypass the intended architecture.
+- Remove the highest-leverage shortcut that was letting machine integration tests bypass the machine-owned DMA MMIO path.
+
+Why this task was chosen:
+- The recent session logs focused on tightening the DMA-owned MMIO seam for GBA audio refill behavior, which made the next high-leverage controlled-burn target the remaining test-only shortcut around that seam.
+- Repo state showed `machine_integration_tests::configure_dma_registers` directly mutating the DMA controller and then manually repairing `audio_dma_bindings`, which meant tests could observe state that only the machine MMIO path should own.
+- That shortcut was actively getting in the way of the current architecture because it let future tests pass without exercising the same MMIO routing and binding refresh logic used by real machine execution.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_test_support.rs`.
+  - Removed the test-only manual `audio_dma_bindings` refresh after direct DMA controller writes.
+  - Reworked `configure_dma_registers` so it now programs DMA source, destination, and count/control registers through `GbaMachine::with_arm7tdmi_memory` using the machine's ARM7TDMI MMIO store path.
+  - Kept existing test call sites unchanged while forcing them through the real machine-owned DMA MMIO dispatch and binding refresh behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_runtime_dma_audio_integration_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_integration_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_ppu_interrupt_integration_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This was a controlled-burn cleanup rather than new emulation behavior: it removed an architecture-hostile test seam without changing crate placement or dependencies.
+- No ADR was needed because the change reinforced the existing dependency and ownership rules instead of introducing a new architectural choice.
+
+Next likely task:
+- Continue controlled burn in the same area by removing or rewriting any remaining machine integration tests that trigger special DMA through direct controller calls when a machine-owned path already exists, so the DMA/audio seam has a single authoritative integration route.

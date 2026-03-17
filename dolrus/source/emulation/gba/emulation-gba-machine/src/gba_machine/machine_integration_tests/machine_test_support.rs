@@ -1,8 +1,9 @@
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
 use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_io::{GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis, GbaAffineBackgroundReferenceHalfword};
 
-use super::super::{GbaMachine, dma_audio_binding::refresh_audio_dma_binding_for_channel};
+use super::super::GbaMachine;
 
 pub(super) const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 pub(super) const GBA_PPU_HDRAW_CYCLE_COUNT: u32 = 1008;
@@ -70,20 +71,17 @@ pub(super) fn configure_dma_registers(
     transfer_unit_count: u16,
     control_value: u16,
 ) {
-    let dma_controller = &mut machine.dma_controller;
-    let memory_map = &mut machine.memory_map;
-    memory_map
-        .with_io_register_bank_mut(|register_bank| {
-            dma_controller.write_source_address(register_bank, channel_id, source_address)?;
-            dma_controller.write_destination_address(register_bank, channel_id, destination_address)?;
-            dma_controller.write_transfer_unit_count(register_bank, channel_id, transfer_unit_count)?;
-            dma_controller.write_control(register_bank, channel_id, control_value)
-        })
-        .unwrap();
-    let audio_dma_bindings = &mut machine.audio_dma_bindings;
+    let source_register_address = GBA_IO_START_ADDRESS + u32::from(channel_id.source_register_offsets().0);
+    let destination_register_address = GBA_IO_START_ADDRESS + u32::from(channel_id.destination_register_offsets().0);
+    let count_and_control_register_address = GBA_IO_START_ADDRESS + u32::from(channel_id.transfer_unit_count_register_offset());
+    let count_and_control_value = u32::from(transfer_unit_count) | (u32::from(control_value) << 16);
+
     machine
-        .memory_map
-        .with_io_register_bank(|register_bank| refresh_audio_dma_binding_for_channel(register_bank, audio_dma_bindings, channel_id))
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(source_register_address, Arm7tdmiMemoryAccessWidth::Word, source_address)?;
+            memory.store(destination_register_address, Arm7tdmiMemoryAccessWidth::Word, destination_address)?;
+            memory.store(count_and_control_register_address, Arm7tdmiMemoryAccessWidth::Word, count_and_control_value)
+        })
         .unwrap();
 }
 

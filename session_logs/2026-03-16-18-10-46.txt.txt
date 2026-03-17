@@ -1,0 +1,35 @@
+Session: 2026-03-16 18:10:46
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA execution task from repo state and the active DMA/audio machine seam.
+- Add machine-level coverage for source-address behavior across a special-audio DMA disable/re-enable cycle, using the machine-owned DMA MMIO path.
+
+Why this task was chosen:
+- The recent session logs had already tightened the special-audio destination and binding side of the DMA-owned MMIO seam, and the remaining unpinned state edge was the live source cursor after a re-latch.
+- Repo state already contained an uncommitted carry-over change in `machine_test_support.rs` plus its corresponding `2026-03-16-18-05-07` session log; that change removed a test-only shortcut and forced DMA register programming through the machine MMIO path, which made source re-latch coverage the next clean execution step rather than opening a new subsystem.
+- This stayed inside the active GBA bring-up order from `docs/architecture/gba-porting-order.md` by strengthening the `emulation-gba-machine` integration seam around DMA/audio composition without inventing new placement or architecture.
+
+What was changed this session:
+- Kept the existing verified carry-over change in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_test_support.rs`.
+  - `configure_dma_registers` continues to write DMA registers through `GbaMachine::with_arm7tdmi_memory`, which forces tests through the same DMA-owned MMIO path and audio-binding refresh logic as real machine execution.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_audio_integration_tests.rs`.
+  - Added `special_audio_channels_restart_from_the_programmed_source_after_disable_and_re_enable`.
+  - The new test proves that:
+    - a timer-driven special-audio refill advances the live DMA source cursor,
+    - a DMA-owned write that disables the channel clears the live transfer,
+    - a DMA-owned write that re-enables the channel re-latches from the programmed source base,
+    - the next special activation starts again at the base source words instead of resuming from the previously advanced live cursor.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine restart_from_the_programmed_source` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No implementation fix was required after adding the new coverage; the current DMA controller re-latch behavior already resets the active source cursor from the programmed register state on enable.
+- No ADR was needed because this work only hardened an existing machine-owned DMA/audio seam and did not introduce a new architecture choice.
+
+Next likely task:
+- Extend the same machine-level special-audio seam to cover source-address rewrites that happen while the channel is still enabled, so future audio bring-up documents whether a DMA-owned source rewrite should only affect the next enable edge or can retarget an already-latched special transfer.
