@@ -8,6 +8,14 @@ impl GbaAudioPsgMixControl {
         Self { raw_value }
     }
 
+    pub(crate) const fn sound2_left_enabled(self) -> bool {
+        ((self.raw_value >> 13) & 0x01) != 0
+    }
+
+    pub(crate) const fn sound2_right_enabled(self) -> bool {
+        ((self.raw_value >> 9) & 0x01) != 0
+    }
+
     pub(crate) const fn sound3_left_enabled(self) -> bool {
         ((self.raw_value >> 14) & 0x01) != 0
     }

@@ -1,0 +1,50 @@
+Session: 2026-03-16 22:16:46
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from repo state and the active audio seam.
+- Port the first square-wave PSG channel into `emulation-gba-audio` so the produced-sample path covers more than Sound 3 and Direct Sound.
+
+Why this task was chosen:
+- The latest execution session had already established time-based stereo sample production inside `emulation-gba-audio`, but PSG mixing still only covered Sound 3 plus Direct Sound.
+- `README.md` keeps GBA audio inside the `emulation-gba-audio` hardware boundary, and `dependency-rules.md` keeps that work out of runtime/platform layers.
+- Channel 2 is the smallest meaningful next port: it adds real PSG square-wave behavior and exercises stereo mixing and status ownership without taking on Channel 1 sweep logic or Channel 4 noise logic in the same change.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_square_channel_playback_state.rs`.
+  - Introduced reusable square-channel playback state with hidden write-only register state, length counter handling, restart behavior, DAC gating, envelope stepping, and Sound 2 status-bit ownership.
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_square_channel_runtime.rs`.
+  - Added reusable square-wave runtime phase tracking and duty-pattern sample generation.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs`.
+  - Wired Sound 2 square-channel state/runtime into the audio controller.
+  - Routed Sound 2 through PSG stepping, status-mask publication, and stereo mixing.
+  - Reset Sound 2 state on master-audio disable.
+  - Added Sound 2 MMIO write handlers for `SOUND2CNT_LO` and `SOUND2CNT_HI`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/register_write_dispatch.rs`.
+  - Moved `SOUND2CNT_LO` and `SOUND2CNT_HI` out of passthrough handling.
+  - Preserved write-only Sound 2 frequency and length bits across byte writes by rebuilding hidden state from controller-owned data instead of MMIO readback.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_frame_sequencer.rs`.
+  - Replaced the old bool return with a typed frame-sequencer step surface so the controller can distinguish length and envelope clocks.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_psg_mix_control.rs`.
+  - Added Sound 2 stereo routing bit accessors.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/lib.rs`.
+  - Registered the new square-channel modules.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller_tests.rs`.
+  - Added coverage for Sound 2 restart/state capture, byte-write preservation of hidden frequency fields, runtime stepping/mixing, and length-counter expiry.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added a machine-level test showing CPU MMIO byte writes to `SOUND2CNT_HI` reach the audio seam and produce the expected mixed sample.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-audio -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_io_surface -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Sound 2 now has square-wave playback, length, envelope, stereo routing, and status-bit ownership, but Channel 1 sweep and Channel 4 noise are still absent from the PSG path.
+- The new square-channel runtime is reusable, but this session only wired Channel 2 so Channel 1 can be added later without guessing the ownership split again.
+- This work intentionally stayed inside `emulation-gba-audio` and the existing machine test surface, so no ADR was needed.
+
+Next likely task:
+- Reuse the new square-channel foundation for Sound 1, then add sweep behavior on top of it so both pulse channels share the same mixer and produced-sample path.
