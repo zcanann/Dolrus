@@ -1,0 +1,34 @@
+Session: 2026-03-16 18:21:55
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA execution task from repo state and the active DMA/audio machine seam.
+- Add machine-level coverage for DMA-owned transfer-count rewrites on special audio channels.
+
+Why this task was chosen:
+- The two most recent session logs had already tightened the same machine-level DMA/audio seam around source-address rewrites while enabled and across disable/re-enable.
+- Repo state showed the next unresolved edge in that seam was transfer-count rewriting on Direct Sound DMA channels.
+- Local mGBA reference behavior confirmed this was worth pinning now: `mgba/src/gba/audio.c` forces FIFO DMA refills to four words by assigning `dma->nextCount = 4`, so the programmed DMA count register should be accepted through MMIO without changing special audio burst length.
+- This stayed inside the current GBA bring-up path by hardening `emulation-gba-machine` composition behavior rather than opening a new subsystem.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_audio_integration_tests.rs`.
+  - Added `special_audio_channels_ignore_dma_owned_transfer_count_rewrites_while_enabled`.
+  - Added `special_audio_channels_ignore_dma_owned_transfer_count_rewrites_after_disable_and_re_enable`.
+- The new tests prove that:
+  - a DMA-owned count/control MMIO rewrite updates the programmed transfer-count register through the machine-owned path,
+  - an already-enabled special audio DMA channel still services the next refill as a four-word burst from its latched live source cursor,
+  - the same count rewrite remains irrelevant after a DMA-owned disable/re-enable cycle because the next Direct Sound refill still activates as a four-word burst from the relatched source base.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_ignore_dma_owned_transfer_count_rewrites` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No implementation change was required; the existing machine/audio path already matches the intended behavior because Direct Sound special DMA activations override the transfer count to four words.
+- No ADR was needed because this work only hardened an existing machine-level DMA/audio seam and did not introduce a new architecture choice.
+
+Next likely task:
+- Extend the same machine-level seam to cover DMA-owned count/control rewrites that also mutate special-audio control bits, so future bring-up explicitly documents that Direct Sound refills still normalize to word-wide fixed-destination bursts after runtime control-register rewrites.
