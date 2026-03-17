@@ -1,0 +1,31 @@
+Session: 2026-03-16 18:00:05
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA porting task from repo state and current milestone work.
+- Add end-to-end machine coverage for the special-audio destination rewrite case after the DMA channel is re-latched through the DMA-owned MMIO path.
+
+Why this task was chosen:
+- The two most recent session logs had already narrowed the remaining gap in the staged DMA-owned special-audio seam to one missing follow-up: proving exactly when a rewritten FIFO destination becomes the live special-DMA target again.
+- Repo state already covered the pre-re-latch divergence between `audio_dma_bindings` and the DMA controller's latched active destination, so the highest-leverage next step was to pin the enable-edge behavior instead of opening a new subsystem.
+- This stayed inside the active `emulation-gba-machine` DMA/audio composition seam from `docs/architecture/gba-porting-order.md` and exercised the existing machine-owned MMIO routing without inventing new placement.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_audio_integration_tests.rs`.
+  - Added `timer_driven_audio_refills_target_the_rewritten_fifo_after_a_special_channel_re_latch`.
+    - Proves a DMA-owned rewrite of an enabled DMA1 special-audio destination from FIFO A to FIFO B still only changes the exposed binding at first.
+    - Proves a subsequent DMA-owned disable/re-enable write through the DMA count/control MMIO pair clears and then re-establishes the binding on FIFO B.
+    - Proves the next timer-driven refill request lands in FIFO B after that re-latch, while FIFO A stays unfed and continues requesting refill.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine re_latch` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The staged DMA-owned special-audio test seam now covers all three key states for destination rewrites: immediate binding refresh, continued use of the previously latched FIFO before re-latch, and retargeting to the rewritten FIFO after a fresh enable edge.
+- No ADR was needed because this work stayed within the existing `emulation-gba-machine` test seam and did not change the dependency or placement rules from `dependency-rules.md`.
+
+Next likely task:
+- Extend the same machine-level seam to cover source-address progress across special-audio disable/re-enable cycles, so repeated refills document whether the channel restarts from the programmed base or resumes from a previously advanced active source after re-latching.
