@@ -1,0 +1,37 @@
+Session: 2026-03-16 17:02:11
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage cleanup in the active linked GBA owner-reporting seam.
+- Split outcome/report-view data out of the monolithic runner file and expose one higher-level chronological detailed-report view so downstream callers no longer need to merge machine load reports, pre-run frame batches, and per-step timelines manually.
+
+Why this task was chosen:
+- The two most recent session logs had already finished preserving step chronology for blocked JoyBus work and completed-frame publication batches.
+- The remaining caller burden was still in `app-headless`: consumers had to combine machine load reports, pre-run frame publications, and per-step timeline views themselves to rebuild the full detailed-report chronology.
+- `headless_gba_linked_session_runner.rs` had also grown into a large mixed-responsibility file, so splitting the outcome/report-view layer out of the execution logic matched the CODE CLEANUP RUNBOOK without crossing any architecture boundaries from `docs/architecture/dependency-rules.md`.
+
+What was changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Moved `HeadlessGbaLinkedSessionAppliedInputUpdate`, `HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate`, `HeadlessGbaLinkedSessionSessionStepTimelineView`, and `HeadlessGbaLinkedSessionRunOutcome` out of the runner file.
+  - Added `HeadlessGbaLinkedSessionDetailedReportEntryView<'_>` as a borrowed chronological event/view surface for detailed reporting.
+  - Added `HeadlessGbaLinkedSessionRunOutcome::detailed_report_entry_views()` to flatten machine load reports, pre-run frame publication batches, and per-step owner reports into one ordered borrowed view.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Reduced the file back to run configuration and execution responsibilities.
+  - Reused the extracted outcome types and constructed run outcomes through the new module-local constructor.
+  - Added a regression test covering the flattened chronology view across a pre-run frame publication, scripted owner updates, blocked JoyBus work, and a later completed-frame batch.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Replaced the formatter's remaining multi-collection merge logic with iteration over `detailed_report_entry_views()`.
+  - Preserved the existing detailed output order: machine load reports, pre-run frame publications, then per-step input updates, JoyBus packet updates, blocked JoyBus waits, serviced JoyBus commands, and completed-frame publications.
+- Updated `dolrus/source/app/app-headless/src/main.rs` to register the new module.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this stayed inside the existing `app-headless` reporting seam and did not change crate/layer placement.
+- The new detailed-report view is fully borrowed from existing stored run data, so it avoids cloning machine load reports or frame publication payloads while giving callers a single chronology API.
+
+Next likely task:
+- Continue the same cleanup seam in `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`, which is now the largest remaining file in the area, by extracting owner/report data structures from driver execution logic or splitting per-step/report aggregation from machine-control behavior.

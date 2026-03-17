@@ -1,0 +1,377 @@
+use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
+use emulation_gba_loader::GbaProgramLoadReport;
+use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
+use emulation_session_types::SessionId;
+
+use crate::headless_gba_linked_session_driver_reporting::{
+    HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport, HeadlessGbaLinkedSessionRunReport,
+};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionAppliedInputUpdate {
+    session_step_index: usize,
+    console_index: usize,
+    pressed_keys_mask: u16,
+    keypad_irq_requested: bool,
+}
+
+impl HeadlessGbaLinkedSessionAppliedInputUpdate {
+    pub const fn new(
+        session_step_index: usize,
+        console_index: usize,
+        pressed_keys_mask: u16,
+        keypad_irq_requested: bool,
+    ) -> Self {
+        Self {
+            session_step_index,
+            console_index,
+            pressed_keys_mask,
+            keypad_irq_requested,
+        }
+    }
+
+    pub const fn session_step_index(&self) -> usize {
+        self.session_step_index
+    }
+
+    pub const fn console_index(&self) -> usize {
+        self.console_index
+    }
+
+    pub const fn pressed_keys_mask(&self) -> u16 {
+        self.pressed_keys_mask
+    }
+
+    pub const fn keypad_irq_requested(&self) -> bool {
+        self.keypad_irq_requested
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate {
+    command: GbaGameBoyPlayerJoybusCommand,
+    console_index: usize,
+    response: GbaGameBoyPlayerJoybusResponse,
+    session_step_index: usize,
+}
+
+impl HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate {
+    pub const fn new(
+        session_step_index: usize,
+        console_index: usize,
+        command: GbaGameBoyPlayerJoybusCommand,
+        response: GbaGameBoyPlayerJoybusResponse,
+    ) -> Self {
+        Self {
+            command,
+            console_index,
+            response,
+            session_step_index,
+        }
+    }
+
+    pub const fn command(&self) -> GbaGameBoyPlayerJoybusCommand {
+        self.command
+    }
+
+    pub const fn console_index(&self) -> usize {
+        self.console_index
+    }
+
+    pub const fn response(&self) -> GbaGameBoyPlayerJoybusResponse {
+        self.response
+    }
+
+    pub const fn session_step_index(&self) -> usize {
+        self.session_step_index
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionSessionStepTimelineView<'a> {
+    applied_input_updates: &'a [HeadlessGbaLinkedSessionAppliedInputUpdate],
+    applied_joybus_packet_updates: &'a [HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate],
+    blocked_joybus_host_work_reports: &'a [HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport],
+    completed_frame_publication_batch_reports: &'a [HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport],
+    session_step_index: usize,
+}
+
+impl<'a> HeadlessGbaLinkedSessionSessionStepTimelineView<'a> {
+    pub(crate) const fn new(
+        session_step_index: usize,
+        applied_input_updates: &'a [HeadlessGbaLinkedSessionAppliedInputUpdate],
+        applied_joybus_packet_updates: &'a [HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate],
+        blocked_joybus_host_work_reports: &'a [HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport],
+        completed_frame_publication_batch_reports: &'a [HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport],
+    ) -> Self {
+        Self {
+            applied_input_updates,
+            applied_joybus_packet_updates,
+            blocked_joybus_host_work_reports,
+            completed_frame_publication_batch_reports,
+            session_step_index,
+        }
+    }
+
+    pub const fn session_step_index(&self) -> usize {
+        self.session_step_index
+    }
+
+    pub fn applied_input_updates(&self) -> &'a [HeadlessGbaLinkedSessionAppliedInputUpdate] {
+        self.applied_input_updates
+    }
+
+    pub fn applied_joybus_packet_updates(&self) -> &'a [HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate] {
+        self.applied_joybus_packet_updates
+    }
+
+    pub fn blocked_joybus_host_work_reports(&self) -> &'a [HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport] {
+        self.blocked_joybus_host_work_reports
+    }
+
+    pub fn completed_frame_publication_batch_reports(&self) -> &'a [HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
+        self.completed_frame_publication_batch_reports
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HeadlessGbaLinkedSessionDetailedReportEntryView<'a> {
+    MachineLoadReport {
+        console_index: usize,
+        machine_load_report: &'a GbaProgramLoadReport,
+    },
+    AppliedInputUpdate(&'a HeadlessGbaLinkedSessionAppliedInputUpdate),
+    AppliedJoybusPacketUpdate(&'a HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate),
+    BlockedJoybusHostWorkReport(&'a HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport),
+    CompletedFramePublicationBatchReport(&'a HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionRunOutcome {
+    session_id: SessionId,
+    attached_console_count: usize,
+    machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
+    applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
+    applied_joybus_packet_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
+    run_report: HeadlessGbaLinkedSessionRunReport,
+}
+
+impl HeadlessGbaLinkedSessionRunOutcome {
+    pub(crate) fn new(
+        session_id: SessionId,
+        attached_console_count: usize,
+        machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
+        applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
+        applied_joybus_packet_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
+        run_report: HeadlessGbaLinkedSessionRunReport,
+    ) -> Self {
+        Self {
+            session_id,
+            attached_console_count,
+            machine_load_reports,
+            applied_input_updates,
+            applied_joybus_packet_updates,
+            run_report,
+        }
+    }
+
+    pub const fn session_id(&self) -> SessionId {
+        self.session_id
+    }
+
+    pub const fn attached_console_count(&self) -> usize {
+        self.attached_console_count
+    }
+
+    pub fn machine_load_report_count(&self) -> usize {
+        self.machine_load_reports.iter().flatten().count()
+    }
+
+    pub fn machine_load_report(
+        &self,
+        console_index: usize,
+    ) -> Option<&GbaProgramLoadReport> {
+        self.machine_load_reports
+            .get(console_index)
+            .and_then(Option::as_ref)
+    }
+
+    pub fn machine_load_reports(&self) -> impl Iterator<Item = (usize, &GbaProgramLoadReport)> + '_ {
+        self.machine_load_reports
+            .iter()
+            .enumerate()
+            .filter_map(|(console_index, machine_load_report)| {
+                machine_load_report
+                    .as_ref()
+                    .map(|machine_load_report| (console_index, machine_load_report))
+            })
+    }
+
+    pub fn applied_input_update_count(&self) -> usize {
+        self.applied_input_updates.len()
+    }
+
+    pub fn applied_input_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedInputUpdate] {
+        &self.applied_input_updates
+    }
+
+    pub fn applied_joybus_packet_update_count(&self) -> usize {
+        self.applied_joybus_packet_updates.len()
+    }
+
+    pub fn applied_joybus_packet_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate] {
+        &self.applied_joybus_packet_updates
+    }
+
+    pub fn blocked_joybus_host_work_reports(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport] {
+        self.run_report.blocked_joybus_host_work_reports()
+    }
+
+    pub fn pre_run_completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
+        let completed_frame_publication_batch_reports = self.run_report.completed_frame_publication_batch_reports();
+        let pre_run_report_count = completed_frame_publication_batch_reports
+            .iter()
+            .take_while(|completed_frame_publication_batch_report| {
+                completed_frame_publication_batch_report
+                    .session_step_index()
+                    .is_none()
+            })
+            .count();
+
+        &completed_frame_publication_batch_reports[..pre_run_report_count]
+    }
+
+    pub fn completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
+        self.run_report.completed_frame_publication_batch_reports()
+    }
+
+    pub fn completed_frame_publication_count(&self) -> usize {
+        self.run_report.completed_frame_publication_count()
+    }
+
+    pub fn completed_frame_publications(&self) -> &[GbaLinkedSessionCompletedFramePublication] {
+        self.run_report.completed_frame_publications()
+    }
+
+    pub fn first_frame_captured_scanline_count(&self) -> Option<u16> {
+        self.run_report
+            .completed_frame_publications()
+            .first()
+            .map(|completed_frame_publication| {
+                completed_frame_publication
+                    .completed_frame()
+                    .visible_frame()
+                    .captured_scanline_count()
+            })
+    }
+
+    pub fn first_frame_index(&self) -> Option<u64> {
+        self.run_report
+            .completed_frame_publications()
+            .first()
+            .map(|completed_frame_publication| completed_frame_publication.completed_frame().frame_index().0)
+    }
+
+    pub fn last_frame_index(&self) -> Option<u64> {
+        self.run_report
+            .completed_frame_publications()
+            .last()
+            .map(|completed_frame_publication| completed_frame_publication.completed_frame().frame_index().0)
+    }
+
+    pub const fn session_step_count(&self) -> usize {
+        self.run_report.session_step_count()
+    }
+
+    pub fn session_step_timeline_views(&self) -> Vec<HeadlessGbaLinkedSessionSessionStepTimelineView<'_>> {
+        let completed_frame_publication_batch_reports = self.run_report.completed_frame_publication_batch_reports();
+        let mut next_applied_input_update_index = 0;
+        let mut next_applied_joybus_packet_update_index = 0;
+        let mut next_blocked_joybus_host_work_report_index = 0;
+        let mut next_completed_frame_publication_batch_index = self.pre_run_completed_frame_publication_batch_reports().len();
+        let mut session_step_timeline_views = Vec::with_capacity(self.session_step_count());
+
+        for session_step_index in 0..self.session_step_count() {
+            let applied_input_update_range_start = next_applied_input_update_index;
+            next_applied_input_update_index += self.applied_input_updates[applied_input_update_range_start..]
+                .partition_point(|applied_input_update| applied_input_update.session_step_index() == session_step_index);
+
+            let applied_joybus_packet_update_range_start = next_applied_joybus_packet_update_index;
+            next_applied_joybus_packet_update_index += self.applied_joybus_packet_updates[applied_joybus_packet_update_range_start..]
+                .partition_point(|applied_joybus_packet_update| applied_joybus_packet_update.session_step_index() == session_step_index);
+
+            let blocked_joybus_host_work_report_range_start = next_blocked_joybus_host_work_report_index;
+            next_blocked_joybus_host_work_report_index += self.run_report.blocked_joybus_host_work_reports()[blocked_joybus_host_work_report_range_start..]
+                .partition_point(|blocked_joybus_host_work_report| blocked_joybus_host_work_report.session_step_index() == session_step_index);
+
+            let completed_frame_publication_batch_range_start = next_completed_frame_publication_batch_index;
+            next_completed_frame_publication_batch_index += completed_frame_publication_batch_reports[completed_frame_publication_batch_range_start..]
+                .partition_point(|completed_frame_publication_batch_report| {
+                    completed_frame_publication_batch_report.session_step_index() == Some(session_step_index)
+                });
+
+            session_step_timeline_views.push(HeadlessGbaLinkedSessionSessionStepTimelineView::new(
+                session_step_index,
+                &self.applied_input_updates[applied_input_update_range_start..next_applied_input_update_index],
+                &self.applied_joybus_packet_updates[applied_joybus_packet_update_range_start..next_applied_joybus_packet_update_index],
+                &self.run_report.blocked_joybus_host_work_reports()[blocked_joybus_host_work_report_range_start..next_blocked_joybus_host_work_report_index],
+                &completed_frame_publication_batch_reports[completed_frame_publication_batch_range_start..next_completed_frame_publication_batch_index],
+            ));
+        }
+
+        session_step_timeline_views
+    }
+
+    pub fn detailed_report_entry_views(&self) -> Vec<HeadlessGbaLinkedSessionDetailedReportEntryView<'_>> {
+        let mut detailed_report_entry_views = Vec::with_capacity(
+            self.machine_load_report_count()
+                + self.applied_input_update_count()
+                + self.applied_joybus_packet_update_count()
+                + self.blocked_joybus_host_work_reports().len()
+                + self.completed_frame_publication_batch_reports().len(),
+        );
+
+        detailed_report_entry_views.extend(
+            self.machine_load_reports().map(
+                |(console_index, machine_load_report)| HeadlessGbaLinkedSessionDetailedReportEntryView::MachineLoadReport {
+                    console_index,
+                    machine_load_report,
+                },
+            ),
+        );
+        detailed_report_entry_views.extend(
+            self.pre_run_completed_frame_publication_batch_reports()
+                .iter()
+                .map(HeadlessGbaLinkedSessionDetailedReportEntryView::CompletedFramePublicationBatchReport),
+        );
+
+        for session_step_timeline_view in self.session_step_timeline_views() {
+            detailed_report_entry_views.extend(
+                session_step_timeline_view
+                    .applied_input_updates()
+                    .iter()
+                    .map(HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedInputUpdate),
+            );
+            detailed_report_entry_views.extend(
+                session_step_timeline_view
+                    .applied_joybus_packet_updates()
+                    .iter()
+                    .map(HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusPacketUpdate),
+            );
+            detailed_report_entry_views.extend(
+                session_step_timeline_view
+                    .blocked_joybus_host_work_reports()
+                    .iter()
+                    .map(HeadlessGbaLinkedSessionDetailedReportEntryView::BlockedJoybusHostWorkReport),
+            );
+            detailed_report_entry_views.extend(
+                session_step_timeline_view
+                    .completed_frame_publication_batch_reports()
+                    .iter()
+                    .map(HeadlessGbaLinkedSessionDetailedReportEntryView::CompletedFramePublicationBatchReport),
+            );
+        }
+
+        detailed_report_entry_views
+    }
+}

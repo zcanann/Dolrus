@@ -4,12 +4,13 @@ use emulation_session_orchestrator::{GbaLinkedSessionCompletedFramePublication, 
 use emulation_session_types::{ConsoleKind, SessionId};
 
 use crate::headless_app_command::HeadlessAppOutputDetail;
-use crate::headless_gba_linked_session_driver::{
+use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport,
+    HeadlessGbaLinkedSessionServicedJoybusCommand,
 };
 use crate::headless_gba_linked_session_runner::{
-    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunMode,
-    HeadlessGbaLinkedSessionRunOutcome,
+    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
+    HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
 };
 
 const FNV_OFFSET_BASIS: u64 = 14_695_981_039_346_656_037;
@@ -68,30 +69,25 @@ fn format_run_summary(
 fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> Vec<String> {
     let mut detail_lines = Vec::new();
 
-    for (console_index, machine_load_report) in run_outcome.machine_load_reports() {
-        detail_lines.push(format_machine_load_report_line(run_outcome.session_id(), console_index, machine_load_report));
-    }
-
-    for completed_frame_publication_batch_report in run_outcome.pre_run_completed_frame_publication_batch_reports() {
-        detail_lines.extend(format_completed_frame_publication_lines(completed_frame_publication_batch_report));
-    }
-
-    for session_step_timeline_view in run_outcome.session_step_timeline_views() {
-        for applied_input_update in session_step_timeline_view.applied_input_updates() {
-            detail_lines.push(format_applied_input_update_line(run_outcome.session_id(), applied_input_update));
-        }
-
-        for applied_joybus_packet_update in session_step_timeline_view.applied_joybus_packet_updates() {
-            detail_lines.push(format_applied_joybus_packet_update_line(run_outcome.session_id(), applied_joybus_packet_update));
-        }
-
-        for blocked_joybus_host_work_report in session_step_timeline_view.blocked_joybus_host_work_reports() {
-            detail_lines.extend(format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report));
-            detail_lines.extend(format_serviced_joybus_command_lines(blocked_joybus_host_work_report));
-        }
-
-        for completed_frame_publication_batch_report in session_step_timeline_view.completed_frame_publication_batch_reports() {
-            detail_lines.extend(format_completed_frame_publication_lines(completed_frame_publication_batch_report));
+    for detailed_report_entry_view in run_outcome.detailed_report_entry_views() {
+        match detailed_report_entry_view {
+            HeadlessGbaLinkedSessionDetailedReportEntryView::MachineLoadReport {
+                console_index,
+                machine_load_report,
+            } => detail_lines.push(format_machine_load_report_line(run_outcome.session_id(), console_index, machine_load_report)),
+            HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedInputUpdate(applied_input_update) => {
+                detail_lines.push(format_applied_input_update_line(run_outcome.session_id(), applied_input_update))
+            }
+            HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusPacketUpdate(applied_joybus_packet_update) => {
+                detail_lines.push(format_applied_joybus_packet_update_line(run_outcome.session_id(), applied_joybus_packet_update))
+            }
+            HeadlessGbaLinkedSessionDetailedReportEntryView::BlockedJoybusHostWorkReport(blocked_joybus_host_work_report) => {
+                detail_lines.extend(format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report));
+                detail_lines.extend(format_serviced_joybus_command_lines(blocked_joybus_host_work_report));
+            }
+            HeadlessGbaLinkedSessionDetailedReportEntryView::CompletedFramePublicationBatchReport(completed_frame_publication_batch_report) => {
+                detail_lines.extend(format_completed_frame_publication_lines(completed_frame_publication_batch_report));
+            }
         }
     }
 
@@ -189,7 +185,7 @@ fn format_serviced_joybus_command_lines(blocked_joybus_host_work_report: &Headle
 
 fn format_serviced_joybus_command_line(
     session_step_index: usize,
-    serviced_joybus_command: &crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionServicedJoybusCommand,
+    serviced_joybus_command: &HeadlessGbaLinkedSessionServicedJoybusCommand,
 ) -> String {
     let request = serviced_joybus_command.request();
     let console_handle = request.console_handle();

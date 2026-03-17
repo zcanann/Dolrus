@@ -1,10 +1,12 @@
 mod headless_app_command;
 mod headless_gba_linked_session_driver;
+mod headless_gba_linked_session_driver_reporting;
 mod headless_gba_linked_session_input_script;
 mod headless_gba_linked_session_joybus_bootstrap;
 mod headless_gba_linked_session_joybus_packet_script;
 mod headless_gba_linked_session_output_formatter;
 mod headless_gba_linked_session_program_load_files;
+mod headless_gba_linked_session_run_outcome;
 mod headless_gba_linked_session_runner;
 
 use common_errors::DolrusError;

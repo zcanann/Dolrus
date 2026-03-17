@@ -1,0 +1,36 @@
+Session: 2026-03-16 17:10:08
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage task from repo state and the active linked GBA owner-reporting seam.
+- Extract reusable driver-reporting types out of `app-headless` driver execution so `headless_gba_linked_session_driver.rs` stops mixing machine control with owner/report data structures.
+
+Why this task was chosen:
+- The latest two session logs had already extracted run-outcome chronology views and formatter consumption, but `headless_gba_linked_session_driver.rs` remained the largest mixed-responsibility file in the seam.
+- Splitting the report surface out of the driver stays inside the existing `app/*` layer, follows `docs/architecture/dependency-rules.md`, and reduces friction for future linked-session porting/reporting work without inventing new architecture.
+- The worktree already contained an uncommitted prior-session `headless_gba_linked_session_run_outcome.rs` extraction plus its session log. I kept those changes because they were coherent, documented, and part of the same reporting seam this session continued.
+
+What was changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Moved `HeadlessGbaLinkedSessionStepReport`, `HeadlessGbaLinkedSessionServicedJoybusCommand`, `HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport`, `HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport`, and `HeadlessGbaLinkedSessionRunReport` out of the driver file.
+  - Added focused tests covering step-report accessors and blocked JoyBus host-work report batching.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Reduced the file back to linked-session driver construction, machine stepping, JoyBus host-command servicing, and run execution behavior.
+  - Switched the driver to import the extracted reporting types instead of defining them inline.
+  - Removed report-only tests that now live next to the extracted report types.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`, `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`, `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`, and `dolrus/source/app/app-headless/src/main.rs`.
+  - Repointed imports and module registration to the new reporting module.
+  - Preserved the previously added detailed-report chronology API and formatter behavior while removing the remaining direct dependency on the monolithic driver file for report data types.
+- Kept the existing uncommitted `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs` and `session_logs/2026-03-16-17-02-11.txt.txt` from the immediately prior session because they belonged to the same seam and verified cleanly with this follow-up split.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No ADR was needed; this remained an `app-headless` internal ownership/reporting cleanup inside the current layer boundaries.
+- `headless_gba_linked_session_runner.rs` is still carrying multiple execution helper responsibilities even after the run-outcome and driver-report layers were separated.
+
+Next likely task:
+- Continue the same seam in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs` by extracting owner-configuration/script-application helpers from the run loop so execution policy and scripting/report assembly are split cleanly.
