@@ -1,6 +1,7 @@
 use emulation_gba_io::{
-    GBA_IO_REGISTER_FIFO_A_HI_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
-    GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank,
+    GBA_IO_REGISTER_FIFO_A_HI_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUND3CNT_X_OFFSET, GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank,
 };
 use emulation_gba_timers::{GbaTimerController, GbaTimerId};
 
@@ -66,6 +67,77 @@ fn resets_direct_sound_fifo_queues_from_write_only_soundcnt_hi_bits() {
     assert_eq!(stored_control.raw_value(), 0x0000);
     assert_eq!(channel_a_summary.last_output_sample(), 0);
     assert_eq!(channel_b_summary.last_output_sample(), 0);
+}
+
+#[test]
+fn disabling_master_audio_clears_mgba_visible_audio_register_state_but_preserves_direct_sound_high_bits() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_X_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET), 0xFFFF)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET), 0xFFFF)
+        .unwrap();
+    audio_controller
+        .write_direct_sound_control(&mut register_bank, 0x770F)
+        .unwrap();
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+
+    let disabled_enable_control = audio_controller
+        .write_enable_control(&mut register_bank, 0x0000)
+        .unwrap();
+
+    assert_eq!(disabled_enable_control.raw_value(), 0x0000);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_X_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(
+        audio_controller
+            .read_direct_sound_control(&register_bank)
+            .unwrap()
+            .raw_value(),
+        0x7700
+    );
 }
 
 #[test]

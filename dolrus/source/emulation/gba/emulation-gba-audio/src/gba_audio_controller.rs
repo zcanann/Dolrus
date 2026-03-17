@@ -1,13 +1,33 @@
 mod register_write_dispatch;
 
 use common_errors::DolrusError;
-use emulation_gba_io::{GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank};
+use emulation_gba_io::{
+    GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUND2CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_X_OFFSET,
+    GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank,
+};
 use emulation_gba_timers::GbaTimerStepOutcome;
 
 use crate::{
     GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioBiasControl, GbaAudioDirectSoundChannel, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundControl,
     GbaAudioEnableControl, GbaAudioTimerStepOutcome,
 };
+
+const MASTER_AUDIO_DISABLE_CLEARED_REGISTER_OFFSETS: [u16; 11] = [
+    GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET,
+    GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUND1CNT_X_OFFSET,
+    GBA_IO_REGISTER_SOUND2CNT_LO_OFFSET,
+    GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET,
+    GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUND3CNT_X_OFFSET,
+    GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET,
+    GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET,
+];
+const SOUNDCNT_HI_DIRECT_SOUND_HIGH_BYTE_MASK: u16 = 0xFF00;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaAudioController {
@@ -111,7 +131,13 @@ impl GbaAudioController {
         enable_control_value: u16,
     ) -> Result<GbaAudioEnableControl, DolrusError> {
         register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET), enable_control_value)?;
-        self.read_enable_control(register_bank)
+        let enable_control = self.read_enable_control(register_bank)?;
+
+        if !enable_control.master_enabled() {
+            clear_master_audio_disable_visible_register_state(register_bank)?;
+        }
+
+        Ok(enable_control)
     }
 
     pub fn write_fifo_word(
@@ -128,4 +154,17 @@ impl GbaAudioController {
 
         Ok(readback_word)
     }
+}
+
+fn clear_master_audio_disable_visible_register_state(register_bank: &mut GbaIoRegisterBank) -> Result<(), DolrusError> {
+    let preserved_direct_sound_high_byte =
+        register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET))? & SOUNDCNT_HI_DIRECT_SOUND_HIGH_BYTE_MASK;
+
+    for register_offset in MASTER_AUDIO_DISABLE_CLEARED_REGISTER_OFFSETS {
+        register_bank.write_halfword(u32::from(register_offset), 0)?;
+    }
+
+    register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET), preserved_direct_sound_high_byte)?;
+
+    Ok(())
 }

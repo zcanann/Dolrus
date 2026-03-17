@@ -1,0 +1,39 @@
+Session: 2026-03-16 20:36:14
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA execution task from repo state and the active audio/DMA machine seam.
+- Port mGBA-style master-audio disable register side effects for `SOUNDCNT_X` so later PSG and Direct Sound work share the correct MMIO baseline.
+
+Why this task was chosen:
+- The two recent session logs showed the active seam was still GBA machine/audio DMA behavior, with the most recent log only doing structural cleanup in the DMA rewrite test area.
+- Repo state already contained that uncommitted cleanup split; it matched the dependency rules, reduced test-file sprawl, and passed the focused rewrite tests, so I kept it.
+- Inspecting `mgba/src/gba/audio.c` showed a concrete porting gap in `GBAAudioWriteSOUNDCNT_X`: when master audio is disabled, mGBA clears the visible audio register surface while preserving the Direct Sound high control byte. Dolrus was only flipping the enable bit.
+- This is a small machine-safe behavior port inside `emulation-gba-audio` that improves correctness for future PSG/audio work without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs`.
+  - Added mGBA-style `SOUNDCNT_X` disable side effects in `write_enable_control`.
+  - When master audio is disabled, the controller now clears the visible SOUND1-4 and `SOUNDCNT_LO` registers and rewrites `SOUNDCNT_HI` with only its preserved high byte, matching the current mGBA behavior surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller_tests.rs`.
+  - Added coverage proving master-audio disable clears the expected register bank state while preserving `SOUNDCNT_HI` Direct Sound high bits.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added a machine-level MMIO routing test proving a CPU halfword write to `SOUNDCNT_X` reaches the audio controller and applies the same register side effects through the machine-owned IO seam.
+- Kept the prior uncommitted cleanup from `session_logs/2026-03-16-20-29-34.txt.txt`:
+  - the split `machine_runtime_dma_rewrite_integration_tests.rs` module hub,
+  - the new `machine_runtime_dma_rewrite_integration_tests/` child modules,
+  - and the prior session log file itself.
+
+Verification:
+- `cargo test -p emulation-gba-audio -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_io_surface -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally did not change the current Direct Sound FIFO wrap semantics. `mgba/src/gba/audio.c` still uses the same read/write-index FIFO model, so changing that would be a deliberate divergence rather than a straight port.
+- No ADR was needed because the work stayed inside the existing `emulation-gba-audio` and machine MMIO seams and did not alter placement or dependency direction.
+
+Next likely task:
+- Continue porting mGBA audio surface behavior into `emulation-gba-audio`, most likely the remaining master-disable/readback edge cases that future PSG work will depend on, or resume the DMA/audio rewrite seam now that the machine test area is split and the audio MMIO baseline is tighter.

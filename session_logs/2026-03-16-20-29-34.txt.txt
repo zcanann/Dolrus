@@ -1,0 +1,37 @@
+Session: 2026-03-16 20:29:34
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the recently touched `emulation-gba-machine` DMA/audio rewrite seam and pick one cleanup unit that improves responsibility boundaries without changing architecture or behavior.
+
+Why this task was chosen:
+- The recent session logs showed repeated work landing in `emulation-gba-machine` under the DMA rewrite integration seam.
+- Repo state showed `machine_runtime_dma_rewrite_integration_tests.rs` had grown into a 780-line active test file, which directly conflicted with the cleanup runbook's requirement to split monolithic files and improve folder responsibility boundaries.
+- Splitting this file is a low-risk cleanup that keeps future DMA/audio rewrite coverage cheap to extend while staying inside the current GBA machine milestone and dependency rules.
+
+What was changed this session:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests.rs` with a thin module hub.
+- Added focused child modules under `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests/`:
+  - `machine_runtime_dma_rewrite_register_integration_tests.rs`
+  - `machine_runtime_dma_rewrite_audio_integration_tests.rs`
+  - `machine_runtime_dma_rewrite_mixed_dual_channel_integration_tests.rs`
+  - `machine_runtime_dma_rewrite_mixed_dual_channel_test_support.rs`
+- Kept the existing behavioral coverage intact while grouping tests by responsibility:
+  - register rewrite timing and retargeting behavior,
+  - single-channel audio/DMA rewrite behavior,
+  - mixed dual-channel rewrite and relatch behavior.
+- Extracted the repeated mixed dual-channel DMA/audio rewrite setup into dedicated test support so future cases in this seam can reuse the scenario wiring instead of duplicating hundreds of lines.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_runtime_dma_rewrite` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session was cleanup only. No emulator implementation behavior changed.
+- No ADR was needed because the work only reorganized test code inside an existing machine-level seam and did not alter placement or dependency direction.
+- The active GBA machine test area still contains other large integration files, so the same split pattern remains available if more cleanup is needed in that folder.
+
+Next likely task:
+- Continue cleanup in the same `emulation-gba-machine` test surface by splitting another oversized machine integration file, or if execution work resumes, use the new mixed rewrite support to add the next DMA/audio rewrite coverage case without expanding a single monolithic file again.
