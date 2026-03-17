@@ -1,0 +1,34 @@
+Session: 2026-03-16 20:05:00
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA execution task from repo state and the active special-audio DMA machine seam.
+- Add the missing timer-driven mixed dual-channel regression for swapped FIFO destinations plus divergent source/control relatch paths, so the real `GbaMachine::step()` path is pinned instead of only the manual DMA transfer path.
+
+Why this task was chosen:
+- The two most recent session logs had already covered the manual mixed destination/source relatch contract and explicitly left the timer-driven counterpart open.
+- Repo state still concentrated recent GBA work in `emulation-gba-machine`, especially the staged DMA-owned MMIO path, audio DMA bindings, and special-audio refill timing.
+- This stays inside the current GBA machine seam and documents behavior later audio, DMA, and machine work can rely on without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests.rs`.
+  - Added `mixed_dual_channel_timer_driven_refills_send_both_rebound_bursts_into_fifo_a_when_swapped_destinations_and_divergent_relatch_paths_preserve_live_targets`.
+- The new test proves that:
+  - after both DMA channels swap programmed FIFO destinations and diverge on source/control relatch paths, `audio_dma_bindings` still rebound to the swapped visible FIFO ownership (`ChannelA -> DMA2`, `ChannelB -> DMA1`),
+  - the next timer-driven refill step still activates both rebound channels, but both live DMA bursts land in FIFO A because DMA1 keeps its old latched FIFO A destination while DMA2 re-latches to the rewritten FIFO A destination,
+  - one later timer-driven audio step therefore exposes the current queue consequence directly: Channel A starts consuming the rewritten Channel B refill burst that survived the double-fill wrap, while Channel B keeps draining its stale FIFO B bytes because its refill request wrote elsewhere,
+  - the first follow-up refill request then fires immediately on the next machine step because the same-FIFO double-fill leaves only the wrapped tail visible under the current FIFO bookkeeping.
+
+Verification:
+- `cargo test -p emulation-gba-machine mixed_dual_channel_timer_driven_refills_send_both_rebound_bursts_into_fifo_a_when_swapped_destinations_and_divergent_relatch_paths_preserve_live_targets -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No emulator implementation change was required; the current machine/audio/DMA behavior already matched the newly documented timer-driven contract.
+- This regression now makes the current FIFO wrap side effect explicit. If that wrap behavior is later deemed too lossy for the intended Direct Sound FIFO model, the next session should change the audio FIFO implementation deliberately rather than leaving this seam implicit.
+- No ADR was needed because this session only extended machine-level behavioral coverage for an existing architecture seam.
+
+Next likely task:
+- Decide whether to keep the current same-FIFO wrap behavior as-is or tighten the Direct Sound FIFO model, then update the audio controller and this machine seam together if the queue semantics need to change.
