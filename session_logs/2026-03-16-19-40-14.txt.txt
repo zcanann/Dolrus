@@ -1,0 +1,34 @@
+Session: 2026-03-16 19:40:14
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the recently touched GBA machine special-audio test surface and remove redundant tests that are actively adding maintenance cost without adding new architectural coverage.
+
+Why this task was chosen:
+- The two most recent session logs kept extending `emulation-gba-machine` with more special-audio control variants, especially mirrored `ChannelB` and mixed dual-channel cases.
+- Repo state showed `machine_runtime_special_audio_control_integration_tests.rs` had become the largest file in the active test seam by a wide margin, which is a strong signal that variant stacking had started to outrun its value.
+- The remaining suite already covers the important contracts in smaller places:
+  - single-channel control rewrite and source-latch behavior stays covered in `machine_runtime_special_audio_control_integration_tests.rs` and `machine_runtime_special_audio_source_integration_tests.rs`.
+  - dual-channel activation and dual-channel IRQ-delay aggregation stay covered in `machine_runtime_dma_activation_integration_tests.rs` and `machine_interrupt_integration_tests.rs`.
+- Removing the mirrored variants reduces drag in the current GBA machine seam without inventing new architecture or weakening the placement rules.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_control_integration_tests.rs`.
+  - Removed `channel_b_timer_one_refills_resume_without_re_latching_when_dma2_owned_control_rewrites_restore_special_timing_while_enabled`.
+  - Removed `channel_b_timer_one_refills_resume_from_a_fresh_latch_when_dma2_owned_control_rewrites_restore_special_timing_after_re_enable`.
+  - Removed `mixed_dual_channel_refills_resume_with_independent_latch_state_when_control_rewrites_restore_special_timing_within_one_machine_step`.
+- The control file now keeps:
+  - the core single-channel count/control rewrite coverage,
+  - one while-enabled resume path,
+  - one disable/re-enable relatch path.
+
+Verification:
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No architecture gap was revealed by the removal. The deleted tests were mirrored expansions of already-covered machine and DMA/audio contracts rather than the only proof of any behavior.
+- No ADR was needed because this session removed redundant tests and did not change crate placement or system boundaries.
+
+Next likely task:
+- Continue controlled burn in the same area by looking for other narrowly mirrored GBA machine integration cases that can be collapsed or deleted now that the essential single-channel and dual-channel seams are clearly separated.
