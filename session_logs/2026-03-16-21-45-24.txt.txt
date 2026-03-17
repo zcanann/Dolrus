@@ -1,0 +1,48 @@
+Session: 2026-03-16 21:45:24
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from repo state and the active channel 3 audio seam.
+- Port the first audio-owned stereo mix/output query so the existing channel 3 and Direct Sound state can be observed through a stable Rust-native seam before adding buffered sample scheduling.
+
+Why this task was chosen:
+- The last two sessions moved channel 3 register state, runtime stepping, and frame-sequencer length ownership into `emulation-gba-audio`, but there was still no audio-owned output surface that combined those states with Direct Sound.
+- Without a current mixer seam, later sample scheduling or platform audio work would have to define mixing and routing at the same time it defines buffering, which would unnecessarily widen the next porting step.
+- This work stayed inside `emulation-gba-audio` ownership, used `SOUNDCNT_LO`, `SOUNDCNT_HI`, and `SOUNDBIAS` as the existing hardware control surface, and avoided inventing a platform/runtime audio architecture before the emulation-side mix rules exist.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_psg_mix_control.rs`.
+  - Introduced a dedicated parser for the PSG mix controls owned by `SOUNDCNT_LO`, including channel 3 left/right routing and the left/right PSG master volume fields.
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_stereo_sample.rs`.
+  - Introduced a small public stereo sample value type for the current mixed audio output.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_direct_sound_channel.rs`.
+  - Persisted the current held Direct Sound output byte so the mixer can observe the active sample between timer overflows.
+  - Tightened queue resets so they also clear the held sample and internal staged word state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs`.
+  - Added `current_mixed_stereo_sample`, a Rust-native mix query that combines the current channel 3 output and held Direct Sound samples.
+  - Ported the current routing and scale rules needed for this seam:
+    - `SOUNDCNT_LO` channel 3 left/right routing and PSG side master volume.
+    - `SOUNDCNT_HI` PSG master ratio and Direct Sound left/right routing plus half/full volume selection.
+    - `SOUNDBIAS` centering and clamp behavior before the final mixed sample is reported.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller_tests.rs`.
+  - Added coverage for channel 3 being mixed through PSG routing and master volume controls.
+  - Added coverage for Direct Sound mixing through stereo routing, full-volume scaling, and negative bias-centered output.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added a machine-level test proving `GbaMachine::step` updates both channel 3 runtime state and held Direct Sound state before the mixed stereo query is observed.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/lib.rs`.
+  - Exported the new mix-control module internally and the stereo sample type publicly from the audio crate.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-audio -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_io_surface -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally stopped at a current mixed stereo sample seam. It does not yet schedule buffered audio output at `SOUNDBIAS` sample intervals, expose audio frame buffers, or connect to any platform-audio crate.
+- The PSG contribution currently only includes channel 3 because that is the audio seam already owned by this crate. Channels 1, 2, and 4 still need to be ported into the same mixer surface later.
+- No ADR was needed because the work stayed inside the documented `emulation-gba-audio` boundary and did not change the dependency or ownership rules.
+
+Next likely task:
+- Build the first sample-interval-driven audio production surface around `current_mixed_stereo_sample`, or continue porting the next PSG channels into the same mixer seam so buffered output work does not have to invent per-channel mix rules later.

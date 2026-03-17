@@ -11,8 +11,8 @@ use emulation_gba_timers::GbaTimerStepOutcome;
 
 use crate::{
     GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioBiasControl, GbaAudioDirectSoundChannel, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundControl,
-    GbaAudioEnableControl, GbaAudioFrameSequencer, GbaAudioTimerStepOutcome, GbaAudioWaveChannelControl, GbaAudioWaveChannelPlaybackState,
-    GbaAudioWaveChannelRuntime, GbaAudioWaveRam,
+    GbaAudioEnableControl, GbaAudioFrameSequencer, GbaAudioPsgMixControl, GbaAudioStereoSample, GbaAudioTimerStepOutcome, GbaAudioWaveChannelControl,
+    GbaAudioWaveChannelPlaybackState, GbaAudioWaveChannelRuntime, GbaAudioWaveRam,
 };
 
 const MASTER_AUDIO_DISABLE_CLEARED_REGISTER_OFFSETS: [u16; 11] = [
@@ -29,6 +29,8 @@ const MASTER_AUDIO_DISABLE_CLEARED_REGISTER_OFFSETS: [u16; 11] = [
     GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET,
 ];
 const SOUNDCNT_HI_DIRECT_SOUND_HIGH_BYTE_MASK: u16 = 0xFF00;
+const GBA_AUDIO_BIAS_CLAMP_MAX: i32 = 0x03FF;
+const GBA_AUDIO_MASTER_OUTPUT_VOLUME: i32 = 0x0100;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaAudioController {
@@ -83,6 +85,40 @@ impl GbaAudioController {
     ) -> Result<GbaAudioEnableControl, DolrusError> {
         let raw_enable_control = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET))?;
         Ok(GbaAudioEnableControl::new(raw_enable_control))
+    }
+
+    pub fn current_mixed_stereo_sample(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaAudioStereoSample, DolrusError> {
+        if !self.read_enable_control(register_bank)?.master_enabled() {
+            return Ok(GbaAudioStereoSample::default());
+        }
+
+        let bias_control = self.read_bias_control(register_bank)?;
+        let direct_sound_control = self.read_direct_sound_control(register_bank)?;
+        let raw_psg_mix_control = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET))?;
+        let psg_mix_control = GbaAudioPsgMixControl::new(raw_psg_mix_control);
+        let (mut left_sample, mut right_sample) = self.current_psg_stereo_sample(psg_mix_control, direct_sound_control);
+
+        for channel_id in GbaAudioDirectSoundChannelId::ALL {
+            let mut channel_sample = i32::from(self.direct_sound_channels[channel_id.index()].current_output_sample()) << 2;
+            if !direct_sound_control.direct_sound_channel_full_volume(channel_id) {
+                channel_sample >>= 1;
+            }
+
+            if direct_sound_control.direct_sound_left_enabled(channel_id) {
+                left_sample += channel_sample;
+            }
+            if direct_sound_control.direct_sound_right_enabled(channel_id) {
+                right_sample += channel_sample;
+            }
+        }
+
+        Ok(GbaAudioStereoSample::new(
+            apply_output_bias(bias_control, left_sample),
+            apply_output_bias(bias_control, right_sample),
+        ))
     }
 
     pub fn sample_timer_overflows(
@@ -303,6 +339,35 @@ impl GbaAudioController {
     pub(crate) const fn wave_channel_runtime(&self) -> GbaAudioWaveChannelRuntime {
         self.wave_channel_runtime
     }
+
+    fn current_psg_stereo_sample(
+        &self,
+        psg_mix_control: GbaAudioPsgMixControl,
+        direct_sound_control: GbaAudioDirectSoundControl,
+    ) -> (i32, i32) {
+        let wave_channel_sample = if self.wave_channel_playback_state.playing() {
+            i32::from(self.wave_channel_runtime.current_sample())
+        } else {
+            0
+        };
+        let mut left_sample = 0;
+        let mut right_sample = 0;
+
+        if psg_mix_control.sound3_left_enabled() {
+            left_sample += wave_channel_sample;
+        }
+        if psg_mix_control.sound3_right_enabled() {
+            right_sample += wave_channel_sample;
+        }
+
+        left_sample <<= 3;
+        right_sample <<= 3;
+        left_sample *= i32::from(psg_mix_control.left_master_volume()) + 1;
+        right_sample *= i32::from(psg_mix_control.right_master_volume()) + 1;
+
+        let psg_master_shift = u32::from(4 - direct_sound_control.psg_master_volume());
+        (left_sample >> psg_master_shift, right_sample >> psg_master_shift)
+    }
 }
 
 fn clear_master_audio_disable_visible_register_state(register_bank: &mut GbaIoRegisterBank) -> Result<(), DolrusError> {
@@ -316,4 +381,16 @@ fn clear_master_audio_disable_visible_register_state(register_bank: &mut GbaIoRe
     register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET), preserved_direct_sound_high_byte)?;
 
     Ok(())
+}
+
+fn apply_output_bias(
+    bias_control: GbaAudioBiasControl,
+    sample: i32,
+) -> i16 {
+    let bias_level = i32::from(bias_control.bias_level());
+    let biased_sample = (sample + bias_level).clamp(0, GBA_AUDIO_BIAS_CLAMP_MAX);
+    let centered_sample = biased_sample - bias_level;
+    let scaled_sample = ((centered_sample * GBA_AUDIO_MASTER_OUTPUT_VOLUME) * 3) >> 4;
+
+    scaled_sample.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
 }
