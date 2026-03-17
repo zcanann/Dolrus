@@ -187,6 +187,32 @@ fn audio_mmio_halfword_writes_route_control_and_bias_registers_through_the_audio
 }
 
 #[test]
+fn audio_mmio_halfword_writes_accept_passthrough_psg_control_registers() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, 0xFFFF)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, 0xFFFF)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET))
+            .unwrap(),
+        0x007F
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET))
+            .unwrap(),
+        0xFF77
+    );
+}
+
+#[test]
 fn audio_mmio_word_writes_route_fifo_accesses_through_the_audio_controller() {
     let mut audio_controller = GbaAudioController::new();
     let mut register_bank = GbaIoRegisterBank::new();

@@ -1,7 +1,10 @@
 use common_errors::DolrusError;
 use emulation_gba_io::{
     GBA_IO_REGISTER_FIFO_A_HI_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_FIFO_B_HI_OFFSET, GBA_IO_REGISTER_FIFO_B_LO_OFFSET,
-    GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank,
+    GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUND2CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_X_OFFSET,
+    GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GbaIoRegisterBank,
 };
 
 use crate::GbaAudioDirectSoundChannelId;
@@ -16,6 +19,7 @@ impl GbaAudioController {
         value: u16,
     ) -> Result<(), DolrusError> {
         match register_offset {
+            offset if is_passthrough_audio_control_register_offset(offset) => register_bank.write_halfword(u32::from(offset), value),
             GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET => self
                 .write_direct_sound_control(register_bank, value)
                 .map(|_| ()),
@@ -79,6 +83,23 @@ fn fifo_channel_id_for_register_offset(register_offset: u16) -> Option<GbaAudioD
         GBA_IO_REGISTER_FIFO_B_LO_OFFSET | GBA_IO_REGISTER_FIFO_B_HI_OFFSET => Some(GbaAudioDirectSoundChannelId::ChannelB),
         _ => None,
     }
+}
+
+fn is_passthrough_audio_control_register_offset(register_offset: u16) -> bool {
+    matches!(
+        register_offset,
+        GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET
+            | GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET
+            | GBA_IO_REGISTER_SOUND1CNT_X_OFFSET
+            | GBA_IO_REGISTER_SOUND2CNT_LO_OFFSET
+            | GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET
+            | GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET
+            | GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET
+            | GBA_IO_REGISTER_SOUND3CNT_X_OFFSET
+            | GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET
+            | GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET
+            | GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET
+    )
 }
 
 fn read_register_word(
