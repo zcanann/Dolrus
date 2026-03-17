@@ -1,0 +1,36 @@
+Session: 2026-03-16 18:45:55
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA execution task from repo state and the active DMA/audio machine seam.
+- Add machine-level coverage for DMA-owned count/control rewrites on Direct Sound DMA channels.
+
+Why this task was chosen:
+- The most recent execution log had already pinned DMA-owned transfer-count rewrites for special audio channels, and its next-likely task was the adjacent count/control rewrite seam.
+- Repo state showed the subsequent cleanup split from `2026-03-16 18:39:38` was still uncommitted; I kept that carried-forward work and continued on the same focused machine-level area instead of opening a new subsystem.
+- This stays inside the current GBA bring-up path and hardens `emulation-gba-machine` behavior at the composition seam where staged DMA MMIO rewrites, audio DMA bindings, and special DMA activation overrides meet.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`.
+  - Registered a new focused integration-test module for special-audio control rewrites.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_control_integration_tests.rs`.
+  - Added `special_audio_channels_ignore_dma_owned_count_and_control_rewrites_while_enabled`.
+  - Added `special_audio_channels_ignore_dma_owned_count_and_control_rewrites_after_disable_and_re_enable`.
+- The new tests prove that:
+  - a DMA-owned word write to the transfer-count/control register updates the programmed DMA count and control halfwords through the machine-owned staged MMIO path,
+  - an already-enabled special audio DMA channel keeps its latched live source cursor even when the programmed control is rewritten to non-FIFO-safe bits,
+  - after a disable/re-enable cycle, the channel re-latches from the programmed base source again,
+  - in both cases, the next Direct Sound activation still normalizes to fixed-destination, word-wide, four-transfer FIFO refills.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_ignore_dma_owned_count_and_control_rewrites` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No emulator implementation change was required; the existing machine/audio path already matched the expected behavior because audio refill activation continues to use explicit DMA override options after runtime register rewrites.
+- No ADR was needed because this work only extended test coverage for an existing seam.
+
+Next likely task:
+- Continue the same seam by covering DMA-owned special-audio control rewrites that change timing or binding eligibility, so future bring-up explicitly documents when a rewritten DMA channel should stop participating in Direct Sound refill binding.

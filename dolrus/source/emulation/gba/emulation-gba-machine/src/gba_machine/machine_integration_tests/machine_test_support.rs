@@ -85,6 +85,21 @@ pub(super) fn configure_dma_registers(
         .unwrap();
 }
 
+pub(super) fn service_dma_owned_mmio_word_write(
+    machine: &mut GbaMachine,
+    source_address: u32,
+    destination_address: u32,
+    transferred_value: u32,
+) {
+    write_word(machine, source_address, transferred_value);
+    configure_dma_registers(machine, GbaDmaChannelId::Dma0, source_address, destination_address, 1, 0x8400);
+
+    let dma0_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+
+    assert_eq!(dma0_transfer_outcome.channel_id(), GbaDmaChannelId::Dma0);
+    assert_eq!(dma0_transfer_outcome.destination_address(), destination_address);
+}
+
 pub(super) fn initialize_arm7tdmi_instruction_execution(
     machine: &mut GbaMachine,
     instruction_address: u32,
