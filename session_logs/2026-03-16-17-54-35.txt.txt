@@ -1,0 +1,32 @@
+Session: 2026-03-16 17:54:35
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA porting task from repo state and current milestone work.
+- Add end-to-end machine coverage for the staged DMA-owned special-audio destination rewrite case through the real timer-driven audio refill path.
+
+Why this task was chosen:
+- The two most recent session logs had already narrowed the remaining gap in the staged DMA-owned MMIO seam to one missing end-to-end case: the special-audio destination rewrite was only covered with a direct manual special-DMA request, not through the actual timer/audio refill trigger path.
+- This stayed inside the active `emulation-gba-machine` DMA/audio composition seam from `docs/architecture/gba-porting-order.md` and tightened a subtle ownership invariant before more machine-level audio work depends on it.
+- Repo state already had the implementation behavior in place, so the highest-leverage next step was to codify the timer-driven behavior rather than invent new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_audio_integration_tests.rs`.
+  - Added `timer_driven_audio_refills_follow_the_rebound_binding_without_retargeting_the_latched_special_fifo_destination`.
+    - Proves a DMA-authored rewrite of an enabled DMA1 special-audio destination from FIFO A to FIFO B immediately rebinds timer-driven refill requests to Channel B.
+    - Proves the next timer-driven refill activation still uses the already latched FIFO A destination for the active DMA transfer.
+    - Proves the rebound Channel B keeps requesting refill while the refilled audio data appears on Channel A until the DMA channel is re-latched.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine rebound_binding` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The staged DMA-owned MMIO path now has both direct special-request coverage and timer-driven audio-refill coverage for enabled special-audio destination rewrites.
+- The current tests explicitly pin the intentional divergence between `audio_dma_bindings` and the DMA controller's already-latched active destination once a special channel has been enabled.
+- No ADR was needed because this stayed within the existing `emulation-gba-machine` test seam and did not change placement or dependency rules.
+
+Next likely task:
+- Add a complementary integration case that re-latches the rewritten special-audio DMA channel after the destination rewrite, so the machine test seam also proves when timer-driven refill requests begin landing in the new FIFO instead of the previously latched one.
