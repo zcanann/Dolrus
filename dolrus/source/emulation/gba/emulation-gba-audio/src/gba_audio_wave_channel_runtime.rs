@@ -16,10 +16,7 @@ impl GbaAudioWaveChannelRuntime {
         &mut self,
         playback_state: GbaAudioWaveChannelPlaybackState,
     ) {
-        if !playback_state.playing() {
-            self.current_sample = 0;
-            self.cycles_until_next_sample_advance = None;
-        }
+        self.handle_playback_state_change(playback_state);
     }
 
     pub(crate) fn handle_control_x_write(
@@ -28,8 +25,7 @@ impl GbaAudioWaveChannelRuntime {
         playback_state: GbaAudioWaveChannelPlaybackState,
     ) {
         if !playback_state.playing() {
-            self.current_sample = 0;
-            self.cycles_until_next_sample_advance = None;
+            self.handle_playback_state_change(playback_state);
             return;
         }
 
@@ -39,6 +35,16 @@ impl GbaAudioWaveChannelRuntime {
         }
 
         self.cycles_until_next_sample_advance = Some(playback_state.restart_delay_cycle_count());
+    }
+
+    pub(crate) fn handle_playback_state_change(
+        &mut self,
+        playback_state: GbaAudioWaveChannelPlaybackState,
+    ) {
+        if !playback_state.playing() {
+            self.current_sample = 0;
+            self.cycles_until_next_sample_advance = None;
+        }
     }
 
     pub(crate) fn advance_cycles(

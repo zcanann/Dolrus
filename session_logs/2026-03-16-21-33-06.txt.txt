@@ -1,0 +1,54 @@
+Session: 2026-03-16 21:33:06
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from repo state and the active channel 3 audio seam.
+- Port the first PSG frame-sequencer behavior for channel 3 so length expiration is owned by `emulation-gba-audio` and advances through `GbaMachine::step`.
+
+Why this task was chosen:
+- The recent session logs showed channel 3 had register ownership and cycle-driven sample latching, but still no frame-sequencer ownership, so future PSG work would otherwise have to revisit channel 3 lifetime rules.
+- Repo state also exposed a related gap in the byte-write `SOUND3CNT_X` path: restart writes updated channel state bits, but did not rearm the runtime countdown that sample stepping consumes.
+- Adding an audio-owned frame sequencer inside `emulation-gba-audio` stayed inside the placement guardrails, preserved the current Rust-native channel 3 seam, and unblocked later PSG timing and mixer work without inventing a broader output architecture early.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_frame_sequencer.rs`.
+  - Introduced a dedicated audio-owned PSG frame-sequencer state with the 8-step cadence and length-clock parity needed by channel 3.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs`.
+  - Extended `GbaAudioController` to own the new frame sequencer.
+  - Changed `advance_psg_runtime_cycles` to advance channel 3 runtime in frame-aligned slices, then apply length clocks at the correct PSG frame boundaries.
+  - Reset the frame sequencer alongside the existing audio-owned state when master audio is disabled.
+  - Passed frame-sequencer parity into `SOUND3CNT_X` handling so stop-length write quirks can follow mGBA behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/register_write_dispatch.rs`.
+  - Routed `SOUND3CNT_X` byte writes through the new parity-aware length semantics.
+  - Re-armed the wave runtime countdown for upper-byte `SOUND3CNT_X` writes so byte-write restarts behave like halfword restarts.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_wave_channel_playback_state.rs`.
+  - Added periodic length-clock consumption.
+  - Ported the immediate length-decrement quirk when length-enable is turned on during an even frame step.
+  - Ported the restart-time length reload/decrement behavior when the counter was already zero.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_wave_channel_runtime.rs`.
+  - Added a generic playback-state synchronization hook so runtime sample/countdown state clears when channel 3 is stopped by length expiration or non-restart control writes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller_tests.rs`.
+  - Added coverage for periodic channel 3 length expiration clearing the visible status bit.
+  - Added coverage for `SOUND3CNT_X` byte-write restarts rearming the runtime countdown.
+  - Added coverage for the even-frame immediate length-decrement quirk on upper-byte `SOUND3CNT_X` writes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Switched the machine audio step path to mutate the IO register bank while PSG runtime advances so frame-sequencer-driven status changes can project back into `SOUNDCNT_X`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added a machine-level test proving `GbaMachine::step` advances the new length-expiration seam and clears the visible channel 3 status bit.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/lib.rs`.
+  - Exported the new frame sequencer module internally to the audio crate.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-audio -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_io_surface -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally stopped at the channel 3 frame-sequencer length seam. It did not yet port sweep/envelope frame events for the other PSG channels, nor any mixer/output frame production surface.
+- The new frame sequencer currently only exposes the timing needed by channel 3 length ownership. It can be expanded later for additional PSG cadence consumers without moving the seam again.
+- No ADR was needed because the work stayed within existing `emulation-gba-audio` ownership and the machine's established hardware-step path.
+
+Next likely task:
+- Continue the PSG seam by porting the next frame-sequencer or output consumer that builds on this ownership, most likely the first audio mixing/sample production surface or the next channel-specific PSG timing behavior that depends on frame cadence.

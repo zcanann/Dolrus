@@ -36,13 +36,23 @@ impl GbaAudioWaveChannelPlaybackState {
         &mut self,
         raw_value: u16,
         master_enabled: bool,
+        immediate_length_clock_on_length_enable: bool,
     ) {
         self.rate = raw_value & GBA_AUDIO_SOUND3CNT_X_FREQUENCY_MASK;
-        self.stop_on_length_expiration = raw_value & GBA_AUDIO_SOUND3CNT_X_LENGTH_ENABLE_BIT != 0;
+        let stop_on_length_expiration = raw_value & GBA_AUDIO_SOUND3CNT_X_LENGTH_ENABLE_BIT != 0;
+
+        if !self.stop_on_length_expiration && stop_on_length_expiration && self.length_counter != 0 && immediate_length_clock_on_length_enable {
+            self.decrement_length_counter();
+        }
+
+        self.stop_on_length_expiration = stop_on_length_expiration;
 
         if raw_value & GBA_AUDIO_SOUND3CNT_X_RESTART_BIT != 0 {
             if self.length_counter == 0 {
                 self.length_counter = GBA_AUDIO_WAVE_CHANNEL_MAX_LENGTH;
+                if self.stop_on_length_expiration && immediate_length_clock_on_length_enable {
+                    self.decrement_length_counter();
+                }
             }
             self.playing = master_enabled && self.enabled;
         } else if !master_enabled {
@@ -59,6 +69,12 @@ impl GbaAudioWaveChannelPlaybackState {
 
     pub(crate) fn reset(&mut self) {
         *self = Self::default();
+    }
+
+    pub(crate) fn clock_length_counter(&mut self) {
+        if self.stop_on_length_expiration && self.length_counter != 0 {
+            self.decrement_length_counter();
+        }
     }
 
     pub(crate) fn active_status_mask(self) -> u8 {
@@ -84,5 +100,12 @@ impl GbaAudioWaveChannelPlaybackState {
 
     pub(crate) const fn stop_on_length_expiration(self) -> bool {
         self.stop_on_length_expiration
+    }
+
+    fn decrement_length_counter(&mut self) {
+        self.length_counter -= 1;
+        if self.length_counter == 0 {
+            self.playing = false;
+        }
     }
 }

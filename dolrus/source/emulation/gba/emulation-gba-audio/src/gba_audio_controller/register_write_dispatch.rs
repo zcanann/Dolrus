@@ -47,8 +47,11 @@ impl GbaAudioController {
                     }
                     | u16::from(value);
                 let master_enabled = self.read_enable_control(register_bank)?.master_enabled();
-                self.wave_channel_playback_state
-                    .apply_control_x(next_control_value, master_enabled);
+                self.wave_channel_playback_state.apply_control_x(
+                    next_control_value,
+                    master_enabled,
+                    self.frame_sequencer.immediate_length_clock_on_length_enable(),
+                );
                 Ok(())
             }
             offset if offset == GBA_IO_REGISTER_SOUND3CNT_X_OFFSET + 1 => {
@@ -56,8 +59,13 @@ impl GbaAudioController {
                 register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_X_OFFSET), visible_control_value)?;
                 let next_control_value = (self.wave_channel_playback_state.rate() & 0x00FF) | (u16::from(value) << 8);
                 let master_enabled = self.read_enable_control(register_bank)?.master_enabled();
-                self.wave_channel_playback_state
-                    .apply_control_x(next_control_value, master_enabled);
+                self.wave_channel_playback_state.apply_control_x(
+                    next_control_value,
+                    master_enabled,
+                    self.frame_sequencer.immediate_length_clock_on_length_enable(),
+                );
+                self.wave_channel_runtime
+                    .handle_control_x_write(next_control_value, self.wave_channel_playback_state);
                 self.synchronize_visible_enable_status(register_bank);
                 Ok(())
             }

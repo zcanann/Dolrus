@@ -11,7 +11,8 @@ use emulation_gba_timers::GbaTimerStepOutcome;
 
 use crate::{
     GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioBiasControl, GbaAudioDirectSoundChannel, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundControl,
-    GbaAudioEnableControl, GbaAudioTimerStepOutcome, GbaAudioWaveChannelControl, GbaAudioWaveChannelPlaybackState, GbaAudioWaveChannelRuntime, GbaAudioWaveRam,
+    GbaAudioEnableControl, GbaAudioFrameSequencer, GbaAudioTimerStepOutcome, GbaAudioWaveChannelControl, GbaAudioWaveChannelPlaybackState,
+    GbaAudioWaveChannelRuntime, GbaAudioWaveRam,
 };
 
 const MASTER_AUDIO_DISABLE_CLEARED_REGISTER_OFFSETS: [u16; 11] = [
@@ -32,6 +33,7 @@ const SOUNDCNT_HI_DIRECT_SOUND_HIGH_BYTE_MASK: u16 = 0xFF00;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaAudioController {
     direct_sound_channels: [GbaAudioDirectSoundChannel; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
+    frame_sequencer: GbaAudioFrameSequencer,
     wave_channel_control: GbaAudioWaveChannelControl,
     wave_channel_playback_state: GbaAudioWaveChannelPlaybackState,
     wave_channel_runtime: GbaAudioWaveChannelRuntime,
@@ -51,6 +53,7 @@ impl GbaAudioController {
                 GbaAudioDirectSoundChannel::new(),
                 GbaAudioDirectSoundChannel::new(),
             ],
+            frame_sequencer: GbaAudioFrameSequencer::new(),
             wave_channel_control: GbaAudioWaveChannelControl::default(),
             wave_channel_playback_state: GbaAudioWaveChannelPlaybackState::default(),
             wave_channel_runtime: GbaAudioWaveChannelRuntime::default(),
@@ -110,15 +113,31 @@ impl GbaAudioController {
 
     pub fn advance_psg_runtime_cycles(
         &mut self,
-        register_bank: &GbaIoRegisterBank,
+        register_bank: &mut GbaIoRegisterBank,
         elapsed_cycles: u32,
     ) -> Result<(), DolrusError> {
-        if !self.read_enable_control(register_bank)?.master_enabled() {
+        if elapsed_cycles == 0 || !self.read_enable_control(register_bank)?.master_enabled() {
             return Ok(());
         }
 
-        self.wave_channel_runtime
-            .advance_cycles(elapsed_cycles, self.wave_channel_playback_state, self.wave_channel_control, &self.wave_ram)
+        let mut remaining_cycles = elapsed_cycles;
+
+        while remaining_cycles != 0 {
+            let psg_step_cycles = remaining_cycles.min(self.frame_sequencer.cycles_until_next_step());
+            self.wave_channel_runtime
+                .advance_cycles(psg_step_cycles, self.wave_channel_playback_state, self.wave_channel_control, &self.wave_ram)?;
+
+            if self.frame_sequencer.advance_cycles(psg_step_cycles) {
+                self.wave_channel_playback_state.clock_length_counter();
+                self.wave_channel_runtime
+                    .handle_playback_state_change(self.wave_channel_playback_state);
+                self.synchronize_visible_enable_status(register_bank);
+            }
+
+            remaining_cycles -= psg_step_cycles;
+        }
+
+        Ok(())
     }
 
     pub fn write_bias_control(
@@ -155,6 +174,7 @@ impl GbaAudioController {
         let enable_control = self.read_enable_control(register_bank)?;
 
         if !enable_control.master_enabled() {
+            self.frame_sequencer.reset();
             self.wave_channel_control.reset();
             self.wave_channel_playback_state.reset();
             self.wave_channel_runtime.reset();
@@ -225,7 +245,7 @@ impl GbaAudioController {
         let stored_control_value = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_X_OFFSET))?;
         let master_enabled = self.read_enable_control(register_bank)?.master_enabled();
         self.wave_channel_playback_state
-            .apply_control_x(control_value, master_enabled);
+            .apply_control_x(control_value, master_enabled, self.frame_sequencer.immediate_length_clock_on_length_enable());
         self.wave_channel_runtime
             .handle_control_x_write(control_value, self.wave_channel_playback_state);
         self.synchronize_visible_enable_status(register_bank);

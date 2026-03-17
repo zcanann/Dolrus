@@ -31,8 +31,8 @@ impl GbaMachine {
 
             let audio_step_outcome = {
                 let audio_controller = &mut self.audio_controller;
-                let memory_map = &self.memory_map;
-                memory_map.with_io_register_bank(|register_bank| {
+                let memory_map = &mut self.memory_map;
+                memory_map.with_io_register_bank_mut(|register_bank| {
                     audio_controller.advance_psg_runtime_cycles(register_bank, machine_active_cycle_count)?;
                     audio_controller.sample_timer_overflows(register_bank, &timer_step_outcome)
                 })?
