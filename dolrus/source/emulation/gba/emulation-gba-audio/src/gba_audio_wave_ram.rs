@@ -64,6 +64,29 @@ impl GbaAudioWaveRam {
 
         Ok(())
     }
+
+    pub(crate) fn read_sample(
+        &self,
+        bank_index: usize,
+        sample_index: u8,
+    ) -> Result<u8, DolrusError> {
+        checked_bank_index(bank_index)?;
+        if sample_index >= 32 {
+            return Err(DolrusError::new(format!("GBA audio wave RAM sample index {sample_index} is out of range")));
+        }
+
+        let byte_index = usize::from(sample_index / 2);
+        let word_index = byte_index / 4;
+        let byte_in_word_index = byte_index % 4;
+        let byte_shift = byte_in_word_index * 8;
+        let byte_value = ((self.bank_words[bank_index][word_index] >> byte_shift) & 0xFF) as u8;
+
+        if sample_index & 0x1 == 0 {
+            Ok(byte_value >> 4)
+        } else {
+            Ok(byte_value & 0x0F)
+        }
+    }
 }
 
 fn checked_bank_index(bank_index: usize) -> Result<(), DolrusError> {

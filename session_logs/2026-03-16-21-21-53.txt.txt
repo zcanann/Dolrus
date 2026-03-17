@@ -1,0 +1,51 @@
+Session: 2026-03-16 21:21:53
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from repo state and the active channel 3 audio seam.
+- Port the first cycle-driven channel 3 runtime behavior so Wave RAM playback state can advance through `emulation-gba-audio` and `GbaMachine::step` without inventing a full mixer.
+
+Why this task was chosen:
+- The two most recent session logs established that the active seam is still GBA audio ownership around channel 3, with Wave RAM and write-only register state already moved behind `emulation-gba-audio`.
+- Repo state showed channel 3 still had no cycle-driven runtime at all, which meant future PSG sample generation would need to rework ownership again before it could consume the newly ported register and Wave RAM state.
+- The architecture docs and GBA porting notes favor creating Rust-native subsystem APIs before translating deeper callers, so adding a runtime cursor/countdown seam inside `emulation-gba-audio` was the smallest enabling task that unblocks later PSG stepping and output work.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_wave_channel_runtime.rs`.
+  - Introduced a dedicated channel 3 runtime model for the current latched sample, next sample index, and countdown until the next waveform advance.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs`.
+  - Extended `GbaAudioController` to own the new runtime state.
+  - Added `advance_psg_runtime_cycles` so machine stepping can advance PSG-owned runtime without going through MMIO again.
+  - Wired channel 3 low/X register writes and master-audio disable to keep runtime state coherent with restart, disable, and reset side effects.
+  - Added `wave_channel_output_sample` as the runtime-facing query for the currently latched channel 3 sample.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_wave_channel_control.rs`.
+  - Added Rust-native helpers for channel 3 sample routing across 32-sample and 64-sample playback modes.
+  - Added output-level scaling so the runtime sample latch reflects the selected `SOUND3CNT_HI` volume semantics.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_wave_channel_playback_state.rs`.
+  - Added helpers for restart detection and channel 3 sample-period calculation from `SOUND3CNT_X`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_wave_ram.rs`.
+  - Added pure sample reads from hidden banked Wave RAM so playback can consume audio-owned data without mutating the stored banks.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Wired `GbaMachine::step` to advance PSG runtime cycles through the audio controller during active machine cycles.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller_tests.rs`.
+  - Added coverage for the restart delay before the first channel 3 sample becomes visible.
+  - Added coverage for 32-sample selected-bank playback and 64-sample cross-bank playback.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added a machine-level test proving `GbaMachine::step` advances the new channel 3 runtime seam after CPU MMIO setup.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/lib.rs`.
+  - Exported the new channel 3 runtime module internally to the audio crate.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-audio -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_io_surface -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally stopped at channel 3 runtime stepping and sample latching. It did not yet port PSG frame-sequencer length clocks, mixer output, or the readable-window quirks around active Wave RAM access.
+- The new runtime tracks cursor/timing against immutable Wave RAM data instead of rotating memory like mGBA's internal representation. That is a deliberate Rust-native seam consistent with the architecture docs, and it should make later mixing/state work cleaner.
+- No ADR was needed because the work stayed inside existing `emulation-gba-audio` ownership and the machine's established runtime stepping path.
+
+Next likely task:
+- Continue the channel 3 seam by porting the next timing behavior that consumes this runtime state, most likely the frame-sequencer length clock or the first PSG mixing/output surface that uses the latched sample during audio frame production.

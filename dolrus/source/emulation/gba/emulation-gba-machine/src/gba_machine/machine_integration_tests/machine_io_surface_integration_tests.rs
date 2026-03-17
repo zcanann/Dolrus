@@ -200,6 +200,50 @@ fn cpu_memory_view_routes_sound3_byte_writes_without_losing_write_only_audio_sta
 }
 
 #[test]
+fn machine_step_advances_the_sound3_wave_channel_runtime() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0080,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x00C0,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0000_00F0,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0080,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x2000,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND3CNT_X_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x87FF,
+            )
+        })
+        .unwrap();
+
+    machine.step(8).unwrap();
+
+    assert_eq!(machine.audio_controller.wave_channel_output_sample(), 0x0F);
+}
+
+#[test]
 fn cpu_memory_view_routes_master_audio_disable_through_audio_mmio_dispatch_side_effects() {
     let mut machine = GbaMachine::new().unwrap();
 

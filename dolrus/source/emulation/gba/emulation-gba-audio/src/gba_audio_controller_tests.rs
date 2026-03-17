@@ -347,6 +347,95 @@ fn disabling_sound3_clears_the_channel_three_status_bit() {
 }
 
 #[test]
+fn advancing_psg_runtime_cycles_waits_for_the_restart_delay_then_latches_the_selected_bank_sample() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, 0x00C0)
+        .unwrap();
+    audio_controller
+        .write_mmio_word(&mut register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET, 0x0000_00C0)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET, 0x8000)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_X_OFFSET, 0x87FF)
+        .unwrap();
+
+    let initial_runtime = audio_controller.wave_channel_runtime();
+
+    assert_eq!(audio_controller.wave_channel_output_sample(), 0);
+    assert_eq!(initial_runtime.cycles_until_next_sample_advance(), Some(8));
+    assert_eq!(initial_runtime.next_sample_index(), 0);
+
+    audio_controller
+        .advance_psg_runtime_cycles(&register_bank, 7)
+        .unwrap();
+    assert_eq!(audio_controller.wave_channel_output_sample(), 0);
+    assert_eq!(
+        audio_controller
+            .wave_channel_runtime()
+            .cycles_until_next_sample_advance(),
+        Some(1)
+    );
+
+    audio_controller
+        .advance_psg_runtime_cycles(&register_bank, 1)
+        .unwrap();
+
+    assert_eq!(audio_controller.wave_channel_output_sample(), 9);
+    assert_eq!(
+        audio_controller
+            .wave_channel_runtime()
+            .cycles_until_next_sample_advance(),
+        Some(2)
+    );
+    assert_eq!(audio_controller.wave_channel_runtime().next_sample_index(), 1);
+}
+
+#[test]
+fn advancing_psg_runtime_cycles_traverses_both_wave_ram_banks_in_sixty_four_sample_mode() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, 0x00E0)
+        .unwrap();
+    audio_controller
+        .write_mmio_word(&mut register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET, 0x0000_0000)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, 0x00A0)
+        .unwrap();
+    audio_controller
+        .write_mmio_word(&mut register_bank, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET, 0x0000_00D0)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET, 0x2000)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_X_OFFSET, 0x87FF)
+        .unwrap();
+    audio_controller
+        .advance_psg_runtime_cycles(&register_bank, 72)
+        .unwrap();
+
+    assert_eq!(audio_controller.wave_channel_output_sample(), 0x0D);
+    assert_eq!(audio_controller.wave_channel_runtime().next_sample_index(), 33);
+}
+
+#[test]
 fn audio_mmio_word_writes_route_fifo_accesses_through_the_audio_controller() {
     let mut audio_controller = GbaAudioController::new();
     let mut register_bank = GbaIoRegisterBank::new();

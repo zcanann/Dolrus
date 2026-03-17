@@ -50,12 +50,23 @@ impl GbaAudioWaveChannelPlaybackState {
         }
     }
 
+    pub(crate) const fn restart_requested(
+        self,
+        raw_value: u16,
+    ) -> bool {
+        raw_value & GBA_AUDIO_SOUND3CNT_X_RESTART_BIT != 0
+    }
+
     pub(crate) fn reset(&mut self) {
         *self = Self::default();
     }
 
     pub(crate) fn active_status_mask(self) -> u8 {
         if self.playing { GBA_AUDIO_SOUND3_ACTIVE_STATUS_BIT } else { 0 }
+    }
+
+    pub(crate) fn sample_period_cycle_count(self) -> u32 {
+        2 * u32::from(2048 - self.rate)
     }
 
     #[cfg(test)]
@@ -67,7 +78,6 @@ impl GbaAudioWaveChannelPlaybackState {
         self.rate
     }
 
-    #[cfg(test)]
     pub(crate) const fn playing(self) -> bool {
         self.playing
     }

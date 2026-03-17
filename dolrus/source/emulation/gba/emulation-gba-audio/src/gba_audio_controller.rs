@@ -11,7 +11,7 @@ use emulation_gba_timers::GbaTimerStepOutcome;
 
 use crate::{
     GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioBiasControl, GbaAudioDirectSoundChannel, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundControl,
-    GbaAudioEnableControl, GbaAudioTimerStepOutcome, GbaAudioWaveChannelControl, GbaAudioWaveChannelPlaybackState, GbaAudioWaveRam,
+    GbaAudioEnableControl, GbaAudioTimerStepOutcome, GbaAudioWaveChannelControl, GbaAudioWaveChannelPlaybackState, GbaAudioWaveChannelRuntime, GbaAudioWaveRam,
 };
 
 const MASTER_AUDIO_DISABLE_CLEARED_REGISTER_OFFSETS: [u16; 11] = [
@@ -34,6 +34,7 @@ pub struct GbaAudioController {
     direct_sound_channels: [GbaAudioDirectSoundChannel; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
     wave_channel_control: GbaAudioWaveChannelControl,
     wave_channel_playback_state: GbaAudioWaveChannelPlaybackState,
+    wave_channel_runtime: GbaAudioWaveChannelRuntime,
     wave_ram: GbaAudioWaveRam,
 }
 
@@ -52,6 +53,7 @@ impl GbaAudioController {
             ],
             wave_channel_control: GbaAudioWaveChannelControl::default(),
             wave_channel_playback_state: GbaAudioWaveChannelPlaybackState::default(),
+            wave_channel_runtime: GbaAudioWaveChannelRuntime::default(),
             wave_ram: GbaAudioWaveRam::new(),
         }
     }
@@ -106,6 +108,19 @@ impl GbaAudioController {
         Ok(audio_step_outcome)
     }
 
+    pub fn advance_psg_runtime_cycles(
+        &mut self,
+        register_bank: &GbaIoRegisterBank,
+        elapsed_cycles: u32,
+    ) -> Result<(), DolrusError> {
+        if !self.read_enable_control(register_bank)?.master_enabled() {
+            return Ok(());
+        }
+
+        self.wave_channel_runtime
+            .advance_cycles(elapsed_cycles, self.wave_channel_playback_state, self.wave_channel_control, &self.wave_ram)
+    }
+
     pub fn write_bias_control(
         &self,
         register_bank: &mut GbaIoRegisterBank,
@@ -142,6 +157,7 @@ impl GbaAudioController {
         if !enable_control.master_enabled() {
             self.wave_channel_control.reset();
             self.wave_channel_playback_state.reset();
+            self.wave_channel_runtime.reset();
             clear_master_audio_disable_visible_register_state(register_bank)?;
         }
 
@@ -177,6 +193,8 @@ impl GbaAudioController {
             .apply_control_low(stored_control_value);
         self.wave_channel_playback_state
             .apply_control_low(stored_control_value);
+        self.wave_channel_runtime
+            .handle_control_low_write(self.wave_channel_playback_state);
         self.synchronize_visible_enable_status(register_bank);
         self.synchronize_visible_wave_ram_window(register_bank)?;
 
@@ -208,6 +226,8 @@ impl GbaAudioController {
         let master_enabled = self.read_enable_control(register_bank)?.master_enabled();
         self.wave_channel_playback_state
             .apply_control_x(control_value, master_enabled);
+        self.wave_channel_runtime
+            .handle_control_x_write(control_value, self.wave_channel_playback_state);
         self.synchronize_visible_enable_status(register_bank);
 
         Ok(stored_control_value)
@@ -250,9 +270,18 @@ impl GbaAudioController {
         register_bank.set_sound_enable_status_mask(self.wave_channel_playback_state.active_status_mask());
     }
 
+    pub const fn wave_channel_output_sample(&self) -> u8 {
+        self.wave_channel_runtime.current_sample()
+    }
+
     #[cfg(test)]
     pub(crate) const fn wave_channel_playback_state(&self) -> GbaAudioWaveChannelPlaybackState {
         self.wave_channel_playback_state
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn wave_channel_runtime(&self) -> GbaAudioWaveChannelRuntime {
+        self.wave_channel_runtime
     }
 }
 
