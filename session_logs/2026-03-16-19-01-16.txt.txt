@@ -1,0 +1,33 @@
+Session: 2026-03-16 19:01:16
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA execution task from repo state and the active DMA/audio machine seam.
+- Add machine-level coverage for the complementary rebind path when DMA-owned count/control rewrites restore `Special` timing on Direct Sound DMA channels.
+
+Why this task was chosen:
+- The most recent session log identified the complementary rebind path as the next likely task after documenting when DMA-owned control rewrites remove Direct Sound binding eligibility.
+- Repo state kept the active work localized to `emulation-gba-machine` around staged DMA MMIO writes, Direct Sound DMA bindings, and the DMA controller's enable-vs-live-state behavior.
+- This stays inside the current GBA bring-up path and documents the remaining control-rewrite contract future DMA/audio and machine integration work will depend on: rebinding should resume when `Special` timing returns, but a still-enabled channel should preserve its live cursor while a disable/re-enable cycle should force a fresh latch.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_control_integration_tests.rs`.
+  - Added `special_audio_channels_rebind_without_re_latching_when_dma_owned_control_rewrites_restore_special_timing_while_enabled`.
+  - Added `special_audio_channels_rebind_from_a_fresh_latch_when_dma_owned_control_rewrites_restore_special_timing_after_re_enable`.
+- The new tests prove that:
+  - a DMA-owned rewrite from non-special back to `Special` timing immediately restores the machine-owned Direct Sound binding for the FIFO-backed DMA channel,
+  - restoring `Special` timing while the channel stays enabled does not re-latch the DMA controller's live source cursor, so the next special activation resumes from the already-advanced transfer position,
+  - restoring `Special` timing through a disable/re-enable cycle re-establishes the Direct Sound binding from a fresh enable-cycle latch, so the next special activation restarts from the programmed base source address.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_rebind_` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No emulator implementation change was required; the current DMA controller and machine binding refresh path already matched the expected behavior.
+- No ADR was needed because this session extended test coverage for an existing machine-level seam.
+
+Next likely task:
+- Continue the same DMA/audio seam by adding an explicitly timer-driven variant of the restored-binding coverage, so the machine step path records not just rebinding state but also the first resumed Direct Sound refill activation timing after `Special` timing is restored.
