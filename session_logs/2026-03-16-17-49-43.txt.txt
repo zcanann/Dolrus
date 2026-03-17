@@ -1,0 +1,30 @@
+Session: 2026-03-16 17:49:43
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA porting task from repo state and current milestone work.
+- Add targeted coverage for DMA-owned destination rewrites on enabled special audio DMA channels through the staged machine MMIO path.
+
+Why this task was chosen:
+- The prior two sessions had already established and partially covered the staged DMA-owned MMIO write path for DMA register targets, and the remaining gap they called out was the special-audio destination rewrite case.
+- This stayed inside the active GBA DMA/machine seam from `docs/architecture/gba-porting-order.md` and directly tightened a subtle ownership invariant before more machine-level audio work depends on it.
+- The current implementation already refreshes `audio_dma_bindings` from exposed DMA register state while keeping enabled-channel active source/destination state latched, so the highest-leverage next step was to pin that intentional divergence explicitly with an integration test instead of leaving it implicit.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_audio_integration_tests.rs`.
+  - Added `dma_owned_special_audio_destination_rewrites_refresh_bindings_without_retargeting_the_latched_fifo_destination`.
+    - Proves that a DMA-authored write into an enabled special audio DMA channel's destination registers immediately rebinds the audio refill routing from FIFO A to FIFO B.
+    - Proves that the already-latched active destination for that enabled channel still targets the original FIFO on the next special transfer until the channel is re-latched.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The staged DMA-owned MMIO path now has explicit machine-level coverage for enabled-channel source rewrites, repeating increment-reload destination rewrites, and special-audio destination rewrites that refresh bindings without retargeting the current latch.
+- The new test drives the special transfer directly after the rewrite. A complementary follow-up would be to exercise the same destination rewrite through the real audio refill request path so the binding divergence is observed through timer-driven FIFO refill activation as well.
+- No ADR was needed because this work stayed within the existing `emulation-gba-machine` test seam and did not change the placement rules from `dependency-rules.md`.
+
+Next likely task:
+- Add an integration case that triggers the post-rewrite special transfer through the actual audio refill request path, so the machine-level audio binding update and the still-latched destination semantics are validated in one end-to-end timer-driven scenario.
