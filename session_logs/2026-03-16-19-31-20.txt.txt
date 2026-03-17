@@ -1,0 +1,35 @@
+Session: 2026-03-16 19:31:20
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA execution task from repo state and the active special-audio DMA machine seam.
+- Add mixed dual-channel machine-step coverage where one Direct Sound channel resumes from an already-latched special DMA binding while the other resumes only after a disable/re-enable relatch, both within the same coarse `GbaMachine::step()`.
+
+Why this task was chosen:
+- The two most recent session logs completed the single-channel restored-`Special` resume paths for `ChannelA` / `DMA1` / `Timer0` and `ChannelB` / `DMA2` / `Timer1`, then pointed at mixed dual-channel restore coverage as the next likely gap.
+- Repo state still concentrated the active GBA work in `emulation-gba-machine`, specifically the machine-owned Direct Sound refill path and its DMA binding lifecycle.
+- This stays inside the current GBA milestone and documents a machine-level contract future audio/DMA integration can rely on without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_control_integration_tests.rs`.
+  - Added `mixed_dual_channel_refills_resume_with_independent_latch_state_when_control_rewrites_restore_special_timing_within_one_machine_step`.
+- The new test proves that:
+  - `ChannelA` can resume timer-driven refills from its already-advanced live special DMA source cursor after a while-enabled `Special -> non-Special -> Special` control rewrite sequence.
+  - `ChannelB` can resume in the same coarse machine step from a fresh relatch after a `Special -> non-Special -> disabled -> Special` rewrite sequence.
+  - both channels remain rebound to their correct FIFO-targeted DMA channels (`DMA1` for `ChannelA`, `DMA2` for `ChannelB`) before the shared resume step.
+  - the shared resume step activates both special DMA channels and services both four-word refill bursts in the same machine step.
+  - later output diverges exactly where expected: the already-latched channel continues into the advanced source block, while the re-latched channel restarts from its programmed base source block.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine mixed_dual_channel_refills_resume_with_independent_latch_state_when_control_rewrites_restore_special_timing_within_one_machine_step` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No emulator implementation change was required; the existing machine/audio/DMA behavior already satisfied the mixed restore contract once covered.
+- I did not add a second IRQ-specific test in this session because `machine_interrupt_integration_tests.rs` already covers dual-channel special-audio IRQ-delay aggregation, and this session's new scenario changes source-latch state rather than the timing aggregation path.
+- No ADR was needed because this session only extended machine-level behavioral coverage for an existing architecture seam.
+
+Next likely task:
+- Continue this seam by adding mixed dual-channel coverage for DMA-owned source rewrites alongside restored special timing, so both relatch modes stay documented when source registers also move between refill bursts.
