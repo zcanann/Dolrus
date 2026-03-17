@@ -199,6 +199,37 @@ fn masks_audio_register_bits_using_mgba_visible_values() {
 }
 
 #[test]
+fn sound_enable_status_helper_preserves_master_enable_bit() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET), 0x0080)
+        .unwrap();
+    register_bank.set_sound_enable_status_mask(0x0A);
+
+    assert_eq!(register_bank.sound_enable_status_mask(), 0x0A);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET))
+            .unwrap(),
+        0x008A
+    );
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET), 0x0000)
+        .unwrap();
+    register_bank.set_sound_enable_status_mask(0x04);
+
+    assert_eq!(register_bank.sound_enable_status_mask(), 0x04);
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET))
+            .unwrap(),
+        0x0004
+    );
+}
+
+#[test]
 fn masks_background_control_register_bits_by_background() {
     let mut register_bank = GbaIoRegisterBank::new();
 

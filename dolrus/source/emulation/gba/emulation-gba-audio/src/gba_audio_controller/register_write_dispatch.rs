@@ -14,6 +14,66 @@ use crate::GbaAudioDirectSoundChannelId;
 use super::GbaAudioController;
 
 impl GbaAudioController {
+    pub fn write_mmio_byte(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        register_offset: u16,
+        value: u8,
+    ) -> Result<(), DolrusError> {
+        match register_offset {
+            GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET => {
+                let visible_control_value = compose_halfword_after_byte_write(register_bank, GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET, register_offset, value)?;
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET), visible_control_value)?;
+                self.wave_channel_playback_state
+                    .apply_control_high(u16::from(value));
+                Ok(())
+            }
+            offset if offset == GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET + 1 => {
+                let visible_control_value = compose_halfword_after_byte_write(register_bank, GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET, register_offset, value)?;
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET), visible_control_value)?;
+                let stored_control_value = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET))?;
+                self.wave_channel_control
+                    .apply_control_high(stored_control_value);
+                Ok(())
+            }
+            GBA_IO_REGISTER_SOUND3CNT_X_OFFSET => {
+                let visible_control_value = compose_halfword_after_byte_write(register_bank, GBA_IO_REGISTER_SOUND3CNT_X_OFFSET, register_offset, value)?;
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_X_OFFSET), visible_control_value)?;
+                let next_control_value = (self.wave_channel_playback_state.rate() & 0x0700)
+                    | if self.wave_channel_playback_state.stop_on_length_expiration() {
+                        0x4000
+                    } else {
+                        0
+                    }
+                    | u16::from(value);
+                let master_enabled = self.read_enable_control(register_bank)?.master_enabled();
+                self.wave_channel_playback_state
+                    .apply_control_x(next_control_value, master_enabled);
+                Ok(())
+            }
+            offset if offset == GBA_IO_REGISTER_SOUND3CNT_X_OFFSET + 1 => {
+                let visible_control_value = compose_halfword_after_byte_write(register_bank, GBA_IO_REGISTER_SOUND3CNT_X_OFFSET, register_offset, value)?;
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_X_OFFSET), visible_control_value)?;
+                let next_control_value = (self.wave_channel_playback_state.rate() & 0x00FF) | (u16::from(value) << 8);
+                let master_enabled = self.read_enable_control(register_bank)?.master_enabled();
+                self.wave_channel_playback_state
+                    .apply_control_x(next_control_value, master_enabled);
+                self.synchronize_visible_enable_status(register_bank);
+                Ok(())
+            }
+            _ => {
+                let aligned_register_offset = register_offset & !1;
+                let current_halfword = register_bank.read_halfword(u32::from(aligned_register_offset))?;
+                let next_halfword = if register_offset & 0x1 == 0 {
+                    (current_halfword & 0xFF00) | u16::from(value)
+                } else {
+                    (current_halfword & 0x00FF) | (u16::from(value) << 8)
+                };
+                self.write_mmio_halfword(register_bank, aligned_register_offset, next_halfword)
+            }
+        }
+    }
+
     pub fn write_mmio_halfword(
         &mut self,
         register_bank: &mut GbaIoRegisterBank,
@@ -26,6 +86,9 @@ impl GbaAudioController {
                 .map(|_| ()),
             GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET => self
                 .write_wave_channel_control_high(register_bank, value)
+                .map(|_| ()),
+            GBA_IO_REGISTER_SOUND3CNT_X_OFFSET => self
+                .write_wave_channel_control_x(register_bank, value)
                 .map(|_| ()),
             offset if is_passthrough_audio_control_register_offset(offset) => register_bank.write_halfword(u32::from(offset), value),
             GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET => self
@@ -156,7 +219,6 @@ fn is_passthrough_audio_control_register_offset(register_offset: u16) -> bool {
             | GBA_IO_REGISTER_SOUND1CNT_X_OFFSET
             | GBA_IO_REGISTER_SOUND2CNT_LO_OFFSET
             | GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET
-            | GBA_IO_REGISTER_SOUND3CNT_X_OFFSET
             | GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET
             | GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET
             | GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET
@@ -189,5 +251,20 @@ fn compose_register_word_after_halfword_write(
         _ => Err(DolrusError::new(format!(
             "GBA audio register pair 0x{lower_register_offset:04X}/0x{upper_register_offset:04X} does not contain halfword offset 0x{register_offset:04X}"
         ))),
+    }
+}
+
+fn compose_halfword_after_byte_write(
+    register_bank: &GbaIoRegisterBank,
+    aligned_register_offset: u16,
+    register_offset: u16,
+    value: u8,
+) -> Result<u16, DolrusError> {
+    let current_halfword = register_bank.read_halfword(u32::from(aligned_register_offset))?;
+
+    if register_offset & 0x1 == 0 {
+        Ok((current_halfword & 0xFF00) | u16::from(value))
+    } else {
+        Ok((current_halfword & 0x00FF) | (u16::from(value) << 8))
     }
 }

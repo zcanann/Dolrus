@@ -239,6 +239,14 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         }
 
         let machine_owned_mmio_kind = machine_owned_mmio_halfword_kind(aligned_halfword_address);
+        if machine_owned_mmio_kind == Some(GbaMachineOwnedMmioHalfwordKind::Audio) {
+            let register_offset = local_io_register_offset(address)?;
+            return self.memory_map.with_io_register_bank_mut(|register_bank| {
+                self.audio_controller
+                    .write_mmio_byte(register_bank, register_offset, value)
+            });
+        }
+
         if machine_owned_mmio_kind.is_none() {
             self.memory_map
                 .store(address, Arm7tdmiMemoryAccessWidth::Byte, u32::from(value))?;

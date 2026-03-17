@@ -1,0 +1,51 @@
+Session: 2026-03-16 21:11:43
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from repo state and the active audio/MMIO seam.
+- Port the first audio-owned channel 3 playback register state so `SOUND3CNT_HI`/`SOUND3CNT_X` write-only semantics survive the machine MMIO path, including CPU byte writes.
+
+Why this task was chosen:
+- The recent session logs showed the active seam is still GBA audio ownership, with Wave RAM already moved behind `emulation-gba-audio` but no actual channel 3 playback state yet.
+- Repo state showed that `SOUND3CNT_HI` length and most of `SOUND3CNT_X` are masked out by `emulation-gba-io`, so future channel 3 work would lose write-only state unless audio started owning it now.
+- While inspecting the machine MMIO path, the more urgent blocker became clear: byte writes compose halfwords from the visible IO bank, which drops masked `SOUND3` fields entirely. Fixing that in the same unit keeps the seam usable for real CPU traffic instead of only idealized halfword writes.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_wave_channel_playback_state.rs`.
+  - Introduced the first dedicated channel 3 playback-state model for enable, active status, length counter, rate, and length-stop control.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs`.
+  - Extended `GbaAudioController` to own the new channel 3 playback state.
+  - Added `SOUND3CNT_X` handling and synchronized channel 3 active state back into `SOUNDCNT_X`.
+  - Cleared playback state alongside the existing visible register reset on master-audio disable.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/register_write_dispatch.rs`.
+  - Added audio-owned byte-write routing.
+  - Special-cased `SOUND3CNT_HI` and `SOUND3CNT_X` byte writes so masked write-only bits are preserved in audio-owned state instead of being lost through visible-register recomposition.
+  - Kept existing FIFO and Wave RAM ownership behavior intact.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller_tests.rs`.
+  - Added coverage for channel 3 restart setting the `SOUNDCNT_X` active bit.
+  - Added byte-write coverage proving `SOUND3CNT_HI` length and `SOUND3CNT_X` frequency/restart survive the masked IO surface.
+  - Added coverage for disabling channel 3 clearing the active bit again.
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank.rs`.
+  - Added a targeted helper to read and write the `SOUNDCNT_X` status nibble while preserving the master-enable bit.
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_tests.rs`.
+  - Added coverage for the new `SOUNDCNT_X` status helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Routed audio-owned byte MMIO writes directly through the audio controller instead of composing a halfword from masked IO state first.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added a machine-level test proving CPU byte writes to `SOUND3CNT_HI`/`SOUND3CNT_X` preserve channel 3 state and surface the active bit correctly through machine MMIO routing.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-io -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-audio -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_io_surface -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally stopped at register ownership/state and `SOUNDCNT_X` status visibility. It did not yet port channel 3 waveform stepping, sample output, or length-clock timing.
+- The new playback state is only rich enough for the current register seam. It does not yet model the wave cursor, readable-window timing, or sample latch behavior from mGBA's PSG core.
+- No ADR was needed because the change stayed inside existing `emulation-gba-audio`, `emulation-gba-io`, and machine MMIO ownership boundaries.
+
+Next likely task:
+- Continue the channel 3 seam by porting the first timing or playback behavior that consumes this new register-owned state, most likely wave channel trigger/runtime state such as sample window reset, active-bank readability, or the first timer-driven waveform advancement behavior.

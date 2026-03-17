@@ -4,7 +4,7 @@ use crate::gba_io_register_bank_write_rules::{
 use crate::{
     GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET,
     GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
-    GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GBA_IO_REGISTER_WINDOW_BYTE_COUNT,
+    GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GBA_IO_REGISTER_WINDOW_BYTE_COUNT,
 };
 use crate::{
     GbaAffineBackgroundId, GbaAffineBackgroundParameter, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis,
@@ -14,6 +14,8 @@ use crate::{
 };
 
 const GBA_IO_SKIP_BIOS_VCOUNT_VALUE: u16 = 0x007E;
+const GBA_IO_SOUNDCNT_X_MASTER_ENABLE_LOW_BYTE_MASK: u8 = 0x80;
+const GBA_IO_SOUNDCNT_X_STATUS_MASK: u8 = 0x0F;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaIoRegisterBank {
@@ -148,6 +150,21 @@ impl GbaIoRegisterBank {
 
     pub fn serial_control(&self) -> u16 {
         self.read_halfword_unchecked(GBA_IO_REGISTER_SIOCNT_OFFSET)
+    }
+
+    pub fn sound_enable_status_mask(&self) -> u8 {
+        self.read_byte_unchecked(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET) & GBA_IO_SOUNDCNT_X_STATUS_MASK
+    }
+
+    pub fn set_sound_enable_status_mask(
+        &mut self,
+        status_mask: u8,
+    ) {
+        let preserved_master_enable = self.read_byte_unchecked(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET) & GBA_IO_SOUNDCNT_X_MASTER_ENABLE_LOW_BYTE_MASK;
+        self.write_byte_unchecked(
+            GBA_IO_REGISTER_SOUNDCNT_X_OFFSET,
+            preserved_master_enable | (status_mask & GBA_IO_SOUNDCNT_X_STATUS_MASK),
+        );
     }
 
     pub fn mark_skipped_bios_boot(&mut self) {
