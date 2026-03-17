@@ -1,0 +1,49 @@
+Session: 2026-03-16 22:29:27
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from repo state and the active audio seam.
+- Port GBA Sound 1 into `emulation-gba-audio`, including sweep behavior, so the PSG path covers both pulse channels instead of only Sound 2 plus Sound 3.
+
+Why this task was chosen:
+- The two most recent execution sessions had already established produced stereo samples inside `emulation-gba-audio` and then wired Sound 2 through the square-channel seam.
+- `README.md` keeps PSG behavior inside the `emulation-gba-audio` hardware boundary, and `dependency-rules.md` keeps this work in emulation rather than runtime/platform layers.
+- The reusable square runtime from the prior session made Sound 1 with sweep the smallest meaningful next step: it expands the mixer, exercises the frame-sequencer sweep clock that had already been exposed, and removes a major remaining PSG gap without pulling in Channel 4 noise or platform-audio work.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_square_channel_sweep_state.rs`.
+  - Added Sound 1 sweep ownership with restart shadow-frequency capture, sweep timing, overflow disable handling, and the mGBA-style direction-flip kill behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_square_channel_playback_state.rs`.
+  - Generalized the square-channel playback state to support channel-specific active status bits.
+  - Added explicit rate updates and forced-disable support so sweep can mutate or stop playback without inventing a second square-channel state type.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs`.
+  - Added Sound 1 playback/runtime/sweep fields.
+  - Wired Sound 1 through PSG stepping, sweep clocks, length/envelope clocks, restart handling, status-bit publication, and stereo mixing.
+  - Added controller-owned MMIO write handlers for `SOUND1CNT_LO`, `SOUND1CNT_HI`, and `SOUND1CNT_X`.
+  - Reset Sound 1 state when master audio is disabled.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/register_write_dispatch.rs`.
+  - Routed `SOUND1CNT_*` through the audio controller instead of passthrough MMIO handling.
+  - Preserved hidden Sound 1 frequency/length fields across byte writes by rebuilding controller-owned state instead of relying on masked register readback.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_psg_mix_control.rs`.
+  - Added Sound 1 stereo routing accessors for the existing `SOUNDCNT_LO` mixer surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/lib.rs`.
+  - Registered the new sweep-state module.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller_tests.rs`.
+  - Added unit coverage for Sound 1 restart/state capture, byte-write preservation, square-wave runtime mixing, sweep frequency updates, and sweep overflow disable behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added a machine-level test showing CPU MMIO writes to `SOUND1CNT_*` reach the audio seam and produce the expected mixed sample/status outcome.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-audio -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_io_surface -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The PSG path now covers both pulse channels in structure, but Channel 4 noise is still absent from the mixer and frame-sequencer path.
+- Sound 1 sweep is now owned inside `emulation-gba-audio`, but this session did not add save-state surfaces for the new sweep state because GBA state work is still later in the documented porting order.
+- No ADR was needed because this stayed inside the documented `emulation-gba-audio` and existing machine MMIO ownership boundaries.
+
+Next likely task:
+- Port Sound 4 noise into the existing produced-sample PSG path so the remaining PSG-only audio gap is gone before broader audio-device or platform-output work.

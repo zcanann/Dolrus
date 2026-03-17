@@ -2,7 +2,6 @@ const GBA_AUDIO_SQUARE_CHANNEL_MAX_LENGTH: u16 = 64;
 const GBA_AUDIO_SQUARE_CHANNEL_CONTROL_RATE_MASK: u16 = 0x07FF;
 const GBA_AUDIO_SQUARE_CHANNEL_CONTROL_LENGTH_ENABLE_BIT: u16 = 0x4000;
 const GBA_AUDIO_SQUARE_CHANNEL_CONTROL_RESTART_BIT: u16 = 0x8000;
-const GBA_AUDIO_SOUND2_ACTIVE_STATUS_BIT: u8 = 0x02;
 const GBA_AUDIO_SQUARE_CHANNEL_DUTY_PATTERN: [[u8; 8]; 4] = [
     [0, 0, 0, 0, 0, 0, 0, 1],
     [1, 0, 0, 0, 0, 0, 0, 1],
@@ -10,8 +9,9 @@ const GBA_AUDIO_SQUARE_CHANNEL_DUTY_PATTERN: [[u8; 8]; 4] = [
     [0, 1, 1, 1, 1, 1, 1, 0],
 ];
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaAudioSquareChannelPlaybackState {
+    active_status_bit: u8,
     current_volume: u8,
     duty_pattern: u8,
     envelope_increasing: bool,
@@ -25,7 +25,30 @@ pub(crate) struct GbaAudioSquareChannelPlaybackState {
     stop_on_length_expiration: bool,
 }
 
+impl Default for GbaAudioSquareChannelPlaybackState {
+    fn default() -> Self {
+        Self::new(0)
+    }
+}
+
 impl GbaAudioSquareChannelPlaybackState {
+    pub(crate) const fn new(active_status_bit: u8) -> Self {
+        Self {
+            active_status_bit,
+            current_volume: 0,
+            duty_pattern: 0,
+            envelope_increasing: false,
+            envelope_step_time: 0,
+            envelope_steps_until_update: None,
+            initial_volume: 0,
+            length_counter: 0,
+            length_register_value: 0,
+            playing: false,
+            rate: 0,
+            stop_on_length_expiration: false,
+        }
+    }
+
     pub(crate) fn apply_control_low(
         &mut self,
         raw_value: u16,
@@ -86,7 +109,7 @@ impl GbaAudioSquareChannelPlaybackState {
     }
 
     pub(crate) fn reset(&mut self) {
-        *self = Self::default();
+        *self = Self::new(self.active_status_bit);
     }
 
     pub(crate) fn clock_envelope(&mut self) {
@@ -130,7 +153,7 @@ impl GbaAudioSquareChannelPlaybackState {
     }
 
     pub(crate) const fn active_status_mask(self) -> u8 {
-        if self.playing { GBA_AUDIO_SOUND2_ACTIVE_STATUS_BIT } else { 0 }
+        if self.playing { self.active_status_bit } else { 0 }
     }
 
     pub(crate) const fn output_sample(
@@ -158,6 +181,19 @@ impl GbaAudioSquareChannelPlaybackState {
 
     pub(crate) const fn rate(self) -> u16 {
         self.rate
+    }
+
+    pub(crate) fn set_rate(
+        &mut self,
+        rate: u16,
+    ) {
+        self.rate = rate & GBA_AUDIO_SQUARE_CHANNEL_CONTROL_RATE_MASK;
+    }
+
+    pub(crate) fn force_disable(&mut self) {
+        self.playing = false;
+        self.current_volume = 0;
+        self.envelope_steps_until_update = None;
     }
 
     pub(crate) const fn stop_on_length_expiration(self) -> bool {

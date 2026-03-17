@@ -1,8 +1,9 @@
 use emulation_gba_io::{
-    GBA_IO_REGISTER_FIFO_A_HI_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET,
-    GBA_IO_REGISTER_SOUND2CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_X_OFFSET,
-    GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET,
-    GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET, GbaIoRegisterBank,
+    GBA_IO_REGISTER_FIFO_A_HI_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET,
+    GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND2CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_X_OFFSET, GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET,
+    GbaIoRegisterBank,
 };
 use emulation_gba_timers::{GbaTimerController, GbaTimerId, GbaTimerStepOutcome};
 
@@ -210,6 +211,205 @@ fn audio_mmio_halfword_writes_accept_passthrough_psg_control_registers() {
             .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET))
             .unwrap(),
         0xFF77
+    );
+}
+
+#[test]
+fn sound1_restart_sets_channel_one_status_and_captures_hidden_frequency_and_sweep_state() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, 0x0011)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, 0xF0C0)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, 0xC200)
+        .unwrap();
+
+    let playback_state = audio_controller.sound1_square_channel_playback_state();
+
+    assert_eq!(playback_state.length_counter(), 64);
+    assert_eq!(playback_state.rate(), 0x0200);
+    assert!(playback_state.stop_on_length_expiration());
+    assert!(playback_state.playing());
+    assert_eq!(audio_controller.sound1_square_channel_output_sample(), 0);
+    assert!(audio_controller.sound1_square_channel_sweep_state().occurred());
+    assert_eq!(
+        audio_controller
+            .read_enable_control(&register_bank)
+            .unwrap()
+            .raw_value(),
+        0x0081
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET))
+            .unwrap(),
+        0x0011
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_X_OFFSET))
+            .unwrap(),
+        0x4000
+    );
+}
+
+#[test]
+fn sound1_control_x_byte_writes_preserve_hidden_frequency_fields() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, 0x0011)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, 0xF0C0)
+        .unwrap();
+    audio_controller
+        .write_mmio_byte(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, 0x00)
+        .unwrap();
+    audio_controller
+        .write_mmio_byte(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET + 1, 0xC2)
+        .unwrap();
+
+    let playback_state = audio_controller.sound1_square_channel_playback_state();
+
+    assert_eq!(playback_state.rate(), 0x0200);
+    assert!(playback_state.stop_on_length_expiration());
+    assert!(playback_state.playing());
+    assert_eq!(
+        audio_controller
+            .read_enable_control(&register_bank)
+            .unwrap()
+            .raw_value(),
+        0x0081
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_X_OFFSET))
+            .unwrap(),
+        0x4000
+    );
+}
+
+#[test]
+fn advancing_psg_runtime_cycles_advances_sound1_square_wave_and_routes_it_through_the_psg_mixer() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, 0x1070)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, 0x0001)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, 0xF0C0)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, 0x87FF)
+        .unwrap();
+    audio_controller
+        .advance_psg_runtime_cycles(&mut register_bank, 4)
+        .unwrap();
+
+    assert_eq!(
+        audio_controller
+            .sound1_square_channel_runtime()
+            .current_duty_step_index(),
+        1
+    );
+    assert_eq!(audio_controller.sound1_square_channel_output_sample(), 0x0F);
+    assert_eq!(
+        audio_controller
+            .current_mixed_stereo_sample(&register_bank)
+            .unwrap(),
+        GbaAudioStereoSample::new(5_760, 0)
+    );
+}
+
+#[test]
+fn frame_sequencer_sweep_clock_updates_sound1_frequency_without_disabling_valid_rates() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, 0x0011)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, 0xF0C0)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, 0xC200)
+        .unwrap();
+    audio_controller
+        .advance_psg_runtime_cycles(&mut register_bank, 98_304)
+        .unwrap();
+
+    assert_eq!(audio_controller.sound1_square_channel_playback_state().rate(), 0x0300);
+    assert!(
+        audio_controller
+            .sound1_square_channel_playback_state()
+            .playing()
+    );
+    assert_eq!(
+        audio_controller
+            .read_enable_control(&register_bank)
+            .unwrap()
+            .raw_value(),
+        0x0081
+    );
+}
+
+#[test]
+fn frame_sequencer_sweep_clock_disables_sound1_when_the_second_overflow_check_fails() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    audio_controller
+        .write_enable_control(&mut register_bank, 0x0080)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, 0x0011)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, 0xF0C0)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, 0xC400)
+        .unwrap();
+    audio_controller
+        .advance_psg_runtime_cycles(&mut register_bank, 98_304)
+        .unwrap();
+
+    assert_eq!(audio_controller.sound1_square_channel_playback_state().rate(), 0x0600);
+    assert!(
+        !audio_controller
+            .sound1_square_channel_playback_state()
+            .playing()
+    );
+    assert_eq!(
+        audio_controller
+            .read_enable_control(&register_bank)
+            .unwrap()
+            .raw_value(),
+        0x0080
     );
 }
 

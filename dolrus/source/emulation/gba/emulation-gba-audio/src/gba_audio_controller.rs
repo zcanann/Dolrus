@@ -12,7 +12,8 @@ use emulation_gba_timers::GbaTimerStepOutcome;
 use crate::{
     GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioBiasControl, GbaAudioDirectSoundChannel, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundControl,
     GbaAudioEnableControl, GbaAudioFrameSequencer, GbaAudioPsgMixControl, GbaAudioSquareChannelPlaybackState, GbaAudioSquareChannelRuntime,
-    GbaAudioStereoSample, GbaAudioTimerStepOutcome, GbaAudioWaveChannelControl, GbaAudioWaveChannelPlaybackState, GbaAudioWaveChannelRuntime, GbaAudioWaveRam,
+    GbaAudioSquareChannelSweepState, GbaAudioStereoSample, GbaAudioTimerStepOutcome, GbaAudioWaveChannelControl, GbaAudioWaveChannelPlaybackState,
+    GbaAudioWaveChannelRuntime, GbaAudioWaveRam,
 };
 
 const MASTER_AUDIO_DISABLE_CLEARED_REGISTER_OFFSETS: [u16; 11] = [
@@ -32,12 +33,17 @@ const SOUNDCNT_HI_DIRECT_SOUND_HIGH_BYTE_MASK: u16 = 0xFF00;
 const GBA_AUDIO_BIAS_CLAMP_MAX: i32 = 0x03FF;
 const GBA_AUDIO_MASTER_OUTPUT_VOLUME: i32 = 0x0100;
 const GBA_AUDIO_SAMPLE_FRAME_CYCLE_COUNT: u32 = 0x0200;
+const GBA_AUDIO_SOUND1_ACTIVE_STATUS_BIT: u8 = 0x01;
+const GBA_AUDIO_SOUND2_ACTIVE_STATUS_BIT: u8 = 0x02;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaAudioController {
     direct_sound_channels: [GbaAudioDirectSoundChannel; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
     frame_sequencer: GbaAudioFrameSequencer,
     sample_frame_phase_cycles: u32,
+    sound1_square_channel_playback_state: GbaAudioSquareChannelPlaybackState,
+    sound1_square_channel_runtime: GbaAudioSquareChannelRuntime,
+    sound1_square_channel_sweep_state: GbaAudioSquareChannelSweepState,
     sound2_square_channel_playback_state: GbaAudioSquareChannelPlaybackState,
     sound2_square_channel_runtime: GbaAudioSquareChannelRuntime,
     wave_channel_control: GbaAudioWaveChannelControl,
@@ -61,7 +67,10 @@ impl GbaAudioController {
             ],
             frame_sequencer: GbaAudioFrameSequencer::new(),
             sample_frame_phase_cycles: 0,
-            sound2_square_channel_playback_state: GbaAudioSquareChannelPlaybackState::default(),
+            sound1_square_channel_playback_state: GbaAudioSquareChannelPlaybackState::new(GBA_AUDIO_SOUND1_ACTIVE_STATUS_BIT),
+            sound1_square_channel_runtime: GbaAudioSquareChannelRuntime::default(),
+            sound1_square_channel_sweep_state: GbaAudioSquareChannelSweepState::default(),
+            sound2_square_channel_playback_state: GbaAudioSquareChannelPlaybackState::new(GBA_AUDIO_SOUND2_ACTIVE_STATUS_BIT),
             sound2_square_channel_runtime: GbaAudioSquareChannelRuntime::default(),
             wave_channel_control: GbaAudioWaveChannelControl::default(),
             wave_channel_playback_state: GbaAudioWaveChannelPlaybackState::default(),
@@ -223,14 +232,24 @@ impl GbaAudioController {
 
         while remaining_cycles != 0 {
             let psg_step_cycles = remaining_cycles.min(self.frame_sequencer.cycles_until_next_step());
+            self.sound1_square_channel_runtime
+                .advance_cycles(psg_step_cycles, self.sound1_square_channel_playback_state);
             self.sound2_square_channel_runtime
                 .advance_cycles(psg_step_cycles, self.sound2_square_channel_playback_state);
             self.wave_channel_runtime
                 .advance_cycles(psg_step_cycles, self.wave_channel_playback_state, self.wave_channel_control, &self.wave_ram)?;
 
             let frame_sequencer_step = self.frame_sequencer.advance_cycles(psg_step_cycles);
+            if frame_sequencer_step.sweep_clock() {
+                self.sound1_square_channel_sweep_state
+                    .clock(&mut self.sound1_square_channel_playback_state);
+                self.sound1_square_channel_runtime
+                    .handle_playback_state_change(self.sound1_square_channel_playback_state);
+            }
             if frame_sequencer_step.length_clock() {
-                let _square_channel_sweep_clock = frame_sequencer_step.sweep_clock();
+                self.sound1_square_channel_playback_state.clock_length_counter();
+                self.sound1_square_channel_runtime
+                    .handle_playback_state_change(self.sound1_square_channel_playback_state);
                 self.sound2_square_channel_playback_state.clock_length_counter();
                 self.sound2_square_channel_runtime
                     .handle_playback_state_change(self.sound2_square_channel_playback_state);
@@ -240,6 +259,9 @@ impl GbaAudioController {
                 self.synchronize_visible_enable_status(register_bank);
             }
             if frame_sequencer_step.envelope_clock() {
+                self.sound1_square_channel_playback_state.clock_envelope();
+                self.sound1_square_channel_runtime
+                    .handle_playback_state_change(self.sound1_square_channel_playback_state);
                 self.sound2_square_channel_playback_state.clock_envelope();
                 self.sound2_square_channel_runtime
                     .handle_playback_state_change(self.sound2_square_channel_playback_state);
@@ -286,6 +308,9 @@ impl GbaAudioController {
 
         if !enable_control.master_enabled() {
             self.frame_sequencer.reset();
+            self.sound1_square_channel_playback_state.reset();
+            self.sound1_square_channel_runtime.reset();
+            self.sound1_square_channel_sweep_state.reset();
             self.sound2_square_channel_playback_state.reset();
             self.sound2_square_channel_runtime.reset();
             self.wave_channel_control.reset();
@@ -326,6 +351,62 @@ impl GbaAudioController {
             .apply_control_low(control_value);
         self.sound2_square_channel_runtime
             .handle_control_low_write(self.sound2_square_channel_playback_state);
+        self.synchronize_visible_enable_status(register_bank);
+
+        Ok(stored_control_value)
+    }
+
+    pub(crate) fn write_sound1_sweep_control(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        control_value: u16,
+    ) -> Result<u16, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET), control_value)?;
+        let stored_control_value = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET))?;
+        self.sound1_square_channel_sweep_state
+            .apply_control(control_value, &mut self.sound1_square_channel_playback_state);
+        self.sound1_square_channel_runtime
+            .handle_playback_state_change(self.sound1_square_channel_playback_state);
+        self.synchronize_visible_enable_status(register_bank);
+
+        Ok(stored_control_value)
+    }
+
+    pub(crate) fn write_sound1_control_high(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        control_value: u16,
+    ) -> Result<u16, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET), control_value)?;
+        let stored_control_value = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET))?;
+        self.sound1_square_channel_playback_state
+            .apply_control_low(control_value);
+        self.sound1_square_channel_runtime
+            .handle_control_low_write(self.sound1_square_channel_playback_state);
+        self.synchronize_visible_enable_status(register_bank);
+
+        Ok(stored_control_value)
+    }
+
+    pub(crate) fn write_sound1_control_x(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        control_value: u16,
+    ) -> Result<u16, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_X_OFFSET), control_value)?;
+        let stored_control_value = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_X_OFFSET))?;
+        let master_enabled = self.read_enable_control(register_bank)?.master_enabled();
+        let restart_requested = self.sound1_square_channel_playback_state.apply_control_high(
+            control_value,
+            master_enabled,
+            self.frame_sequencer.immediate_length_clock_on_length_enable(),
+        );
+        if restart_requested {
+            self.sound1_square_channel_sweep_state
+                .handle_restart(&mut self.sound1_square_channel_playback_state);
+        }
+        self.sound1_square_channel_runtime
+            .handle_control_high_write(self.sound1_square_channel_playback_state, restart_requested);
         self.synchronize_visible_enable_status(register_bank);
 
         Ok(stored_control_value)
@@ -444,6 +525,26 @@ impl GbaAudioController {
     }
 
     #[cfg(test)]
+    pub(crate) const fn sound1_square_channel_output_sample(&self) -> u8 {
+        self.sound1_square_channel_runtime.current_sample()
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn sound1_square_channel_playback_state(&self) -> GbaAudioSquareChannelPlaybackState {
+        self.sound1_square_channel_playback_state
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn sound1_square_channel_runtime(&self) -> GbaAudioSquareChannelRuntime {
+        self.sound1_square_channel_runtime
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn sound1_square_channel_sweep_state(&self) -> GbaAudioSquareChannelSweepState {
+        self.sound1_square_channel_sweep_state
+    }
+
+    #[cfg(test)]
     pub(crate) const fn sound2_square_channel_output_sample(&self) -> u8 {
         self.sound2_square_channel_runtime.current_sample()
     }
@@ -487,7 +588,9 @@ impl GbaAudioController {
     }
 
     fn active_psg_status_mask(&self) -> u8 {
-        self.sound2_square_channel_playback_state.active_status_mask() | self.wave_channel_playback_state.active_status_mask()
+        self.sound1_square_channel_playback_state.active_status_mask()
+            | self.sound2_square_channel_playback_state.active_status_mask()
+            | self.wave_channel_playback_state.active_status_mask()
     }
 
     fn current_psg_stereo_sample(
@@ -495,7 +598,12 @@ impl GbaAudioController {
         psg_mix_control: GbaAudioPsgMixControl,
         direct_sound_control: GbaAudioDirectSoundControl,
     ) -> (i32, i32) {
-        let square_channel_sample = if self.sound2_square_channel_playback_state.playing() {
+        let sound1_square_channel_sample = if self.sound1_square_channel_playback_state.playing() {
+            i32::from(self.sound1_square_channel_runtime.current_sample())
+        } else {
+            0
+        };
+        let sound2_square_channel_sample = if self.sound2_square_channel_playback_state.playing() {
             i32::from(self.sound2_square_channel_runtime.current_sample())
         } else {
             0
@@ -508,11 +616,17 @@ impl GbaAudioController {
         let mut left_sample = 0;
         let mut right_sample = 0;
 
+        if psg_mix_control.sound1_left_enabled() {
+            left_sample += sound1_square_channel_sample;
+        }
+        if psg_mix_control.sound1_right_enabled() {
+            right_sample += sound1_square_channel_sample;
+        }
         if psg_mix_control.sound2_left_enabled() {
-            left_sample += square_channel_sample;
+            left_sample += sound2_square_channel_sample;
         }
         if psg_mix_control.sound2_right_enabled() {
-            right_sample += square_channel_sample;
+            right_sample += sound2_square_channel_sample;
         }
         if psg_mix_control.sound3_left_enabled() {
             left_sample += wave_channel_sample;
