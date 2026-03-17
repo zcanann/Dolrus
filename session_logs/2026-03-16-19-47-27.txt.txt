@@ -1,0 +1,34 @@
+Session: 2026-03-16 19:47:27
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA execution task from repo state and the active machine/audio DMA seam.
+- Add mixed dual-channel machine coverage for DMA-owned source rewrites combined with restored special timing, so one Direct Sound channel keeps its live latched source cursor while the other restarts from a rewritten source after disable/re-enable in the same later `GbaMachine::step()`.
+
+Why this task was chosen:
+- The latest execution session explicitly identified mixed dual-channel source-rewrite coverage as the next likely gap after the control-restore work.
+- Repo state still concentrated the active GBA work in `emulation-gba-machine`, and the immediately prior controlled-burn session only trimmed redundant mirrored control tests rather than covering this missing source-latch contract.
+- This stays inside the current GBA machine/audio/DMA milestone seam and documents behavior future audio and DMA porting can rely on without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_source_integration_tests.rs`.
+  - Added `mixed_dual_channel_refills_resume_with_independent_source_latch_state_when_dma_owned_source_rewrites_and_special_timing_restores_happen_before_one_machine_step`.
+- The new test proves that:
+  - `ChannelA` / `DMA1` keeps draining from its already-advanced live source cursor even if its programmed source register is rewritten before a while-enabled `Special -> non-Special -> Special` control rewrite cycle.
+  - `ChannelB` / `DMA2` restarts from its rewritten programmed source after a `Special -> non-Special -> disabled -> Special` rewrite sequence in the same pre-step setup window.
+  - both channels can rebind and request timer-driven special DMA refills in one later coarse `GbaMachine::step()` without losing their independent source-latch semantics.
+  - the differentiation becomes visible on the later audio window, where `ChannelA` continues into the advanced original block while `ChannelB` begins consuming the rewritten block.
+
+Verification:
+- `cargo test -p emulation-gba-machine mixed_dual_channel_refills_resume_with_independent_source_latch_state_when_dma_owned_source_rewrites_and_special_timing_restores_happen_before_one_machine_step` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No emulator implementation change was required; the existing machine/audio/DMA behavior already satisfied the mixed source-latch contract once the test asserted against the correct FIFO-drain window.
+- The worktree already contained the prior controlled-burn edit in `machine_runtime_special_audio_control_integration_tests.rs` plus its untracked session log. I kept them intact because they align with the current seam and still pass workspace verification.
+- No ADR was needed because this session only extended machine-level behavioral coverage for an existing architecture seam.
+
+Next likely task:
+- Continue the same seam by adding a similarly mixed dual-channel regression for FIFO destination rewrites plus source/control relatch combinations, so both binding-retarget and source-latch behavior stay documented when the channels diverge inside one machine step.
