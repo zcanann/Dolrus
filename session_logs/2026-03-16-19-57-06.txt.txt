@@ -1,0 +1,34 @@
+Session: 2026-03-16 19:57:06
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA execution task from repo state and the active special-audio DMA machine seam.
+- Add mixed dual-channel coverage for staged FIFO destination rewrites combined with divergent source/control relatch paths, so the machine-level DMA rewrite seam documents binding retargets and live transfer-state persistence together.
+
+Why this task was chosen:
+- The most recent execution log pointed directly at the remaining mixed destination-rewrite gap after the source-latch restore work landed.
+- Repo state still concentrated active GBA work in `emulation-gba-machine`, specifically the staged DMA-owned MMIO path, special-audio bindings, and active DMA latch behavior.
+- A fully timer-driven mixed version would necessarily drive both refill bursts into one FIFO after the swap-plus-relatch setup, which pulls FIFO wrap semantics into the assertions. The highest-leverage next step was therefore to pin the transfer-level contract first without inventing new audio-queue expectations.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests.rs`.
+  - Added `mixed_dual_channel_destination_rewrites_preserve_independent_live_targets_and_source_latch_state_across_divergent_rebind_paths`.
+- The new test proves that:
+  - after both `DMA1` and `DMA2` swap programmed FIFO destinations through staged DMA-owned MMIO writes, `audio_dma_bindings` retarget from `ChannelA -> DMA1` / `ChannelB -> DMA2` to the swapped visible binding state only when `Special` timing is restored,
+  - `DMA1` preserves its already-advanced live source cursor and its originally latched FIFO A destination when `Special` timing is restored while the channel stays enabled,
+  - `DMA2` re-latches from its rewritten source base and rewritten FIFO A destination after a `Special -> non-Special -> disabled -> Special` control sequence,
+  - the next manual special activations therefore diverge intentionally: both channels remain visibly rebound to opposite FIFOs, but the live transfer outcomes show `DMA1` still draining the old source tail into its old FIFO target while `DMA2` restarts from the rewritten source into the rewritten FIFO target.
+
+Verification:
+- `cargo test -p emulation-gba-machine mixed_dual_channel_destination_rewrites_preserve_independent_live_targets_and_source_latch_state_across_divergent_rebind_paths` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No emulator implementation change was required; the current staged DMA MMIO path, binding refresh, and DMA controller latch behavior already satisfied the mixed contract once the regression covered it.
+- I intentionally kept this unit at the transfer layer instead of the timer-driven audio path because the mixed swapped-destination plus divergent-relatch setup would otherwise force a same-FIFO double refill and couple the assertion to current FIFO wrap behavior. That remains a possible follow-up if we want to document the queue-level result explicitly.
+- No ADR was needed because this session only extended machine-level behavioral coverage for an existing architecture seam.
+
+Next likely task:
+- Add the timer-driven counterpart only if we want to lock down how the audio FIFO should behave when mixed rebound channels both refill into the same live FIFO after a swapped-destination, mixed-relatch setup.

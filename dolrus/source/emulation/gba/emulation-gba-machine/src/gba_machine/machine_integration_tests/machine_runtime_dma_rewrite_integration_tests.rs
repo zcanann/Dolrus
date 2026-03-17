@@ -1,5 +1,5 @@
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
-use emulation_gba_dma::GbaDmaChannelId;
+use emulation_gba_dma::{GbaDmaActivationOptions, GbaDmaAddressControl, GbaDmaChannelId, GbaDmaTransferWidth};
 use emulation_gba_timers::GbaTimerId;
 
 use super::super::GbaMachine;
@@ -325,5 +325,257 @@ fn timer_driven_audio_refills_target_the_rewritten_fifo_after_a_special_channel_
     assert!(!continued_channel_b_summary.dma_refill_requested());
     assert_eq!(continued_audio_step_outcome.special_dma_activation_count(), 0);
     assert_eq!(continued_audio_step_outcome.serviced_dma_transfer_count(), 0);
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn mixed_dual_channel_destination_rewrites_preserve_independent_live_targets_and_source_latch_state_across_divergent_rebind_paths() {
+    let mut machine = GbaMachine::new().unwrap();
+    let channel_a_dma_channel_id = GbaDmaChannelId::Dma1;
+    let channel_b_dma_channel_id = GbaDmaChannelId::Dma2;
+    let channel_a_original_source_address = 0x0200_1B00;
+    let channel_a_rewritten_source_address = 0x0200_1B40;
+    let channel_b_original_source_address = 0x0200_1B80;
+    let channel_b_rewritten_source_address = 0x0200_1BC0;
+    let channel_a_source_rewrite_transfer_source_address = 0x0200_1C00;
+    let channel_b_source_rewrite_transfer_source_address = 0x0200_1C40;
+    let channel_a_destination_rewrite_transfer_source_address = 0x0200_1C80;
+    let channel_b_destination_rewrite_transfer_source_address = 0x0200_1CC0;
+    let channel_a_rewrite_to_non_special_transfer_source_address = 0x0200_1D00;
+    let channel_b_rewrite_to_non_special_transfer_source_address = 0x0200_1D40;
+    let channel_a_restore_special_transfer_source_address = 0x0200_1D80;
+    let channel_b_disable_transfer_source_address = 0x0200_1DC0;
+    let channel_b_restore_special_transfer_source_address = 0x0200_1E00;
+    let channel_a_destination_address = GBA_IO_START_ADDRESS + u32::from(GbaAudioDirectSoundChannelId::ChannelA.fifo_register_offsets().0);
+    let channel_b_destination_address = GBA_IO_START_ADDRESS + u32::from(GbaAudioDirectSoundChannelId::ChannelB.fifo_register_offsets().0);
+    let channel_a_source_register_address = GBA_IO_START_ADDRESS + u32::from(channel_a_dma_channel_id.source_register_offsets().0);
+    let channel_b_source_register_address = GBA_IO_START_ADDRESS + u32::from(channel_b_dma_channel_id.source_register_offsets().0);
+    let channel_a_destination_register_address = GBA_IO_START_ADDRESS + u32::from(channel_a_dma_channel_id.destination_register_offsets().0);
+    let channel_b_destination_register_address = GBA_IO_START_ADDRESS + u32::from(channel_b_dma_channel_id.destination_register_offsets().0);
+    let channel_a_count_and_control_address = GBA_IO_START_ADDRESS + u32::from(channel_a_dma_channel_id.transfer_unit_count_register_offset());
+    let channel_b_count_and_control_address = GBA_IO_START_ADDRESS + u32::from(channel_b_dma_channel_id.transfer_unit_count_register_offset());
+
+    let channel_a_original_words = [
+        0x0403_0201,
+        0x0807_0605,
+        0x0C0B_0A09,
+        0x100F_0E0D,
+        0x1413_1211,
+        0x1817_1615,
+        0x1C1B_1A19,
+        0x201F_1E1D,
+    ];
+    let channel_a_rewritten_words = [0xA4A3_A2A1, 0xA8A7_A6A5, 0xACAB_AAA9, 0xB0AF_AEAD];
+    let channel_b_original_words = [
+        0x4443_4241,
+        0x4847_4645,
+        0x4C4B_4A49,
+        0x504F_4E4D,
+        0x5453_5251,
+        0x5857_5655,
+        0x5C5B_5A59,
+        0x605F_5E5D,
+    ];
+    let channel_b_rewritten_words = [0xC4C3_C2C1, 0xC8C7_C6C5, 0xCCCB_CAC9, 0xD0CF_CECD];
+
+    for (word_index, word_value) in channel_a_original_words.into_iter().enumerate() {
+        write_word(&mut machine, channel_a_original_source_address + (word_index as u32 * 4), word_value);
+    }
+    for (word_index, word_value) in channel_a_rewritten_words.into_iter().enumerate() {
+        write_word(&mut machine, channel_a_rewritten_source_address + (word_index as u32 * 4), word_value);
+    }
+    for (word_index, word_value) in channel_b_original_words.into_iter().enumerate() {
+        write_word(&mut machine, channel_b_original_source_address + (word_index as u32 * 4), word_value);
+    }
+    for (word_index, word_value) in channel_b_rewritten_words.into_iter().enumerate() {
+        write_word(&mut machine, channel_b_rewritten_source_address + (word_index as u32 * 4), word_value);
+    }
+
+    configure_dma_registers(
+        &mut machine,
+        channel_a_dma_channel_id,
+        channel_a_original_source_address,
+        channel_a_destination_address,
+        1,
+        0xB640,
+    );
+    configure_dma_registers(
+        &mut machine,
+        channel_b_dma_channel_id,
+        channel_b_original_source_address,
+        channel_b_destination_address,
+        1,
+        0xB640,
+    );
+
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert!(
+                machine.dma_controller.request_special_with_options(
+                    register_bank,
+                    channel_a_dma_channel_id,
+                    GbaDmaActivationOptions::new()
+                        .with_destination_address_control_override(GbaDmaAddressControl::Fixed)
+                        .with_transfer_unit_count_override(4)
+                        .with_transfer_width_override(GbaDmaTransferWidth::Word),
+                )?
+            );
+            assert!(
+                machine.dma_controller.request_special_with_options(
+                    register_bank,
+                    channel_b_dma_channel_id,
+                    GbaDmaActivationOptions::new()
+                        .with_destination_address_control_override(GbaDmaAddressControl::Fixed)
+                        .with_transfer_unit_count_override(4)
+                        .with_transfer_width_override(GbaDmaTransferWidth::Word),
+                )?
+            );
+            Ok(())
+        })
+        .unwrap();
+
+    for _transfer_index in 0..8 {
+        machine.service_next_dma_transfer().unwrap().unwrap();
+    }
+    assert_no_pending_dma(&machine);
+
+    service_dma_owned_mmio_word_write(
+        &mut machine,
+        channel_a_source_rewrite_transfer_source_address,
+        channel_a_source_register_address,
+        channel_a_rewritten_source_address,
+    );
+    service_dma_owned_mmio_word_write(
+        &mut machine,
+        channel_b_source_rewrite_transfer_source_address,
+        channel_b_source_register_address,
+        channel_b_rewritten_source_address,
+    );
+    service_dma_owned_mmio_word_write(
+        &mut machine,
+        channel_a_destination_rewrite_transfer_source_address,
+        channel_a_destination_register_address,
+        channel_b_destination_address,
+    );
+    service_dma_owned_mmio_word_write(
+        &mut machine,
+        channel_b_destination_rewrite_transfer_source_address,
+        channel_b_destination_register_address,
+        channel_a_destination_address,
+    );
+    service_dma_owned_mmio_word_write(
+        &mut machine,
+        channel_a_rewrite_to_non_special_transfer_source_address,
+        channel_a_count_and_control_address,
+        0xA640_0002,
+    );
+    service_dma_owned_mmio_word_write(
+        &mut machine,
+        channel_b_rewrite_to_non_special_transfer_source_address,
+        channel_b_count_and_control_address,
+        0xA640_0002,
+    );
+
+    assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()], None);
+    assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelB.index()], None);
+    assert_no_pending_dma(&machine);
+
+    service_dma_owned_mmio_word_write(
+        &mut machine,
+        channel_a_restore_special_transfer_source_address,
+        channel_a_count_and_control_address,
+        0xB200_0002,
+    );
+    service_dma_owned_mmio_word_write(
+        &mut machine,
+        channel_b_disable_transfer_source_address,
+        channel_b_count_and_control_address,
+        0x2640_0002,
+    );
+
+    assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()], None);
+    assert_eq!(
+        machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelB.index()],
+        Some(channel_a_dma_channel_id)
+    );
+    assert_no_pending_dma(&machine);
+
+    service_dma_owned_mmio_word_write(
+        &mut machine,
+        channel_b_restore_special_transfer_source_address,
+        channel_b_count_and_control_address,
+        0xB200_0002,
+    );
+
+    assert_eq!(
+        machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()],
+        Some(channel_b_dma_channel_id)
+    );
+    assert_eq!(
+        machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelB.index()],
+        Some(channel_a_dma_channel_id)
+    );
+    assert_no_pending_dma(&machine);
+
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert!(
+                machine.dma_controller.request_special_with_options(
+                    register_bank,
+                    channel_a_dma_channel_id,
+                    GbaDmaActivationOptions::new()
+                        .with_destination_address_control_override(GbaDmaAddressControl::Fixed)
+                        .with_transfer_unit_count_override(4)
+                        .with_transfer_width_override(GbaDmaTransferWidth::Word),
+                )?
+            );
+            assert!(
+                machine.dma_controller.request_special_with_options(
+                    register_bank,
+                    channel_b_dma_channel_id,
+                    GbaDmaActivationOptions::new()
+                        .with_destination_address_control_override(GbaDmaAddressControl::Fixed)
+                        .with_transfer_unit_count_override(4)
+                        .with_transfer_width_override(GbaDmaTransferWidth::Word),
+                )?
+            );
+            Ok(())
+        })
+        .unwrap();
+
+    let first_channel_a_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let second_channel_a_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let third_channel_a_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let fourth_channel_a_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let first_channel_b_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let second_channel_b_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let third_channel_b_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+    let fourth_channel_b_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+
+    assert_eq!(first_channel_a_transfer_outcome.channel_id(), channel_a_dma_channel_id);
+    assert_eq!(first_channel_a_transfer_outcome.source_address(), channel_a_original_source_address + 16);
+    assert_eq!(first_channel_a_transfer_outcome.destination_address(), channel_a_destination_address);
+    assert_eq!(first_channel_a_transfer_outcome.transferred_value(), 0x1413_1211);
+    assert_eq!(second_channel_a_transfer_outcome.source_address(), channel_a_original_source_address + 20);
+    assert_eq!(second_channel_a_transfer_outcome.destination_address(), channel_a_destination_address);
+    assert_eq!(third_channel_a_transfer_outcome.source_address(), channel_a_original_source_address + 24);
+    assert_eq!(third_channel_a_transfer_outcome.destination_address(), channel_a_destination_address);
+    assert_eq!(fourth_channel_a_transfer_outcome.source_address(), channel_a_original_source_address + 28);
+    assert_eq!(fourth_channel_a_transfer_outcome.destination_address(), channel_a_destination_address);
+    assert_eq!(fourth_channel_a_transfer_outcome.transferred_value(), 0x201F_1E1D);
+
+    assert_eq!(first_channel_b_transfer_outcome.channel_id(), channel_b_dma_channel_id);
+    assert_eq!(first_channel_b_transfer_outcome.source_address(), channel_b_rewritten_source_address);
+    assert_eq!(first_channel_b_transfer_outcome.destination_address(), channel_a_destination_address);
+    assert_eq!(first_channel_b_transfer_outcome.transferred_value(), 0xC4C3_C2C1);
+    assert_eq!(second_channel_b_transfer_outcome.source_address(), channel_b_rewritten_source_address + 4);
+    assert_eq!(second_channel_b_transfer_outcome.destination_address(), channel_a_destination_address);
+    assert_eq!(third_channel_b_transfer_outcome.source_address(), channel_b_rewritten_source_address + 8);
+    assert_eq!(third_channel_b_transfer_outcome.destination_address(), channel_a_destination_address);
+    assert_eq!(fourth_channel_b_transfer_outcome.source_address(), channel_b_rewritten_source_address + 12);
+    assert_eq!(fourth_channel_b_transfer_outcome.destination_address(), channel_a_destination_address);
+    assert_eq!(fourth_channel_b_transfer_outcome.transferred_value(), 0xD0CF_CECD);
     assert_no_pending_dma(&machine);
 }
