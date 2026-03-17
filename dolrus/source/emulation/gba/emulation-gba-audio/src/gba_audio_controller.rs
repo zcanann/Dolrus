@@ -31,11 +31,13 @@ const MASTER_AUDIO_DISABLE_CLEARED_REGISTER_OFFSETS: [u16; 11] = [
 const SOUNDCNT_HI_DIRECT_SOUND_HIGH_BYTE_MASK: u16 = 0xFF00;
 const GBA_AUDIO_BIAS_CLAMP_MAX: i32 = 0x03FF;
 const GBA_AUDIO_MASTER_OUTPUT_VOLUME: i32 = 0x0100;
+const GBA_AUDIO_SAMPLE_FRAME_CYCLE_COUNT: u32 = 0x0200;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaAudioController {
     direct_sound_channels: [GbaAudioDirectSoundChannel; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
     frame_sequencer: GbaAudioFrameSequencer,
+    sample_frame_phase_cycles: u32,
     wave_channel_control: GbaAudioWaveChannelControl,
     wave_channel_playback_state: GbaAudioWaveChannelPlaybackState,
     wave_channel_runtime: GbaAudioWaveChannelRuntime,
@@ -56,6 +58,7 @@ impl GbaAudioController {
                 GbaAudioDirectSoundChannel::new(),
             ],
             frame_sequencer: GbaAudioFrameSequencer::new(),
+            sample_frame_phase_cycles: 0,
             wave_channel_control: GbaAudioWaveChannelControl::default(),
             wave_channel_playback_state: GbaAudioWaveChannelPlaybackState::default(),
             wave_channel_runtime: GbaAudioWaveChannelRuntime::default(),
@@ -138,9 +141,65 @@ impl GbaAudioController {
             let overflow_count = timer_step_outcome.overflow_count(timer_id);
 
             for overflow_index in 0..overflow_count {
-                let sample_outcome = self.direct_sound_channels[channel_id.index()].consume_sample_byte();
                 let sample_post_trigger_cycle_count = timer_step_outcome.overflow_post_event_cycle_count(timer_id, overflow_index);
-                audio_step_outcome.record_sample(channel_id, sample_outcome, sample_post_trigger_cycle_count);
+                self.consume_direct_sound_overflow(channel_id, &mut audio_step_outcome, sample_post_trigger_cycle_count);
+            }
+        }
+
+        Ok(audio_step_outcome)
+    }
+
+    pub fn step_cycles(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        elapsed_cycles: u32,
+        timer_step_outcome: &GbaTimerStepOutcome,
+    ) -> Result<GbaAudioTimerStepOutcome, DolrusError> {
+        let mut audio_step_outcome = GbaAudioTimerStepOutcome::default();
+        if elapsed_cycles == 0 {
+            return Ok(audio_step_outcome);
+        }
+
+        let enable_control = self.read_enable_control(register_bank)?;
+        let direct_sound_control = self.read_direct_sound_control(register_bank)?;
+        let bias_control = self.read_bias_control(register_bank)?;
+        let sample_interval_cycle_count = bias_control.sample_interval_cycle_count();
+        let direct_sound_overflow_events = if enable_control.master_enabled() {
+            collect_direct_sound_overflow_events(direct_sound_control, timer_step_outcome, elapsed_cycles)
+        } else {
+            Vec::new()
+        };
+        let mut overflow_event_index = 0usize;
+        let mut elapsed_step_cycles = 0u32;
+        let mut remaining_cycles = elapsed_cycles;
+
+        while remaining_cycles != 0 {
+            let cycles_until_next_output_sample = cycles_until_next_output_sample(self.sample_frame_phase_cycles, sample_interval_cycle_count);
+            let cycles_until_next_direct_sound_overflow = direct_sound_overflow_events
+                .get(overflow_event_index)
+                .map(|event| event.cycle_offset - elapsed_step_cycles)
+                .unwrap_or(u32::MAX);
+            let step_cycles = remaining_cycles
+                .min(cycles_until_next_output_sample)
+                .min(cycles_until_next_direct_sound_overflow);
+            let reached_output_sample_boundary = step_cycles == cycles_until_next_output_sample;
+
+            self.advance_psg_runtime_cycles(register_bank, step_cycles)?;
+            self.advance_sample_frame_phase(step_cycles);
+            elapsed_step_cycles += step_cycles;
+            remaining_cycles -= step_cycles;
+
+            while let Some(overflow_event) = direct_sound_overflow_events.get(overflow_event_index) {
+                if overflow_event.cycle_offset != elapsed_step_cycles {
+                    break;
+                }
+
+                self.consume_direct_sound_overflow(overflow_event.channel_id, &mut audio_step_outcome, overflow_event.post_trigger_cycle_count);
+                overflow_event_index += 1;
+            }
+
+            if reached_output_sample_boundary {
+                audio_step_outcome.record_produced_stereo_sample(self.current_mixed_stereo_sample(register_bank)?);
             }
         }
 
@@ -340,6 +399,24 @@ impl GbaAudioController {
         self.wave_channel_runtime
     }
 
+    fn advance_sample_frame_phase(
+        &mut self,
+        additional_cycles: u32,
+    ) {
+        self.sample_frame_phase_cycles =
+            ((u64::from(self.sample_frame_phase_cycles) + u64::from(additional_cycles)) % u64::from(GBA_AUDIO_SAMPLE_FRAME_CYCLE_COUNT)) as u32;
+    }
+
+    fn consume_direct_sound_overflow(
+        &mut self,
+        channel_id: GbaAudioDirectSoundChannelId,
+        audio_step_outcome: &mut GbaAudioTimerStepOutcome,
+        sample_post_trigger_cycle_count: Option<u32>,
+    ) {
+        let sample_outcome = self.direct_sound_channels[channel_id.index()].consume_sample_byte();
+        audio_step_outcome.record_sample(channel_id, sample_outcome, sample_post_trigger_cycle_count);
+    }
+
     fn current_psg_stereo_sample(
         &self,
         psg_mix_control: GbaAudioPsgMixControl,
@@ -381,6 +458,52 @@ fn clear_master_audio_disable_visible_register_state(register_bank: &mut GbaIoRe
     register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET), preserved_direct_sound_high_byte)?;
 
     Ok(())
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaAudioDirectSoundOverflowEvent {
+    channel_id: GbaAudioDirectSoundChannelId,
+    cycle_offset: u32,
+    post_trigger_cycle_count: Option<u32>,
+}
+
+fn collect_direct_sound_overflow_events(
+    direct_sound_control: GbaAudioDirectSoundControl,
+    timer_step_outcome: &GbaTimerStepOutcome,
+    elapsed_cycles: u32,
+) -> Vec<GbaAudioDirectSoundOverflowEvent> {
+    let mut overflow_events = Vec::new();
+
+    for channel_id in GbaAudioDirectSoundChannelId::ALL {
+        let timer_id = direct_sound_control.timer_id(channel_id);
+        let overflow_count = timer_step_outcome.overflow_count(timer_id);
+        for overflow_index in 0..overflow_count {
+            let post_trigger_cycle_count = timer_step_outcome.overflow_post_event_cycle_count(timer_id, overflow_index);
+            let cycle_offset = post_trigger_cycle_count
+                .map(|remaining_cycles_after_overflow| elapsed_cycles.saturating_sub(remaining_cycles_after_overflow))
+                .unwrap_or(elapsed_cycles);
+            overflow_events.push(GbaAudioDirectSoundOverflowEvent {
+                channel_id,
+                cycle_offset,
+                post_trigger_cycle_count,
+            });
+        }
+    }
+
+    overflow_events.sort_unstable_by_key(|event| event.cycle_offset);
+    overflow_events
+}
+
+fn cycles_until_next_output_sample(
+    sample_frame_phase_cycles: u32,
+    sample_interval_cycle_count: u32,
+) -> u32 {
+    let phase_remainder = sample_frame_phase_cycles % sample_interval_cycle_count;
+    if phase_remainder == 0 {
+        sample_interval_cycle_count
+    } else {
+        sample_interval_cycle_count - phase_remainder
+    }
 }
 
 fn apply_output_bias(

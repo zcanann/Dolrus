@@ -1,4 +1,4 @@
-use crate::{GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundSampleOutcome};
+use crate::{GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundSampleOutcome, GbaAudioStereoSample};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct GbaAudioDirectSoundStepSummary {
@@ -29,6 +29,7 @@ impl GbaAudioDirectSoundStepSummary {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaAudioTimerStepOutcome {
     direct_sound_summaries: [GbaAudioDirectSoundStepSummary; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
+    produced_stereo_samples: Vec<GbaAudioStereoSample>,
 }
 
 impl GbaAudioTimerStepOutcome {
@@ -45,6 +46,10 @@ impl GbaAudioTimerStepOutcome {
         self.direct_sound_summaries[channel_id.index()]
     }
 
+    pub fn produced_stereo_samples(&self) -> &[GbaAudioStereoSample] {
+        &self.produced_stereo_samples
+    }
+
     pub(crate) fn record_sample(
         &mut self,
         channel_id: GbaAudioDirectSoundChannelId,
@@ -58,5 +63,12 @@ impl GbaAudioTimerStepOutcome {
         summary.dma_refill_requested |= sample_outcome.dma_refill_requested();
         summary.last_output_sample = sample_outcome.output_sample();
         summary.sample_count += 1;
+    }
+
+    pub(crate) fn record_produced_stereo_sample(
+        &mut self,
+        stereo_sample: GbaAudioStereoSample,
+    ) {
+        self.produced_stereo_samples.push(stereo_sample);
     }
 }

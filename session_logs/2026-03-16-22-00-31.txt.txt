@@ -1,0 +1,46 @@
+Session: 2026-03-16 22:00:31
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two most recent requested session logs.
+- Determine the next highest-leverage GBA task from repo state and the active audio seam.
+- Add the first sample-interval-driven audio production surface inside `emulation-gba-audio` and verify it through the machine step outcome.
+
+Why this task was chosen:
+- The latest execution work had already established an audio-owned instantaneous stereo mix query, but nothing in `emulation-gba-audio` yet produced time-based stereo samples on `SOUNDBIAS` intervals.
+- That missing seam would force later platform-audio or wider PSG ports to define output scheduling and output ownership at the same time, which is a larger step than necessary.
+- Adding sample production inside `emulation-gba-audio` stays inside the documented GBA audio boundary, reuses the existing Rust-native mix query, and gives later channel ports a stable output surface to plug into.
+- The workspace was already dirty with the compatible controlled-burn deletion from the prior session log, so I kept that carry-over instead of reverting it.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs`.
+  - Added persistent sample-frame phase tracking inside `GbaAudioController`.
+  - Added `step_cycles`, which advances PSG runtime, applies Direct Sound timer overflows in cycle order, and records produced stereo samples whenever the current `SOUNDBIAS` sample interval boundary is reached.
+  - Kept the existing direct-sound DMA summary behavior and reused it through a shared overflow-consumption helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_timer_step_outcome.rs`.
+  - Extended `GbaAudioTimerStepOutcome` so it now also stores the produced stereo samples for the step.
+  - Added a public accessor for the produced sample slice.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Switched machine stepping over to `audio_controller.step_cycles(...)` so the audio output seam is exercised through the existing machine step flow.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller_tests.rs`.
+  - Added unit coverage that produced stereo samples are emitted at `SOUNDBIAS` intervals from the current mixed audio state.
+  - Added unit coverage that changing `SOUNDBIAS` resolution changes the number of produced samples without changing the held mix value.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added a machine-level test proving `GbaMachine::step` reports produced stereo samples through `GbaMachineStepOutcome`.
+- Kept the existing carry-over controlled-burn changes already present in the workspace:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`
+  - deletion of `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_transfer_count_integration_tests.rs`
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-audio -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_io_surface -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The new produced-sample seam uses the current coarse machine-step timing model. CPU MMIO writes that happen during a step are still observed at the existing machine granularity rather than exact sub-instruction audio timing.
+- The produced stereo samples currently reflect the existing mixer surface only: channel 3 plus Direct Sound. PSG channels 1, 2, and 4 are still not part of `current_mixed_stereo_sample` or the produced output path.
+- No ADR was needed because this work stayed inside the documented `emulation-gba-audio` and `emulation-gba-machine` ownership boundaries.
+
+Next likely task:
+- Port the next PSG channels into the existing mixer and produced-sample path so the new audio output seam covers more of the GBA audio block before any platform-audio integration is attempted.

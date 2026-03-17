@@ -1,0 +1,35 @@
+Session: 2026-03-16 21:49:43
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the recently touched GBA audio/machine area for unnecessary code or tests that are now getting in the way.
+- Remove one redundant test surface without changing the production audio or DMA behavior.
+
+Why this task was chosen:
+- The two most recent session logs showed the active seam is still GBA audio ownership inside `emulation-gba-audio`, with machine-level coverage only needed where composition behavior is genuinely unique.
+- Repo state showed three separate machine integration files for legacy “special audio” DMA rewrite cases. The standalone transfer-count file duplicated scenarios already covered by the broader count-and-control rewrite file in the same machine test surface.
+- Removing that duplicate test module is a small, architecture-safe burn: it reduces machine-level test surface area and maintenance noise without inventing new placement or moving ownership across layers.
+
+What was changed this session:
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_transfer_count_integration_tests.rs`.
+  - Removed the two transfer-count-only machine tests.
+  - Those exact scenarios were already covered by:
+    - `special_audio_channels_ignore_dma_owned_count_and_control_rewrites_while_enabled`
+    - `special_audio_channels_ignore_dma_owned_count_and_control_rewrites_after_disable_and_re_enable`
+    in `machine_runtime_special_audio_control_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests.rs`.
+  - Removed the deleted module from the machine integration test list.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_runtime_special_audio_control -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This burn was intentionally limited to obviously redundant machine-level coverage. It did not change any production GBA audio, DMA, or machine behavior.
+- The remaining `machine_runtime_special_audio_control_integration_tests.rs` and `machine_runtime_special_audio_source_integration_tests.rs` files still contain behavior that is not fully duplicated elsewhere in the machine test surface.
+- No ADR was needed because the change stayed inside existing test ownership and did not alter architecture boundaries.
+
+Next likely task:
+- Continue controlled burn in the same area by checking whether any remaining legacy “special audio” machine tests can be merged into the newer generic DMA activation/rewrite suites without losing unique machine-composition coverage.

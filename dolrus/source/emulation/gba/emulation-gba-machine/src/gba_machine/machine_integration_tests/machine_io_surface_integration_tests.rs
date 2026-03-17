@@ -358,6 +358,60 @@ fn machine_step_updates_the_current_mixed_audio_sample_from_wave_and_direct_soun
 }
 
 #[test]
+fn machine_step_reports_produced_audio_samples_from_the_audio_output_seam() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .audio_controller
+                .write_enable_control(register_bank, 0x0080)?;
+            machine
+                .audio_controller
+                .write_direct_sound_control(register_bank, 0x0304)?;
+            machine
+                .audio_controller
+                .write_bias_control(register_bank, 0x4000)?;
+            machine
+                .audio_controller
+                .write_fifo_word(register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x0000_0020)?;
+            machine
+                .timer_controller
+                .write_reload(GbaTimerId::Timer0, 0xFFFF);
+            machine
+                .timer_controller
+                .write_control(register_bank, GbaTimerId::Timer0, 0x0080)
+        })
+        .unwrap();
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            let seed_timer_step_outcome = machine.timer_controller.step(register_bank, 1)?;
+            machine
+                .audio_controller
+                .sample_timer_overflows(register_bank, &seed_timer_step_outcome)?;
+            machine
+                .timer_controller
+                .write_control(register_bank, GbaTimerId::Timer0, 0x0000)
+        })
+        .unwrap();
+
+    let expected_sample = machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            machine
+                .audio_controller
+                .current_mixed_stereo_sample(register_bank)
+        })
+        .unwrap();
+
+    let step_outcome = machine.step(256).unwrap();
+
+    assert_eq!(step_outcome.audio_step_outcome().produced_stereo_samples(), &[expected_sample]);
+}
+
+#[test]
 fn cpu_memory_view_routes_master_audio_disable_through_audio_mmio_dispatch_side_effects() {
     let mut machine = GbaMachine::new().unwrap();
 

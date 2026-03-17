@@ -7,6 +7,5 @@ mod machine_runtime_dma_rewrite_integration_tests;
 mod machine_runtime_dma_service_integration_tests;
 mod machine_runtime_special_audio_control_integration_tests;
 mod machine_runtime_special_audio_source_integration_tests;
-mod machine_runtime_special_audio_transfer_count_integration_tests;
 mod machine_system_control_integration_tests;
 mod machine_test_support;
