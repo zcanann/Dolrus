@@ -1,0 +1,45 @@
+Session: 2026-03-16 17:35:46
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA porting task from repo state and current milestone work.
+- Enable DMA destination writes into DMA-owned GBA MMIO registers through a staged machine path that preserves controller ownership and cached-transfer invariants.
+
+Why this task was chosen:
+- The README and GBA porting order still point at core emulation bring-up work, and the latest session log left DMA-owned MMIO destinations as the main remaining DMA routing blocker inside the current machine seam.
+- Recent non-emulation cleanup work in `app-headless` was already coherent and verified; the next higher-leverage unblocker was back in `emulation-gba-machine`, where DMA still could not program DMA registers through the same machine-owned path the CPU uses.
+- The existing `dma_destination_store` explicitly rejected DMA-owned MMIO destinations, which blocked DMA-driven channel setup patterns and left a hole in the current controller ownership model.
+- A staged prepare/store/commit path fit the existing architecture without inventing a new layer, and it kept the work inside the active GBA DMA/machine seam.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-dma/src/gba_dma_prepared_transfer.rs`.
+  - Introduced a typed prepared-transfer snapshot for the DMA controller's current active unit.
+- Updated `dolrus/source/emulation/gba/emulation-gba-dma/src/gba_dma_controller.rs`.
+  - Split DMA servicing into `prepare_next_active_transfer` and `commit_prepared_transfer`.
+  - Reimplemented the existing single-call destination-store service API on top of the new two-phase flow.
+  - Added prepared-transfer validation so stale active-state mutations are caught before commit.
+- Updated `dolrus/source/emulation/gba/emulation-gba-dma/src/lib.rs`.
+  - Re-exported the prepared transfer type for machine-layer use.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`.
+  - Replaced the old DMA-owned IO rejection path with staged DMA MMIO halfword writes.
+  - Added staged-write application that routes the queued writes back through `GbaDmaController::write_mmio_halfword`.
+  - Refreshed audio DMA bindings when staged writes touch DMA registers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_service.rs`.
+  - Switched machine DMA servicing to the prepare/store/commit flow.
+  - Applied staged DMA-owned MMIO writes only after the current transfer committed successfully.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_audio_integration_tests.rs`.
+  - Replaced the old blocker test with integration coverage proving a DMA transfer can write another channel's count/control MMIO, enable that channel, and then have the newly enabled channel run.
+  - Added coverage proving staged DMA control writes refresh special audio DMA bindings.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- DMA-owned MMIO writes are now applied after the current transfer commits, which avoids borrow conflicts and preserves the active transfer's staged source/destination snapshot.
+- The new integration coverage exercises count/control programming and audio binding refresh, but there is still room to add more targeted cases for staged source/destination register rewrites on repeating channels.
+- No ADR was needed because this stayed inside the existing `emulation-gba-dma` and `emulation-gba-machine` boundaries defined by `dependency-rules.md`.
+
+Next likely task:
+- Add coverage for DMA-authored source/destination register rewrites on repeating or special channels so the staged DMA-owned MMIO path is validated for more than count/control configuration.

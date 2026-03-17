@@ -575,34 +575,81 @@ fn services_immediate_dma_transfers_into_joybus_transmit_mmio_through_the_machin
 }
 
 #[test]
-fn reports_an_explicit_error_when_dma_targets_dma_owned_io_space() {
+fn services_immediate_dma_transfers_into_dma_count_and_control_mmio_then_runs_the_enabled_channel() {
     let mut machine = GbaMachine::new().unwrap();
-    let destination_address = GBA_IO_START_ADDRESS + u32::from(GbaDmaChannelId::Dma1.source_register_offsets().0);
+    let dma_channel_id = GbaDmaChannelId::Dma1;
+    let source_address = 0x0200_00F0;
+    let transfer_configuration_address = 0x0200_00F8;
+    let destination_address = GBA_IO_START_ADDRESS + u32::from(dma_channel_id.transfer_unit_count_register_offset());
+    let final_destination_address = 0x0300_00F0;
 
-    write_halfword(&mut machine, 0x0200_0090, 0xABCD);
+    write_word(&mut machine, source_address, 0x5566_7788);
+    write_word(&mut machine, transfer_configuration_address, 0x8400_0001);
 
     machine
         .memory_map
         .with_io_register_bank_mut(|register_bank| {
             machine
                 .dma_controller
-                .write_source_address(register_bank, GbaDmaChannelId::Dma0, 0x0200_0090)?;
+                .write_source_address(register_bank, dma_channel_id, source_address)?;
             machine
                 .dma_controller
-                .write_destination_address(register_bank, GbaDmaChannelId::Dma0, destination_address)?;
-            machine
-                .dma_controller
-                .write_transfer_unit_count(register_bank, GbaDmaChannelId::Dma0, 1)?;
-            machine
-                .dma_controller
-                .write_control(register_bank, GbaDmaChannelId::Dma0, 0x8000)
+                .write_destination_address(register_bank, dma_channel_id, final_destination_address)
         })
         .unwrap();
 
-    let detached_io_access_error = machine.service_next_dma_transfer().unwrap_err();
-
-    assert_eq!(
-        detached_io_access_error.message(),
-        "gba machine DMA cannot yet route DMA-owned IO address 0x040000BC; controller-cached DMA register writes still need a dedicated two-phase service path"
+    configure_dma_registers(
+        &mut machine,
+        GbaDmaChannelId::Dma0,
+        transfer_configuration_address,
+        destination_address,
+        1,
+        0x8400,
     );
+
+    let dma0_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+
+    assert_eq!(dma0_transfer_outcome.channel_id(), GbaDmaChannelId::Dma0);
+    assert_eq!(dma0_transfer_outcome.destination_address(), destination_address);
+    assert_eq!(machine.dma_controller.pending_channel(), Some(dma_channel_id));
+
+    let dma1_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+
+    assert_eq!(dma1_transfer_outcome.channel_id(), dma_channel_id);
+    assert_eq!(dma1_transfer_outcome.transferred_value(), 0x5566_7788);
+    assert_eq!(read_halfword(&machine, final_destination_address), 0x7788);
+    assert_eq!(read_halfword(&machine, final_destination_address + 2), 0x5566);
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn services_immediate_dma_transfers_into_dma_control_mmio_and_refreshes_audio_dma_bindings() {
+    let mut machine = GbaMachine::new().unwrap();
+    let dma_channel_id = GbaDmaChannelId::Dma1;
+    let transfer_configuration_address = 0x0200_0110;
+    let count_and_control_address = GBA_IO_START_ADDRESS + u32::from(dma_channel_id.transfer_unit_count_register_offset());
+
+    write_word(&mut machine, transfer_configuration_address, 0xB640_0001);
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .dma_controller
+                .write_destination_address(register_bank, dma_channel_id, 0x0400_00A0)
+        })
+        .unwrap();
+    configure_dma_registers(
+        &mut machine,
+        GbaDmaChannelId::Dma0,
+        transfer_configuration_address,
+        count_and_control_address,
+        1,
+        0x8400,
+    );
+
+    let dma0_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+
+    assert_eq!(dma0_transfer_outcome.channel_id(), GbaDmaChannelId::Dma0);
+    assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()], Some(dma_channel_id));
 }

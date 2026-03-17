@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_gba_audio::GbaAudioController;
+use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
 use emulation_gba_io::{GBA_IO_REGISTER_POSTFLG_OFFSET, GbaIoRegisterBank};
 use emulation_gba_memory::GbaDetachedMemory;
@@ -8,13 +9,46 @@ use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
-use super::mmio_addressing::local_io_register_offset;
-use super::mmio_ownership::{GbaMachineOwnedMmioHalfwordKind, machine_owned_mmio_halfword_kind_for_register_offset};
+use super::dma_audio_binding::refresh_audio_dma_binding_for_channel;
+use super::mmio_addressing::{local_io_register_offset, next_halfword_address};
+use super::mmio_ownership::{GbaMachineOwnedMmioHalfwordKind, dma_channel_id_for_register_offset, machine_owned_mmio_halfword_kind_for_register_offset};
 use super::mmio_store::{store_machine_mmio_halfword, store_machine_mmio_word};
 
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_03FF;
 const GBA_IO_SYSTEM_CONTROL_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_POSTFLG_OFFSET as u32;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineStagedDmaMmioHalfwordWrite {
+    channel_id: GbaDmaChannelId,
+    register_offset: u16,
+    value: u16,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct GbaMachineStagedDmaMmioWrites {
+    writes: Vec<GbaMachineStagedDmaMmioHalfwordWrite>,
+}
+
+impl GbaMachineStagedDmaMmioWrites {
+    fn stage_halfword(
+        &mut self,
+        register_offset: u16,
+        value: u16,
+    ) -> Result<(), DolrusError> {
+        let channel_id = dma_channel_id_for_register_offset(register_offset).ok_or_else(|| {
+            DolrusError::new(format!(
+                "gba machine DMA staged DMA MMIO halfword register offset 0x{register_offset:04X} does not map to a DMA channel"
+            ))
+        })?;
+        self.writes.push(GbaMachineStagedDmaMmioHalfwordWrite {
+            channel_id,
+            register_offset,
+            value,
+        });
+        Ok(())
+    }
+}
 
 pub(super) fn store_dma_destination<Memory>(
     audio_controller: &mut GbaAudioController,
@@ -29,22 +63,39 @@ pub(super) fn store_dma_destination<Memory>(
     access_width: Arm7tdmiMemoryAccessWidth,
     transferred_value: u32,
     remaining_transfer_unit_count: u32,
-) -> Result<(), DolrusError>
+) -> Result<GbaMachineStagedDmaMmioWrites, DolrusError>
 where
     Memory: GbaDetachedMemory + ?Sized,
 {
+    let mut staged_dma_mmio_writes = GbaMachineStagedDmaMmioWrites::default();
+
     if !is_io_address(destination_address) {
-        return memory.store_dma(destination_address, access_width, transferred_value, remaining_transfer_unit_count);
+        memory.store_dma(destination_address, access_width, transferred_value, remaining_transfer_unit_count)?;
+        return Ok(staged_dma_mmio_writes);
     }
 
     let aligned_destination_address = access_width.aligned_address(destination_address);
     if aligned_destination_address == GBA_IO_SYSTEM_CONTROL_ADDRESS {
         return Err(unsupported_system_control_io_error(aligned_destination_address));
     }
-    if machine_owned_mmio_halfword_kind_for_register_offset(local_io_register_offset(aligned_destination_address)?)
-        == Some(GbaMachineOwnedMmioHalfwordKind::Dma)
-    {
-        return Err(unsupported_dma_owned_io_error(aligned_destination_address));
+    let register_offset = local_io_register_offset(aligned_destination_address)?;
+    if machine_owned_mmio_halfword_kind_for_register_offset(register_offset) == Some(GbaMachineOwnedMmioHalfwordKind::Dma) {
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => return Err(unsupported_byte_io_error(aligned_destination_address)),
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                staged_dma_mmio_writes.stage_halfword(register_offset, transferred_value as u16)?;
+                return Ok(staged_dma_mmio_writes);
+            }
+            Arm7tdmiMemoryAccessWidth::Word => {
+                let [byte_0, byte_1, byte_2, byte_3] = transferred_value.to_le_bytes();
+                staged_dma_mmio_writes.stage_halfword(register_offset, u16::from_le_bytes([byte_0, byte_1]))?;
+                staged_dma_mmio_writes.stage_halfword(
+                    local_io_register_offset(next_halfword_address(aligned_destination_address)?)?,
+                    u16::from_le_bytes([byte_2, byte_3]),
+                )?;
+                return Ok(staged_dma_mmio_writes);
+            }
+        }
     }
 
     match access_width {
@@ -71,7 +122,9 @@ where
             aligned_destination_address,
             transferred_value,
         ),
-    }
+    }?;
+
+    Ok(staged_dma_mmio_writes)
 }
 
 fn is_io_address(address: u32) -> bool {
@@ -84,10 +137,18 @@ fn unsupported_system_control_io_error(destination_address: u32) -> DolrusError 
     ))
 }
 
-fn unsupported_dma_owned_io_error(destination_address: u32) -> DolrusError {
-    DolrusError::new(format!(
-        "gba machine DMA cannot yet route DMA-owned IO address 0x{destination_address:08X}; controller-cached DMA register writes still need a dedicated two-phase service path"
-    ))
+pub(super) fn apply_staged_dma_mmio_writes(
+    dma_controller: &mut GbaDmaController,
+    audio_dma_bindings: &mut [Option<GbaDmaChannelId>; 2],
+    register_bank: &mut GbaIoRegisterBank,
+    staged_dma_mmio_writes: GbaMachineStagedDmaMmioWrites,
+) -> Result<(), DolrusError> {
+    for staged_write in staged_dma_mmio_writes.writes {
+        dma_controller.write_mmio_halfword(register_bank, staged_write.register_offset, staged_write.value)?;
+        refresh_audio_dma_binding_for_channel(register_bank, audio_dma_bindings, staged_write.channel_id)?;
+    }
+
+    Ok(())
 }
 
 fn unsupported_byte_io_error(destination_address: u32) -> DolrusError {

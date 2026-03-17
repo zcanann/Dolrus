@@ -6,8 +6,8 @@ use emulation_gba_interrupts::request_interrupt;
 use emulation_gba_io::GbaIoRegisterBank;
 
 use crate::{
-    GBA_DMA_CHANNEL_COUNT, GbaDmaActivationOptions, GbaDmaAddressControl, GbaDmaChannelId, GbaDmaControl, GbaDmaTransferStepOutcome, GbaDmaTransferTiming,
-    GbaDmaTransferWidth,
+    GBA_DMA_CHANNEL_COUNT, GbaDmaActivationOptions, GbaDmaAddressControl, GbaDmaChannelId, GbaDmaControl, GbaDmaPreparedTransfer, GbaDmaTransferStepOutcome,
+    GbaDmaTransferTiming, GbaDmaTransferWidth,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -145,36 +145,76 @@ impl GbaDmaController {
         Memory: Arm7tdmiMemory + ?Sized,
         DestinationStore: FnMut(&mut GbaIoRegisterBank, &mut Memory, u32, Arm7tdmiMemoryAccessWidth, u32, u32) -> Result<(), DolrusError>,
     {
+        let prepared_transfer = match self.prepare_next_active_transfer(register_bank, memory)? {
+            Some(prepared_transfer) => prepared_transfer,
+            None => return Ok(None),
+        };
+        destination_store(
+            register_bank,
+            memory,
+            prepared_transfer.destination_address(),
+            prepared_transfer.transfer_width().access_width(),
+            prepared_transfer.transferred_value(),
+            prepared_transfer.remaining_transfer_unit_count(),
+        )?;
+        self.commit_prepared_transfer(register_bank, prepared_transfer)
+            .map(Some)
+    }
+
+    pub fn prepare_next_active_transfer<Memory>(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        memory: &mut Memory,
+    ) -> Result<Option<GbaDmaPreparedTransfer>, DolrusError>
+    where
+        Memory: Arm7tdmiMemory + ?Sized,
+    {
         let channel_id = match self.pending_channel() {
             Some(channel_id) => channel_id,
             None => return Ok(None),
         };
         let control = self.read_control(register_bank, channel_id)?;
-        let (source_address, destination_address, destination_address_control, transfer_width) = {
-            let channel_state = &self.channels[channel_id.index()];
-            (
-                channel_state.active_source_address,
-                channel_state.active_destination_address,
-                channel_state.active_destination_address_control,
-                channel_state.active_transfer_width,
-            )
-        };
+        let channel_state = &self.channels[channel_id.index()];
+        let source_address = channel_state.active_source_address;
+        let destination_address = channel_state.active_destination_address;
+        let destination_address_control = channel_state.active_destination_address_control;
+        let transfer_width = channel_state.active_transfer_width;
         let transferred_value = memory.load(source_address, transfer_width.access_width())?;
-        let remaining_transfer_unit_count = self.channels[channel_id.index()].active_remaining_transfer_unit_count;
-        destination_store(
-            register_bank,
-            memory,
+        let remaining_transfer_unit_count = channel_state.active_remaining_transfer_unit_count;
+
+        Ok(Some(GbaDmaPreparedTransfer::new(
+            channel_id,
+            control,
+            source_address,
             destination_address,
-            transfer_width.access_width(),
+            destination_address_control,
+            transfer_width,
             transferred_value,
             remaining_transfer_unit_count,
-        )?;
+        )))
+    }
 
+    pub fn commit_prepared_transfer(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        prepared_transfer: GbaDmaPreparedTransfer,
+    ) -> Result<GbaDmaTransferStepOutcome, DolrusError> {
+        self.validate_prepared_transfer(&prepared_transfer)?;
+        let channel_id = prepared_transfer.channel_id();
         {
             let channel_state = &mut self.channels[channel_id.index()];
-            channel_state.active_source_address = advance_source_address(channel_id, source_address, control, transfer_width)?;
-            channel_state.active_destination_address =
-                advance_destination_address(channel_id, destination_address, destination_address_control, transfer_width)?;
+            channel_state.active_source_address = advance_source_address(
+                channel_id,
+                prepared_transfer.source_address(),
+                prepared_transfer.control(),
+                prepared_transfer.transfer_width(),
+            )?;
+            channel_state.active_destination_address = advance_destination_address(
+                channel_id,
+                prepared_transfer.destination_address(),
+                prepared_transfer.destination_address_control(),
+                prepared_transfer.transfer_width(),
+            )?;
             channel_state.active_remaining_transfer_unit_count -= 1;
         }
 
@@ -182,18 +222,18 @@ impl GbaDmaController {
         let completed_channel_transfer = remaining_transfer_unit_count == 0;
 
         if completed_channel_transfer {
-            self.complete_channel_transfer(register_bank, channel_id, control, transfer_width)?;
+            self.complete_channel_transfer(register_bank, channel_id, prepared_transfer.control(), prepared_transfer.transfer_width())?;
         }
 
-        Ok(Some(GbaDmaTransferStepOutcome::new(
+        Ok(GbaDmaTransferStepOutcome::new(
             channel_id,
-            source_address,
-            destination_address,
-            transferred_value,
-            transfer_width,
+            prepared_transfer.source_address(),
+            prepared_transfer.destination_address(),
+            prepared_transfer.transferred_value(),
+            prepared_transfer.transfer_width(),
             remaining_transfer_unit_count,
             completed_channel_transfer,
-        )))
+        ))
     }
 
     pub fn write_control(
@@ -357,6 +397,26 @@ impl GbaDmaController {
     ) -> Result<GbaDmaControl, DolrusError> {
         let control_value = register_bank.read_halfword(u32::from(channel_id.control_register_offset()))?;
         Ok(GbaDmaControl::new(control_value).masked_for_channel(channel_id))
+    }
+
+    fn validate_prepared_transfer(
+        &self,
+        prepared_transfer: &GbaDmaPreparedTransfer,
+    ) -> Result<(), DolrusError> {
+        let channel_state = &self.channels[prepared_transfer.channel_id().index()];
+        if channel_state.active_source_address == prepared_transfer.source_address()
+            && channel_state.active_destination_address == prepared_transfer.destination_address()
+            && channel_state.active_destination_address_control == prepared_transfer.destination_address_control()
+            && channel_state.active_remaining_transfer_unit_count == prepared_transfer.remaining_transfer_unit_count()
+            && channel_state.active_transfer_width == prepared_transfer.transfer_width()
+        {
+            return Ok(());
+        }
+
+        Err(DolrusError::new(format!(
+            "gba dma {:?} prepared transfer became stale before commit; active transfer state changed during destination handling",
+            prepared_transfer.channel_id()
+        )))
     }
 }
 
