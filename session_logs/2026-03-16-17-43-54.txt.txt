@@ -1,0 +1,32 @@
+Session: 2026-03-16 17:43:54
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA porting task from repo state and current milestone work.
+- Add targeted coverage for DMA-authored source/destination register rewrites on enabled repeating or special DMA channels through the staged machine MMIO path.
+
+Why this task was chosen:
+- The prior session had already enabled staged DMA-owned MMIO writes for DMA register targets, and its residual note identified source/destination register rewrites as the remaining unverified part of that seam.
+- This sits directly in the active GBA DMA/machine bring-up area from `docs/architecture/gba-porting-order.md`, and it unblocks future MMIO-heavy device work by pinning a subtle ownership boundary before more callers depend on it.
+- Local reference inspection of `mgba/src/gba/dma.c` showed that mGBA keeps exposed DMA source/destination registers separate from the latched `nextSource`/`nextDest` transfer state once a channel is enabled, so the highest-leverage next step was to codify that behavior in Dolrus rather than invent a different controller rule.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_audio_integration_tests.rs`.
+  - Added `dma_owned_source_rewrites_do_not_retarget_an_enabled_special_channel_before_activation`.
+    - Proves a DMA-authored write into another channel's source register updates the exposed MMIO register but does not retarget the already latched special-transfer source before the next activation.
+  - Added `dma_owned_destination_rewrites_take_effect_after_the_next_repeated_increment_reload_completion`.
+    - Proves a DMA-authored write into another channel's destination register on a repeating HBlank DMA with increment-reload does not affect the next already-latched transfer, but does affect the following reload after that transfer completes.
+  - Added the local helper `service_dma_owned_mmio_word_write` to drive DMA-authored MMIO word writes through the existing staged Dma0 path without duplicating setup logic across the new tests.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The current Rust behavior now has explicit coverage matching the local mGBA reference model where enabled DMA channels retain their latched active source/destination state independently from later MMIO register writes.
+- The new tests cover staged source rewrite behavior for special DMA and staged destination rewrite behavior for repeating increment-reload DMA, but there is still room to add a complementary case for staged destination rewrites on enabled special audio DMA channels where bindings and latched transfer state can intentionally diverge.
+- No ADR was needed because this work stayed within the existing `emulation-gba-machine` test seam and did not change architecture or placement rules from `dependency-rules.md`.
+
+Next likely task:
+- Add coverage for DMA-authored destination rewrites on enabled special audio DMA channels so the staged DMA-owned MMIO path is pinned for both binding refresh behavior and the still-latched transfer destination semantics.
