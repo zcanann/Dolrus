@@ -1,0 +1,52 @@
+Session: 2026-03-18 12:11:19
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current workspace state.
+- Add ROM0 -> ROM1 coverage for condition-failed branch-family fallthrough behavior so the boundary seam distinguishes true control transfers from failed branch opcodes that should preserve prefetch carry.
+
+Why this task was chosen:
+- The active touched area was still `emulation-gba-machine` Game Pak prefetch timing, and the previous log's proposed Thumb `LDM ..., {.., pc}` follow-up turned out to be a dead end for the ARM7TDMI Thumb-1 surface in this codebase.
+- The next real gap in the same seam was boundary behavior for condition-failed branch-family instructions: they look like control transfers structurally, but when the condition fails they should fall through sequentially and keep prefetch credit instead of triggering a refill.
+- This stays inside `emulation/gba/emulation-gba-machine`, does not invent new architecture, and adds behavior-pinning tests that unblock future prefetch refactors without pushing more timing logic into higher layers.
+
+What was changed this session:
+- Retained the existing uncommitted controlled-burn cleanup already present in the same files from the previous session and layered the new work on top of it.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added ARM ROM0 -> ROM1 condition-failed prefetch fixtures for:
+    - branch
+    - branch-with-link
+    - branch-exchange
+  - Added a Thumb ROM0 -> ROM1 condition-failed branch prefetch fixture.
+  - Each fixture places a normal prefetch source instruction immediately before the ROM boundary, a failed branch-family opcode on the boundary instruction, then fallthrough opcodes at the last ROM0 slot and first ROM1 slot so the test can observe whether prefetch credit carries across the region boundary.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ROM-boundary condition-failed fixture builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added:
+    - `arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch`
+    - `arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch_with_link_without_updating_the_link_register`
+    - `arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch_exchange_without_switching_execution_mode`
+    - `thumb_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch`
+  - These tests assert both cycle counts and preserved register side effects for the not-taken branch-family paths at the ROM boundary.
+
+Measured behavior pinned by the new tests:
+- ARM condition-failed `B`, `BL`, and `BX` at the ROM0 -> ROM1 boundary:
+  - baseline cycle counts: `[13, 4, 4, 10]`
+  - prefetched cycle counts: `[13, 1, 1, 5]`
+- Thumb condition-failed conditional branch at the ROM0 -> ROM1 boundary:
+  - baseline cycle counts: `[11, 2, 2, 5]`
+  - prefetched cycle counts: `[9, 1, 1, 1]`
+- The important pinned behavior is that these failed branch-family instructions do not behave like boundary control transfers. They fall through with ordinary sequential timing, and prefetch credit carries into ROM1 because the pipeline is not refilled.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine rom0_to_rom1_fallthrough_credit -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No emulation implementation fix was required; the existing behavior already matched the intended ROM-boundary fallthrough semantics once the dedicated fixtures were added.
+- The previous session's uncommitted threshold-test cleanup was preserved because it removed low-value machine-level micro-pinning and did not conflict with this boundary-fallthrough coverage.
+
+Next likely task:
+- Extend the same ROM0 -> ROM1 condition-failed coverage to the remaining ARM condition-failed program-counter write/load families if that seam still matters, especially the data-processing and load-multiple variants that currently only have same-region prefetch-survival tests.

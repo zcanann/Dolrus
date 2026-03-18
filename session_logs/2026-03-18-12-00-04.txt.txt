@@ -1,0 +1,37 @@
+Session: 2026-03-18 12:00:04
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the recently touched GBA prefetch timing area and remove unnecessary tests/helpers that are getting in the way of the architecture.
+
+Why this task was chosen:
+- The two most recent session logs showed a continuing pattern of adding more ROM0 -> ROM1 Game Pak prefetch micro-coverage inside `emulation-gba-machine`.
+- `README.md` and `docs/architecture/dependency-rules.md` both point toward keeping the machine layer from becoming a dumping ground, while `docs/architecture/gba-porting-order.md` makes it clear that lower-level GBA seams should eventually own detailed hardware behavior.
+- The lowest-value, highest-friction surface in the touched area was the register-threshold micro-tests that pinned the exact register count where the first ROM1 fetch becomes hidden during boundary block transfers. Those checks overspecified current machine-level fixture internals, while broader cross-region carry tests already covered the important behavior.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Removed four ROM0 -> ROM1 register-threshold micro-tests:
+    - `arm_game_pak_prefetch_hides_the_first_rom1_store_multiple_fetch_only_after_eight_registers`
+    - `arm_game_pak_prefetch_hides_the_first_rom1_load_multiple_fetch_only_after_seven_registers`
+    - `thumb_game_pak_prefetch_hides_the_first_rom1_store_multiple_fetch_only_after_three_registers`
+    - `thumb_game_pak_prefetch_hides_the_first_rom1_load_multiple_fetch_only_after_two_registers`
+  - Removed the corresponding variable-register fixture imports.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Removed re-exports for the variable-register ROM0 -> ROM1 block-transfer fixtures that only existed to support the deleted threshold tests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Deleted the exported `_for_register_count` ROM0 -> ROM1 load/store-multiple fixture builders for ARM and Thumb.
+  - Kept the remaining fixed-count broad-coverage fixtures by inlining their fixed register count directly.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This was a test-surface reduction only. No emulation behavior changed.
+- The broader ROM0 -> ROM1 carry/cross-boundary tests remain in place, so the suite still covers whether buffered Game Pak prefetch credit carries across the region boundary for representative empty/non-empty block transfers and load-multiple paths.
+- No ADR was needed because this did not introduce new architecture; it removed low-value machine-level micro-pinning that was already leaning against the documented layering direction.
+
+Next likely task:
+- Continue the controlled burn in `emulation-gba-machine` by identifying other overly specific machine-level timing fixtures that are pinning internal threshold details rather than cross-crate behavior seams, especially where newer dedicated suites already cover the externally meaningful behavior.
