@@ -1,0 +1,39 @@
+Session: 2026-03-18 10:42:52
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current workspace state.
+- Add ROM0 -> ROM1 machine-level coverage for non-empty ARM and Thumb load-multiple prefetch behavior so cross-region block-transfer credit is pinned on the load path as well as the recently covered store path.
+
+Why this task was chosen:
+- The recent execution logs show the active GBA work is still concentrated in Game Pak prefetch timing inside `emulation-gba-machine`, with ROM0 -> ROM1 `STM` coverage already added and the support seam just split for easier extension.
+- The matching non-PC `LDM` boundary path was still untested, which left a clear gap in the block-transfer timing surface that future ARM7TDMI timing work could regress silently.
+- This work stays inside `emulation/gba/*`, follows the documented dependency rules and GBA porting order, and strengthens existing timing coverage without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported new ROM0 -> ROM1 load-multiple boundary builders from the already split timing support module.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine`.
+  - Added `build_thumb_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine`.
+  - Both fixtures execute a non-empty `LDMIA r0!, {r1-r7}` at the ROM0 boundary, source data from IWRAM so the corrected block-transfer body can bank prefetch credit, and then fall through into mirrored ROM1 instructions.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `arm_game_pak_prefetch_carries_load_multiple_credit_from_rom0_into_rom1`.
+  - Added `thumb_game_pak_prefetch_carries_load_multiple_credit_from_rom0_into_rom1`.
+  - Verified cycle counts and post-execution machine state for both new fixtures.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine carries_load_multiple_credit_from_rom0_into_rom1` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No implementation fix was required; the machine already produced stable cross-region load-multiple behavior and this session pinned that behavior with tests.
+- The new measured boundary timings are:
+  - ARM baseline `[14, 4, 10, 10, 10, 10]` versus prefetched `[18, 1, 1, 10, 10, 10]`.
+  - Thumb baseline `[12, 2, 5, 5, 5, 5]` versus prefetched `[14, 1, 1, 1, 5, 5]`.
+- I kept the immediately prior uncommitted support-module split and session log from the same execution seam because they align with the current work and the full workspace verification passed with them included.
+
+Next likely task:
+- Add a small ROM boundary exhaustion matrix for ARM and Thumb block transfers that varies register counts so the exact point where prefetch credit stops hiding the first ROM1 fetch is pinned by tests.

@@ -1,0 +1,32 @@
+Session: 2026-03-18 10:35:19
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage cleanup task from the recently touched GBA execution timing seam and current milestone context.
+- Split the monolithic `arm7tdmi_execution_tests/execution_test_support.rs` support module into focused helper modules without changing machine-test behavior.
+
+Why this task was chosen:
+- The recent session logs show the active work is still concentrated in GBA Game Pak prefetch and control-transfer execution tests inside `emulation-gba-machine`.
+- The CODE CLEANUP RUNBOOK prioritizes splitting monolithic files and improving folder responsibility boundaries, and `execution_test_support.rs` had grown to roughly 756 lines while mixing timing fixtures, control-transfer fixtures, shared ROM helpers, and re-export wiring.
+- Cleaning up this support seam stays inside the current GBA CPU/memory/timing milestone work, follows the existing dependency rules, and makes future timing/porting coverage easier to extend without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Reduced the parent support module to shared constants, shared ROM/memory helpers, module declarations, and re-exports.
+  - Kept the sibling-test-facing API stable while moving the larger fixture families behind focused child modules.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Moved Game Pak prefetch timing fixtures, ROM0 -> ROM1 boundary fixtures, literal-load fixtures, multiply/register-shift fixtures, and IWRAM block-transfer fixtures into one timing-focused helper file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Moved Game Pak control-transfer fixtures, program-counter load fixtures, pop/load-multiple control-transfer fixtures, and status-restoring program-counter fixtures into one control-transfer-focused helper file.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- After the split, `execution_test_support.rs` is down to 157 lines, with the moved responsibilities now isolated in 311-line and 323-line child modules.
+- No ADR was added because this session only reorganized test-support structure inside an existing crate and did not change architecture or dependency direction.
+
+Next likely task:
+- Continue cleanup in the same execution-test seam by trimming other growing support modules or assertion helpers if they start mixing responsibilities again, or resume adding execution-timing coverage from the now-separated timing/control-transfer fixture modules.
