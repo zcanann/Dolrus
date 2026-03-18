@@ -1,0 +1,31 @@
+Session: 2026-03-17 23:45:22
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the current Game Pak prefetch timing seam in `emulation-gba-machine`.
+- Remove the remaining repeated exact exception timing and instruction-shape literals in adjacent Game Pak prefetch exception assertion support so future timing-port work stays focused on behavior instead of copied constants.
+
+Why this task was chosen:
+- The two most recent session logs had already cleaned up adjacent Game Pak prefetch assertion helpers and both pointed at `prefetch_exception_assertions.rs` as one of the remaining repetition-heavy helpers.
+- `prefetch_exception_assertions.rs` still repeated the same baseline and prefetched cycle-count pairs, source instruction shapes, and post-exception/vector-target assertion structure across both ARM and Thumb exception paths.
+- Centralizing those exact expectations was the next smallest high-leverage task in the active GBA timing seam because it keeps precise coverage intact while reducing noise in the current porting area.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_exception_assertions.rs`.
+  - Added shared baseline/prefetched `WAITCNT` constants and exact ARM/Thumb exception cycle-count arrays.
+  - Routed the public ARM/Thumb exception helpers through shared cycle-count assertions using the existing `assert_prefetch_cycle_counts` support.
+  - Added shared helpers for the common exception source step, exception opcode step, post-exception register-state validation, and BIOS vector target step so ARM and Thumb paths define their exact repeated shapes once.
+  - Kept the scenario-specific checks in place for expected privilege mode, saved program status register contents, link register values, and vector target register writes.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_exception_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed test support only; it did not change GBA runtime timing behavior, architecture, or crate dependencies.
+- No ADR was added because the work stayed within existing `emulation-gba-machine` test structure and dependency guardrails.
+
+Next likely task:
+- Continue trimming the remaining repeated exact timing shapes in `game_pak_prefetch_test_support`, especially `prefetch_program_counter_load_assertions.rs`, where baseline and prefetched ARM program-counter-load assertions still duplicate the same target-step and register-state checks across the two machine paths.
