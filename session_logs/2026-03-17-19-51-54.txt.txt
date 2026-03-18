@@ -1,0 +1,35 @@
+Session: 2026-03-17 19:51:54
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the recent GBA machine/audio replay seam for unnecessary code that broadens coupling or slows future porting work.
+- Remove one coherent piece of unnecessary replay state capture without changing the current timed-audio behavior.
+
+Why this task was chosen:
+- The two most recent session logs added CPU-audio timed replay inside `emulation-gba-machine`, but that seam still cloned the entire `GbaIoRegisterBank` even though replay restore only touched audio-owned MMIO halfwords.
+- `README.md` keeps the milestone centered on deterministic emulation behavior rather than broad host/runtime abstractions, and `docs/architecture/dependency-rules.md` says deterministic core behavior should stay inside emulation crates with clear ownership boundaries.
+- For controlled burn, the highest-leverage next step was to remove the unnecessary full-IO snapshot coupling from the replay path instead of inventing broader timing architecture or deleting unrelated tests.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/audio_mmio_replay.rs`.
+  - Replaced the replay plan's full `GbaIoRegisterBank` snapshot with a dedicated `GbaMachineAudioMmioSnapshot` that stores only audio-owned halfwords.
+  - Added `capture_audio_mmio_snapshot(...)` so replay capture records only the MMIO state the replay restore path actually needs.
+  - Simplified `restore_audio_mmio_snapshot(...)` to restore from the audio-only snapshot rather than re-reading the entire IO register window.
+  - Added a focused unit test proving that restoring the audio replay snapshot leaves non-audio MMIO registers untouched.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Switched instruction replay capture from cloning the entire IO register bank to capturing the new audio-only snapshot.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Pointed replay restore at the new audio-only snapshot accessor.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This was a controlled-burn cleanup, not a timing-model expansion. The conservative replay fallbacks around partial instruction consumption and post-instruction DMA service are still present.
+- The replay path still clones `GbaAudioController` state per tracked instruction. This session only removed the broader-than-needed IO register bank snapshot.
+- No ADR was needed because the change tightened an existing machine/audio ownership seam instead of introducing a new architecture decision.
+
+Next likely task:
+- Narrow one of the remaining conservative timed-replay fallbacks only where the affected post-instruction work can be proven not to invalidate the replayed timer/audio state.

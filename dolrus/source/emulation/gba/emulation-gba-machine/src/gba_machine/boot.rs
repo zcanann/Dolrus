@@ -48,6 +48,7 @@ impl GbaMachine {
     /// Initializes the ARM7TDMI register file for a fresh BIOS boot entry.
     pub fn initialize_bios_boot_state(&mut self) -> Result<(), DolrusError> {
         self.arm7tdmi_register_file = build_boot_register_file(GBA_BIOS_ENTRY_ADDRESS)?;
+        self.arm7tdmi_audio_mmio_replay_overrun = None;
         self.arm7tdmi_cycle_overrun = 0;
         self.arm7tdmi_execution_enabled = true;
         self.arm7tdmi_irq_entry_delay_remaining_cycles = None;
@@ -106,6 +107,7 @@ impl GbaMachine {
         entry_address: u32,
     ) -> Result<(), DolrusError> {
         self.arm7tdmi_register_file = build_boot_register_file(entry_address)?;
+        self.arm7tdmi_audio_mmio_replay_overrun = None;
         self.arm7tdmi_cycle_overrun = 0;
         self.arm7tdmi_execution_enabled = true;
         self.arm7tdmi_irq_entry_delay_remaining_cycles = None;
@@ -122,6 +124,7 @@ impl GbaMachine {
     fn reset_boot_coordinator_state(&mut self) -> Result<(), DolrusError> {
         self.audio_controller = emulation_gba_audio::GbaAudioController::new();
         self.audio_dma_bindings = [None; 2];
+        self.arm7tdmi_audio_mmio_replay_overrun = None;
         self.arm7tdmi_cycle_overrun = 0;
         self.arm7tdmi_execution_enabled = false;
         self.arm7tdmi_irq_entry_delay_remaining_cycles = None;

@@ -18,7 +18,10 @@ use super::{
         GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionCycleCounter,
         GbaMachineArm7tdmiInstructionTimingOutcome,
     },
-    audio_mmio_replay::{GbaMachineInstructionAudioMmioReplayPlan, GbaMachineInstructionAudioMmioReplayTracker, GbaMachineInstructionAudioMmioWriteKind},
+    audio_mmio_replay::{
+        GbaMachineInstructionAudioMmioReplayPlan, GbaMachineInstructionAudioMmioReplayTracker, GbaMachineInstructionAudioMmioWriteKind,
+        capture_audio_mmio_snapshot,
+    },
     dma_audio_binding::refresh_audio_dma_binding_for_channel,
     mmio_addressing::{GBA_IO_START_ADDRESS, local_io_register_offset, next_halfword_address},
     mmio_ownership::{
@@ -482,13 +485,10 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
         if self.instruction_audio_mmio_replay_tracker.is_none() {
             let audio_controller_snapshot = self.audio_controller.clone();
-            let io_register_bank_snapshot = self
+            let audio_mmio_snapshot = self
                 .memory_map
-                .with_io_register_bank(|register_bank| Ok(register_bank.clone()))?;
-            self.instruction_audio_mmio_replay_tracker = Some(GbaMachineInstructionAudioMmioReplayTracker::new(
-                audio_controller_snapshot,
-                io_register_bank_snapshot,
-            ));
+                .with_io_register_bank(capture_audio_mmio_snapshot)?;
+            self.instruction_audio_mmio_replay_tracker = Some(GbaMachineInstructionAudioMmioReplayTracker::new(audio_controller_snapshot, audio_mmio_snapshot));
         }
 
         if let Some(replay_tracker) = self.instruction_audio_mmio_replay_tracker.as_mut() {

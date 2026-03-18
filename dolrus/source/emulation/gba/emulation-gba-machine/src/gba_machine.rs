@@ -41,12 +41,14 @@ use emulation_gba_timers::GbaTimerController;
 
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
+use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
 use crate::{GbaMachineCompletedFrame, GbaMachineVisibleFrame};
 
 #[derive(Debug)]
 pub struct GbaMachine {
     audio_controller: GbaAudioController,
     audio_dma_bindings: [Option<GbaDmaChannelId>; 2],
+    arm7tdmi_audio_mmio_replay_overrun: Option<GbaMachinePendingInstructionAudioMmioReplay>,
     arm7tdmi_cycle_overrun: u32,
     arm7tdmi_execution_enabled: bool,
     arm7tdmi_irq_entry_delay_remaining_cycles: Option<u32>,
@@ -71,6 +73,7 @@ impl GbaMachine {
         Ok(Self {
             audio_controller: GbaAudioController::new(),
             audio_dma_bindings: [None, None],
+            arm7tdmi_audio_mmio_replay_overrun: None,
             arm7tdmi_cycle_overrun: 0,
             arm7tdmi_execution_enabled: false,
             arm7tdmi_irq_entry_delay_remaining_cycles: None,

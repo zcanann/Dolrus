@@ -24,6 +24,16 @@ fn cpu_sound1_restart_byte_stores_replay_audio_state_changes_after_the_store_cyc
 }
 
 #[test]
+fn split_step_budgets_preserve_halfword_sound1_restart_audio_replay_timing() {
+    assert_split_step_budgets_preserve_sound1_restart_audio_replay_timing(build_sound1_restart_halfword_store_test_machine);
+}
+
+#[test]
+fn split_step_budgets_preserve_byte_sound1_restart_audio_replay_timing() {
+    assert_split_step_budgets_preserve_sound1_restart_audio_replay_timing(build_sound1_restart_byte_store_test_machine);
+}
+
+#[test]
 fn cpu_sound3_wave_ram_word_stores_replay_audio_state_changes_after_the_store_cycle_boundary() {
     let instruction_cycle_count = {
         let mut probe_machine = build_sound3_wave_ram_word_store_test_machine();
@@ -252,4 +262,60 @@ fn assert_sound1_restart_replays_after_the_store_cycle_boundary(build_machine: i
     assert_eq!(second_step_outcome.executed_arm7tdmi_instruction_count(), 0);
     assert_eq!(second_mixed_sample, GbaAudioStereoSample::new(5_760, 0));
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET), 0x0081);
+}
+
+fn assert_split_step_budgets_preserve_sound1_restart_audio_replay_timing(build_machine: fn() -> GbaMachine) {
+    let (instruction_cycle_count, first_write_cycle_offset) = probe_instruction_audio_mmio_replay_timing(build_machine);
+    assert!(first_write_cycle_offset > 1);
+    assert!(first_write_cycle_offset <= instruction_cycle_count);
+    let first_step_cycle_count = first_write_cycle_offset - 1;
+    let second_step_cycle_count = instruction_cycle_count - first_step_cycle_count;
+
+    let mut split_machine = build_machine();
+    let first_split_step_outcome = split_machine.step(first_step_cycle_count).unwrap();
+    assert_eq!(first_split_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+
+    let second_split_step_outcome = split_machine.step(second_step_cycle_count).unwrap();
+    let split_mixed_sample = split_machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            split_machine
+                .audio_controller
+                .current_mixed_stereo_sample(register_bank)
+        })
+        .unwrap();
+
+    let mut unsplit_machine = build_machine();
+    let unsplit_step_outcome = unsplit_machine.step(instruction_cycle_count).unwrap();
+    let unsplit_mixed_sample = unsplit_machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            unsplit_machine
+                .audio_controller
+                .current_mixed_stereo_sample(register_bank)
+        })
+        .unwrap();
+
+    assert_eq!(second_split_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(unsplit_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(split_machine.audio_controller, unsplit_machine.audio_controller);
+    assert_eq!(split_mixed_sample, unsplit_mixed_sample);
+    assert_eq!(
+        read_io_halfword(&split_machine, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET),
+        read_io_halfword(&unsplit_machine, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET),
+    );
+}
+
+fn probe_instruction_audio_mmio_replay_timing(build_machine: fn() -> GbaMachine) -> (u32, u32) {
+    let mut machine = build_machine();
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let first_write_cycle_offset = instruction_step
+        .audio_mmio_replay_plan()
+        .unwrap()
+        .write_events()
+        .first()
+        .unwrap()
+        .cycle_offset();
+
+    (instruction_step.cycle_count(), first_write_cycle_offset)
 }

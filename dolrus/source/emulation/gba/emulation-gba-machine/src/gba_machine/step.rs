@@ -12,7 +12,8 @@ use super::arm7tdmi_irq_delivery::{
 };
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
 use super::audio_mmio_replay::{
-    GbaMachineInstructionAudioMmioReplayPlan, GbaMachineInstructionAudioMmioWriteEvent, GbaMachineInstructionAudioMmioWriteKind, restore_audio_mmio_snapshot,
+    GbaMachineInstructionAudioMmioReplayPlan, GbaMachineInstructionAudioMmioWriteEvent, GbaMachineInstructionAudioMmioWriteKind,
+    GbaMachinePendingInstructionAudioMmioReplay, restore_audio_mmio_snapshot,
 };
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use crate::GbaMachineStepOutcome;
@@ -191,7 +192,7 @@ fn execute_arm7tdmi_instruction_budget(
     let overrun_cycle_count = elapsed_cycles.min(machine.arm7tdmi_cycle_overrun);
     machine.arm7tdmi_cycle_overrun -= overrun_cycle_count;
     consume_machine_active_cycles(machine, &mut step_outcome, overrun_cycle_count)?;
-    record_timer_audio_step_chunk(machine, &mut timer_audio_step_chunks, overrun_cycle_count)?;
+    record_overrun_timer_audio_step_chunk(machine, &mut timer_audio_step_chunks, overrun_cycle_count)?;
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine)?;
     if overrun_cycle_count == elapsed_cycles {
         finalize_timer_audio_step_outcomes(&mut step_outcome, timer_audio_step_chunks)?;
@@ -350,6 +351,33 @@ fn record_timer_audio_step_chunk(
     Ok(())
 }
 
+fn record_overrun_timer_audio_step_chunk(
+    machine: &mut GbaMachine,
+    timer_audio_step_chunks: &mut Vec<GbaMachineTimerAudioStepChunk>,
+    active_cycle_count: u32,
+) -> Result<(), DolrusError> {
+    if active_cycle_count == 0 {
+        return Ok(());
+    }
+
+    let Some(mut pending_audio_mmio_replay) = machine.arm7tdmi_audio_mmio_replay_overrun.take() else {
+        return record_timer_audio_step_chunk(machine, timer_audio_step_chunks, active_cycle_count);
+    };
+
+    continue_instruction_audio_mmio_timed_step(
+        machine,
+        timer_audio_step_chunks,
+        pending_audio_mmio_replay.replay_plan(),
+        pending_audio_mmio_replay.elapsed_instruction_cycle_count(),
+        active_cycle_count,
+    )?;
+    if !pending_audio_mmio_replay.consume_cycles(active_cycle_count)? {
+        machine.arm7tdmi_audio_mmio_replay_overrun = Some(pending_audio_mmio_replay);
+    }
+
+    Ok(())
+}
+
 fn record_instruction_timer_audio_step_chunks(
     machine: &mut GbaMachine,
     timer_audio_step_chunks: &mut Vec<GbaMachineTimerAudioStepChunk>,
@@ -360,7 +388,7 @@ fn record_instruction_timer_audio_step_chunks(
     if active_cycle_count == 0 {
         return Ok(());
     }
-    if !allow_audio_mmio_replay || instruction_step.cycle_count() != active_cycle_count {
+    if !allow_audio_mmio_replay {
         return record_timer_audio_step_chunk(machine, timer_audio_step_chunks, active_cycle_count);
     }
 
@@ -371,7 +399,22 @@ fn record_instruction_timer_audio_step_chunks(
         return record_timer_audio_step_chunk(machine, timer_audio_step_chunks, active_cycle_count);
     }
 
-    replay_instruction_audio_mmio_timed_step(machine, timer_audio_step_chunks, audio_mmio_replay_plan, active_cycle_count)
+    replay_instruction_audio_mmio_timed_step(machine, timer_audio_step_chunks, audio_mmio_replay_plan, active_cycle_count)?;
+    if active_cycle_count == instruction_step.cycle_count() {
+        return Ok(());
+    }
+    if machine.arm7tdmi_audio_mmio_replay_overrun.is_some() {
+        return Err(DolrusError::new(
+            "gba machine attempted to stage a second audio MMIO replay overrun before the prior replay overrun was consumed",
+        ));
+    }
+
+    machine.arm7tdmi_audio_mmio_replay_overrun = Some(GbaMachinePendingInstructionAudioMmioReplay::new(
+        audio_mmio_replay_plan.clone(),
+        instruction_step.cycle_count(),
+        active_cycle_count,
+    )?);
+    Ok(())
 }
 
 fn finalize_timer_audio_step_outcomes(
@@ -435,19 +478,47 @@ fn replay_instruction_audio_mmio_timed_step(
     machine.audio_controller = audio_mmio_replay_plan.audio_controller_snapshot().clone();
     {
         let memory_map = &mut machine.memory_map;
-        memory_map.with_io_register_bank_mut(|register_bank| restore_audio_mmio_snapshot(register_bank, audio_mmio_replay_plan.io_register_bank_snapshot()))?;
+        memory_map.with_io_register_bank_mut(|register_bank| restore_audio_mmio_snapshot(register_bank, audio_mmio_replay_plan.audio_mmio_snapshot()))?;
     }
 
+    step_instruction_audio_mmio_replay_slice(machine, timer_audio_step_chunks, audio_mmio_replay_plan, 0, active_cycle_count, true)
+}
+
+fn continue_instruction_audio_mmio_timed_step(
+    machine: &mut GbaMachine,
+    timer_audio_step_chunks: &mut Vec<GbaMachineTimerAudioStepChunk>,
+    audio_mmio_replay_plan: &GbaMachineInstructionAudioMmioReplayPlan,
+    starting_cycle_offset: u32,
+    active_cycle_count: u32,
+) -> Result<(), DolrusError> {
+    step_instruction_audio_mmio_replay_slice(
+        machine,
+        timer_audio_step_chunks,
+        audio_mmio_replay_plan,
+        starting_cycle_offset,
+        active_cycle_count,
+        false,
+    )
+}
+
+fn step_instruction_audio_mmio_replay_slice(
+    machine: &mut GbaMachine,
+    timer_audio_step_chunks: &mut Vec<GbaMachineTimerAudioStepChunk>,
+    audio_mmio_replay_plan: &GbaMachineInstructionAudioMmioReplayPlan,
+    starting_cycle_offset: u32,
+    active_cycle_count: u32,
+    apply_events_at_starting_cycle_offset: bool,
+) -> Result<(), DolrusError> {
     let write_events = audio_mmio_replay_plan.write_events();
-    let mut elapsed_step_cycles = 0u32;
-    let mut write_event_index = 0usize;
+    let ending_cycle_offset = starting_cycle_offset
+        .checked_add(active_cycle_count)
+        .ok_or_else(|| DolrusError::new("gba machine audio MMIO replay slice ending cycle offset overflowed"))?;
+    let mut elapsed_step_cycles = starting_cycle_offset;
+    let mut write_event_index = first_audio_mmio_replay_write_event_index(write_events, starting_cycle_offset, apply_events_at_starting_cycle_offset);
 
     while let Some(write_event) = write_events.get(write_event_index) {
-        if write_event.cycle_offset() > active_cycle_count {
-            return Err(DolrusError::new(format!(
-                "gba machine audio MMIO replay event offset {} exceeds the consumed instruction cycle count {active_cycle_count}",
-                write_event.cycle_offset()
-            )));
+        if write_event.cycle_offset() > ending_cycle_offset {
+            break;
         }
 
         let pre_write_cycle_count = write_event
@@ -474,10 +545,27 @@ fn replay_instruction_audio_mmio_timed_step(
         }
     }
 
-    let post_write_cycle_count = active_cycle_count
+    let post_write_cycle_count = ending_cycle_offset
         .checked_sub(elapsed_step_cycles)
         .ok_or_else(|| DolrusError::new("gba machine audio MMIO replay post-write cycle count underflowed"))?;
     record_timer_audio_step_chunk(machine, timer_audio_step_chunks, post_write_cycle_count)
+}
+
+fn first_audio_mmio_replay_write_event_index(
+    write_events: &[GbaMachineInstructionAudioMmioWriteEvent],
+    starting_cycle_offset: u32,
+    apply_events_at_starting_cycle_offset: bool,
+) -> usize {
+    write_events
+        .iter()
+        .position(|write_event| {
+            if apply_events_at_starting_cycle_offset {
+                write_event.cycle_offset() >= starting_cycle_offset
+            } else {
+                write_event.cycle_offset() > starting_cycle_offset
+            }
+        })
+        .unwrap_or(write_events.len())
 }
 
 fn apply_audio_mmio_write_event(

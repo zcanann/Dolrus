@@ -1,0 +1,42 @@
+Session: 2026-03-17 20:01:21
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task from repo state and the current machine/audio replay seam.
+- Remove one remaining conservative fallback by carrying safe audio-MMIO timed replay across partially consumed instruction overrun cycles.
+
+Why this task was chosen:
+- The two most recent session logs left two explicit conservative fallbacks in the machine-side timed audio replay path: partial instruction consumption and post-instruction DMA service.
+- `README.md` keeps the work centered on deterministic core emulation behavior, and `docs/architecture/dependency-rules.md` keeps that behavior inside `emulation/*` rather than runtime/platform layers.
+- The partial-instruction overrun case was the smallest safe next unit because it could be solved entirely inside `emulation-gba-machine` without inventing broader scheduler or DMA architecture.
+- Repo state already contained uncommitted machine/audio replay cleanup from the prior session (`2026-03-17-19-51-54.txt.txt`). I kept that work because it tightens the same seam and the combined workspace verified cleanly.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Added machine state for a pending audio-MMIO replay overrun so a replayable instruction can continue across `arm7tdmi_cycle_overrun`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/audio_mmio_replay.rs`.
+  - Added `GbaMachinePendingInstructionAudioMmioReplay` to track replay progress across split step budgets.
+  - Kept the prior session's narrower audio-only MMIO snapshot model in place and verified it together with the new carry-over replay path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`.
+  - Cleared any pending replay-overrun state during machine reset and boot initialization paths.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Routed initial overrun-cycle consumption through a replay-aware path when a pending audio-MMIO replay overrun exists.
+  - Removed the blanket fallback that forced coarse timer/audio stepping whenever a replayable instruction overran the current step budget.
+  - Split replay stepping into reusable slices so the first partial budget restores the pre-instruction audio state, and later overrun budgets continue from the already replayed cycle offset instead of restarting from cycle zero.
+  - Preserved the existing post-instruction DMA guard path; this session only narrowed the partial-instruction fallback.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_audio_timed_replay_integration_tests.rs`.
+  - Added split-budget integration coverage for Sound 1 restart replay through both halfword and byte CPU store paths.
+  - The new tests prove that splitting a replayable instruction across two `step(...)` calls produces the same audio controller state and mixed sample as consuming the same instruction in one unsplit budget.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_audio_timed_replay_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The remaining conservative replay fallback called out by recent logs is still the post-instruction DMA-service guard. I did not broaden replay across DMA side effects in this session.
+- This session stayed within `emulation-gba-machine` and did not require an ADR because it extends an existing replay seam rather than introducing a new cross-layer architecture decision.
+
+Next likely task:
+- Narrow the remaining post-instruction DMA replay fallback only for cases where the serviced DMA work can be proven not to invalidate the replayed timer/audio state.
