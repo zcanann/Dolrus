@@ -1,0 +1,39 @@
+Session: 2026-03-17 23:21:21
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the remaining `WAITCNT` / Game Pak prefetch timing seam in `emulation-gba-machine`.
+- Tighten the remaining coarse straight-line `WAITCNT` enable/disable coverage so those transition tests use exact fetch-shape assertions instead of aggregate faster/slower comparisons.
+
+Why this task was chosen:
+- The two most recent session logs had already made the slower-prefetch transition tests explicit, but the enable/disable helpers in `waitcnt_write_timing_tests.rs` still relied on aggregate sums and single-fetch spot checks.
+- That left the most immediate ambiguity in the current touched area: how much prefetch credit survives or gets banked across a `WAITCNT` write depends on both the written setting and the amount of already-banked credit from the initial waitstate.
+- Tightening that seam stayed inside `emulation-gba-machine`, matched the current GBA bring-up work, and avoided inventing new architecture outside the dependency guardrails.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Expanded the straight-line enable/disable helper coverage from 4 executed instructions to 8 so the full post-write fetch sequence is asserted.
+  - Replaced the remaining aggregate enable/disable assertions with exact post-write fetch arrays for ARM and Thumb across ROM0 / ROM1 / ROM2.
+  - Added test-local helper logic that computes the retained post-write prefetch queue from:
+    - the initial waitstate's overlap-banked credit from the leading non-ROM word load,
+    - the write instruction's fetch width (ARM word vs Thumb halfword), and
+    - the write's IO-store overlap under the newly written `WAITCNT`.
+  - This made the Rom1 nuance explicit: keeping prefetch enabled after a slower Wait State 1 configuration does not preserve the same post-write queue depth as Rom0/Rom2, because the initial slower waitstate banks less credit before the write.
+  - The exact straight-line enable/disable tests now distinguish:
+    - enabling prefetch from disabled state,
+    - disabling prefetch from enabled state, and
+    - the region-specific retained-credit shapes that depend on the initial waitstate and execution mode.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine waitcnt_write_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed only GBA execution tests; it did not change timing implementation, crate boundaries, or architecture.
+- No ADR was added because the work stayed within existing `emulation-gba-machine` timing coverage.
+- The `WAITCNT` straight-line transition coverage is now explicit for both enabling and disabling prefetch, including the initial-waitstate-dependent retained-credit behavior that showed up in ROM1.
+
+Next likely task:
+- Tighten the remaining aggregate control-transfer `WAITCNT` transition helpers in `waitcnt_write_timing_tests.rs` so branch/refill transitions also use exact expected cycle shapes rather than delta-only comparisons where practical.
