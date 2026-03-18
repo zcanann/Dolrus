@@ -1,0 +1,34 @@
+Session: 2026-03-17 20:37:38
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task from the current machine/audio replay seam.
+- Expand the post-instruction DMA replay-safe classification for the next isolated machine-owned MMIO class that does not participate in timer/audio stepping.
+
+Why this task was chosen:
+- The two most recent session logs had already widened replay-safe post-instruction DMA handling for detached non-IO memory, DMA-owned MMIO rewrites, serial-owned MMIO, and input-owned MMIO.
+- `README.md` and `docs/architecture/dependency-rules.md` keep this work inside deterministic emulation behavior under `emulation/gba/emulation-gba-machine`.
+- Remaining timer and detached system-control paths are still clearly coupled to timer/audio cadence or broader machine timing, but PPU-owned MMIO is a large remaining machine-owned class whose writes affect future display state and occasional IRQ-visible state without feeding the timer/audio replay inputs.
+- I treated this as the highest-leverage next step because it broadens replay-safe DMA coverage across a wide display-register surface without inventing new cross-layer architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`.
+  - Marked PPU-owned MMIO destinations as replay-safe for post-instruction audio MMIO replay gating.
+  - Clarified the helper comment to state that PPU writes may affect IRQ-visible or future display state while remaining outside the audio snapshot and timer/audio stepping inputs.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`.
+  - Added coverage proving a DMA word write into `BG3X` affine reference MMIO is reported as replay-safe and still updates the PPU-visible register state.
+  - Added coverage proving a DMA halfword write into `DISPSTAT` is reported as replay-safe while still updating `DISPSTAT`, requesting the immediate VCounter IRQ, and rearming the ARM7TDMI IRQ delivery delay.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_runtime_dma_service_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Timer-owned MMIO remains replay-unsafe because timer state feeds the audio cadence directly.
+- Detached non-machine IO paths such as interrupt-control and waitstate/system-control registers remain conservative; they likely need narrower classification work instead of a blanket expansion.
+- I did not add an ADR because this is still a machine-local replay classification refinement rather than a new architecture decision.
+
+Next likely task:
+- Evaluate whether any remaining detached non-audio IO destinations can be split into replay-safe and replay-unsafe subsets without widening through `WAITCNT`, interrupt-control, or system-control timing behavior.

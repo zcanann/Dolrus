@@ -185,12 +185,12 @@ fn io_destination_is_audio_mmio_timed_replay_safe(
 }
 
 fn machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(machine_owned_mmio_kind: Option<GbaMachineOwnedMmioHalfwordKind>) -> bool {
-    // Timed replay only restores audio controller state plus audio-owned MMIO. Input and serial
-    // writes can still affect IRQ-visible machine state, but they stay outside the audio snapshot.
-    // They also do not participate in timer/audio stepping itself.
+    // Timed replay only restores audio controller state plus audio-owned MMIO. Input, serial, and
+    // PPU writes can still affect IRQ-visible or future display state, but they stay outside the
+    // audio snapshot and do not participate in timer/audio stepping itself.
     matches!(
         machine_owned_mmio_kind,
-        Some(GbaMachineOwnedMmioHalfwordKind::Input) | Some(GbaMachineOwnedMmioHalfwordKind::Serial)
+        Some(GbaMachineOwnedMmioHalfwordKind::Input) | Some(GbaMachineOwnedMmioHalfwordKind::Ppu) | Some(GbaMachineOwnedMmioHalfwordKind::Serial)
     )
 }
 

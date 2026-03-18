@@ -4,8 +4,9 @@ use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_input::GbaKey;
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
-    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET,
-    GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
+    GBA_IO_REGISTER_BG3X_HI_OFFSET, GBA_IO_REGISTER_BG3X_LO_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET,
+    GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
+    GbaAffineBackgroundId, GbaAffineBackgroundReferenceAxis,
 };
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode};
 use emulation_gba_timers::GbaTimerId;
@@ -349,6 +350,76 @@ fn key_control_dma_writes_are_reported_as_audio_replay_safe_dma_work() {
         .memory_map
         .with_io_register_bank(|register_bank| {
             assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Keypad.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn affine_reference_dma_writes_are_reported_as_audio_replay_safe_dma_work() {
+    let mut machine = GbaMachine::new().unwrap();
+    let source_address = 0x0200_00D8;
+    let destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_BG3X_LO_OFFSET);
+
+    write_word(&mut machine, source_address, 0x8ABC_4567);
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, source_address, destination_address, 1, 0x8400);
+
+    let service_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(service_summary.serviced_transfer_count(), 1);
+    assert!(service_summary.audio_mmio_timed_replay_safe());
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BG3X_LO_OFFSET), 0x4567);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_BG3X_HI_OFFSET), 0x8ABC);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            let affine_reference = machine.ppu_controller.read_affine_background_reference(
+                register_bank,
+                GbaAffineBackgroundId::Background3,
+                GbaAffineBackgroundReferenceAxis::X,
+            )?;
+
+            assert_eq!(affine_reference.raw_register_value(), 0x8ABC_4567);
+            Ok(())
+        })
+        .unwrap();
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn display_status_dma_writes_are_reported_as_audio_replay_safe_dma_work() {
+    let mut machine = GbaMachine::new().unwrap();
+    let source_address = 0x0200_00E8;
+    let destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DISPSTAT_OFFSET);
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::VCounter.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.set_vertical_count_value(3);
+            register_bank.set_display_status_value(0x0002);
+            Ok(())
+        })
+        .unwrap();
+    write_halfword(&mut machine, source_address, 0x0330);
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, source_address, destination_address, 1, 0x8000);
+
+    let service_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(service_summary.serviced_transfer_count(), 1);
+    assert!(service_summary.audio_mmio_timed_replay_safe());
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_DISPSTAT_OFFSET), 0x0336);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::VCounter.bit_mask());
             Ok(())
         })
         .unwrap();
