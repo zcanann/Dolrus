@@ -1,0 +1,44 @@
+Session: 2026-03-18 13:40:00
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak ROM0 -> ROM1 prefetch seam.
+- Add the missing plain ARM straight-line ROM0 -> ROM1 prefetch regression so boundary behavior is pinned without block-transfer, control-transfer, or literal-load side effects.
+
+Why this task was chosen:
+- The two requested recent logs showed the active seam was still ROM0 -> ROM1 Game Pak prefetch timing inside `emulation-gba-machine`.
+- Repo state already covered the simple Thumb boundary case plus more complex ARM boundary families such as block transfers, condition-failed fallthrough, literal loads, and control transfers.
+- The obvious adjacent gap was the plain ARM sequential fallthrough path: there was no fixture or regression proving how a basic ARM ROM load followed by straight-line execution behaves when the stream crosses from ROM0 into ROM1.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_rom0_to_rom1_prefetch_test_machine`.
+  - The fixture executes `LDR r1, [r0]` from `0x09FF_FFF8`, falls through once more in ROM0, then continues into ROM1 with ordinary ARM `MOV` instructions.
+  - It uses IWRAM-backed source data so the test isolates boundary prefetch carry from unrelated cartridge data-access effects.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ARM ROM-boundary prefetch fixture for the execution test module.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `arm_game_pak_prefetch_carries_cross_region_fetch_credit_from_rom0_into_rom1`.
+  - The new regression pins baseline and prefetched cycle counts and verifies the executed fallthrough instructions still produce the expected register values after the stream crosses into ROM1.
+
+Measured behavior pinned by the new test:
+- ARM ROM0 -> ROM1 straight-line fallthrough:
+  - baseline cycles: `[13, 4, 10, 10, 10]`
+  - prefetched cycles: `[11, 1, 5, 10, 10]`
+- The useful takeaway is:
+  - prefetch still accelerates the source ARM load and fully covers the last ROM0 fallthrough fetch,
+  - enough buffered credit survives to cut the first ROM1 ARM fetch in half,
+  - but the remaining ROM1 ARM fetches fall back to normal slot-1 sequential timing immediately after that.
+
+Verification:
+- `cargo test -p emulation-gba-machine arm_game_pak_prefetch_carries_cross_region_fetch_credit_from_rom0_into_rom1 -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session only changed GBA machine execution test support and execution tests; no emulation behavior changed.
+- The work stayed inside `emulation/gba/*`, matched the active timing-validation seam, and required no ADR.
+
+Next likely task:
+- Continue the same ROM0 -> ROM1 prefetch seam by checking whether the already-covered ARM direct boundary pattern also needs an equivalent partially banked queue-extension case through full machine execution, or move to the next nearby ROM-boundary timing family that still lacks plain execution-level coverage.
