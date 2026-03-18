@@ -5,6 +5,7 @@ use super::execution_test_support::{
     build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine, build_arm_game_pak_program_counter_load_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_load_multiple_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_program_counter_load_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_special_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_status_restoring_register_move_program_counter_prefetch_test_machine,
@@ -33,7 +34,8 @@ use super::game_pak_prefetch_test_support::{
     arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation,
     arm_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation, assert_arm_mode_three_program_counter_load_prefetch_behavior,
-    assert_arm_mode_three_program_counter_load_writeback_prefetch_behavior,
+    assert_arm_mode_three_program_counter_load_writeback_prefetch_behavior, assert_arm_rom0_to_rom1_mode_three_program_counter_load_prefetch_behavior,
+    assert_arm_rom0_to_rom1_mode_three_program_counter_load_writeback_prefetch_behavior,
     assert_arm_rom0_to_rom1_single_data_transfer_program_counter_load_prefetch_behavior,
     assert_arm_rom0_to_rom1_single_data_transfer_program_counter_load_writeback_prefetch_behavior,
     assert_arm_single_data_transfer_program_counter_load_prefetch_behavior, assert_arm_single_data_transfer_program_counter_load_writeback_prefetch_behavior,
@@ -89,6 +91,72 @@ fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_single_data_transfer
         0xE5B0_F004,
         28,
         26,
+        RegisterExpectation {
+            register_index: 0,
+            value: 0x0300_0104,
+        },
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_halfword_program_counter_control_transfer_to_bios() {
+    assert_arm_rom0_to_rom1_mode_three_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(0xE1D0_F0B0, false, 0x0414),
+        build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(0xE1D0_F0B0, false, 0x4414),
+        0xE1D0_F0B0,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_halfword_program_counter_control_transfer_to_bios_with_writeback() {
+    assert_arm_rom0_to_rom1_mode_three_program_counter_load_writeback_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(0xE1F0_F0B4, true, 0x0414),
+        build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(0xE1F0_F0B4, true, 0x4414),
+        0xE1F0_F0B4,
+        RegisterExpectation {
+            register_index: 0,
+            value: 0x0300_0104,
+        },
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_signed_byte_program_counter_control_transfer_to_bios() {
+    assert_arm_rom0_to_rom1_mode_three_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(0xE1D0_F0D0, false, 0x0414),
+        build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(0xE1D0_F0D0, false, 0x4414),
+        0xE1D0_F0D0,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_signed_byte_program_counter_control_transfer_to_bios_with_writeback() {
+    assert_arm_rom0_to_rom1_mode_three_program_counter_load_writeback_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(0xE1F0_F0D4, true, 0x0414),
+        build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(0xE1F0_F0D4, true, 0x4414),
+        0xE1F0_F0D4,
+        RegisterExpectation {
+            register_index: 0,
+            value: 0x0300_0104,
+        },
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_signed_halfword_program_counter_control_transfer_to_bios() {
+    assert_arm_rom0_to_rom1_mode_three_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(0xE1D0_F0F0, false, 0x0414),
+        build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(0xE1D0_F0F0, false, 0x4414),
+        0xE1D0_F0F0,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_signed_halfword_program_counter_control_transfer_to_bios_with_writeback() {
+    assert_arm_rom0_to_rom1_mode_three_program_counter_load_writeback_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(0xE1F0_F0F4, true, 0x0414),
+        build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(0xE1F0_F0F4, true, 0x4414),
+        0xE1F0_F0F4,
         RegisterExpectation {
             register_index: 0,
             value: 0x0300_0104,

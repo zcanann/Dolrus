@@ -142,6 +142,51 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_single_data_transfer_program_cou
     );
 }
 
+pub(in super::super) fn assert_arm_rom0_to_rom1_mode_three_program_counter_load_prefetch_behavior(
+    mut baseline_machine: GbaMachine,
+    mut prefetched_machine: GbaMachine,
+    opcode_bits: u32,
+) {
+    assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
+        &mut baseline_machine,
+        &mut prefetched_machine,
+        GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
+        opcode_bits,
+        ArmProgramCounterLoadPrefetchExpectation {
+            baseline_load_cycle_count: 10,
+            prefetched_load_cycle_count: 8,
+            target_instruction_address: BIOS_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
+            target_opcode_bits: PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS,
+            target_cycle_count: BIOS_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
+            target_register_expectation: PROGRAM_COUNTER_LOAD_TARGET_REGISTER_EXPECTATION,
+        },
+        None,
+    );
+}
+
+pub(in super::super) fn assert_arm_rom0_to_rom1_mode_three_program_counter_load_writeback_prefetch_behavior(
+    mut baseline_machine: GbaMachine,
+    mut prefetched_machine: GbaMachine,
+    opcode_bits: u32,
+    base_writeback_expectation: RegisterExpectation,
+) {
+    assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
+        &mut baseline_machine,
+        &mut prefetched_machine,
+        GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
+        opcode_bits,
+        ArmProgramCounterLoadPrefetchExpectation {
+            baseline_load_cycle_count: 10,
+            prefetched_load_cycle_count: 8,
+            target_instruction_address: BIOS_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
+            target_opcode_bits: PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS,
+            target_cycle_count: BIOS_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
+            target_register_expectation: PROGRAM_COUNTER_LOAD_TARGET_REGISTER_EXPECTATION,
+        },
+        Some(base_writeback_expectation),
+    );
+}
+
 #[derive(Clone, Copy)]
 struct ArmProgramCounterLoadPrefetchExpectation {
     baseline_load_cycle_count: u32,

@@ -1,0 +1,50 @@
+Session: 2026-03-18 12:39:40
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage cleanup task from the active GBA Game Pak prefetch seam and recent touched areas.
+- Split the ARM ROM0 -> ROM1 condition-failed prefetch fixture builders out of the monolithic timing fixture file so future prefetch work stays aligned with the existing branch/write/load/status-restoring support boundaries.
+
+Why this task was chosen:
+- The two most recent sessions kept extending `emulation-gba-machine` Game Pak prefetch coverage by adding ARM ROM-boundary condition-failed fixture builders into `game_pak_prefetch_timing_test_machines.rs`.
+- That file had grown to 934 lines and was mixing general prefetch timing fixtures with branch-family, data-processing, PC-load, and status-restoring condition-failed seams that already had dedicated sibling support modules for same-region coverage.
+- Splitting those boundary builders into the existing specialized modules improves local responsibility without inventing new architecture, and it directly unblocks the next rounds of GBA prefetch fixture/test work by keeping each seam in one place.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_rom_boundary_test_machine_support.rs`.
+  - Introduced shared ARM ROM0 -> ROM1 condition-failed fixture helpers for:
+    - ordinary condition-failed prefetch scenarios
+    - status-restoring condition-failed prefetch scenarios
+  - Added a boundary-specific target address constant (`0x0A00_0020`) so the moved builders no longer rely on ROM0-target constants.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_branch_test_machines.rs`.
+  - Moved the ARM ROM0 -> ROM1 condition-failed branch, branch-with-link, and branch-exchange fixture builders here.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_program_counter_write_test_machines.rs`.
+  - Moved the ARM ROM0 -> ROM1 condition-failed register-move and immediate PC-write fixture builders here.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_program_counter_load_test_machines.rs`.
+  - Moved the ARM ROM0 -> ROM1 condition-failed single-data-transfer, mode-three, and load-multiple PC-load fixture builders here.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_status_restoring_test_machines.rs`.
+  - Moved the ARM ROM0 -> ROM1 condition-failed status-restoring data-processing and special-load-multiple PC-transfer fixture builders here.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Registered the new shared support module.
+  - Stopped re-exporting the moved ROM-boundary builders from `game_pak_prefetch_timing_test_machines.rs`; they now come from the dedicated condition-failed modules through the existing wildcard re-exports.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Removed the moved ARM ROM0 -> ROM1 condition-failed public builders.
+  - Removed the now-obsolete ARM ROM-boundary condition-failed helper constructors.
+  - Cleaned up the leftover unused import after the split.
+
+Resulting cleanup effect:
+- `game_pak_prefetch_timing_test_machines.rs` dropped from 934 lines to 638 lines.
+- The active ARM ROM-boundary condition-failed fixture seam now lives in the same per-family files that already owned the same-region condition-failed fixtures.
+- No test behavior or expectations changed; this session was structural cleanup only.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The new shared helper module is intentionally scoped only to `execution_test_support`; it is not re-exported outside that subtree.
+- Thumb ROM-boundary condition-failed branch fixtures still live in `game_pak_prefetch_timing_test_machines.rs` because there is not yet a corresponding thumb-specific condition-failed support split.
+
+Next likely task:
+- Continue the cleanup runbook in the same area by splitting `game_pak_prefetch_tests.rs` into scenario-focused test modules so the now-split fixture support stops feeding a single large 600+ line test sink.

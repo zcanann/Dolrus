@@ -1,0 +1,57 @@
+Session: 2026-03-18 12:49:34
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch seam and current workspace state.
+- Extend ROM0 -> ROM1 coverage for the remaining ARM mode-three program-counter load control-transfer families so BIOS-targeting halfword/signed-byte/signed-halfword loads are pinned at the Game Pak boundary.
+
+Why this task was chosen:
+- The active recent work in `emulation-gba-machine` was already focused on ROM0 -> ROM1 Game Pak prefetch behavior, and the 12:27 session log explicitly called out the remaining likely gap as true control-transfer mode-three program-counter loads.
+- The 12:39 cleanup session reorganized the condition-failed ROM-boundary fixtures but did not add any new behavior coverage, leaving the true control-transfer mode-three boundary seam still unpinned.
+- This stays inside the existing GBA prefetch bring-up seam, does not invent new architecture, and directly protects future prefetch/refill work at the ROM0 -> ROM1 boundary.
+
+What was changed this session:
+- Kept the prior uncommitted 12:39 cleanup changes in place after reviewing them against the matching session log; they remain part of the workspace state and were treated as intentional carry-over work rather than reverted.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine`.
+  - The new builder sets up a ROM0 -> ROM1 ARM boundary fetch, loads the target opcode from BIOS at `0x0000_0020`, and supports both plain and writeback mode-three program-counter loads.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ROM-boundary mode-three builder into the existing execution test support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_program_counter_load_assertions.rs`.
+  - Added ROM0 -> ROM1 mode-three assertion helpers for plain and writeback program-counter loads.
+  - Pinned the measured boundary behavior to:
+    - load-step cycle counts: baseline `10`, prefetched `8`
+    - BIOS target execution: address `0x0000_0020`, opcode `0xE3A0_3003`, target cycle count `1`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new ROM-boundary mode-three assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added six ROM0 -> ROM1 control-transfer tests:
+    - halfword `LDRH pc, [r0]`
+    - halfword writeback `LDRH pc, [r0], #4`
+    - signed-byte `LDRSB pc, [r0]`
+    - signed-byte writeback `LDRSB pc, [r0], #4`
+    - signed-halfword `LDRSH pc, [r0]`
+    - signed-halfword writeback `LDRSH pc, [r0], #4`
+  - The new tests verify that this BIOS-targeting boundary seam does not carry Game Pak prefetch credit across the control transfer and that writeback variants still update the base register to `0x0300_0104`.
+
+Measured behavior pinned by the new tests:
+- ARM ROM0 -> ROM1 mode-three program-counter loads that transfer into BIOS all share the same boundary behavior under the active WAITCNT seam:
+  - baseline cycles: `[10, 1]`
+  - prefetched cycles: `[8, 1]`
+- The useful takeaway is:
+  - unlike the ROM-targeting ROM0 -> ROM1 single-data-transfer program-counter loads, these mode-three boundary cases refill into BIOS cheaply,
+  - they still consume the ROM-boundary instruction fetch with a modest two-cycle prefetch reduction,
+  - and writeback forms preserve normal base-register update behavior because the control transfer actually executes.
+
+Verification:
+- `cargo test -p emulation-gba-machine program_counter_control_transfer_to_bios -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally stayed in the existing test/fixture seam; no emulator implementation logic changed.
+- The prior 12:39 cleanup files and session log were still uncommitted at session start and were kept, not discarded.
+
+Next likely task:
+- Continue the ROM0 -> ROM1 Game Pak prefetch seam by checking whether any remaining BIOS-targeting or status-restoring boundary control transfers are still unpinned, or move to the next nearby uncovered boundary case once this family is considered complete.

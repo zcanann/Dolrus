@@ -4,6 +4,9 @@ use super::super::super::GbaMachine;
 use super::{
     ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE,
     GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
+    arm_condition_failed_rom_boundary_test_machine_support::{
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_TARGET_INSTRUCTION_ADDRESS, build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine,
+    },
     build_test_cartridge_rom, write_waitcnt, write_word,
 };
 
@@ -17,6 +20,23 @@ pub(in super::super) fn build_arm_game_pak_condition_failed_branch_with_link_pre
 
 pub(in super::super) fn build_arm_game_pak_condition_failed_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_condition_failed_branch_family_prefetch_test_machine(waitcnt, 0x112F_FF13, &[(3, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1)])
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_branch_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine(waitcnt, 0x1A00_0005, &[], &[])
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_branch_with_link_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine(waitcnt, 0x1B00_0005, &[(ARM_LINK_REGISTER_INDEX, 0x1234_5678)], &[])
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine(
+        waitcnt,
+        0x112F_FF13,
+        &[(3, GAME_PAK_PREFETCH_ROM0_TO_ROM1_TARGET_INSTRUCTION_ADDRESS + 1)],
+        &[],
+    )
 }
 
 pub(in super::super) fn build_arm_game_pak_condition_failed_branch_direct_test_machine(waitcnt: u16) -> GbaMachine {
