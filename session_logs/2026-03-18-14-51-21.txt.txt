@@ -1,0 +1,44 @@
+Session: 2026-03-18 14:51:21
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch timing seam.
+- Replace the remaining ROM0-to-ROM1 block-transfer prefetch regressions in `game_pak_prefetch_tests.rs` that still relied on coarse cycle arrays and final-state assertions with shared step-by-step helper coverage.
+
+Why this task was chosen:
+- The two most recent session logs stayed in `emulation-gba-machine`'s ARM7TDMI Game Pak prefetch timing seam and had already converted the plain fallthrough and literal-load ROM-boundary families onto shared helpers.
+- Repo state still had the six ROM0-to-ROM1 block-transfer regressions in `game_pak_prefetch_tests.rs` using ad hoc cycle arrays plus end-state register and memory checks.
+- Tightening that remaining block-transfer family was the next smallest high-leverage unit in the same seam, fit the current architecture guardrails, and improved failure localization without changing emulator behavior.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions.rs`.
+  - Added shared ARM and Thumb ROM0-to-ROM1 assertion helpers for empty store-multiple, store-multiple, and load-multiple prefetch behavior.
+  - Centralized the baseline and prefetched cycle-count expectations, instruction addresses, opcode bits, register expectations, memory expectations, and final architectural PC expectations for the remaining ROM-boundary block-transfer seam.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Registered and re-exported the new block-transfer assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Replaced the six ad hoc ROM0-to-ROM1 block-transfer regressions with the new shared helpers.
+  - Removed the now-unused `ARM_PROGRAM_COUNTER_REGISTER_INDEX` import after the conversion.
+
+Verification findings during the session:
+- The first focused runs of the converted block-transfer and load-multiple families passed without behavioral corrections.
+- The focused runs did surface one cleanup warning: `game_pak_prefetch_tests.rs` still imported `ARM_PROGRAM_COUNTER_REGISTER_INDEX` after the helper conversion. Removing that import cleared the warning before the full workspace run.
+
+Why this helps:
+- The remaining ROM0-to-ROM1 block-transfer seam now fails on the exact instruction step that drifts instead of only on coarse aggregate cycle arrays or end-of-test state snapshots.
+- The ARM and Thumb empty store-multiple, store-multiple, and load-multiple regressions now share one support path, which reduces duplicated fixture detail inside `game_pak_prefetch_tests.rs`.
+- The helper module now documents the exact ROM-boundary step sequencing and post-step register or memory expectations that matter for future prefetch timing work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine block_transfer_credit_from_rom0_into_rom1 -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine load_multiple_credit_from_rom0_into_rom1 -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely in the active Game Pak prefetch execution-test seam. No emulator implementation behavior changed.
+- The final workspace diff for this session is limited to the new block-transfer helper file plus the support re-export and the six test replacements in the existing prefetch test file.
+
+Next likely task:
+- Continue replacing the remaining ROM-boundary Game Pak prefetch regressions that still rely on coarse cycle arrays or end-state-only assertions, likely starting with the smaller ROM-boundary register-shift and multiply timing cases that still mix aggregate cycle checks with separate end-state assertions.

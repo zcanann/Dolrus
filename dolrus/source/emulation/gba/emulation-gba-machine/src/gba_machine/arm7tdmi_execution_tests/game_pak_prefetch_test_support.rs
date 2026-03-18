@@ -1,4 +1,5 @@
 mod prefetch_assertion_support;
+mod prefetch_block_transfer_assertions;
 mod prefetch_condition_failed_assertions;
 mod prefetch_control_transfer_assertions;
 mod prefetch_exception_assertions;
@@ -8,6 +9,11 @@ mod prefetch_rom_boundary_fallthrough_assertions;
 mod prefetch_scenarios;
 
 pub(super) use prefetch_assertion_support::{assert_prefetch_cycle_counts, assert_prefetched_first_instruction_cycle_count};
+pub(super) use prefetch_block_transfer_assertions::{
+    assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_behavior, assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior,
+    assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior, assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavior, assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavior,
+};
 pub(super) use prefetch_condition_failed_assertions::{
     assert_arm_condition_failed_exception_prefetch_behavior, assert_arm_condition_failed_program_counter_load_prefetch_behavior,
     assert_arm_condition_failed_program_counter_write_prefetch_behavior,

@@ -1,4 +1,4 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX};
+use emulation_arm_core::ARM_LINK_REGISTER_INDEX;
 
 use super::execution_test_support::{
     build_arm_game_pak_condition_failed_branch_exchange_prefetch_test_machine, build_arm_game_pak_condition_failed_branch_prefetch_test_machine,
@@ -54,10 +54,14 @@ use super::game_pak_prefetch_test_support::{
     assert_arm_rom0_to_rom1_condition_failed_program_counter_load_prefetch_behavior,
     assert_arm_rom0_to_rom1_condition_failed_program_counter_write_prefetch_behavior,
     assert_arm_rom0_to_rom1_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior,
-    assert_arm_rom0_to_rom1_condition_failed_status_restoring_program_counter_load_prefetch_behavior, assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior,
-    assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_prefetch_cycle_counts, assert_prefetched_first_instruction_cycle_count,
+    assert_arm_rom0_to_rom1_condition_failed_status_restoring_program_counter_load_prefetch_behavior,
+    assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_behavior, assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior,
+    assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior,
+    assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior, assert_prefetch_cycle_counts, assert_prefetched_first_instruction_cycle_count,
     assert_thumb_condition_failed_branch_prefetch_behavior, assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior,
-    assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior, assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior,
+    assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_behavior, assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavior,
 };
 
 const EMPTY_REGISTER_EXPECTATIONS: &[RegisterExpectation] = &[];
@@ -100,196 +104,32 @@ fn arm_game_pak_prefetch_carries_cross_region_fetch_credit_from_rom0_into_rom1()
 
 #[test]
 fn thumb_game_pak_prefetch_carries_buffered_block_transfer_credit_from_rom0_into_rom1() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<6>(build_thumb_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine(0x0414));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<6>(build_thumb_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine(0x4414));
-    let machine = execute_machine_instructions(build_thumb_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine(0x4414), 6);
-
-    assert_eq!(baseline_cycle_counts, [20, 2, 5, 5, 5, 5]);
-    assert_eq!(prefetched_cycle_counts, [22, 1, 1, 1, 1, 1]);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0300_0140);
-    assert_eq!(
-        u32::from_le_bytes([
-            machine.memory_map.read_u8(0x0300_0100).unwrap(),
-            machine.memory_map.read_u8(0x0300_0101).unwrap(),
-            machine.memory_map.read_u8(0x0300_0102).unwrap(),
-            machine.memory_map.read_u8(0x0300_0103).unwrap(),
-        ]),
-        0x0A00_0002
-    );
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 2);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 6);
+    assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_behavior(build_thumb_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine);
 }
 
 #[test]
 fn thumb_game_pak_prefetch_carries_non_empty_block_transfer_credit_from_rom0_into_rom1() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<6>(build_thumb_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine(0x0414));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<6>(build_thumb_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine(0x4414));
-    let machine = execute_machine_instructions(build_thumb_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine(0x4414), 6);
-
-    assert_eq!(baseline_cycle_counts, [11, 2, 5, 5, 5, 5]);
-    assert_eq!(prefetched_cycle_counts, [15, 1, 1, 1, 5, 5]);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0300_011C);
-    assert_eq!(
-        u32::from_le_bytes([
-            machine.memory_map.read_u8(0x0300_0100).unwrap(),
-            machine.memory_map.read_u8(0x0300_0101).unwrap(),
-            machine.memory_map.read_u8(0x0300_0102).unwrap(),
-            machine.memory_map.read_u8(0x0300_0103).unwrap(),
-        ]),
-        0x1111_1111
-    );
-    assert_eq!(
-        u32::from_le_bytes([
-            machine.memory_map.read_u8(0x0300_0104).unwrap(),
-            machine.memory_map.read_u8(0x0300_0105).unwrap(),
-            machine.memory_map.read_u8(0x0300_0106).unwrap(),
-            machine.memory_map.read_u8(0x0300_0107).unwrap(),
-        ]),
-        0x2222_2222
-    );
-    assert_eq!(
-        u32::from_le_bytes([
-            machine.memory_map.read_u8(0x0300_0118).unwrap(),
-            machine.memory_map.read_u8(0x0300_0119).unwrap(),
-            machine.memory_map.read_u8(0x0300_011A).unwrap(),
-            machine.memory_map.read_u8(0x0300_011B).unwrap(),
-        ]),
-        0x7777_7777
-    );
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 1);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 2);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 0x6666_6666);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(7).unwrap(), 0x7777_7777);
+    assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavior(build_thumb_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine);
 }
 
 #[test]
 fn arm_game_pak_prefetch_carries_buffered_block_transfer_credit_from_rom0_into_rom1() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<5>(build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine(0x0414));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<5>(build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine(0x4414));
-    let machine = execute_machine_instructions(build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine(0x4414), 5);
-
-    assert_eq!(baseline_cycle_counts, [22, 4, 10, 10, 10]);
-    assert_eq!(prefetched_cycle_counts, [26, 1, 1, 1, 10]);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0300_0140);
-    assert_eq!(
-        u32::from_le_bytes([
-            machine.memory_map.read_u8(0x0300_0100).unwrap(),
-            machine.memory_map.read_u8(0x0300_0101).unwrap(),
-            machine.memory_map.read_u8(0x0300_0102).unwrap(),
-            machine.memory_map.read_u8(0x0300_0103).unwrap(),
-        ]),
-        0x0A00_0004
-    );
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 1);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 2);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
+    assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_behavior(build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine);
 }
 
 #[test]
 fn arm_game_pak_prefetch_carries_non_empty_block_transfer_credit_from_rom0_into_rom1() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<6>(build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine(0x0414));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<6>(build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine(0x4414));
-    let machine = execute_machine_instructions(build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine(0x4414), 6);
-
-    assert_eq!(baseline_cycle_counts, [13, 4, 10, 10, 10, 10]);
-    assert_eq!(prefetched_cycle_counts, [11, 1, 5, 10, 10, 10]);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0300_011C);
-    assert_eq!(
-        u32::from_le_bytes([
-            machine.memory_map.read_u8(0x0300_0100).unwrap(),
-            machine.memory_map.read_u8(0x0300_0101).unwrap(),
-            machine.memory_map.read_u8(0x0300_0102).unwrap(),
-            machine.memory_map.read_u8(0x0300_0103).unwrap(),
-        ]),
-        0x1111_1111
-    );
-    assert_eq!(
-        u32::from_le_bytes([
-            machine.memory_map.read_u8(0x0300_0104).unwrap(),
-            machine.memory_map.read_u8(0x0300_0105).unwrap(),
-            machine.memory_map.read_u8(0x0300_0106).unwrap(),
-            machine.memory_map.read_u8(0x0300_0107).unwrap(),
-        ]),
-        0x2222_2222
-    );
-    assert_eq!(
-        u32::from_le_bytes([
-            machine.memory_map.read_u8(0x0300_0118).unwrap(),
-            machine.memory_map.read_u8(0x0300_0119).unwrap(),
-            machine.memory_map.read_u8(0x0300_011A).unwrap(),
-            machine.memory_map.read_u8(0x0300_011B).unwrap(),
-        ]),
-        0x7777_7777
-    );
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 1);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 2);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 0x6666_6666);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(7).unwrap(), 0x7777_7777);
+    assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior(build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine);
 }
 
 #[test]
 fn arm_game_pak_prefetch_carries_load_multiple_credit_from_rom0_into_rom1() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<6>(build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine(0x0414));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<6>(build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine(0x4414));
-    let machine = execute_machine_instructions(build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine(0x4414), 6);
-
-    assert_eq!(baseline_cycle_counts, [14, 4, 10, 10, 10, 10]);
-    assert_eq!(prefetched_cycle_counts, [18, 1, 1, 10, 10, 10]);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0300_011C);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x1111_1111);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x2222_2222);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 0x3333_3333);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 0x4444_4444);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 0x5555_5555);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 0x6666_6666);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(7).unwrap(), 0x7777_7777);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(8).unwrap(), 8);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(9).unwrap(), 9);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(10).unwrap(), 10);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(11).unwrap(), 11);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(12).unwrap(), 12);
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
-            .unwrap(),
-        0x0A00_0018
-    );
+    assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior(build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine);
 }
 
 #[test]
 fn thumb_game_pak_prefetch_carries_load_multiple_credit_from_rom0_into_rom1() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<6>(build_thumb_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine(0x0414));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<6>(build_thumb_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine(0x4414));
-    let machine = execute_machine_instructions(build_thumb_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine(0x4414), 6);
-
-    assert_eq!(baseline_cycle_counts, [12, 2, 5, 5, 5, 5]);
-    assert_eq!(prefetched_cycle_counts, [14, 1, 1, 1, 5, 5]);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0300_011C);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x1111_1111);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x2222_2222);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 0x3333_3333);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 0x4444_4444);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 0x5555_5555);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 0x6666_6666);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(7).unwrap(), 0x7777_7777);
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
-            .unwrap(),
-        0x0A00_000C
-    );
+    assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavior(build_thumb_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine);
 }
 
 #[test]
