@@ -126,10 +126,6 @@ pub(in super::super) fn build_arm_waitcnt_prefetch_control_transfer_test_machine
     machine
 }
 
-pub(in super::super) fn build_thumb_waitcnt_prefetch_control_transfer_test_machine(written_waitcnt: u16) -> GbaMachine {
-    build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region(WAITCNT_PREFETCH_ENABLED_VALUE, written_waitcnt, WaitcntTestGamePakRegion::Rom0)
-}
-
 pub(in super::super) fn build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region(
     initial_waitcnt: u16,
     written_waitcnt: u16,

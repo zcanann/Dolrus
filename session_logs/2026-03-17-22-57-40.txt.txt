@@ -1,0 +1,39 @@
+Session: 2026-03-17 22:57:40
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the remaining `WAITCNT` / Game Pak prefetch timing seam in `emulation-gba-machine`.
+- Resolve the remaining ambiguous Thumb slower-prefetch-enabled straight-line coverage by determining whether the next step was a timing fix or stricter tests, then land one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs left the repo on the remaining coarse `WAITCNT` seam after the overlap clamp fix.
+- The outstanding uncertainty was specifically whether slower prefetch-enabled `WAITCNT` writes should slow later straight-line Thumb ROM fetches, or whether the current model was correctly preserving already-banked prefetch credit.
+- mGBA's `GBAAdjustWaitstates` and `GBAMemoryStall` in `mgba/src/gba/memory.c` update active waitstate timings immediately but do not flush `lastPrefetchedPc`, which implies slower writes should not retroactively discard already-banked straight-line prefetch credit.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Replaced the misleading Thumb tests named around "slower later ROM fetches" with explicit retained-credit assertions for ROM0 / ROM1 / ROM2.
+  - Changed those assertions to use the straight-line Thumb `WAITCNT` write machine instead of the control-transfer machine.
+  - Added exact expectations that:
+    - the `WAITCNT` write instruction itself becomes slower according to the newly written waitstate, and
+    - the remaining short straight-line Thumb fetch sequence stays fully prefetched (`[1, 1, 1, 1, 1, 1]`) because previously banked credit is preserved while prefetch remains enabled.
+  - Kept the existing Thumb control-transfer tests in place to continue proving that slower waitstates do affect immediate branch refill and target fetches.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Removed the now-unused re-export of the single-region Thumb `WAITCNT` control-transfer builder.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/waitcnt_test_machines.rs`.
+  - Removed the dead `build_thumb_waitcnt_prefetch_control_transfer_test_machine` helper after the refactor above.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine waitcnt_write_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed only GBA execution tests and their local test-support plumbing; it did not change timing implementation or crate boundaries.
+- The investigation showed the current timing model is consistent with the mGBA-style preserved straight-line prefetch queue across slower prefetch-enabled `WAITCNT` writes.
+- The remaining immediate slowdown seam for Thumb is now clearly isolated to the write instruction overlap itself and to control-transfer pipeline refill/target fetches, which already have dedicated tests.
+- No ADR was added because the work stayed inside `emulation-gba-machine` test coverage and did not change architecture or dependency direction.
+
+Next likely task:
+- Revisit the remaining coarse ARM slower-prefetch straight-line coverage and decide whether it should also be tightened into exact retained-credit expectations now that the Thumb side is explicit.
