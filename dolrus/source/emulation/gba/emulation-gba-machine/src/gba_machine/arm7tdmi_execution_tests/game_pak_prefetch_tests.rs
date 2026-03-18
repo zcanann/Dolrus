@@ -264,12 +264,12 @@ fn thumb_game_pak_prefetch_banks_future_fetches_from_the_corrected_iwram_load_mu
 
 #[test]
 fn game_pak_prefetch_converts_the_current_arm_fetch_after_a_short_register_shift_wait() {
-    assert_prefetched_first_instruction_cycle_count(build_arm_game_pak_register_shift_prefetch_test_machine, 0x0414, 0x4414, 7, 5);
+    assert_prefetched_first_instruction_cycle_count(build_arm_game_pak_register_shift_prefetch_test_machine, 0x0414, 0x4414, 7, 6);
 }
 
 #[test]
 fn game_pak_prefetch_partially_hides_the_following_arm_fetch_after_a_short_register_shift_wait() {
-    assert_prefetch_cycle_counts(build_arm_game_pak_register_shift_prefetch_test_machine, 0x0414, 0x4414, [7, 4], [5, 2]);
+    assert_prefetch_cycle_counts(build_arm_game_pak_register_shift_prefetch_test_machine, 0x0414, 0x4414, [7, 4], [6, 2]);
 }
 
 #[test]

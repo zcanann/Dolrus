@@ -1,0 +1,47 @@
+Session: 2026-03-17 22:46:07
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the current `WAITCNT` / Game Pak prefetch timing seam in `emulation-gba-machine`.
+- Fix the lower-level Game Pak prefetch overlap timing so newly banked prefetch credit cannot appear without paying the minimum stall needed for the first prefetched halfword, then realign the affected GBA execution tests.
+
+Why this task was chosen:
+- The two recent session logs left the repo on the remaining slower-prefetch `WAITCNT` seam and explicitly called out uncertainty around the coarse later-fetch behavior.
+- While tracing that seam, `instruction_cycle_counter.rs` showed that Dolrus banked the first new prefetched halfword for any nonzero overlap but did not extend the stall when the overlap was shorter than that halfword's fetch cost.
+- Local mGBA reference code in `mgba/src/gba/memory.c` (`GBAMemoryStall`) clamps the stall so it cannot complete sooner than the first prefetched halfword, so fixing that lower timing seam was the highest-leverage implementation task before adding more surface-level assertions.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Reworked Game Pak prefetch overlap accounting to return the additional stall needed to complete the first newly prefetched halfword.
+  - Applied that extra stall to total instruction timing and to data/block-transfer body accounting where the overlap came from non-ROM accesses.
+  - Added focused timing tests covering:
+    - ARM internal wait overlap extending to the first prefetched halfword.
+    - Thumb non-ROM store overlap extending to the first prefetched halfword.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Replaced the previous "write step is identical" assumptions with explicit expected `WAITCNT` write instruction cycle counts that account for:
+    - whether the current write instruction fetch was already prefetched, and
+    - whether the newly written `WAITCNT` value now forces a longer minimum overlap stall.
+  - Kept the stricter slower-control-transfer coverage from the prior sessions intact while realigning the shared helpers to the corrected overlap model.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_program_counter_load_assertions.rs`.
+  - Bumped the prefetched ARM program-counter-load expectations to match the corrected minimum-overlap stall behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Realigned the short ARM register-shift prefetch expectations to the corrected stall model.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine instruction_cycle_counter -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine waitcnt_write_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed timing implementation and execution-test expectations only; it did not change crate boundaries or add new architecture.
+- No ADR was added because the work stays inside `emulation-gba-machine` and follows the existing GBA timing/reference direction.
+- The corrected behavior now matches the mGBA-style minimum-overlap clamp for the first prefetched halfword, which gives the `WAITCNT` transition tests a clearer foundation for future tightening.
+
+Next likely task:
+- Revisit the remaining coarse straight-line/later-fetch prefetch coverage with this corrected overlap model in place and decide whether the next step is:
+  - tightening those assertions further, or
+  - adding explicit coverage for any remaining partial-progress prefetch edge cases that still differ from mGBA.
