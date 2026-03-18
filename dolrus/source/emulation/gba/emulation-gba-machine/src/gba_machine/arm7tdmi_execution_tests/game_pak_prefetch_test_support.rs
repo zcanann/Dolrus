@@ -9,10 +9,10 @@ mod prefetch_program_counter_load_assertions;
 mod prefetch_rom_boundary_fallthrough_assertions;
 mod prefetch_scenarios;
 
-pub(super) use prefetch_assertion_support::{assert_prefetch_cycle_counts, assert_prefetched_first_instruction_cycle_count};
 pub(super) use prefetch_block_transfer_assertions::{
-    assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_behavior, assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior,
-    assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior, assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_behavior,
+    assert_arm_iwram_load_multiple_prefetch_behavior, assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_behavior,
+    assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior, assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior,
+    assert_thumb_iwram_load_multiple_prefetch_behavior, assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_behavior,
     assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavior, assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavior,
 };
 pub(super) use prefetch_condition_failed_assertions::{
@@ -37,7 +37,8 @@ pub(super) use prefetch_exception_assertions::{
     assert_thumb_rom0_to_rom1_exception_prefetch_behavior,
 };
 pub(super) use prefetch_internal_wait_assertions::{
-    assert_arm_rom0_to_rom1_multiply_prefetch_behavior, assert_arm_rom0_to_rom1_register_shift_prefetch_behavior,
+    assert_arm_multiply_prefetch_behavior, assert_arm_register_shift_prefetch_behavior, assert_arm_rom0_to_rom1_multiply_prefetch_behavior,
+    assert_arm_rom0_to_rom1_register_shift_prefetch_behavior,
 };
 pub(super) use prefetch_literal_load_assertions::{
     assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior,

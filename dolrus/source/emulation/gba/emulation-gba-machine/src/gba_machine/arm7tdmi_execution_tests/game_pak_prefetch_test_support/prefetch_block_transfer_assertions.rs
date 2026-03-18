@@ -8,6 +8,15 @@ use super::prefetch_scenarios::RegisterExpectation;
 
 const BASELINE_WAITCNT: u16 = 0x0414;
 const PREFETCHED_WAITCNT: u16 = 0x4414;
+const IWRAM_BASELINE_WAITCNT: u16 = 0x0404;
+const IWRAM_PREFETCHED_WAITCNT: u16 = 0x4404;
+
+const ARM_IWRAM_LOAD_MULTIPLE_SOURCE_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
+const ARM_IWRAM_LOAD_MULTIPLE_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
+const ARM_IWRAM_LOAD_MULTIPLE_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0800_0008;
+const THUMB_IWRAM_LOAD_MULTIPLE_SOURCE_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
+const THUMB_IWRAM_LOAD_MULTIPLE_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0800_0002;
+const THUMB_IWRAM_LOAD_MULTIPLE_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
 
 const BLOCK_TRANSFER_FIRST_WORD_ADDRESS: u32 = 0x0300_0100;
 const BLOCK_TRANSFER_SECOND_WORD_ADDRESS: u32 = 0x0300_0104;
@@ -27,6 +36,10 @@ const THUMB_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0A00_0002;
 const THUMB_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0A00_0004;
 const THUMB_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0A00_0006;
 
+const ARM_IWRAM_LOAD_MULTIPLE_BASELINE_CYCLE_COUNTS: [u32; 3] = [10, 6, 6];
+const ARM_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS: [u32; 3] = [9, 3, 6];
+const THUMB_IWRAM_LOAD_MULTIPLE_BASELINE_CYCLE_COUNTS: [u32; 3] = [7, 3, 3];
+const THUMB_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS: [u32; 3] = [6, 1, 3];
 const ARM_EMPTY_STORE_MULTIPLE_BASELINE_CYCLE_COUNTS: [u32; 5] = [22, 4, 10, 10, 10];
 const ARM_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS: [u32; 5] = [26, 1, 1, 1, 10];
 const ARM_STORE_MULTIPLE_BASELINE_CYCLE_COUNTS: [u32; 6] = [13, 4, 10, 10, 10, 10];
@@ -41,6 +54,7 @@ const THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS: [u32; 6] = [15, 1, 1, 1, 5, 
 const THUMB_LOAD_MULTIPLE_BASELINE_CYCLE_COUNTS: [u32; 6] = [12, 2, 5, 5, 5, 5];
 const THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS: [u32; 6] = [14, 1, 1, 1, 5, 5];
 
+const ARM_IWRAM_LOAD_MULTIPLE_OPCODE_BITS: u32 = 0xE8B0_0006;
 const ARM_EMPTY_STORE_MULTIPLE_OPCODE_BITS: u32 = 0xE8A0_0000;
 const ARM_STORE_MULTIPLE_OPCODE_BITS: u32 = 0xE8A0_00FE;
 const ARM_LOAD_MULTIPLE_OPCODE_BITS: u32 = 0xE8B0_00FE;
@@ -55,6 +69,7 @@ const ARM_MOVE_R10_OPCODE_BITS: u32 = 0xE3A0_A00A;
 const ARM_MOVE_R11_OPCODE_BITS: u32 = 0xE3A0_B00B;
 const ARM_MOVE_R12_OPCODE_BITS: u32 = 0xE3A0_C00C;
 
+const THUMB_IWRAM_LOAD_MULTIPLE_OPCODE_BITS: u32 = 0x0000_C806;
 const THUMB_EMPTY_STORE_MULTIPLE_OPCODE_BITS: u32 = 0x0000_C000;
 const THUMB_STORE_MULTIPLE_OPCODE_BITS: u32 = 0x0000_C0FE;
 const THUMB_LOAD_MULTIPLE_OPCODE_BITS: u32 = 0x0000_C8FE;
@@ -74,6 +89,20 @@ const ARM_STORE_MULTIPLE_SOURCE_REGISTER_EXPECTATION: RegisterExpectation = Regi
     register_index: 0,
     value: 0x0300_011C,
 };
+const ARM_IWRAM_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
+    RegisterExpectation {
+        register_index: 0,
+        value: 0x0300_0108,
+    },
+    RegisterExpectation {
+        register_index: 1,
+        value: 0x1111_2222,
+    },
+    RegisterExpectation {
+        register_index: 2,
+        value: 0x3333_4444,
+    },
+];
 const ARM_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS: [RegisterExpectation; 8] = [
     RegisterExpectation {
         register_index: 0,
@@ -117,6 +146,20 @@ const THUMB_STORE_MULTIPLE_SOURCE_REGISTER_EXPECTATION: RegisterExpectation = Re
     register_index: 0,
     value: 0x0300_011C,
 };
+const THUMB_IWRAM_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
+    RegisterExpectation {
+        register_index: 0,
+        value: 0x0300_0108,
+    },
+    RegisterExpectation {
+        register_index: 1,
+        value: 0x1111_2222,
+    },
+    RegisterExpectation {
+        register_index: 2,
+        value: 0x3333_4444,
+    },
+];
 const THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS: [RegisterExpectation; 8] = [
     RegisterExpectation {
         register_index: 0,
@@ -178,6 +221,10 @@ const THUMB_R4_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
 const THUMB_R5_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 5, value: 5 };
 const THUMB_R6_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 6, value: 6 };
 
+const ARM_IWRAM_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+    value: 0x0800_0014,
+};
 const ARM_EMPTY_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
     register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
     value: 0x0A00_0014,
@@ -189,6 +236,10 @@ const ARM_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION: RegisterExpectation 
 const ARM_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
     register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
     value: 0x0A00_0018,
+};
+const THUMB_IWRAM_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+    value: 0x0800_000A,
 };
 const THUMB_EMPTY_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
     register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
@@ -217,6 +268,86 @@ fn assert_memory_word(
         ]),
         expected_value
     );
+}
+
+pub(in super::super) fn assert_arm_iwram_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
+    assert_prefetch_cycle_counts(
+        build_machine,
+        IWRAM_BASELINE_WAITCNT,
+        IWRAM_PREFETCHED_WAITCNT,
+        ARM_IWRAM_LOAD_MULTIPLE_BASELINE_CYCLE_COUNTS,
+        ARM_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS,
+    );
+
+    let mut prefetched_machine = build_machine(IWRAM_PREFETCHED_WAITCNT);
+
+    assert_next_instruction_step(
+        &mut prefetched_machine,
+        ArmExecutionMode::Arm,
+        ARM_IWRAM_LOAD_MULTIPLE_SOURCE_INSTRUCTION_ADDRESS,
+        ARM_IWRAM_LOAD_MULTIPLE_OPCODE_BITS,
+        ARM_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[0],
+    );
+    assert_register_expectations(&prefetched_machine, &ARM_IWRAM_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
+
+    assert_next_instruction_step(
+        &mut prefetched_machine,
+        ArmExecutionMode::Arm,
+        ARM_IWRAM_LOAD_MULTIPLE_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+        ARM_MOVE_R3_OPCODE_BITS,
+        ARM_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+    );
+    assert_register_expectation(&prefetched_machine, ARM_R3_REGISTER_EXPECTATION);
+
+    assert_next_instruction_step(
+        &mut prefetched_machine,
+        ArmExecutionMode::Arm,
+        ARM_IWRAM_LOAD_MULTIPLE_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+        ARM_MOVE_R4_OPCODE_BITS,
+        ARM_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+    );
+    assert_register_expectation(&prefetched_machine, ARM_R4_REGISTER_EXPECTATION);
+    assert_register_expectation(&prefetched_machine, ARM_IWRAM_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+}
+
+pub(in super::super) fn assert_thumb_iwram_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
+    assert_prefetch_cycle_counts(
+        build_machine,
+        IWRAM_BASELINE_WAITCNT,
+        IWRAM_PREFETCHED_WAITCNT,
+        THUMB_IWRAM_LOAD_MULTIPLE_BASELINE_CYCLE_COUNTS,
+        THUMB_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS,
+    );
+
+    let mut prefetched_machine = build_machine(IWRAM_PREFETCHED_WAITCNT);
+
+    assert_next_instruction_step(
+        &mut prefetched_machine,
+        ArmExecutionMode::Thumb,
+        THUMB_IWRAM_LOAD_MULTIPLE_SOURCE_INSTRUCTION_ADDRESS,
+        THUMB_IWRAM_LOAD_MULTIPLE_OPCODE_BITS,
+        THUMB_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[0],
+    );
+    assert_register_expectations(&prefetched_machine, &THUMB_IWRAM_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
+
+    assert_next_instruction_step(
+        &mut prefetched_machine,
+        ArmExecutionMode::Thumb,
+        THUMB_IWRAM_LOAD_MULTIPLE_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+        THUMB_MOVE_R3_OPCODE_BITS,
+        THUMB_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+    );
+    assert_register_expectation(&prefetched_machine, THUMB_R3_REGISTER_EXPECTATION);
+
+    assert_next_instruction_step(
+        &mut prefetched_machine,
+        ArmExecutionMode::Thumb,
+        THUMB_IWRAM_LOAD_MULTIPLE_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+        THUMB_MOVE_R4_OPCODE_BITS,
+        THUMB_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+    );
+    assert_register_expectation(&prefetched_machine, THUMB_R4_REGISTER_EXPECTATION);
+    assert_register_expectation(&prefetched_machine, THUMB_IWRAM_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
 }
 
 pub(in super::super) fn assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {

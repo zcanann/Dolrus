@@ -1,0 +1,55 @@
+Session: 2026-03-18 15:09:58
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch timing seam.
+- Replace the remaining non-boundary aggregate timing checks in `game_pak_prefetch_tests.rs` for the corrected IWRAM load-multiple and ARM internal-wait cases with shared step-by-step helper coverage.
+
+Why this task was chosen:
+- The two most recent session logs stayed in `emulation-gba-machine`'s Game Pak prefetch execution-test seam and had already converted the ROM-boundary fallthrough, literal-load, block-transfer, and internal-wait families onto shared helpers.
+- Repo state still had the remaining non-boundary aggregate timing checks in `game_pak_prefetch_tests.rs` for the corrected ARM and Thumb IWRAM load-multiple cases plus the ARM register-shift and multiply wait cases.
+- Tightening those remaining non-boundary cases was the next smallest high-leverage unit in the same seam, matched the architecture guardrails, and removed the last ad hoc aggregate assertions for this active test area without changing emulator behavior.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions.rs`.
+  - Added shared non-boundary helper coverage for the corrected ARM and Thumb IWRAM load-multiple prefetch cases.
+  - Centralized the IWRAM-specific waitcnt values, source and fallthrough instruction addresses, opcode bits, register expectations, and final architectural PC expectations for those seams.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_internal_wait_assertions.rs`.
+  - Added shared non-boundary helper coverage for the ARM register-shift wait and ARM multiply wait cases.
+  - Preserved the ROM-boundary helper coverage in the same module while separating the non-boundary and ROM-boundary expectations explicitly.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new non-boundary helper entry points.
+  - Dropped the no-longer-needed direct re-export of the raw aggregate helper functions.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_assertion_support.rs`.
+  - Removed the now-unused `assert_prefetched_first_instruction_cycle_count` helper after the test conversions.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Replaced the four remaining aggregate non-boundary timing assertions with the new shared helper calls.
+  - Removed the now-unused imports for the aggregate helper paths.
+
+Verification findings during the session:
+- An initial parallel focused-test run exposed two issues:
+  - Windows `link.exe` contention from running multiple `cargo test` commands against the same crate in parallel.
+  - Incorrect final architectural PC expectations in the new non-boundary helpers.
+- After correcting the final PC expectations and rerunning the focused checks sequentially, the converted seams passed cleanly.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus` also passed after the helper conversion.
+
+Why this helps:
+- The remaining non-boundary corrected IWRAM load-multiple, ARM register-shift, and ARM multiply seams now fail on the exact instruction step that drifts instead of only on coarse cycle arrays.
+- The helper modules now document the concrete source-step and fallthrough sequencing for these cases, including the post-step register state that matters for future timing work.
+- `game_pak_prefetch_tests.rs` now carries less duplicated timing detail, which keeps future prefetch tightening work focused on new seams instead of rewriting the same fixture logic.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine corrected_iwram_load_multiple_body -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine short_register_shift_wait -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine rom_multiply_wait -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine first_rom1_fetch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely inside the active Game Pak prefetch execution-test seam. No emulator implementation behavior changed.
+- The only verification hiccup was local Windows test-binary contention when parallelizing focused `cargo test` commands against the same crate. Sequential reruns were clean.
+
+Next likely task:
+- Continue the same tightening pass on the remaining non-boundary aggregate timing checks in `game_pak_prefetch_tests.rs`, likely starting with the simple ARM and Thumb non-ROM fallthrough and literal-load prefetch cases that still use direct cycle-array assertions rather than shared step-by-step helpers.

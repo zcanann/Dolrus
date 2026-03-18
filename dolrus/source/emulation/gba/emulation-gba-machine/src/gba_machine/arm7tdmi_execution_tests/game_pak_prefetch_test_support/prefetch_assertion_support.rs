@@ -18,26 +18,6 @@ pub(in super::super) fn assert_prefetch_cycle_counts<const STEP_COUNT: usize>(
     assert_eq!(prefetched_cycle_counts, expected_prefetched_cycle_counts);
 }
 
-pub(in super::super) fn assert_prefetched_first_instruction_cycle_count(
-    build_machine: fn(u16) -> GbaMachine,
-    baseline_waitcnt: u16,
-    prefetched_waitcnt: u16,
-    expected_baseline_cycle_count: u32,
-    expected_prefetched_cycle_count: u32,
-) {
-    let baseline_cycle_count = build_machine(baseline_waitcnt)
-        .execute_next_arm7tdmi_instruction()
-        .unwrap()
-        .cycle_count();
-    let prefetched_cycle_count = build_machine(prefetched_waitcnt)
-        .execute_next_arm7tdmi_instruction()
-        .unwrap()
-        .cycle_count();
-
-    assert_eq!(baseline_cycle_count, expected_baseline_cycle_count);
-    assert_eq!(prefetched_cycle_count, expected_prefetched_cycle_count);
-}
-
 pub(in super::super) fn assert_next_instruction_step(
     machine: &mut GbaMachine,
     execution_mode: ArmExecutionMode,

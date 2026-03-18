@@ -50,7 +50,8 @@ use super::game_pak_prefetch_test_support::{
     RegisterExpectation, assert_arm_condition_failed_program_counter_load_prefetch_behavior,
     assert_arm_condition_failed_program_counter_write_prefetch_behavior,
     assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior,
-    assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior,
+    assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior, assert_arm_iwram_load_multiple_prefetch_behavior,
+    assert_arm_multiply_prefetch_behavior, assert_arm_register_shift_prefetch_behavior,
     assert_arm_rom0_to_rom1_condition_failed_program_counter_load_prefetch_behavior,
     assert_arm_rom0_to_rom1_condition_failed_program_counter_write_prefetch_behavior,
     assert_arm_rom0_to_rom1_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior,
@@ -58,8 +59,8 @@ use super::game_pak_prefetch_test_support::{
     assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_behavior, assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior,
     assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior,
     assert_arm_rom0_to_rom1_multiply_prefetch_behavior, assert_arm_rom0_to_rom1_register_shift_prefetch_behavior,
-    assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior, assert_prefetch_cycle_counts, assert_prefetched_first_instruction_cycle_count,
-    assert_thumb_condition_failed_branch_prefetch_behavior, assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior,
+    assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior, assert_thumb_condition_failed_branch_prefetch_behavior,
+    assert_thumb_iwram_load_multiple_prefetch_behavior, assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior,
     assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_behavior, assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior,
     assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavior,
     assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavior,
@@ -509,34 +510,22 @@ fn thumb_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_cond
 
 #[test]
 fn arm_game_pak_prefetch_banks_future_fetches_from_the_corrected_iwram_load_multiple_body() {
-    assert_prefetch_cycle_counts(
-        build_arm_game_pak_iwram_load_multiple_prefetch_test_machine,
-        0x0404,
-        0x4404,
-        [10, 6, 6],
-        [9, 3, 6],
-    );
+    assert_arm_iwram_load_multiple_prefetch_behavior(build_arm_game_pak_iwram_load_multiple_prefetch_test_machine);
 }
 
 #[test]
 fn thumb_game_pak_prefetch_banks_future_fetches_from_the_corrected_iwram_load_multiple_body() {
-    assert_prefetch_cycle_counts(
-        build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine,
-        0x0404,
-        0x4404,
-        [7, 3, 3],
-        [6, 1, 3],
-    );
+    assert_thumb_iwram_load_multiple_prefetch_behavior(build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine);
 }
 
 #[test]
 fn game_pak_prefetch_converts_the_current_arm_fetch_after_a_short_register_shift_wait() {
-    assert_prefetched_first_instruction_cycle_count(build_arm_game_pak_register_shift_prefetch_test_machine, 0x0414, 0x4414, 7, 6);
+    assert_arm_register_shift_prefetch_behavior(build_arm_game_pak_register_shift_prefetch_test_machine);
 }
 
 #[test]
 fn game_pak_prefetch_partially_hides_the_following_arm_fetch_after_a_short_register_shift_wait() {
-    assert_prefetch_cycle_counts(build_arm_game_pak_register_shift_prefetch_test_machine, 0x0414, 0x4414, [7, 4], [6, 2]);
+    assert_arm_register_shift_prefetch_behavior(build_arm_game_pak_register_shift_prefetch_test_machine);
 }
 
 #[test]
@@ -546,7 +535,7 @@ fn game_pak_prefetch_banks_a_short_register_shift_wait_into_the_first_rom1_fetch
 
 #[test]
 fn game_pak_prefetch_can_partially_hide_the_second_future_arm_fetch_after_a_rom_multiply_wait() {
-    assert_prefetch_cycle_counts(build_arm_game_pak_multiply_prefetch_test_machine, 0x0414, 0x4414, [10, 4, 4], [8, 1, 2]);
+    assert_arm_multiply_prefetch_behavior(build_arm_game_pak_multiply_prefetch_test_machine);
 }
 
 #[test]
