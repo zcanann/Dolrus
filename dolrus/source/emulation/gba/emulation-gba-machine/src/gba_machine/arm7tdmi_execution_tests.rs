@@ -13,3 +13,4 @@ mod game_pak_transfer_timing_tests;
 mod instruction_wait_cycle_tests;
 mod thumb_game_pak_control_transfer_tests;
 mod thumb_game_pak_exception_tests;
+mod waitcnt_write_timing_tests;
