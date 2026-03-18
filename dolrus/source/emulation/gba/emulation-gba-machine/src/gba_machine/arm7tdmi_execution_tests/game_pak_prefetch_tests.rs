@@ -19,8 +19,9 @@ use super::execution_test_support::{
     build_arm_game_pak_condition_failed_status_restoring_register_move_program_counter_prefetch_test_machine,
     build_arm_game_pak_iwram_load_multiple_prefetch_test_machine, build_arm_game_pak_literal_load_test_machine,
     build_arm_game_pak_multiply_prefetch_test_machine, build_arm_game_pak_prefetch_test_machine, build_arm_game_pak_register_shift_prefetch_test_machine,
-    build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine, build_thumb_game_pak_condition_failed_branch_prefetch_test_machine,
-    build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine, build_thumb_game_pak_literal_load_test_machine, build_thumb_game_pak_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine,
+    build_thumb_game_pak_condition_failed_branch_prefetch_test_machine, build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine,
+    build_thumb_game_pak_literal_load_test_machine, build_thumb_game_pak_prefetch_test_machine,
     build_thumb_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine,
     build_thumb_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine, execute_instruction_cycle_counts, execute_machine_instructions,
 };
@@ -163,6 +164,51 @@ fn arm_game_pak_prefetch_carries_buffered_block_transfer_credit_from_rom0_into_r
     assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 2);
     assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
     assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_non_empty_block_transfer_credit_from_rom0_into_rom1() {
+    let baseline_cycle_counts = execute_instruction_cycle_counts::<6>(build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine(0x0414));
+    let prefetched_cycle_counts = execute_instruction_cycle_counts::<6>(build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine(0x4414));
+    let machine = execute_machine_instructions(build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine(0x4414), 6);
+
+    assert_eq!(baseline_cycle_counts, [13, 4, 10, 10, 10, 10]);
+    assert_eq!(prefetched_cycle_counts, [11, 1, 5, 10, 10, 10]);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0300_011C);
+    assert_eq!(
+        u32::from_le_bytes([
+            machine.memory_map.read_u8(0x0300_0100).unwrap(),
+            machine.memory_map.read_u8(0x0300_0101).unwrap(),
+            machine.memory_map.read_u8(0x0300_0102).unwrap(),
+            machine.memory_map.read_u8(0x0300_0103).unwrap(),
+        ]),
+        0x1111_1111
+    );
+    assert_eq!(
+        u32::from_le_bytes([
+            machine.memory_map.read_u8(0x0300_0104).unwrap(),
+            machine.memory_map.read_u8(0x0300_0105).unwrap(),
+            machine.memory_map.read_u8(0x0300_0106).unwrap(),
+            machine.memory_map.read_u8(0x0300_0107).unwrap(),
+        ]),
+        0x2222_2222
+    );
+    assert_eq!(
+        u32::from_le_bytes([
+            machine.memory_map.read_u8(0x0300_0118).unwrap(),
+            machine.memory_map.read_u8(0x0300_0119).unwrap(),
+            machine.memory_map.read_u8(0x0300_011A).unwrap(),
+            machine.memory_map.read_u8(0x0300_011B).unwrap(),
+        ]),
+        0x7777_7777
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 0x6666_6666);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(7).unwrap(), 0x7777_7777);
 }
 
 #[test]

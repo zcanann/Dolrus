@@ -238,6 +238,36 @@ pub(super) fn build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test
     machine
 }
 
+pub(super) fn build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS;
+    let data_address = 0x0300_0100;
+    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xE3A0_2002u32.to_le_bytes());
+    rom_bytes[0x0004..0x0008].copy_from_slice(&0xE3A0_3003u32.to_le_bytes());
+    rom_bytes[0x0008..0x000C].copy_from_slice(&0xE3A0_4004u32.to_le_bytes());
+    rom_bytes[0x000C..0x0010].copy_from_slice(&0xE3A0_5005u32.to_le_bytes());
+    rom_bytes[0x01FF_FFF8..0x01FF_FFFC].copy_from_slice(&0xE8A0_00FEu32.to_le_bytes());
+    rom_bytes[0x01FF_FFFC..0x0200_0000].copy_from_slice(&0xE3A0_1001u32.to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, data_address)?;
+            register_file.write_register(1, 0x1111_1111)?;
+            register_file.write_register(2, 0x2222_2222)?;
+            register_file.write_register(3, 0x3333_3333)?;
+            register_file.write_register(4, 0x4444_4444)?;
+            register_file.write_register(5, 0x5555_5555)?;
+            register_file.write_register(6, 0x6666_6666)?;
+            register_file.write_register(7, 0x7777_7777)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    machine
+}
+
 pub(super) fn build_arm_game_pak_multiply_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0800_0000;

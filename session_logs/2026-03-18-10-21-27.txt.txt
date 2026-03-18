@@ -1,0 +1,34 @@
+Session: 2026-03-18 10:21:27
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA execution timing seam and current workspace state.
+- Add machine-level coverage for a non-empty ARM block transfer at the ROM0 -> ROM1 Game Pak boundary so buffered prefetch credit across the boundary is pinned by tests.
+
+Why this task was chosen:
+- The current milestone work remains inside the GBA CPU/memory/timing seam, specifically Game Pak prefetch behavior in `emulation-gba-machine`.
+- The two most recent execution sessions added the empty Thumb and non-empty Thumb ROM0 -> ROM1 block-transfer boundary cases and left the symmetric non-empty ARM boundary case as the next clear gap.
+- This work stays inside `emulation/gba/*`, follows the documented GBA porting order, and strengthens execution-level timing coverage without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine`.
+  - The fixture starts ARM execution at `0x09FF_FFF8`, places a non-empty `STMIA r0!, {r1-r7}` on the ROM0 -> ROM1 boundary, stores into IWRAM so the corrected block-transfer body can bank prefetch credit, and seeds fallthrough ARM instructions across the remaining ROM0 slot and into ROM1.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `arm_game_pak_prefetch_carries_non_empty_block_transfer_credit_from_rom0_into_rom1`.
+  - Verified baseline versus prefetched execution costs for the new ARM boundary fixture.
+  - Verified the stored IWRAM words, expected base writeback to `0x0300_011C`, and the post-execution register state after the ROM1 fallthrough instructions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_prefetch_carries_non_empty_block_transfer_credit_from_rom0_into_rom1` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The new non-empty ARM boundary case measured baseline cycle counts `[13, 4, 10, 10, 10, 10]` versus prefetched `[11, 1, 5, 10, 10, 10]`.
+- This shows the buffered non-empty ARM block transfer carries one fully accelerated fallthrough fetch and partially accelerates the first ROM1 fetch, but does not keep enough credit to hide later ROM1 fetches in this seven-register `STMIA` scenario.
+- No ADR was added because the work stayed inside the existing GBA execution-timing placement rules.
+
+Next likely task:
+- Add a focused ARM boundary exhaustion matrix that varies the non-empty block-transfer size, or extend the same ROM0 -> ROM1 machine-level coverage to the corresponding non-empty ARM load-multiple path if that seam becomes active next.
