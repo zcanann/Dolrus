@@ -1,0 +1,44 @@
+Session: 2026-03-18 14:30:56
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch timing seam.
+- Replace the remaining ROM0-to-ROM1 literal-load prefetch regressions that still relied on coarse cycle-array and final-state assertions with shared step-by-step helper coverage.
+
+Why this task was chosen:
+- The two most recent session logs stayed in `emulation-gba-machine`'s ARM7TDMI Game Pak prefetch timing seam and had just finished moving the ROM-boundary condition-failed branch families onto shared helper paths.
+- Repo state still had two ROM0-to-ROM1 literal-load regressions in `game_pak_prefetch_tests.rs` that only asserted aggregate cycle arrays plus a few end-state registers.
+- Tightening those two tests was the next smallest high-leverage unit in the same seam, fit the current architecture guardrails, and improved failure localization without inventing new architecture or changing emulation logic.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_literal_load_assertions.rs`.
+  - Added shared ARM and Thumb ROM0-to-ROM1 literal-load prefetch barrier assertion helpers.
+  - Centralized the cycle-count expectations, instruction addresses, opcode bits, register expectations, and final architectural PC expectations for the literal-load seam.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Registered and re-exported the new literal-load assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Replaced the ad hoc ARM and Thumb ROM0-to-ROM1 literal-load tests with the new shared helpers.
+
+Verification findings during the session:
+- The first focused test run failed in the new Thumb helper because the ROM-boundary sequence still executes the residual halfword at `0x09FF_FFFE` before crossing into the mirrored `0x0A00_0000` window.
+- I corrected the Thumb helper to assert that actual step sequence instead of skipping directly to `0x0A00_0000`.
+- The second focused run then exposed an incorrect ARM final PC expectation: after the last ARM fallthrough step the architectural PC is `0x0A00_0010`, not `0x0A00_000C`.
+- After correcting those helper expectations, the focused regression and full workspace both passed.
+
+Why this helps:
+- The ROM-boundary literal-load seam now fails on the exact instruction step that drifts instead of only on a coarse cycle array or a small set of final-state assertions.
+- The ARM and Thumb literal-load regressions now share one support path, which reduces duplicated fixture detail inside `game_pak_prefetch_tests.rs`.
+- The Thumb helper now explicitly documents the residual `0x09FF_FFFE` step at the ROM0-to-ROM1 edge, which was previously only implicit in the aggregate cycle counts.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_does_not_carry_across_a_rom0_to_rom1_literal_load_data_access -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely in the active Game Pak prefetch execution-test seam. No emulator implementation behavior changed.
+- The final workspace diff for this session is limited to the one new helper file plus the support re-export and test replacement in the existing prefetch test file.
+
+Next likely task:
+- Continue replacing any remaining ROM-boundary Game Pak prefetch regressions in `game_pak_prefetch_tests.rs` that still rely on coarse cycle arrays or final-state-only assertions with shared step-by-step helpers, likely starting with the simple ROM0-to-ROM1 carry/no-carry timing families outside the already-converted condition-failed and literal-load cases.
