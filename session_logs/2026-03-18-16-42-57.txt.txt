@@ -1,0 +1,36 @@
+Session: 2026-03-18 16:42:57
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA ARM/Thumb Game Pak control-transfer timing seam.
+- Consolidate the duplicated direct-vs-prefetch single-control-transfer machine builders in `execution_test_support` so future timing edits land in one place.
+
+Why this task was chosen:
+- The two most recent session logs had already finished normalizing the direct ARM and Thumb Game Pak control-transfer test files and pointed next at the nearby shared-control-transfer seam.
+- Repo state showed `game_pak_control_transfer_test_machines.rs` still duplicated the core ARM and Thumb single-control-transfer machine wiring across direct and prefetch paths, even though those builders now back most of the nearby timing coverage.
+- Tightening that builder seam was the smallest next enabling task in the active milestone work without inventing new architecture or leaving the current GBA timing area.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Added `build_arm_game_pak_single_control_transfer_test_machine` as the shared implementation behind both direct and prefetch ARM single-control-transfer builders.
+  - Added `build_thumb_game_pak_single_control_transfer_test_machine` as the shared implementation behind both direct and prefetch Thumb single-control-transfer builders.
+  - Switched the four public ARM/Thumb direct and prefetch single-control-transfer builders to delegate to those helpers.
+  - Reused the parent-module source opcode constants instead of restating the prefetch source instructions inline.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The most reused ARM/Thumb Game Pak single-control-transfer builders now have one implementation path per execution width instead of separate direct and prefetch copies.
+- Future timing adjustments in this control-transfer seam can change source-opcode placement, register setup, or target wiring in one location without risking direct/prefetch drift.
+- This keeps the active GBA timing work inside `emulation-gba-machine` test support and makes the next nearby control-transfer cleanup smaller.
+
+Residual notes:
+- This session only changed GBA ARM7TDMI execution test-support code. Emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue consolidating duplicated block-transfer control-transfer machine builders in `game_pak_control_transfer_test_machines.rs`, or move to the next nearby ARM7TDMI timing-support seam once that shared builder file is fully normalized.
