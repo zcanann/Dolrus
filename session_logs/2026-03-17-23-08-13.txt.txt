@@ -1,0 +1,37 @@
+Session: 2026-03-17 23:08:13
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the remaining `WAITCNT` / Game Pak prefetch timing seam in `emulation-gba-machine`.
+- Tighten the remaining coarse ARM slower-prefetch straight-line coverage into exact retained-credit assertions if the current timing model supported it.
+
+Why this task was chosen:
+- The two most recent session logs left the repo with explicit Thumb retained-credit `WAITCNT` coverage, but the matching ARM slower-prefetch straight-line tests still only used aggregate "later fetches got slower" assertions.
+- That gap was the smallest high-leverage follow-up in the current touched area because it could clarify the ARM retained-credit shape without changing architecture, crate boundaries, or timing implementation.
+- The work stayed inside `emulation-gba-machine`, which fits the current GBA porting sequence and the dependency guardrails.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Renamed the ARM slower-prefetch straight-line tests for ROM0 / ROM1 / ROM2 from generic "slows later fetches" wording to explicit preserved-credit wording.
+  - Replaced the previous aggregate assertions with exact ARM post-write fetch expectations.
+  - Locked in the retained-credit pattern after a slower prefetch-enabled `WAITCNT` write as:
+    - the `WAITCNT` write instruction itself slows according to the newly written waitstate,
+    - the next two ARM fetches remain fully prefetched,
+    - the following ARM fetch is only partially prefetched and therefore pays the new sequential halfword cost, and
+    - the remaining straight-line ARM fetches are fully sequential under the new waitstate.
+  - Kept the existing control-transfer tests intact so branch refill / target-fetch slowdown coverage remains separate from straight-line retained-credit coverage.
+- The tightened assertions also made the underlying queue shape explicit: the initial non-ROM word load banks enough halfwords that the ARM path preserves two full post-write fetches before the first mixed halfword fetch appears.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine waitcnt_write_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed only GBA execution tests; it did not change timing implementation or architecture.
+- No ADR was added because the work stayed within existing `emulation-gba-machine` behavior coverage.
+- The slower-prefetch `WAITCNT` straight-line seam is now explicit on both Thumb and ARM, with ARM's mixed halfword/word retained-credit behavior documented by tests instead of inferred from aggregate deltas.
+
+Next likely task:
+- Tighten the remaining aggregate `WAITCNT` transition assertions in `waitcnt_write_timing_tests.rs`, especially the straight-line enabling/disabling helpers, so the whole file uses exact cycle-shape expectations instead of aggregate comparisons where practical.
