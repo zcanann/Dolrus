@@ -1,0 +1,32 @@
+Session: 2026-03-17 21:20:49
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task after the recent CPU-authored `WAITCNT` prefetch-disable coverage.
+- Lock down CPU-authored `WAITCNT` writes that keep prefetch enabled but still change later Game Pak fetch timing, so future ARM7TDMI timing work cannot silently regress this seam.
+
+Why this task was chosen:
+- The two most recent session logs closed the DMA replay-safe `WAITCNT` seam and then added direct CPU-authored coverage for disabling prefetch, but explicitly left waitstate-latency changes with prefetch still enabled as the next likely timing gap.
+- Local mGBA reference code keeps Game Pak fetch timing tied to the live `WAITCNT` state through `GBAAdjustWaitstates` and `GBAMemoryStall`, so execution-level tests here are a small, high-leverage safeguard without requiring new architecture.
+- The existing execution tests did not yet prove that a CPU-authored slower prefetch-enabled `WAITCNT` value changes later ROM fetch timing, especially on the Thumb path where a short straight-line sequence can hide the change behind already-prefetched halfwords.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Added an ARM execution test proving that a CPU-authored write from the faster prefetch-enabled `WAITCNT` value to a slower prefetch-enabled value increases later ROM fetch cost while preserving the visible register write.
+  - Added a Thumb execution test proving the same seam through a post-write control-transfer refill, which makes the new waitstate visible even though the short straight-line Thumb path remains fully covered by prefetched halfwords.
+  - Extended the local ARM and Thumb test ROMs with additional post-write instructions so later fetch timing remains observable after the `WAITCNT` write.
+  - Added a small Thumb control-transfer test-machine builder dedicated to the post-write refill case instead of widening general execution support.
+
+Verification:
+- `cargo test -p emulation-gba-machine waitcnt_write_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session adds timing coverage only; it does not change ARM7TDMI or machine timing implementation.
+- The new tests stay on the ROM0 Game Pak waitstate slot. ROM1/ROM2 execution-level timing coverage is still open if larger-cartridge or slot-specific bring-up work starts depending on it.
+- No ADR was added because this work stays inside the current machine-local timing model and only tightens tests around an existing seam.
+
+Next likely task:
+- Extend Game Pak execution timing coverage to ROM1/ROM2 waitstate-slot selection, or move to the next smallest ARM7TDMI timing edge outside the now-tightened `WAITCNT` seam if cartridge or loader work makes that more urgent.
