@@ -1,0 +1,36 @@
+Session: 2026-03-18 13:53:00
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch timing seam.
+- Keep the existing uncommitted condition-failed program-counter-load fixture cleanup from the prior session and complete the matching cleanup for condition-failed program-counter-write fixtures so future ROM-boundary timing work only has one private constructor path per opcode family.
+
+Why this task was chosen:
+- Repo state and the two most recent logs still pointed at `emulation-gba-machine` execution tests for Game Pak prefetch timing, especially the ARM condition-failed control-flow support seam.
+- The obvious new behavior gaps around ROM0 -> ROM1 prefetch coverage were largely already pinned in execution tests, so the next highest-leverage enabling task was to remove duplicated direct-vs-prefetch fixture assembly in the adjacent support file rather than leaving future additions to update parallel private constructors again.
+- This stays inside `emulation/gba/*`, does not invent new architecture, and directly reduces friction for more timing-port and regression work in the active seam.
+
+What was changed this session:
+- Kept the existing uncommitted prior-session work in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_program_counter_load_test_machines.rs`.
+  - That file already replaced duplicated direct and prefetched private builders with a shared helper taking `Option<u32>` for the staged source opcode.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_program_counter_write_test_machines.rs`.
+  - Replaced the parallel private helpers `build_arm_game_pak_condition_failed_data_processing_program_counter_prefetch_test_machine` and `build_arm_game_pak_condition_failed_data_processing_program_counter_direct_test_machine` with a single shared helper: `build_arm_game_pak_condition_failed_data_processing_program_counter_test_machine`.
+  - The new helper takes `Option<u32>` for the staged source opcode so the direct and prefetched variants share the same ROM assembly, register initialization, and waitcnt setup path.
+  - Updated the public direct and prefetched fixture builders in that file to call the shared helper with either `None` or `Some(ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE)`.
+  - Preserved the previous behavior difference where only prefetched variants stage the source load data, preload `r0`, and install the target opcode payload.
+
+Why this helps:
+- Future timing additions in the ARM condition-failed program-counter seam now only need one private constructor updated for both load and write opcode families.
+- The cleanup keeps the execution-test surface stable while reducing the chance of direct-vs-prefetch fixture drift during later ROM-boundary or control-transfer coverage work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally changed support code only; no emulation behavior or test expectations were intentionally changed.
+- The worktree still includes the prior-session session log at `session_logs/2026-03-18-13-48-19.txt.txt`, which matches the retained load-fixture cleanup and should be committed with these changes.
+
+Next likely task:
+- Continue the same enabling cleanup seam in `arm_condition_failed_status_restoring_test_machines.rs` or `arm_condition_failed_branch_test_machines.rs`, where similar direct-vs-prefetch duplication still exists, unless a new execution session finds a clear missing ROM-boundary prefetch regression that is more valuable to pin first.
