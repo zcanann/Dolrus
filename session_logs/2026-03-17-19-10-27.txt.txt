@@ -1,0 +1,36 @@
+Session: 2026-03-17 19:10:27
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the current audio seam.
+- Tighten a small mGBA-aligned audio fidelity gap that stays inside `emulation-gba-audio` and unblocks later audio timing work without inventing a larger machine-timing architecture.
+
+Why this task was chosen:
+- The most recent session log identified audio write-timing fidelity, especially sample-before-write behavior and remaining Sound 4 edge cases, as the next likely area.
+- Repo state showed the obvious full sample-before-write task would require timed MMIO write replay across `emulation-gba-machine`, plus delayed hidden-state application for audio-owned write-only fields. That is larger than one safe session and would risk inventing machine timing architecture beyond the current seam.
+- The next smaller high-leverage unit was live envelope-control fidelity inside `emulation-gba-audio`: active square/noise channels did not update their envelope runtime correctly when `SOUND2CNT_LO`/`SOUND4CNT_LO`-style writes changed the envelope while the channel was already playing.
+- This stays within the deterministic GBA audio hardware boundary described in `README.md` and respects the placement rules in `docs/architecture/dependency-rules.md`.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_square_channel_playback_state.rs`.
+  - Preserved the existing write-only register ownership seam while teaching active square channels to resynchronize envelope runtime after control-low writes.
+  - `step_time = 0` envelope writes now immediately freeze a live envelope instead of leaving the previous countdown running.
+  - Previously dead square envelopes now reload their step countdown when a new envelope write makes further progression possible again.
+  - Added focused unit coverage for both behaviors.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_noise_channel_playback_state.rs`.
+  - Mirrored the same envelope-runtime resynchronization for Sound 4 noise.
+  - Added focused unit coverage that zero-step writes freeze the live envelope and later writes can re-arm a dead envelope.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This improves live PSG envelope write fidelity, but it does not solve full sample-before-write timing yet.
+- The remaining bigger task is to let audio-owned MMIO writes apply at recorded cycle offsets during machine stepping rather than mutating the audio controller only before the later coarse `step_cycles` call.
+- No ADR was needed because the work stayed inside the existing `emulation-gba-audio` seam and did not change crate placement or ownership boundaries.
+- I used local mGBA audio source as the behavior reference, especially the GBA-side `_writeEnvelope` / `_updateEnvelopeDead` path for channel 2 and channel 4 semantics.
+
+Next likely task:
+- Build the smallest machine-side enabling seam for sample-before-write fidelity: capture timed audio MMIO write offsets during CPU execution and replay them in cycle order against audio stepping, rather than trying to jump directly to a full audio timing rewrite.

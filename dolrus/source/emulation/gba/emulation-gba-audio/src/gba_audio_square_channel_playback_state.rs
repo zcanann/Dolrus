@@ -53,6 +53,7 @@ impl GbaAudioSquareChannelPlaybackState {
         &mut self,
         raw_value: u16,
     ) {
+        let envelope_was_dead = self.playing && self.envelope_steps_until_update.is_none();
         self.length_register_value = (raw_value & 0x003F) as u8;
         self.length_counter = GBA_AUDIO_SQUARE_CHANNEL_MAX_LENGTH - u16::from(self.length_register_value);
         self.duty_pattern = ((raw_value >> 6) & 0x03) as u8;
@@ -64,6 +65,11 @@ impl GbaAudioSquareChannelPlaybackState {
             self.playing = false;
             self.current_volume = 0;
             self.envelope_steps_until_update = None;
+            return;
+        }
+
+        if self.playing {
+            self.synchronize_envelope_state_after_control_low_write(envelope_was_dead);
         }
     }
 
@@ -220,5 +226,60 @@ impl GbaAudioSquareChannelPlaybackState {
 
     const fn initial_envelope_steps_until_update(self) -> Option<u8> {
         if self.envelope_step_time == 0 { None } else { Some(self.envelope_step_time) }
+    }
+
+    fn synchronize_envelope_state_after_control_low_write(
+        &mut self,
+        envelope_was_dead: bool,
+    ) {
+        if self.envelope_step_time == 0 || (!self.envelope_increasing && self.current_volume == 0) || (self.envelope_increasing && self.current_volume == 0x0F)
+        {
+            self.envelope_steps_until_update = None;
+        } else if envelope_was_dead {
+            self.envelope_steps_until_update = self.initial_envelope_steps_until_update();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GbaAudioSquareChannelPlaybackState;
+
+    #[test]
+    fn control_low_write_with_zero_step_time_freezes_an_active_square_envelope() {
+        let mut playback_state = GbaAudioSquareChannelPlaybackState::new(0x02);
+
+        playback_state.apply_control_low(0x2100);
+        assert!(playback_state.apply_control_high(0x8000, true, false));
+
+        playback_state.clock_envelope();
+        assert_eq!(playback_state.current_volume, 1);
+
+        playback_state.apply_control_low(0x1000);
+        playback_state.clock_envelope();
+        playback_state.clock_envelope();
+
+        assert_eq!(playback_state.current_volume, 1);
+        assert_eq!(playback_state.envelope_steps_until_update, None);
+    }
+
+    #[test]
+    fn control_low_write_rearms_a_dead_square_envelope_when_the_new_direction_can_progress() {
+        let mut playback_state = GbaAudioSquareChannelPlaybackState::new(0x02);
+
+        playback_state.apply_control_low(0x1100);
+        assert!(playback_state.apply_control_high(0x8000, true, false));
+
+        playback_state.clock_envelope();
+        assert_eq!(playback_state.current_volume, 0);
+        assert_eq!(playback_state.envelope_steps_until_update, None);
+
+        playback_state.apply_control_low(0x0900);
+        assert_eq!(playback_state.envelope_steps_until_update, Some(1));
+
+        playback_state.clock_envelope();
+
+        assert_eq!(playback_state.current_volume, 1);
+        assert_eq!(playback_state.envelope_steps_until_update, Some(1));
     }
 }
