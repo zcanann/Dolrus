@@ -97,7 +97,9 @@ where
 
     if !is_io_address(destination_address) {
         memory.store_dma(destination_address, access_width, transferred_value, remaining_transfer_unit_count)?;
-        return Ok(GbaMachineDmaDestinationStoreOutcome::new(false, staged_dma_mmio_writes));
+        // Detached DMA memory writes only touch non-IO memory, so they do not invalidate
+        // the audio controller/MMIO snapshot used by timed audio replay.
+        return Ok(GbaMachineDmaDestinationStoreOutcome::new(true, staged_dma_mmio_writes));
     }
 
     let aligned_destination_address = access_width.aligned_address(destination_address);

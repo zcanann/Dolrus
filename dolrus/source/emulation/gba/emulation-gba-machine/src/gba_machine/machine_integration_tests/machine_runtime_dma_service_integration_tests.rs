@@ -48,6 +48,26 @@ fn services_immediate_dma_transfers_through_the_machine_memory_map() {
 }
 
 #[test]
+fn non_io_memory_dma_writes_are_reported_as_audio_replay_safe_dma_work() {
+    let mut machine = GbaMachine::new().unwrap();
+    let source_address = 0x0200_0010;
+    let destination_address = 0x0300_0010;
+
+    write_word(&mut machine, source_address, 0x5566_7788);
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, source_address, destination_address, 1, 0x8400);
+
+    let service_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(service_summary.serviced_transfer_count(), 1);
+    assert!(service_summary.audio_mmio_timed_replay_safe());
+    assert_eq!(read_halfword(&machine, destination_address), 0x7788);
+    assert_eq!(read_halfword(&machine, destination_address + 2), 0x5566);
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
 fn machine_step_services_pending_immediate_dma_before_executing_the_next_instruction() {
     let mut machine = GbaMachine::new().unwrap();
     let dma_channel_id = GbaDmaChannelId::Dma0;
