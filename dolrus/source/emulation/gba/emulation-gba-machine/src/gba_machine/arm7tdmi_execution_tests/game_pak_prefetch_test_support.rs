@@ -5,6 +5,7 @@ mod prefetch_control_transfer_assertions;
 mod prefetch_exception_assertions;
 mod prefetch_internal_wait_assertions;
 mod prefetch_literal_load_assertions;
+mod prefetch_non_rom_fallthrough_assertions;
 mod prefetch_program_counter_load_assertions;
 mod prefetch_rom_boundary_fallthrough_assertions;
 mod prefetch_scenarios;
@@ -41,7 +42,11 @@ pub(super) use prefetch_internal_wait_assertions::{
     assert_arm_rom0_to_rom1_register_shift_prefetch_behavior,
 };
 pub(super) use prefetch_literal_load_assertions::{
-    assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior,
+    assert_arm_literal_load_prefetch_penalty_behavior, assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior,
+    assert_thumb_literal_load_prefetch_penalty_behavior, assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior,
+};
+pub(super) use prefetch_non_rom_fallthrough_assertions::{
+    assert_arm_non_rom_fallthrough_prefetch_behavior, assert_thumb_non_rom_fallthrough_prefetch_behavior,
 };
 pub(super) use prefetch_program_counter_load_assertions::{
     assert_arm_mode_three_program_counter_load_prefetch_behavior, assert_arm_mode_three_program_counter_load_writeback_prefetch_behavior,

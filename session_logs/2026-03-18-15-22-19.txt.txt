@@ -1,0 +1,51 @@
+Session: 2026-03-18 15:22:19
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch timing seam.
+- Replace the four remaining coarse non-boundary cycle-array tests in `game_pak_prefetch_tests.rs` with shared step-by-step helper coverage for simple non-ROM fallthrough and literal-load penalty behavior.
+
+Why this task was chosen:
+- The two recent session logs stayed in `emulation-gba-machine`'s Game Pak prefetch seam and had already converted the more complex ROM-boundary, block-transfer, internal-wait, and condition-failed cases onto shared helpers.
+- Repo state still showed four direct cycle-array tests at the top of `game_pak_prefetch_tests.rs` for simple ARM/Thumb non-ROM fallthrough and ARM/Thumb literal-load penalty behavior.
+- Converting those last coarse cases was the smallest high-leverage execution task in the active seam: it tightens the final remaining simple prefetch paths without inventing new architecture or changing emulator behavior.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_non_rom_fallthrough_assertions.rs`.
+  - Added shared ARM and Thumb helper coverage for straight-line non-ROM fallthrough prefetch behavior.
+  - Centralized the non-ROM source/fallthrough addresses, opcode bits, cycle counts, register expectations, and final architectural PC expectations for those cases.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_literal_load_assertions.rs`.
+  - Added shared ARM and Thumb helper coverage for the simple literal-load fetch-penalty cases.
+  - Kept the existing ROM-boundary literal-load barrier helpers intact while separating the non-boundary expectations explicitly.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Registered and re-exported the new helper entry points for the non-ROM fallthrough and literal-load penalty seams.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Replaced the four remaining direct cycle-array tests with shared helper calls.
+  - Removed the now-unused direct `execute_instruction_cycle_counts` import from the test file.
+
+Verification findings during the session:
+- An initial parallel focused-test attempt exposed two issues:
+  - Windows `cargo` package-cache locking when multiple `cargo test` commands targeted the same crate concurrently.
+  - Incorrect final architectural PC expectations in the newly added non-boundary helpers.
+- After rerunning the focused tests sequentially and aligning the final PC expectations with the existing sequential-fallthrough helpers, the converted seams passed cleanly.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus` passed after the helper conversion.
+
+Why this helps:
+- `game_pak_prefetch_tests.rs` no longer contains coarse direct cycle-array coverage for the simple non-boundary prefetch paths; every remaining case in the active file now routes through shared helpers.
+- The new helper modules pin the exact instruction address, opcode, cycle count, register side effect, and final PC for the simple straight-line and literal-load seams, so future timing regressions fail at the exact drifting step.
+- The active prefetch seam is now more uniform, which makes the next tightening pass easier because the remaining work can focus on new behavior instead of ad hoc test structure.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine non_rom_load -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine literal_loads_pay_the_rom_fetch_penalty -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely inside the active GBA execution-test seam. No emulator implementation behavior changed.
+- The workspace already had an uncommitted prior-session prefetch test cleanup (`session_logs/2026-03-18-15-14-13.txt.txt` plus the matching `game_pak_prefetch_tests.rs` rename/removal). That work aligned with this session and was intentionally kept for the final commit.
+- The only local verification hiccups were Windows test-lock contention during a parallel focused run and the initial incorrect final PC assumptions for sequential fallthrough cases.
+
+Next likely task:
+- Continue the same execution-test tightening pass in `game_pak_prefetch_tests.rs` by looking at the next remaining prefetch-related assertions that still duplicate scenario data across helper modules, or move one layer down into the timing implementation only if a new failing seam appears.

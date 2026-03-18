@@ -7,6 +7,55 @@ use super::prefetch_scenarios::RegisterExpectation;
 const BASELINE_WAITCNT: u16 = 0x0414;
 const PREFETCHED_WAITCNT: u16 = 0x4414;
 
+const ARM_NON_ROM_LOAD_CYCLE_COUNTS: [u32; 2] = [13, 4];
+const ARM_LITERAL_LOAD_CYCLE_COUNTS: [u32; 2] = [15, 4];
+const THUMB_NON_ROM_LOAD_CYCLE_COUNTS: [u32; 2] = [11, 2];
+const THUMB_LITERAL_LOAD_CYCLE_COUNTS: [u32; 2] = [13, 2];
+
+const ARM_NON_ROM_LOAD_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
+const ARM_NON_ROM_LOAD_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
+const ARM_LITERAL_LOAD_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
+const ARM_LITERAL_LOAD_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
+const THUMB_NON_ROM_LOAD_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
+const THUMB_NON_ROM_LOAD_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0800_0002;
+const THUMB_LITERAL_LOAD_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
+const THUMB_LITERAL_LOAD_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0800_0002;
+
+const ARM_NON_ROM_LOAD_OPCODE_BITS: u32 = 0xE590_1000;
+const ARM_NON_ROM_LOAD_FALLTHROUGH_OPCODE_BITS: u32 = 0xE3A0_2002;
+const ARM_LITERAL_LOAD_OPCODE_BITS: u32 = 0xE59F_1000;
+const ARM_LITERAL_LOAD_FALLTHROUGH_OPCODE_BITS: u32 = 0xE3A0_2002;
+const THUMB_NON_ROM_LOAD_OPCODE_BITS: u32 = 0x0000_6801;
+const THUMB_NON_ROM_LOAD_FALLTHROUGH_OPCODE_BITS: u32 = 0x0000_2202;
+const THUMB_LITERAL_LOAD_OPCODE_BITS: u32 = 0x0000_4901;
+const THUMB_LITERAL_LOAD_FALLTHROUGH_OPCODE_BITS: u32 = 0x0000_2202;
+
+const ARM_NON_ROM_LOAD_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: 1,
+    value: 0x1234_5678,
+};
+const ARM_NON_BOUNDARY_LITERAL_LOAD_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: 1,
+    value: 0x1234_5678,
+};
+const THUMB_NON_ROM_LOAD_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: 1,
+    value: 0xCAFE_BABE,
+};
+const THUMB_NON_BOUNDARY_LITERAL_LOAD_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: 1,
+    value: 0xCAFE_BABE,
+};
+const ARM_NON_BOUNDARY_FINAL_PROGRAM_COUNTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+    value: 0x0800_0010,
+};
+const THUMB_NON_BOUNDARY_FINAL_PROGRAM_COUNTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+    value: 0x0800_0008,
+};
+const FALLTHROUGH_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 2, value: 2 };
+
 const ARM_ROM0_TO_ROM1_LITERAL_LOAD_CYCLE_COUNTS: [u32; 3] = [17, 10, 10];
 const THUMB_ROM0_TO_ROM1_LITERAL_LOAD_CYCLE_COUNTS: [u32; 5] = [15, 2, 5, 5, 5];
 
@@ -50,6 +99,100 @@ const THUMB_FINAL_PROGRAM_COUNTER_EXPECTATION: RegisterExpectation = RegisterExp
     register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
     value: 0x0A00_000A,
 };
+
+pub(in super::super) fn assert_arm_literal_load_prefetch_penalty_behavior(
+    build_non_rom_machine: fn(u16) -> GbaMachine,
+    build_literal_load_machine: fn(u16) -> GbaMachine,
+) {
+    let mut non_rom_machine = build_non_rom_machine(BASELINE_WAITCNT);
+
+    assert_next_instruction_step(
+        &mut non_rom_machine,
+        ArmExecutionMode::Arm,
+        ARM_NON_ROM_LOAD_INSTRUCTION_ADDRESS,
+        ARM_NON_ROM_LOAD_OPCODE_BITS,
+        ARM_NON_ROM_LOAD_CYCLE_COUNTS[0],
+    );
+    assert_register_expectation(&non_rom_machine, ARM_NON_ROM_LOAD_REGISTER_EXPECTATION);
+
+    assert_next_instruction_step(
+        &mut non_rom_machine,
+        ArmExecutionMode::Arm,
+        ARM_NON_ROM_LOAD_FALLTHROUGH_INSTRUCTION_ADDRESS,
+        ARM_NON_ROM_LOAD_FALLTHROUGH_OPCODE_BITS,
+        ARM_NON_ROM_LOAD_CYCLE_COUNTS[1],
+    );
+    assert_register_expectation(&non_rom_machine, FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_register_expectation(&non_rom_machine, ARM_NON_BOUNDARY_FINAL_PROGRAM_COUNTER_EXPECTATION);
+
+    let mut literal_load_machine = build_literal_load_machine(BASELINE_WAITCNT);
+
+    assert_next_instruction_step(
+        &mut literal_load_machine,
+        ArmExecutionMode::Arm,
+        ARM_LITERAL_LOAD_INSTRUCTION_ADDRESS,
+        ARM_LITERAL_LOAD_OPCODE_BITS,
+        ARM_LITERAL_LOAD_CYCLE_COUNTS[0],
+    );
+    assert_register_expectation(&literal_load_machine, ARM_NON_BOUNDARY_LITERAL_LOAD_REGISTER_EXPECTATION);
+
+    assert_next_instruction_step(
+        &mut literal_load_machine,
+        ArmExecutionMode::Arm,
+        ARM_LITERAL_LOAD_FALLTHROUGH_INSTRUCTION_ADDRESS,
+        ARM_LITERAL_LOAD_FALLTHROUGH_OPCODE_BITS,
+        ARM_LITERAL_LOAD_CYCLE_COUNTS[1],
+    );
+    assert_register_expectation(&literal_load_machine, FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_register_expectation(&literal_load_machine, ARM_NON_BOUNDARY_FINAL_PROGRAM_COUNTER_EXPECTATION);
+}
+
+pub(in super::super) fn assert_thumb_literal_load_prefetch_penalty_behavior(
+    build_non_rom_machine: fn(u16) -> GbaMachine,
+    build_literal_load_machine: fn(u16) -> GbaMachine,
+) {
+    let mut non_rom_machine = build_non_rom_machine(BASELINE_WAITCNT);
+
+    assert_next_instruction_step(
+        &mut non_rom_machine,
+        ArmExecutionMode::Thumb,
+        THUMB_NON_ROM_LOAD_INSTRUCTION_ADDRESS,
+        THUMB_NON_ROM_LOAD_OPCODE_BITS,
+        THUMB_NON_ROM_LOAD_CYCLE_COUNTS[0],
+    );
+    assert_register_expectation(&non_rom_machine, THUMB_NON_ROM_LOAD_REGISTER_EXPECTATION);
+
+    assert_next_instruction_step(
+        &mut non_rom_machine,
+        ArmExecutionMode::Thumb,
+        THUMB_NON_ROM_LOAD_FALLTHROUGH_INSTRUCTION_ADDRESS,
+        THUMB_NON_ROM_LOAD_FALLTHROUGH_OPCODE_BITS,
+        THUMB_NON_ROM_LOAD_CYCLE_COUNTS[1],
+    );
+    assert_register_expectation(&non_rom_machine, FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_register_expectation(&non_rom_machine, THUMB_NON_BOUNDARY_FINAL_PROGRAM_COUNTER_EXPECTATION);
+
+    let mut literal_load_machine = build_literal_load_machine(BASELINE_WAITCNT);
+
+    assert_next_instruction_step(
+        &mut literal_load_machine,
+        ArmExecutionMode::Thumb,
+        THUMB_LITERAL_LOAD_INSTRUCTION_ADDRESS,
+        THUMB_LITERAL_LOAD_OPCODE_BITS,
+        THUMB_LITERAL_LOAD_CYCLE_COUNTS[0],
+    );
+    assert_register_expectation(&literal_load_machine, THUMB_NON_BOUNDARY_LITERAL_LOAD_REGISTER_EXPECTATION);
+
+    assert_next_instruction_step(
+        &mut literal_load_machine,
+        ArmExecutionMode::Thumb,
+        THUMB_LITERAL_LOAD_FALLTHROUGH_INSTRUCTION_ADDRESS,
+        THUMB_LITERAL_LOAD_FALLTHROUGH_OPCODE_BITS,
+        THUMB_LITERAL_LOAD_CYCLE_COUNTS[1],
+    );
+    assert_register_expectation(&literal_load_machine, FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_register_expectation(&literal_load_machine, THUMB_NON_BOUNDARY_FINAL_PROGRAM_COUNTER_EXPECTATION);
+}
 
 pub(in super::super) fn assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior(build_machine: fn(u16) -> GbaMachine) {
     assert_prefetch_cycle_counts(
