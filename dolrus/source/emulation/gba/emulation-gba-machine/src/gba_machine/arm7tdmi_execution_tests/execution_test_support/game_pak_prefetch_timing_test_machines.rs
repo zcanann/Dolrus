@@ -625,6 +625,94 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_immedia
     build_arm_game_pak_rom0_to_rom1_condition_failed_data_processing_program_counter_prefetch_test_machine(waitcnt, 0x128F_F014, &[])
 }
 
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let data_address = 0x0300_0100;
+    build_arm_game_pak_rom0_to_rom1_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x1592_F000,
+        &[(2, data_address)],
+        &[(data_address, 0x0A00_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_load_program_counter_writeback_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let data_address = 0x0300_0100;
+    build_arm_game_pak_rom0_to_rom1_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x15B2_F004,
+        &[(2, data_address)],
+        &[(data_address + 4, 0x0A00_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_halfword_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let data_address = 0x0300_0100;
+    build_arm_game_pak_rom0_to_rom1_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x11D2_F0B0,
+        &[(2, data_address)],
+        &[(data_address, 0x0000_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_halfword_load_program_counter_writeback_prefetch_test_machine(
+    waitcnt: u16
+) -> GbaMachine {
+    let data_address = 0x0300_0100;
+    build_arm_game_pak_rom0_to_rom1_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x11F2_F0B4,
+        &[(2, data_address)],
+        &[(data_address + 4, 0x0000_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_signed_byte_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let data_address = 0x0300_0100;
+    build_arm_game_pak_rom0_to_rom1_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x11D2_F0D0,
+        &[(2, data_address)],
+        &[(data_address, 0x0000_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_signed_byte_load_program_counter_writeback_prefetch_test_machine(
+    waitcnt: u16
+) -> GbaMachine {
+    let data_address = 0x0300_0100;
+    build_arm_game_pak_rom0_to_rom1_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x11F2_F0D4,
+        &[(2, data_address)],
+        &[(data_address + 4, 0x0000_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_signed_halfword_load_program_counter_prefetch_test_machine(
+    waitcnt: u16
+) -> GbaMachine {
+    let data_address = 0x0300_0100;
+    build_arm_game_pak_rom0_to_rom1_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x11D2_F0F0,
+        &[(2, data_address)],
+        &[(data_address, 0x0000_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_signed_halfword_load_program_counter_writeback_prefetch_test_machine(
+    waitcnt: u16
+) -> GbaMachine {
+    let data_address = 0x0300_0100;
+    build_arm_game_pak_rom0_to_rom1_condition_failed_program_counter_load_prefetch_test_machine(
+        waitcnt,
+        0x11F2_F0F4,
+        &[(2, data_address)],
+        &[(data_address + 4, 0x0000_0020)],
+    )
+}
+
 pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_load_multiple_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     let data_address = 0x0300_0100;
     build_arm_game_pak_rom0_to_rom1_condition_failed_program_counter_load_prefetch_test_machine(
