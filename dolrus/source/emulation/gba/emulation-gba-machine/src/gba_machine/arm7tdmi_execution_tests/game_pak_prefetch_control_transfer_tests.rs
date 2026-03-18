@@ -11,14 +11,14 @@ use super::execution_test_support::{
 use super::game_pak_prefetch_test_support::{
     ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_BRANCH_PREFETCH_SCENARIO, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
     ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, BlockTransferProgramCounterControlTransferPrefetchExpectation,
-    GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS, RegisterExpectation, SingleControlTransferPrefetchExpectation,
-    StatusRestoringProgramCounterControlTransferPrefetchExpectation, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_BRANCH_PREFETCH_SCENARIO,
-    THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
-    ThumbBranchWithLinkControlTransferPrefetchExpectation, assert_arm_mode_three_program_counter_load_prefetch_behavior,
+    GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS, RegisterExpectation, StatusRestoringProgramCounterControlTransferPrefetchExpectation,
+    THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_BRANCH_PREFETCH_SCENARIO, THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
+    THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, ThumbBranchWithLinkControlTransferPrefetchExpectation,
+    arm_single_control_transfer_prefetch_expectation, assert_arm_mode_three_program_counter_load_prefetch_behavior,
     assert_arm_mode_three_program_counter_load_writeback_prefetch_behavior, assert_arm_single_data_transfer_program_counter_load_prefetch_behavior,
     assert_arm_single_data_transfer_program_counter_load_writeback_prefetch_behavior, assert_block_transfer_program_counter_control_transfer_prefetch_behavior,
     assert_single_control_transfer_prefetch_behavior, assert_status_restoring_program_counter_control_transfer_prefetch_behavior,
-    assert_thumb_branch_with_link_control_transfer_prefetch_behavior,
+    assert_thumb_branch_with_link_control_transfer_prefetch_behavior, thumb_single_control_transfer_prefetch_expectation,
 };
 
 #[test]
@@ -190,26 +190,14 @@ fn arm_game_pak_prefetch_does_not_carry_across_branch_immediate_control_transfer
     assert_single_control_transfer_prefetch_behavior(
         build_arm_game_pak_control_transfer_prefetch_test_machine(0x0404, ARM_BRANCH_PREFETCH_SCENARIO),
         build_arm_game_pak_control_transfer_prefetch_test_machine(0x4404, ARM_BRANCH_PREFETCH_SCENARIO),
-        SingleControlTransferPrefetchExpectation {
-            source_execution_mode: ArmExecutionMode::Arm,
-            source_opcode_bits: 0xE590_1000,
-            source_register_expectation: RegisterExpectation {
-                register_index: 1,
-                value: 0xCAFE_BABE,
-            },
-            control_transfer_execution_mode: ArmExecutionMode::Arm,
-            control_transfer_instruction_address: 0x0800_0004,
-            control_transfer_opcode_bits: 0xEA00_0005,
-            baseline_control_transfer_cycles: 19,
-            prefetched_control_transfer_cycles: 14,
-            post_control_transfer_execution_mode: None,
-            post_control_transfer_register_expectation: None,
-            target_execution_mode: ArmExecutionMode::Arm,
-            target_instruction_address: GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
-            target_opcode_bits: 0xE3A0_4004,
-            target_cycle_count: 6,
-            target_register_expectation: RegisterExpectation { register_index: 4, value: 4 },
-        },
+        arm_single_control_transfer_prefetch_expectation(
+            ARM_BRANCH_PREFETCH_SCENARIO,
+            19,
+            14,
+            None,
+            None,
+            RegisterExpectation { register_index: 4, value: 4 },
+        ),
     );
 }
 
@@ -218,29 +206,17 @@ fn arm_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transfer
     assert_single_control_transfer_prefetch_behavior(
         build_arm_game_pak_control_transfer_prefetch_test_machine(0x0404, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO),
         build_arm_game_pak_control_transfer_prefetch_test_machine(0x4404, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO),
-        SingleControlTransferPrefetchExpectation {
-            source_execution_mode: ArmExecutionMode::Arm,
-            source_opcode_bits: 0xE590_1000,
-            source_register_expectation: RegisterExpectation {
-                register_index: 1,
-                value: 0xCAFE_BABE,
-            },
-            control_transfer_execution_mode: ArmExecutionMode::Arm,
-            control_transfer_instruction_address: 0x0800_0004,
-            control_transfer_opcode_bits: 0xEB00_0005,
-            baseline_control_transfer_cycles: 19,
-            prefetched_control_transfer_cycles: 14,
-            post_control_transfer_execution_mode: None,
-            post_control_transfer_register_expectation: Some(RegisterExpectation {
+        arm_single_control_transfer_prefetch_expectation(
+            ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
+            19,
+            14,
+            None,
+            Some(RegisterExpectation {
                 register_index: ARM_LINK_REGISTER_INDEX,
                 value: 0x0800_0008,
             }),
-            target_execution_mode: ArmExecutionMode::Arm,
-            target_instruction_address: GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
-            target_opcode_bits: 0xE3A0_5005,
-            target_cycle_count: 6,
-            target_register_expectation: RegisterExpectation { register_index: 5, value: 5 },
-        },
+            RegisterExpectation { register_index: 5, value: 5 },
+        ),
     );
 }
 
@@ -249,26 +225,14 @@ fn arm_game_pak_prefetch_does_not_carry_across_register_move_program_counter_con
     assert_single_control_transfer_prefetch_behavior(
         build_arm_game_pak_control_transfer_prefetch_test_machine(0x0404, ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO),
         build_arm_game_pak_control_transfer_prefetch_test_machine(0x4404, ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO),
-        SingleControlTransferPrefetchExpectation {
-            source_execution_mode: ArmExecutionMode::Arm,
-            source_opcode_bits: 0xE590_1000,
-            source_register_expectation: RegisterExpectation {
-                register_index: 1,
-                value: 0xCAFE_BABE,
-            },
-            control_transfer_execution_mode: ArmExecutionMode::Arm,
-            control_transfer_instruction_address: 0x0800_0004,
-            control_transfer_opcode_bits: 0xE1A0_F002,
-            baseline_control_transfer_cycles: 19,
-            prefetched_control_transfer_cycles: 14,
-            post_control_transfer_execution_mode: None,
-            post_control_transfer_register_expectation: None,
-            target_execution_mode: ArmExecutionMode::Arm,
-            target_instruction_address: GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
-            target_opcode_bits: 0xE3A0_6006,
-            target_cycle_count: 6,
-            target_register_expectation: RegisterExpectation { register_index: 6, value: 6 },
-        },
+        arm_single_control_transfer_prefetch_expectation(
+            ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+            19,
+            14,
+            None,
+            None,
+            RegisterExpectation { register_index: 6, value: 6 },
+        ),
     );
 }
 
@@ -277,26 +241,14 @@ fn arm_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfer_
     assert_single_control_transfer_prefetch_behavior(
         build_arm_game_pak_control_transfer_prefetch_test_machine(0x0404, ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO),
         build_arm_game_pak_control_transfer_prefetch_test_machine(0x4404, ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO),
-        SingleControlTransferPrefetchExpectation {
-            source_execution_mode: ArmExecutionMode::Arm,
-            source_opcode_bits: 0xE590_1000,
-            source_register_expectation: RegisterExpectation {
-                register_index: 1,
-                value: 0xCAFE_BABE,
-            },
-            control_transfer_execution_mode: ArmExecutionMode::Arm,
-            control_transfer_instruction_address: 0x0800_0004,
-            control_transfer_opcode_bits: 0xE12F_FF13,
-            baseline_control_transfer_cycles: 13,
-            prefetched_control_transfer_cycles: 8,
-            post_control_transfer_execution_mode: Some(ArmExecutionMode::Thumb),
-            post_control_transfer_register_expectation: None,
-            target_execution_mode: ArmExecutionMode::Thumb,
-            target_instruction_address: GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
-            target_opcode_bits: 0x0000_2505,
-            target_cycle_count: 3,
-            target_register_expectation: RegisterExpectation { register_index: 5, value: 5 },
-        },
+        arm_single_control_transfer_prefetch_expectation(
+            ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO,
+            13,
+            8,
+            Some(ArmExecutionMode::Thumb),
+            None,
+            RegisterExpectation { register_index: 5, value: 5 },
+        ),
     );
 }
 
@@ -305,26 +257,14 @@ fn thumb_game_pak_prefetch_does_not_carry_across_unconditional_branch_control_tr
     assert_single_control_transfer_prefetch_behavior(
         build_thumb_game_pak_control_transfer_prefetch_test_machine(0x0404, THUMB_BRANCH_PREFETCH_SCENARIO),
         build_thumb_game_pak_control_transfer_prefetch_test_machine(0x4404, THUMB_BRANCH_PREFETCH_SCENARIO),
-        SingleControlTransferPrefetchExpectation {
-            source_execution_mode: ArmExecutionMode::Thumb,
-            source_opcode_bits: 0x0000_6801,
-            source_register_expectation: RegisterExpectation {
-                register_index: 1,
-                value: 0xCAFE_BABE,
-            },
-            control_transfer_execution_mode: ArmExecutionMode::Thumb,
-            control_transfer_instruction_address: 0x0800_0002,
-            control_transfer_opcode_bits: 0x0000_E00D,
-            baseline_control_transfer_cycles: 10,
-            prefetched_control_transfer_cycles: 8,
-            post_control_transfer_execution_mode: None,
-            post_control_transfer_register_expectation: None,
-            target_execution_mode: ArmExecutionMode::Thumb,
-            target_instruction_address: GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
-            target_opcode_bits: 0x0000_2505,
-            target_cycle_count: 3,
-            target_register_expectation: RegisterExpectation { register_index: 5, value: 5 },
-        },
+        thumb_single_control_transfer_prefetch_expectation(
+            THUMB_BRANCH_PREFETCH_SCENARIO,
+            10,
+            8,
+            None,
+            None,
+            RegisterExpectation { register_index: 5, value: 5 },
+        ),
     );
 }
 
@@ -355,26 +295,14 @@ fn thumb_game_pak_prefetch_does_not_carry_across_high_register_move_program_coun
     assert_single_control_transfer_prefetch_behavior(
         build_thumb_game_pak_control_transfer_prefetch_test_machine(0x0404, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO),
         build_thumb_game_pak_control_transfer_prefetch_test_machine(0x4404, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO),
-        SingleControlTransferPrefetchExpectation {
-            source_execution_mode: ArmExecutionMode::Thumb,
-            source_opcode_bits: 0x0000_6801,
-            source_register_expectation: RegisterExpectation {
-                register_index: 1,
-                value: 0xCAFE_BABE,
-            },
-            control_transfer_execution_mode: ArmExecutionMode::Thumb,
-            control_transfer_instruction_address: 0x0800_0002,
-            control_transfer_opcode_bits: 0x0000_46C7,
-            baseline_control_transfer_cycles: 10,
-            prefetched_control_transfer_cycles: 8,
-            post_control_transfer_execution_mode: None,
-            post_control_transfer_register_expectation: None,
-            target_execution_mode: ArmExecutionMode::Thumb,
-            target_instruction_address: GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
-            target_opcode_bits: 0x0000_2606,
-            target_cycle_count: 3,
-            target_register_expectation: RegisterExpectation { register_index: 6, value: 6 },
-        },
+        thumb_single_control_transfer_prefetch_expectation(
+            THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+            10,
+            8,
+            None,
+            None,
+            RegisterExpectation { register_index: 6, value: 6 },
+        ),
     );
 }
 
@@ -404,25 +332,13 @@ fn thumb_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfe
     assert_single_control_transfer_prefetch_behavior(
         build_thumb_game_pak_control_transfer_prefetch_test_machine(0x0404, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO),
         build_thumb_game_pak_control_transfer_prefetch_test_machine(0x4404, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO),
-        SingleControlTransferPrefetchExpectation {
-            source_execution_mode: ArmExecutionMode::Thumb,
-            source_opcode_bits: 0x0000_6801,
-            source_register_expectation: RegisterExpectation {
-                register_index: 1,
-                value: 0xCAFE_BABE,
-            },
-            control_transfer_execution_mode: ArmExecutionMode::Thumb,
-            control_transfer_instruction_address: 0x0800_0002,
-            control_transfer_opcode_bits: 0x0000_4718,
-            baseline_control_transfer_cycles: 16,
-            prefetched_control_transfer_cycles: 14,
-            post_control_transfer_execution_mode: Some(ArmExecutionMode::Arm),
-            post_control_transfer_register_expectation: None,
-            target_execution_mode: ArmExecutionMode::Arm,
-            target_instruction_address: GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
-            target_opcode_bits: 0xE3A0_4004,
-            target_cycle_count: 6,
-            target_register_expectation: RegisterExpectation { register_index: 4, value: 4 },
-        },
+        thumb_single_control_transfer_prefetch_expectation(
+            THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO,
+            16,
+            14,
+            Some(ArmExecutionMode::Arm),
+            None,
+            RegisterExpectation { register_index: 4, value: 4 },
+        ),
     );
 }

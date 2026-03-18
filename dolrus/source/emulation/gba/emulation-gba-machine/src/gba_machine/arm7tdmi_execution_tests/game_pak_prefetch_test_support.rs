@@ -24,8 +24,8 @@ pub(super) use prefetch_program_counter_load_assertions::{
 pub(super) use prefetch_scenarios::{
     ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_BRANCH_PREFETCH_SCENARIO, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
     ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, BlockTransferProgramCounterControlTransferPrefetchExpectation, ExceptionPrefetchExpectation,
-    GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS, RegisterExpectation, SingleControlTransferPrefetchExpectation,
-    StatusRestoringProgramCounterControlTransferPrefetchExpectation, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_BRANCH_PREFETCH_SCENARIO,
-    THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
-    ThumbBranchWithLinkControlTransferPrefetchExpectation,
+    GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS, RegisterExpectation, StatusRestoringProgramCounterControlTransferPrefetchExpectation,
+    THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_BRANCH_PREFETCH_SCENARIO, THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
+    THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, ThumbBranchWithLinkControlTransferPrefetchExpectation,
+    arm_single_control_transfer_prefetch_expectation, thumb_single_control_transfer_prefetch_expectation,
 };

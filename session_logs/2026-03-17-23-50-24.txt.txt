@@ -1,0 +1,31 @@
+Session: 2026-03-17 23:50:24
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next cleanup task from the current Game Pak prefetch timing seam in `emulation-gba-machine`.
+- Remove the remaining repeated exact ARM program-counter-load prefetch assertion shapes in adjacent Game Pak prefetch test support.
+
+Why this task was chosen:
+- The two most recent session logs had already cleaned up adjacent condition-failed and exception prefetch helpers and both pointed at `prefetch_program_counter_load_assertions.rs` as the remaining repetition-heavy neighbor.
+- `prefetch_program_counter_load_assertions.rs` still repeated the same target opcode/register expectations, post-load program-counter expectation, and baseline/prefetched machine behavior across single-data-transfer and mode-three program-counter-load cases.
+- Centralizing those exact expectations was the next smallest high-leverage cleanup in the active GBA timing seam because it keeps the current porting area focused on behavior instead of copied literals.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_program_counter_load_assertions.rs`.
+  - Added shared constants for the exact Game Pak and BIOS target-step expectations used by ARM program-counter-load prefetch tests.
+  - Introduced private scenario expectations for single-data-transfer and mode-three program-counter-load cases so the exact cycle counts and target-step metadata are declared once.
+  - Routed baseline and prefetched machines through a shared ARM program-counter-load machine-behavior helper instead of duplicating the same load-step and target-step assertions twice.
+  - Added small helpers for the post-load program-counter expectation and common ARM instruction-step validation while keeping the public test helper surface unchanged.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed test support only; it did not change GBA runtime timing behavior, architecture, or crate dependencies.
+- No ADR was added because the work stayed within existing `emulation-gba-machine` test structure and dependency guardrails.
+
+Next likely task:
+- Continue cleanup in `game_pak_prefetch_control_transfer_tests.rs`, where several `SingleControlTransferPrefetchExpectation` blocks still restate the same exact source-step and target-step literals around scenario-specific cycle counts.

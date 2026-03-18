@@ -14,6 +14,16 @@ const THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_CONTROL_TRANSFER_OPCODES: &[u16] 
 const THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES: &[(usize, u32)] = &[(8, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1)];
 const THUMB_BRANCH_EXCHANGE_TO_ARM_CONTROL_TRANSFER_OPCODES: &[u16] = &[0x4718];
 const THUMB_BRANCH_EXCHANGE_TO_ARM_REGISTER_WRITES: &[(usize, u32)] = &[(3, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS)];
+const ARM_SINGLE_CONTROL_TRANSFER_SOURCE_OPCODE_BITS: u32 = 0xE590_1000;
+const THUMB_SINGLE_CONTROL_TRANSFER_SOURCE_OPCODE_BITS: u32 = 0x0000_6801;
+const ARM_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
+const THUMB_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0800_0002;
+const ARM_SINGLE_CONTROL_TRANSFER_TARGET_CYCLE_COUNT: u32 = 6;
+const THUMB_SINGLE_CONTROL_TRANSFER_TARGET_CYCLE_COUNT: u32 = 3;
+const SINGLE_CONTROL_TRANSFER_SOURCE_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: 1,
+    value: 0xCAFE_BABE,
+};
 
 pub(in super::super) const ARM_BRANCH_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> = ArmGamePakPrefetchControlTransferScenario {
     control_transfer_opcode: 0xEA00_0005,
@@ -61,6 +71,66 @@ pub(in super::super) const THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO: Thumb
         target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_4004),
         register_writes: THUMB_BRANCH_EXCHANGE_TO_ARM_REGISTER_WRITES,
     };
+
+pub(in super::super) fn arm_single_control_transfer_prefetch_expectation(
+    scenario: ArmGamePakPrefetchControlTransferScenario<'_>,
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+    post_control_transfer_execution_mode: Option<ArmExecutionMode>,
+    post_control_transfer_register_expectation: Option<RegisterExpectation>,
+    target_register_expectation: RegisterExpectation,
+) -> SingleControlTransferPrefetchExpectation {
+    let (target_execution_mode, target_opcode_bits, target_cycle_count) = single_control_transfer_target_expectation(scenario.target_opcode);
+
+    SingleControlTransferPrefetchExpectation {
+        source_execution_mode: ArmExecutionMode::Arm,
+        source_opcode_bits: ARM_SINGLE_CONTROL_TRANSFER_SOURCE_OPCODE_BITS,
+        source_register_expectation: SINGLE_CONTROL_TRANSFER_SOURCE_REGISTER_EXPECTATION,
+        control_transfer_execution_mode: ArmExecutionMode::Arm,
+        control_transfer_instruction_address: ARM_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
+        control_transfer_opcode_bits: scenario.control_transfer_opcode,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        post_control_transfer_execution_mode,
+        post_control_transfer_register_expectation,
+        target_execution_mode,
+        target_instruction_address: GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
+        target_opcode_bits,
+        target_cycle_count,
+        target_register_expectation,
+    }
+}
+
+pub(in super::super) fn thumb_single_control_transfer_prefetch_expectation(
+    scenario: ThumbGamePakPrefetchControlTransferScenario<'_>,
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+    post_control_transfer_execution_mode: Option<ArmExecutionMode>,
+    post_control_transfer_register_expectation: Option<RegisterExpectation>,
+    target_register_expectation: RegisterExpectation,
+) -> SingleControlTransferPrefetchExpectation {
+    assert_eq!(scenario.control_transfer_opcodes.len(), 1);
+
+    let (target_execution_mode, target_opcode_bits, target_cycle_count) = single_control_transfer_target_expectation(scenario.target_opcode);
+
+    SingleControlTransferPrefetchExpectation {
+        source_execution_mode: ArmExecutionMode::Thumb,
+        source_opcode_bits: THUMB_SINGLE_CONTROL_TRANSFER_SOURCE_OPCODE_BITS,
+        source_register_expectation: SINGLE_CONTROL_TRANSFER_SOURCE_REGISTER_EXPECTATION,
+        control_transfer_execution_mode: ArmExecutionMode::Thumb,
+        control_transfer_instruction_address: THUMB_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
+        control_transfer_opcode_bits: u32::from(scenario.control_transfer_opcodes[0]),
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        post_control_transfer_execution_mode,
+        post_control_transfer_register_expectation,
+        target_execution_mode,
+        target_instruction_address: GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
+        target_opcode_bits,
+        target_cycle_count,
+        target_register_expectation,
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(in super::super) struct RegisterExpectation {
@@ -136,4 +206,15 @@ pub(in super::super) struct ExceptionPrefetchExpectation {
     pub vector_opcode_bits: u32,
     pub target_register_expectation: RegisterExpectation,
     pub expected_privilege_mode: ArmPrivilegeMode,
+}
+
+fn single_control_transfer_target_expectation(target_opcode: GamePakPrefetchTargetOpcode) -> (ArmExecutionMode, u32, u32) {
+    match target_opcode {
+        GamePakPrefetchTargetOpcode::Arm(opcode_bits) => (ArmExecutionMode::Arm, opcode_bits, ARM_SINGLE_CONTROL_TRANSFER_TARGET_CYCLE_COUNT),
+        GamePakPrefetchTargetOpcode::Thumb(opcode_bits) => (
+            ArmExecutionMode::Thumb,
+            u32::from(opcode_bits),
+            THUMB_SINGLE_CONTROL_TRANSFER_TARGET_CYCLE_COUNT,
+        ),
+    }
 }
