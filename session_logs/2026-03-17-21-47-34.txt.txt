@@ -1,0 +1,32 @@
+Session: 2026-03-17 21:47:34
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task after the recent `WAITCNT` prefetch-disable and slot-coverage expansion.
+- Add execution-level `WAITCNT` coverage for CPU-authored writes that enable Game Pak prefetch so future cartridge timing work cannot silently regress immediate prefetch startup in ROM0, ROM1, or ROM2.
+
+Why this task was chosen:
+- The two most recent session logs stayed in the same `WAITCNT` / Game Pak prefetch timing seam inside `emulation-gba-machine`.
+- After the recent slower-waitstate and prefetch-disable coverage, the remaining obvious transition edge was enabling prefetch during CPU execution.
+- Covering that transition is a small, high-leverage guardrail that stays inside the existing machine-local timing/test boundary and avoids inventing new architecture outside the dependency rules.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Added ARM and Thumb execution tests proving that a CPU-authored `WAITCNT` write which enables Game Pak prefetch immediately banks one later fetch worth of credit in the ROM0 window.
+  - Added the same ARM and Thumb enable-transition coverage for the ROM1 and ROM2 windows.
+  - Added slot-aware helper assertions that derive the expected first accelerated ARM fetch cost from `GbaWaitstateControl` instead of hardcoding ROM0 timing assumptions.
+  - Tightened the assertions so the tests prove the immediate post-write fetch accelerates while the following fetch returns to the normal sequential cost, matching the one-halfword credit that the store overlap can bank in these scenarios.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine waitcnt_write_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session adds coverage only; it does not change ARM7TDMI or Game Pak timing behavior.
+- The new tests confirm that the timing layer observes the post-write `WAITCNT` value during the same store instruction, which is why enabling prefetch immediately accelerates the next ROM fetch.
+- No ADR was added because the work remains inside the existing machine-local timing and execution-test boundaries.
+
+Next likely task:
+- Extend the same seam to `WAITCNT` transition cases that interact with control-transfer pipeline refills, or move to the next uncovered cartridge timing guardrail if a different Game Pak edge becomes more urgent.
