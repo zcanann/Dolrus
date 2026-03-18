@@ -90,6 +90,8 @@ impl GbaAudioController {
             self.sound1_square_channel_sweep_state.reset();
             self.sound2_square_channel_playback_state.reset();
             self.sound2_square_channel_runtime.reset();
+            self.sound4_noise_channel_playback_state.reset();
+            self.sound4_noise_channel_runtime.reset();
             self.wave_channel_control.reset();
             self.wave_channel_playback_state.reset();
             self.wave_channel_runtime.reset();

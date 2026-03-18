@@ -177,6 +177,66 @@ impl GbaAudioController {
                 self.synchronize_visible_enable_status(register_bank);
                 Ok(())
             }
+            GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET => {
+                let visible_control_value = compose_halfword_after_byte_write(register_bank, GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET, register_offset, value)?;
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET), visible_control_value)?;
+                let next_control_value = u16::from(value) | (u16::from(self.sound4_noise_channel_playback_state.control_low_high_byte()) << 8);
+                self.sound4_noise_channel_playback_state
+                    .apply_control_low(next_control_value);
+                self.sound4_noise_channel_runtime
+                    .handle_control_low_write(self.sound4_noise_channel_playback_state);
+                self.synchronize_visible_enable_status(register_bank);
+                Ok(())
+            }
+            offset if offset == GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET + 1 => {
+                let visible_control_value = compose_halfword_after_byte_write(register_bank, GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET, register_offset, value)?;
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET), visible_control_value)?;
+                let next_control_value = u16::from(self.sound4_noise_channel_playback_state.length_register_value()) | (u16::from(value) << 8);
+                self.sound4_noise_channel_playback_state
+                    .apply_control_low(next_control_value);
+                self.sound4_noise_channel_runtime
+                    .handle_control_low_write(self.sound4_noise_channel_playback_state);
+                self.synchronize_visible_enable_status(register_bank);
+                Ok(())
+            }
+            GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET => {
+                let visible_control_value = compose_halfword_after_byte_write(register_bank, GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET, register_offset, value)?;
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET), visible_control_value)?;
+                let next_control_value = u16::from(value)
+                    | if self
+                        .sound4_noise_channel_playback_state
+                        .stop_on_length_expiration()
+                    {
+                        0x4000
+                    } else {
+                        0
+                    };
+                let master_enabled = self.read_enable_control(register_bank)?.master_enabled();
+                let restart_requested = self.sound4_noise_channel_playback_state.apply_control_high(
+                    next_control_value,
+                    master_enabled,
+                    self.frame_sequencer.immediate_length_clock_on_length_enable(),
+                );
+                self.sound4_noise_channel_runtime
+                    .handle_control_high_write(self.sound4_noise_channel_playback_state, restart_requested);
+                self.synchronize_visible_enable_status(register_bank);
+                Ok(())
+            }
+            offset if offset == GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET + 1 => {
+                let visible_control_value = compose_halfword_after_byte_write(register_bank, GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET, register_offset, value)?;
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET), visible_control_value)?;
+                let next_control_value = u16::from(self.sound4_noise_channel_playback_state.control_high_low_byte()) | (u16::from(value) << 8);
+                let master_enabled = self.read_enable_control(register_bank)?.master_enabled();
+                let restart_requested = self.sound4_noise_channel_playback_state.apply_control_high(
+                    next_control_value,
+                    master_enabled,
+                    self.frame_sequencer.immediate_length_clock_on_length_enable(),
+                );
+                self.sound4_noise_channel_runtime
+                    .handle_control_high_write(self.sound4_noise_channel_playback_state, restart_requested);
+                self.synchronize_visible_enable_status(register_bank);
+                Ok(())
+            }
             _ => {
                 let aligned_register_offset = register_offset & !1;
                 let current_halfword = register_bank.read_halfword(u32::from(aligned_register_offset))?;
@@ -213,6 +273,8 @@ impl GbaAudioController {
             GBA_IO_REGISTER_SOUND3CNT_X_OFFSET => self
                 .write_wave_channel_control_x(register_bank, value)
                 .map(|_| ()),
+            GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET => self.write_sound4_control_low(register_bank, value).map(|_| ()),
+            GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET => self.write_sound4_control_high(register_bank, value).map(|_| ()),
             offset if is_passthrough_audio_control_register_offset(offset) => register_bank.write_halfword(u32::from(offset), value),
             GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET => self
                 .write_direct_sound_control(register_bank, value)
@@ -335,10 +397,7 @@ fn fifo_channel_id_for_register_offset(register_offset: u16) -> Option<GbaAudioD
 }
 
 fn is_passthrough_audio_control_register_offset(register_offset: u16) -> bool {
-    matches!(
-        register_offset,
-        GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET | GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET | GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET
-    )
+    matches!(register_offset, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET)
 }
 
 fn read_register_word(

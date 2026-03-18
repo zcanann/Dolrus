@@ -32,6 +32,14 @@ impl GbaAudioPsgMixControl {
         ((self.raw_value >> 10) & 0x01) != 0
     }
 
+    pub(crate) const fn sound4_left_enabled(self) -> bool {
+        ((self.raw_value >> 15) & 0x01) != 0
+    }
+
+    pub(crate) const fn sound4_right_enabled(self) -> bool {
+        ((self.raw_value >> 11) & 0x01) != 0
+    }
+
     pub(crate) const fn left_master_volume(self) -> u8 {
         ((self.raw_value >> 4) & 0x07) as u8
     }

@@ -1,0 +1,50 @@
+Session: 2026-03-17 18:59:42
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA implementation task from repo state and the current audio seam.
+- Port GBA Sound 4 noise into `emulation-gba-audio` so the PSG path covers all four legacy channels instead of stopping at Sound 1/2 plus Sound 3.
+
+Why this task was chosen:
+- The two most recent session logs had just finished Sound 1 work and an internal cleanup split, and both pointed at Sound 4 noise as the next obvious missing PSG block.
+- `README.md` keeps this inside the deterministic GBA audio hardware boundary, while `dependency-rules.md` keeps it in `emulation/gba/*` rather than runtime or platform layers.
+- `docs/architecture/gba-porting-order.md` places audio after timers/IO, and those seams already existed well enough for another contained audio increment.
+- Sound 4 was still only a masked MMIO passthrough in repo state, so adding controller-owned state/runtime/test coverage was the smallest meaningful implementation unit that unblocked fuller audio bring-up.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_noise_channel_playback_state.rs`.
+  - Added Sound 4 playback ownership for hidden length bits, envelope state, DAC-disable behavior, length-enable/restart semantics, visible status publication, and noise period configuration.
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_noise_channel_runtime.rs`.
+  - Added Sound 4 runtime stepping with LFSR-based noise generation, 7-bit/15-bit feedback mode handling, restart/reset behavior, and current-sample tracking.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs`.
+  - Added controller-owned Sound 4 playback/runtime fields to the existing audio seam.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/channel_registers.rs`.
+  - Added `SOUND4CNT_LO` and `SOUND4CNT_HI` write ownership plus test-only Sound 4 state/runtime accessors.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/register_control.rs`.
+  - Reset Sound 4 state when master audio is disabled, matching the rest of the PSG reset path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/register_write_dispatch.rs`.
+  - Routed Sound 4 MMIO writes through the audio controller instead of passthrough handling.
+  - Preserved Sound 4 hidden/write-only fields across byte writes by rebuilding controller-owned state instead of relying on masked register readback.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/runtime_mixing.rs`.
+  - Wired Sound 4 into PSG stepping, envelope and length clocks, active-status publication, and stereo sample mixing.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_psg_mix_control.rs`.
+  - Added Sound 4 stereo routing accessors from `SOUNDCNT_LO`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/lib.rs`.
+  - Registered the new Sound 4 playback/runtime modules.
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller_tests.rs`.
+  - Added controller-level coverage for Sound 4 restart/state capture, byte-write preservation, runtime mixing, and length-expiration status clearing.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Added a machine-level test showing CPU byte writes to `SOUND4CNT_*` reach the audio seam and affect the mixed sample plus visible status bits.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This ports the main Sound 4 behavior seam, but it still uses the project’s simplified per-step noise runtime instead of mGBA’s batched/coalesced internal sampling path. That is acceptable for the current milestone, but there is still room to tighten edge-case fidelity later.
+- The implementation intentionally stayed inside `emulation-gba-audio` and reused the existing controller/runtime/module split; no ADR was needed.
+- I used local mGBA source as the behavior reference for `NR41` through `NR44` semantics and for the 7-bit feedback mask behavior.
+
+Next likely task:
+- Tighten mGBA-aligned audio write-timing fidelity now that all four PSG channels exist in Rust, especially around sample-before-write behavior and remaining Sound 4 edge cases, before moving deeper into broader audio-device/output work.

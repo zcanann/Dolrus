@@ -153,6 +153,8 @@ impl GbaAudioController {
                 .advance_cycles(psg_step_cycles, self.sound1_square_channel_playback_state);
             self.sound2_square_channel_runtime
                 .advance_cycles(psg_step_cycles, self.sound2_square_channel_playback_state);
+            self.sound4_noise_channel_runtime
+                .advance_cycles(psg_step_cycles, self.sound4_noise_channel_playback_state);
             self.wave_channel_runtime
                 .advance_cycles(psg_step_cycles, self.wave_channel_playback_state, self.wave_channel_control, &self.wave_ram)?;
 
@@ -170,6 +172,9 @@ impl GbaAudioController {
                 self.sound2_square_channel_playback_state.clock_length_counter();
                 self.sound2_square_channel_runtime
                     .handle_playback_state_change(self.sound2_square_channel_playback_state);
+                self.sound4_noise_channel_playback_state.clock_length_counter();
+                self.sound4_noise_channel_runtime
+                    .handle_playback_state_change(self.sound4_noise_channel_playback_state);
                 self.wave_channel_playback_state.clock_length_counter();
                 self.wave_channel_runtime
                     .handle_playback_state_change(self.wave_channel_playback_state);
@@ -182,6 +187,9 @@ impl GbaAudioController {
                 self.sound2_square_channel_playback_state.clock_envelope();
                 self.sound2_square_channel_runtime
                     .handle_playback_state_change(self.sound2_square_channel_playback_state);
+                self.sound4_noise_channel_playback_state.clock_envelope();
+                self.sound4_noise_channel_runtime
+                    .handle_playback_state_change(self.sound4_noise_channel_playback_state);
             }
 
             remaining_cycles -= psg_step_cycles;
@@ -211,6 +219,7 @@ impl GbaAudioController {
     pub(super) fn active_psg_status_mask(&self) -> u8 {
         self.sound1_square_channel_playback_state.active_status_mask()
             | self.sound2_square_channel_playback_state.active_status_mask()
+            | self.sound4_noise_channel_playback_state.active_status_mask()
             | self.wave_channel_playback_state.active_status_mask()
     }
 
@@ -234,6 +243,11 @@ impl GbaAudioController {
         } else {
             0
         };
+        let sound4_noise_channel_sample = if self.sound4_noise_channel_playback_state.playing() {
+            i32::from(self.sound4_noise_channel_runtime.current_sample())
+        } else {
+            0
+        };
         let mut left_sample = 0;
         let mut right_sample = 0;
 
@@ -254,6 +268,12 @@ impl GbaAudioController {
         }
         if psg_mix_control.sound3_right_enabled() {
             right_sample += wave_channel_sample;
+        }
+        if psg_mix_control.sound4_left_enabled() {
+            left_sample += sound4_noise_channel_sample;
+        }
+        if psg_mix_control.sound4_right_enabled() {
+            right_sample += sound4_noise_channel_sample;
         }
 
         left_sample <<= 3;

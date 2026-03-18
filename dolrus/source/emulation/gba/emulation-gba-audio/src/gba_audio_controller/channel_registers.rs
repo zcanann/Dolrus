@@ -2,13 +2,13 @@ use common_errors::DolrusError;
 use emulation_gba_io::{
     GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET,
     GBA_IO_REGISTER_SOUND2CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_X_OFFSET,
-    GbaIoRegisterBank,
+    GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET, GbaIoRegisterBank,
 };
 
 #[cfg(test)]
 use crate::{
-    GbaAudioSquareChannelPlaybackState, GbaAudioSquareChannelRuntime, GbaAudioSquareChannelSweepState, GbaAudioWaveChannelPlaybackState,
-    GbaAudioWaveChannelRuntime,
+    GbaAudioNoiseChannelPlaybackState, GbaAudioNoiseChannelRuntime, GbaAudioSquareChannelPlaybackState, GbaAudioSquareChannelRuntime,
+    GbaAudioSquareChannelSweepState, GbaAudioWaveChannelPlaybackState, GbaAudioWaveChannelRuntime,
 };
 
 use super::GbaAudioController;
@@ -101,6 +101,42 @@ impl GbaAudioController {
         );
         self.sound2_square_channel_runtime
             .handle_control_high_write(self.sound2_square_channel_playback_state, restart_requested);
+        self.synchronize_visible_enable_status(register_bank);
+
+        Ok(stored_control_value)
+    }
+
+    pub(crate) fn write_sound4_control_low(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        control_value: u16,
+    ) -> Result<u16, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET), control_value)?;
+        let stored_control_value = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUND4CNT_LO_OFFSET))?;
+        self.sound4_noise_channel_playback_state
+            .apply_control_low(control_value);
+        self.sound4_noise_channel_runtime
+            .handle_control_low_write(self.sound4_noise_channel_playback_state);
+        self.synchronize_visible_enable_status(register_bank);
+
+        Ok(stored_control_value)
+    }
+
+    pub(crate) fn write_sound4_control_high(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        control_value: u16,
+    ) -> Result<u16, DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET), control_value)?;
+        let stored_control_value = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET))?;
+        let master_enabled = self.read_enable_control(register_bank)?.master_enabled();
+        let restart_requested = self.sound4_noise_channel_playback_state.apply_control_high(
+            control_value,
+            master_enabled,
+            self.frame_sequencer.immediate_length_clock_on_length_enable(),
+        );
+        self.sound4_noise_channel_runtime
+            .handle_control_high_write(self.sound4_noise_channel_playback_state, restart_requested);
         self.synchronize_visible_enable_status(register_bank);
 
         Ok(stored_control_value)
@@ -205,6 +241,21 @@ impl GbaAudioController {
     #[cfg(test)]
     pub(crate) const fn sound2_square_channel_runtime(&self) -> GbaAudioSquareChannelRuntime {
         self.sound2_square_channel_runtime
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn sound4_noise_channel_output_sample(&self) -> u8 {
+        self.sound4_noise_channel_runtime.current_sample()
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn sound4_noise_channel_playback_state(&self) -> GbaAudioNoiseChannelPlaybackState {
+        self.sound4_noise_channel_playback_state
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn sound4_noise_channel_runtime(&self) -> GbaAudioNoiseChannelRuntime {
+        self.sound4_noise_channel_runtime
     }
 
     #[cfg(test)]
