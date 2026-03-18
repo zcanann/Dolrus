@@ -1,0 +1,37 @@
+Session: 2026-03-17 20:44:30
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task from the current machine/audio replay seam.
+- Expand post-instruction DMA replay-safe classification for the detached interrupt-control MMIO subset without widening through waitstate or system-control timing paths.
+
+Why this task was chosen:
+- The two most recent session logs had already widened replay-safe DMA handling for detached non-IO memory, DMA-owned MMIO rewrites, serial-owned MMIO, input-owned MMIO, and PPU-owned MMIO.
+- `README.md` and `docs/architecture/dependency-rules.md` keep this work inside deterministic emulation behavior under `emulation/gba/emulation-gba-machine`.
+- The remaining clearly machine-local detached IO subset was interrupt control (`IE`, `IF`, `IME`): those writes affect IRQ-visible machine state and delay bookkeeping, but they do not participate in timer/audio stepping and are not part of the audio MMIO snapshot used by replay.
+- I explicitly kept `WAITCNT` and system-control registers out of scope because they feed memory timing or low-power behavior and would require broader timing reasoning than this narrow replay gate refinement.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`.
+  - Split halfword replay-safe classification into a helper that can recognize both controller-owned MMIO and detached interrupt-control registers.
+  - Marked DMA destinations targeting `IE`, `IF`, and `IME` as replay-safe for post-instruction audio MMIO replay gating.
+  - Kept mixed or unrelated detached IO destinations conservative, including `WAITCNT`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`.
+  - Added coverage proving a DMA word write into `IE`/`IF` is reported as replay-safe, preserves pending interrupt state, and rearms the ARM7TDMI IRQ delivery delay when the newly enabled interrupt is already pending.
+  - Added coverage proving a DMA halfword write into `IME` is reported as replay-safe while immediately rearming pending IRQ delivery.
+  - Added coverage proving a DMA halfword write into `IF` is reported as replay-safe while clearing the pending request and cancelling the IRQ delivery delay.
+  - Added a guard test proving `WAITCNT` DMA writes remain replay-unsafe.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_runtime_dma_service_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- `WAITCNT` remains replay-unsafe because it feeds instruction timing and Game Pak waitstate behavior rather than being a pure IRQ-visible state change.
+- System-control DMA destinations remain unsupported and still require a dedicated machine-owned path for halt/stop semantics.
+- I did not add an ADR because this was a narrow machine-local replay classification refinement, not a new architecture decision.
+
+Next likely task:
+- Evaluate whether any other detached non-audio IO destinations can be split into replay-safe and replay-unsafe subsets without widening into timing-sensitive waitstate or system-control behavior; if not, the next useful unblocker is likely outside this replay seam.

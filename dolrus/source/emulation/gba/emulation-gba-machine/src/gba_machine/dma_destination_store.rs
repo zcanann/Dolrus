@@ -3,7 +3,7 @@ use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
-use emulation_gba_io::{GBA_IO_REGISTER_POSTFLG_OFFSET, GbaIoRegisterBank};
+use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GbaIoRegisterBank};
 use emulation_gba_memory::GbaDetachedMemory;
 use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
@@ -170,27 +170,39 @@ fn io_destination_is_audio_mmio_timed_replay_safe(
     aligned_destination_address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
 ) -> Result<bool, DolrusError> {
-    let lower_register_kind = machine_owned_mmio_halfword_kind_for_register_offset(local_io_register_offset(aligned_destination_address)?);
+    let lower_register_offset = local_io_register_offset(aligned_destination_address)?;
 
     Ok(match access_width {
         Arm7tdmiMemoryAccessWidth::Byte => false,
-        Arm7tdmiMemoryAccessWidth::Halfword => machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(lower_register_kind),
+        Arm7tdmiMemoryAccessWidth::Halfword => io_halfword_destination_is_audio_mmio_timed_replay_safe(lower_register_offset),
         Arm7tdmiMemoryAccessWidth::Word => {
-            let upper_register_kind =
-                machine_owned_mmio_halfword_kind_for_register_offset(local_io_register_offset(next_halfword_address(aligned_destination_address)?)?);
-            machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(lower_register_kind)
-                && machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(upper_register_kind)
+            let upper_register_offset = local_io_register_offset(next_halfword_address(aligned_destination_address)?)?;
+            io_halfword_destination_is_audio_mmio_timed_replay_safe(lower_register_offset)
+                && io_halfword_destination_is_audio_mmio_timed_replay_safe(upper_register_offset)
         }
     })
 }
 
+fn io_halfword_destination_is_audio_mmio_timed_replay_safe(register_offset: u16) -> bool {
+    machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(machine_owned_mmio_halfword_kind_for_register_offset(register_offset))
+        || interrupt_control_register_offset_is_audio_mmio_timed_replay_safe(register_offset)
+}
+
 fn machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(machine_owned_mmio_kind: Option<GbaMachineOwnedMmioHalfwordKind>) -> bool {
-    // Timed replay only restores audio controller state plus audio-owned MMIO. Input, serial, and
-    // PPU writes can still affect IRQ-visible or future display state, but they stay outside the
-    // audio snapshot and do not participate in timer/audio stepping itself.
+    // Timed replay only restores audio controller state plus audio-owned MMIO. Input, serial,
+    // PPU, and detached interrupt-control writes can still affect IRQ-visible or future display
+    // state, but they stay outside the audio snapshot and do not participate in timer/audio
+    // stepping itself.
     matches!(
         machine_owned_mmio_kind,
         Some(GbaMachineOwnedMmioHalfwordKind::Input) | Some(GbaMachineOwnedMmioHalfwordKind::Ppu) | Some(GbaMachineOwnedMmioHalfwordKind::Serial)
+    )
+}
+
+fn interrupt_control_register_offset_is_audio_mmio_timed_replay_safe(register_offset: u16) -> bool {
+    matches!(
+        register_offset,
+        GBA_IO_REGISTER_IE_OFFSET | GBA_IO_REGISTER_IF_OFFSET | GBA_IO_REGISTER_IME_OFFSET
     )
 }
 
