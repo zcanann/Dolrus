@@ -1,0 +1,32 @@
+Session: 2026-03-18 09:33:43
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current repo state.
+- Fix Game Pak prefetch overlap accounting when a sequential instruction stream crosses from one Game Pak waitstate region into another.
+
+Why this task was chosen:
+- The recent session logs showed the active seam was still GBA Game Pak prefetch timing, but the last two sessions were test-support refactors rather than behavior work.
+- The README still emphasizes deterministic, stable emulation behavior, so correcting a timing bug in the active ARM7TDMI cycle counter was higher leverage than another assertion cleanup.
+- The current timing core tracked prefetched halfwords by address and count only, while overlap accumulation priced every newly banked halfword using the starting region's waitstate. That is incorrect across `0x09FF_FFFF -> 0x0A00_0000` and `0x0BFF_FFFF -> 0x0C00_0000` boundaries, where the bus keeps the same cartridge data but changes waitstate slot.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Changed Game Pak prefetch overlap accounting to walk newly banked halfwords one by one from the correct next-prefetched address instead of reusing a single waitstate cost for the entire overlap.
+  - Preserved the existing first-halfword-vs-following-halfword timing model while making the halfword costs region-aware across ROM0/ROM1/ROM2 boundaries.
+  - Added overflow handling for the new overlap accumulation path.
+  - Added a targeted test for a Thumb prefetch overlap that starts in ROM0 and crosses into the slower ROM1 waitstate window.
+  - Added a targeted test for extending an already-partially-prefetched Thumb queue across the same ROM0 -> ROM1 boundary.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine instruction_cycle_counter -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed GBA ARM7TDMI timing behavior and its local tests only; it did not move code across layers or introduce new architectural surface area.
+- No ADR was added because the work stayed inside `emulation/gba/*`, matched the current timing seam, and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Add execution-level coverage for cross-region Game Pak prefetch behavior in `emulation-gba-machine` so the timing-core fix is also exercised through full instruction stepping, or continue the active prefetch seam by checking whether ARM block-transfer overlap needs equivalent cross-region coverage.

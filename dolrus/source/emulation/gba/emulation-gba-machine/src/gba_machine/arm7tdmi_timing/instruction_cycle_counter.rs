@@ -405,21 +405,14 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             return Ok(0);
         }
 
-        let sequential_halfword_waitstate_cycle_count = instruction_fetch_waitstate_cycle_count(
-            register_bank,
-            next_instruction_address,
-            Arm7tdmiMemoryAccessWidth::Halfword,
-            GbaMachineArm7tdmiAccessKind::Sequential,
-        );
-        let first_prefetched_halfword_cycle_count = base_access_cycle_count(GbaMachineArm7tdmiAccessSource::InstructionFetch)
-            .checked_add(sequential_halfword_waitstate_cycle_count)
-            .ok_or_else(|| DolrusError::new("GBA ARM7TDMI Game Pak prefetch halfword cycle count overflowed"))?;
+        let first_additional_prefetched_halfword_address =
+            next_instruction_address.wrapping_add(u32::from(current_prefetched_halfword_count) * Arm7tdmiMemoryAccessWidth::Halfword.byte_count());
         let overlap_progress = prefetch_overlap_progress(
+            register_bank,
+            first_additional_prefetched_halfword_address,
             overlap_cycle_count,
-            first_prefetched_halfword_cycle_count,
-            sequential_halfword_waitstate_cycle_count,
             remaining_prefetch_capacity_halfword_count,
-        );
+        )?;
         let additional_overlap_cycle_count = overlap_progress
             .required_overlap_cycle_count
             .saturating_sub(overlap_cycle_count);
@@ -502,36 +495,53 @@ struct GbaMachineArm7tdmiPrefetchOverlapProgress {
 }
 
 fn prefetch_overlap_progress(
+    register_bank: &GbaIoRegisterBank,
+    first_prefetched_halfword_address: u32,
     overlap_cycle_count: u32,
-    first_prefetched_halfword_cycle_count: u32,
-    sequential_halfword_waitstate_cycle_count: u32,
     remaining_prefetch_capacity_halfword_count: u8,
-) -> GbaMachineArm7tdmiPrefetchOverlapProgress {
+) -> Result<GbaMachineArm7tdmiPrefetchOverlapProgress, DolrusError> {
     if overlap_cycle_count == 0 || remaining_prefetch_capacity_halfword_count == 0 {
-        return GbaMachineArm7tdmiPrefetchOverlapProgress {
+        return Ok(GbaMachineArm7tdmiPrefetchOverlapProgress {
             additional_prefetched_halfword_count: 0,
             required_overlap_cycle_count: 0,
+        });
+    }
+
+    let mut additional_prefetched_halfword_count = 0;
+    let mut next_prefetched_halfword_address = first_prefetched_halfword_address;
+    let mut required_overlap_cycle_count: u32 = 0;
+    while additional_prefetched_halfword_count < remaining_prefetch_capacity_halfword_count {
+        let prefetched_halfword_cycle_count = if additional_prefetched_halfword_count == 0 {
+            base_access_cycle_count(GbaMachineArm7tdmiAccessSource::InstructionFetch)
+                .checked_add(instruction_fetch_waitstate_cycle_count(
+                    register_bank,
+                    next_prefetched_halfword_address,
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    GbaMachineArm7tdmiAccessKind::Sequential,
+                ))
+                .ok_or_else(|| DolrusError::new("GBA ARM7TDMI Game Pak prefetch halfword cycle count overflowed"))?
+        } else {
+            instruction_fetch_waitstate_cycle_count(
+                register_bank,
+                next_prefetched_halfword_address,
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                GbaMachineArm7tdmiAccessKind::Sequential,
+            )
         };
+        required_overlap_cycle_count = required_overlap_cycle_count
+            .checked_add(prefetched_halfword_cycle_count)
+            .ok_or_else(|| DolrusError::new("GBA ARM7TDMI Game Pak prefetch overlap cycle count overflowed"))?;
+        additional_prefetched_halfword_count += 1;
+        if required_overlap_cycle_count >= overlap_cycle_count {
+            break;
+        }
+        next_prefetched_halfword_address = next_prefetched_halfword_address.wrapping_add(Arm7tdmiMemoryAccessWidth::Halfword.byte_count());
     }
 
-    if sequential_halfword_waitstate_cycle_count == 0 {
-        return GbaMachineArm7tdmiPrefetchOverlapProgress {
-            additional_prefetched_halfword_count: remaining_prefetch_capacity_halfword_count,
-            required_overlap_cycle_count: first_prefetched_halfword_cycle_count,
-        };
-    }
-
-    let mut prefetched_halfword_count = 1;
-    let mut required_overlap_cycle_count = first_prefetched_halfword_cycle_count;
-    while required_overlap_cycle_count < overlap_cycle_count && prefetched_halfword_count < remaining_prefetch_capacity_halfword_count {
-        required_overlap_cycle_count = required_overlap_cycle_count.saturating_add(sequential_halfword_waitstate_cycle_count);
-        prefetched_halfword_count += 1;
-    }
-
-    GbaMachineArm7tdmiPrefetchOverlapProgress {
-        additional_prefetched_halfword_count: prefetched_halfword_count,
+    Ok(GbaMachineArm7tdmiPrefetchOverlapProgress {
+        additional_prefetched_halfword_count,
         required_overlap_cycle_count,
-    }
+    })
 }
 
 fn desired_block_data_transfer_body_cycle_count(
@@ -742,6 +752,60 @@ mod tests {
         assert_eq!(
             timing_outcome.game_pak_prefetch_state(),
             Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0004, 6)),
+        );
+    }
+
+    #[test]
+    fn limits_thumb_prefetch_queue_expansion_when_overlap_crosses_into_a_slower_game_pak_waitstate_region() {
+        let mut register_bank = GbaIoRegisterBank::new();
+        register_bank
+            .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4414)
+            .unwrap();
+        let mut cycle_counter =
+            GbaMachineArm7tdmiInstructionCycleCounter::new(GbaMachineArm7tdmiFetchKind::NonSequential, 0x09FF_FFFC, ArmExecutionMode::Thumb, None);
+
+        cycle_counter
+            .record_load(&register_bank, 0x09FF_FFFC, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap();
+        cycle_counter
+            .record_load(&register_bank, 0x0200_0100, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+
+        let timing_outcome = cycle_counter.finish();
+
+        assert_eq!(timing_outcome.total_cycle_count(), 12);
+        assert_eq!(
+            timing_outcome.game_pak_prefetch_state(),
+            Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x09FF_FFFE, 3)),
+        );
+    }
+
+    #[test]
+    fn extends_existing_thumb_prefetch_credit_using_the_waitstate_of_the_next_boundary_crossing_halfword() {
+        let mut register_bank = GbaIoRegisterBank::new();
+        register_bank
+            .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4414)
+            .unwrap();
+        let mut cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new(
+            GbaMachineArm7tdmiFetchKind::Sequential,
+            0x09FF_FFFC,
+            ArmExecutionMode::Thumb,
+            Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x09FF_FFFC, 3)),
+        );
+
+        cycle_counter
+            .record_load(&register_bank, 0x09FF_FFFC, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap();
+        cycle_counter
+            .record_load(&register_bank, 0x0200_0100, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+
+        let timing_outcome = cycle_counter.finish();
+
+        assert_eq!(timing_outcome.total_cycle_count(), 10);
+        assert_eq!(
+            timing_outcome.game_pak_prefetch_state(),
+            Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x09FF_FFFE, 4)),
         );
     }
 
