@@ -1,4 +1,4 @@
-use emulation_arm_core::{ArmExecutionMode, ArmPrivilegeMode};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
 
 pub(in super::super) use super::super::execution_test_support::GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS;
 use super::super::execution_test_support::{
@@ -8,6 +8,8 @@ use super::super::execution_test_support::{
 const EMPTY_REGISTER_WRITES: &[(usize, u32)] = &[];
 const ARM_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES: &[(usize, u32)] = &[(2, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS)];
 const ARM_BRANCH_EXCHANGE_TO_THUMB_REGISTER_WRITES: &[(usize, u32)] = &[(3, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1)];
+const ARM_ROM0_TO_ROM1_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES: &[(usize, u32)] = &[(2, GAME_PAK_PREFETCH_ROM1_TARGET_INSTRUCTION_ADDRESS)];
+const ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_THUMB_REGISTER_WRITES: &[(usize, u32)] = &[(3, GAME_PAK_PREFETCH_ROM1_TARGET_INSTRUCTION_ADDRESS + 1)];
 const THUMB_BRANCH_CONTROL_TRANSFER_OPCODES: &[u16] = &[0xE00D];
 const THUMB_BRANCH_WITH_LINK_CONTROL_TRANSFER_OPCODES: &[u16] = &[0xF000, 0xF80D];
 const THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_CONTROL_TRANSFER_OPCODES: &[u16] = &[0x46C7];
@@ -46,7 +48,9 @@ const THUMB_BRANCH_WITH_LINK_BRANCH_PREFIX_OPCODE_BITS: u32 = 0x0000_F000;
 const THUMB_BRANCH_WITH_LINK_BRANCH_SUFFIX_OPCODE_BITS: u32 = 0x0000_F80D;
 const THUMB_BRANCH_WITH_LINK_BRANCH_PREFIX_LINK_REGISTER_VALUE: u32 = 0x0800_0006;
 const THUMB_BRANCH_WITH_LINK_BRANCH_SUFFIX_LINK_REGISTER_VALUE: u32 = 0x0800_0007;
+const ARM_ROM0_TO_ROM1_BRANCH_WITH_LINK_LINK_REGISTER_VALUE: u32 = 0x09FF_FFFC;
 const ARM_ROM0_TO_ROM1_BLOCK_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
+const ARM_ROM0_TO_ROM1_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
 const THUMB_ROM0_TO_ROM1_BLOCK_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFFC;
 const GAME_PAK_PREFETCH_ROM1_TARGET_INSTRUCTION_ADDRESS: u32 = 0x0A00_0020;
 const ARM_GAME_PAK_ROM1_TARGET_CYCLE_COUNT: u32 = 10;
@@ -74,6 +78,30 @@ pub(in super::super) const ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO: ArmGa
         control_transfer_opcode: 0xE12F_FF13,
         target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2505),
         register_writes: ARM_BRANCH_EXCHANGE_TO_THUMB_REGISTER_WRITES,
+    };
+pub(in super::super) const ARM_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> =
+    ArmGamePakPrefetchControlTransferScenario {
+        control_transfer_opcode: 0xEA00_0008,
+        target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_4004),
+        register_writes: EMPTY_REGISTER_WRITES,
+    };
+pub(in super::super) const ARM_ROM0_TO_ROM1_BRANCH_WITH_LINK_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> =
+    ArmGamePakPrefetchControlTransferScenario {
+        control_transfer_opcode: 0xEB00_0008,
+        target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_5005),
+        register_writes: EMPTY_REGISTER_WRITES,
+    };
+pub(in super::super) const ARM_ROM0_TO_ROM1_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> =
+    ArmGamePakPrefetchControlTransferScenario {
+        control_transfer_opcode: 0xE1A0_F002,
+        target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_6006),
+        register_writes: ARM_ROM0_TO_ROM1_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES,
+    };
+pub(in super::super) const ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> =
+    ArmGamePakPrefetchControlTransferScenario {
+        control_transfer_opcode: 0xE12F_FF13,
+        target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2505),
+        register_writes: ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_THUMB_REGISTER_WRITES,
     };
 pub(in super::super) const THUMB_BRANCH_PREFETCH_SCENARIO: ThumbGamePakPrefetchControlTransferScenario<'static> = ThumbGamePakPrefetchControlTransferScenario {
     control_transfer_opcodes: THUMB_BRANCH_CONTROL_TRANSFER_OPCODES,
@@ -175,6 +203,65 @@ pub(in super::super) fn arm_load_multiple_program_counter_control_transfer_prefe
         ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
         ARM_GAME_PAK_TARGET_CYCLE_COUNT,
         ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
+pub(in super::super) fn arm_rom0_to_rom1_branch_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> RomBoundarySingleControlTransferPrefetchExpectation {
+    rom0_to_rom1_single_control_transfer_prefetch_expectation(
+        ARM_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        None,
+        None,
+        RegisterExpectation { register_index: 4, value: 4 },
+    )
+}
+
+pub(in super::super) fn arm_rom0_to_rom1_branch_with_link_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> RomBoundarySingleControlTransferPrefetchExpectation {
+    rom0_to_rom1_single_control_transfer_prefetch_expectation(
+        ARM_ROM0_TO_ROM1_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        None,
+        Some(RegisterExpectation {
+            register_index: ARM_LINK_REGISTER_INDEX,
+            value: ARM_ROM0_TO_ROM1_BRANCH_WITH_LINK_LINK_REGISTER_VALUE,
+        }),
+        RegisterExpectation { register_index: 5, value: 5 },
+    )
+}
+
+pub(in super::super) fn arm_rom0_to_rom1_register_move_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> RomBoundarySingleControlTransferPrefetchExpectation {
+    rom0_to_rom1_single_control_transfer_prefetch_expectation(
+        ARM_ROM0_TO_ROM1_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        None,
+        None,
+        RegisterExpectation { register_index: 6, value: 6 },
+    )
+}
+
+pub(in super::super) fn arm_rom0_to_rom1_branch_exchange_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> RomBoundarySingleControlTransferPrefetchExpectation {
+    rom0_to_rom1_single_control_transfer_prefetch_expectation(
+        ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        Some(ArmExecutionMode::Thumb),
+        None,
+        RegisterExpectation { register_index: 5, value: 5 },
     )
 }
 
@@ -288,6 +375,21 @@ pub(in super::super) fn arm_status_restoring_register_move_program_counter_contr
     )
 }
 
+pub(in super::super) fn arm_rom0_to_rom1_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> StatusRestoringProgramCounterControlTransferPrefetchExpectation {
+    status_restoring_program_counter_control_transfer_prefetch_expectation(
+        ARM_STATUS_RESTORING_REGISTER_MOVE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        GAME_PAK_PREFETCH_ROM1_TARGET_INSTRUCTION_ADDRESS,
+        STATUS_RESTORING_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        THUMB_GAME_PAK_ROM1_TARGET_CYCLE_COUNT,
+        STATUS_RESTORING_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
 pub(in super::super) fn arm_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation(
     baseline_control_transfer_cycles: u32,
     prefetched_control_transfer_cycles: u32,
@@ -336,6 +438,22 @@ pub(in super::super) struct SingleControlTransferPrefetchExpectation {
     pub source_execution_mode: ArmExecutionMode,
     pub source_opcode_bits: u32,
     pub source_register_expectation: RegisterExpectation,
+    pub control_transfer_execution_mode: ArmExecutionMode,
+    pub control_transfer_instruction_address: u32,
+    pub control_transfer_opcode_bits: u32,
+    pub baseline_control_transfer_cycles: u32,
+    pub prefetched_control_transfer_cycles: u32,
+    pub post_control_transfer_execution_mode: Option<ArmExecutionMode>,
+    pub post_control_transfer_register_expectation: Option<RegisterExpectation>,
+    pub target_execution_mode: ArmExecutionMode,
+    pub target_instruction_address: u32,
+    pub target_opcode_bits: u32,
+    pub target_cycle_count: u32,
+    pub target_register_expectation: RegisterExpectation,
+}
+
+#[derive(Clone, Copy)]
+pub(in super::super) struct RomBoundarySingleControlTransferPrefetchExpectation {
     pub control_transfer_execution_mode: ArmExecutionMode,
     pub control_transfer_instruction_address: u32,
     pub control_transfer_opcode_bits: u32,
@@ -408,6 +526,13 @@ fn single_control_transfer_target_expectation(target_opcode: GamePakPrefetchTarg
     }
 }
 
+fn rom0_to_rom1_single_control_transfer_target_expectation(target_opcode: GamePakPrefetchTargetOpcode) -> (ArmExecutionMode, u32, u32) {
+    match target_opcode {
+        GamePakPrefetchTargetOpcode::Arm(opcode_bits) => (ArmExecutionMode::Arm, opcode_bits, ARM_GAME_PAK_ROM1_TARGET_CYCLE_COUNT),
+        GamePakPrefetchTargetOpcode::Thumb(opcode_bits) => (ArmExecutionMode::Thumb, u32::from(opcode_bits), THUMB_GAME_PAK_ROM1_TARGET_CYCLE_COUNT),
+    }
+}
+
 fn block_transfer_program_counter_control_transfer_prefetch_expectation(
     instruction_execution_mode: ArmExecutionMode,
     instruction_address: u32,
@@ -430,6 +555,32 @@ fn block_transfer_program_counter_control_transfer_prefetch_expectation(
         post_control_transfer_execution_mode,
         post_control_transfer_register_expectations,
         target_instruction_address,
+        target_opcode_bits,
+        target_cycle_count,
+        target_register_expectation,
+    }
+}
+
+fn rom0_to_rom1_single_control_transfer_prefetch_expectation(
+    scenario: ArmGamePakPrefetchControlTransferScenario<'_>,
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+    post_control_transfer_execution_mode: Option<ArmExecutionMode>,
+    post_control_transfer_register_expectation: Option<RegisterExpectation>,
+    target_register_expectation: RegisterExpectation,
+) -> RomBoundarySingleControlTransferPrefetchExpectation {
+    let (target_execution_mode, target_opcode_bits, target_cycle_count) = rom0_to_rom1_single_control_transfer_target_expectation(scenario.target_opcode);
+
+    RomBoundarySingleControlTransferPrefetchExpectation {
+        control_transfer_execution_mode: ArmExecutionMode::Arm,
+        control_transfer_instruction_address: ARM_ROM0_TO_ROM1_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
+        control_transfer_opcode_bits: scenario.control_transfer_opcode,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        post_control_transfer_execution_mode,
+        post_control_transfer_register_expectation,
+        target_execution_mode,
+        target_instruction_address: GAME_PAK_PREFETCH_ROM1_TARGET_INSTRUCTION_ADDRESS,
         target_opcode_bits,
         target_cycle_count,
         target_register_expectation,

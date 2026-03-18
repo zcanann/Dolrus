@@ -33,12 +33,13 @@ pub(super) use game_pak_control_transfer_test_machines::{
 pub(super) use game_pak_prefetch_timing_test_machines::{
     build_arm_game_pak_iwram_load_multiple_prefetch_test_machine, build_arm_game_pak_literal_load_test_machine,
     build_arm_game_pak_multiply_prefetch_test_machine, build_arm_game_pak_prefetch_test_machine, build_arm_game_pak_register_shift_prefetch_test_machine,
-    build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine,
-    build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine_for_register_count,
     build_arm_game_pak_rom0_to_rom1_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_program_counter_load_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_special_load_multiple_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_status_restoring_register_move_program_counter_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine_for_register_count, build_thumb_game_pak_condition_failed_branch_direct_test_machine,
     build_thumb_game_pak_condition_failed_branch_prefetch_test_machine, build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine,
@@ -173,7 +174,7 @@ fn write_halfwords(
     }
 }
 
-fn write_game_pak_prefetch_target_opcode(
+pub(super) fn write_game_pak_prefetch_target_opcode(
     rom_bytes: &mut [u8],
     target_opcode: GamePakPrefetchTargetOpcode,
 ) {

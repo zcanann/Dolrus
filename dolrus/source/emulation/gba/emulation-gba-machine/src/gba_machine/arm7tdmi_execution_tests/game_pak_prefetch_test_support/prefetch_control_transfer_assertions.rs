@@ -7,11 +7,13 @@ use super::prefetch_assertion_support::{
     read_saved_program_status_register,
 };
 use super::prefetch_scenarios::{
-    BlockTransferProgramCounterControlTransferPrefetchExpectation, RegisterExpectation, SingleControlTransferPrefetchExpectation,
-    StatusRestoringProgramCounterControlTransferPrefetchExpectation, ThumbBranchWithLinkControlTransferPrefetchExpectation,
+    BlockTransferProgramCounterControlTransferPrefetchExpectation, RegisterExpectation, RomBoundarySingleControlTransferPrefetchExpectation,
+    SingleControlTransferPrefetchExpectation, StatusRestoringProgramCounterControlTransferPrefetchExpectation,
+    ThumbBranchWithLinkControlTransferPrefetchExpectation,
 };
 
 const PREFETCH_SOURCE_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
+const ARM_ROM0_TO_ROM1_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
 const ARM_STATUS_RESTORING_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
 const THUMB_BRANCH_WITH_LINK_PREFIX_INSTRUCTION_ADDRESS: u32 = 0x0800_0002;
 const THUMB_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
@@ -55,6 +57,32 @@ pub(in super::super) fn assert_status_restoring_program_counter_control_transfer
     assert_status_restoring_program_counter_control_transfer_machine_behavior(
         &mut prefetched_machine,
         expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Arm, true),
+        expectation.prefetched_control_transfer_cycles,
+        expectation,
+    );
+}
+
+pub(in super::super) fn assert_rom0_to_rom1_single_control_transfer_prefetch_behavior(
+    mut baseline_machine: GbaMachine,
+    mut prefetched_machine: GbaMachine,
+    expectation: RomBoundarySingleControlTransferPrefetchExpectation,
+) {
+    assert_rom0_to_rom1_single_control_transfer_machine_behavior(&mut baseline_machine, expectation.baseline_control_transfer_cycles, expectation);
+    assert_rom0_to_rom1_single_control_transfer_machine_behavior(&mut prefetched_machine, expectation.prefetched_control_transfer_cycles, expectation);
+}
+
+pub(in super::super) fn assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_prefetch_behavior(
+    mut baseline_machine: GbaMachine,
+    mut prefetched_machine: GbaMachine,
+    expectation: StatusRestoringProgramCounterControlTransferPrefetchExpectation,
+) {
+    assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_machine_behavior(
+        &mut baseline_machine,
+        expectation.baseline_control_transfer_cycles,
+        expectation,
+    );
+    assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_machine_behavior(
+        &mut prefetched_machine,
         expectation.prefetched_control_transfer_cycles,
         expectation,
     );
@@ -142,6 +170,70 @@ fn assert_status_restoring_program_counter_control_transfer_machine_behavior(
         machine,
         ArmExecutionMode::Arm,
         ARM_STATUS_RESTORING_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
+        expectation.control_transfer_opcode_bits,
+        control_transfer_cycle_count,
+    );
+    assert_program_status_register(machine, expected_program_status_register);
+    assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    assert_target_step(
+        machine,
+        expected_program_status_register.execution_mode(),
+        expectation.target_instruction_address,
+        expectation.target_opcode_bits,
+        expectation.target_cycle_count,
+        expectation.target_register_expectation,
+    );
+}
+
+fn assert_rom0_to_rom1_single_control_transfer_machine_behavior(
+    machine: &mut GbaMachine,
+    control_transfer_cycle_count: u32,
+    expectation: RomBoundarySingleControlTransferPrefetchExpectation,
+) {
+    let expected_post_control_transfer_program_counter =
+        expected_post_refill_program_counter(expectation.target_execution_mode, expectation.target_instruction_address);
+    assert_next_instruction_step(
+        machine,
+        expectation.control_transfer_execution_mode,
+        expectation.control_transfer_instruction_address,
+        expectation.control_transfer_opcode_bits,
+        control_transfer_cycle_count,
+    );
+    assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    if let Some(execution_mode) = expectation.post_control_transfer_execution_mode {
+        assert_eq!(
+            machine
+                .arm7tdmi_register_file()
+                .program_status_register()
+                .execution_mode(),
+            execution_mode
+        );
+    }
+    if let Some(register_expectation) = expectation.post_control_transfer_register_expectation {
+        assert_register_expectation(machine, register_expectation);
+    }
+    assert_target_step(
+        machine,
+        expectation.target_execution_mode,
+        expectation.target_instruction_address,
+        expectation.target_opcode_bits,
+        expectation.target_cycle_count,
+        expectation.target_register_expectation,
+    );
+}
+
+fn assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_machine_behavior(
+    machine: &mut GbaMachine,
+    control_transfer_cycle_count: u32,
+    expectation: StatusRestoringProgramCounterControlTransferPrefetchExpectation,
+) {
+    let expected_program_status_register = read_saved_program_status_register(machine);
+    let expected_post_control_transfer_program_counter =
+        expected_post_refill_program_counter(expected_program_status_register.execution_mode(), expectation.target_instruction_address);
+    assert_next_instruction_step(
+        machine,
+        ArmExecutionMode::Arm,
+        ARM_ROM0_TO_ROM1_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
         expectation.control_transfer_opcode_bits,
         control_transfer_cycle_count,
     );
