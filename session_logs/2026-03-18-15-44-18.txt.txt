@@ -1,0 +1,51 @@
+Session: 2026-03-18 15:44:18
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch control-transfer seam.
+- Replace the remaining repeated ARM program-counter-load scenario literals in `game_pak_prefetch_control_transfer_tests.rs` with shared scenario constructors and scenario-driven assertions.
+
+Why this task was chosen:
+- The recent session logs kept work inside `emulation-gba-machine`'s Game Pak prefetch control-transfer seam and had already converted the remaining coarse block-transfer cases to shared helper coverage.
+- Repo state still showed sixteen ARM program-counter-load prefetch tests in `game_pak_prefetch_control_transfer_tests.rs` carrying raw opcode bits, loaded targets, wait-state values, writeback flags, and duplicate base-register expectations inline.
+- Moving those repeated literals into shared scenario constructors was the smallest high-leverage next step in the active seam: it tightens the remaining ad hoc setup in that file without changing emulator behavior or inventing new architecture outside the existing GBA machine test support.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Added shared ARM program-counter-load scenario constructors for non-ROM and ROM0-to-ROM1 single-data-transfer, halfword, signed-byte, and signed-halfword control-transfer cases.
+  - Added the supporting `ArmProgramCounterLoadWriteback`, `ArmProgramCounterLoadPrefetchScenario`, region, and target enums so scenario selection is typed instead of encoded through raw literals in the test file.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_program_counter_load_assertions.rs`.
+  - Replaced the eight specialized public assertion entry points with one scenario-driven assertion entry point that builds the correct baseline/prefetched machine pair for each shared scenario.
+  - Centralized the non-ROM and ROM-boundary waitcnt values, writeback expectation, and per-target cycle-count expectations inside the helper module.
+  - Fixed an intermediate stack-overflow regression by removing a helper that returned large `(GbaMachine, GbaMachine, ...)` tuples and instead building the machines directly inside each match arm.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new scenario constructors, writeback enum, and scenario-driven program-counter-load assertion entry point.
+  - Removed the old specialized program-counter-load assertion exports.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Replaced the sixteen inline ARM program-counter-load prefetch tests with scenario-driven helper calls.
+  - Removed the now-unneeded direct machine-builder imports for those program-counter-load cases.
+
+Verification findings during the session:
+- `cargo fmt --all` passed after the initial refactor.
+- The first focused run of `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer -- --nocapture` failed with Windows stack overflows in multiple program-counter-load tests.
+- The stack overflow was caused by the scenario helper returning large `GbaMachine` tuples by value; after flattening that helper into direct match-arm execution, the focused control-transfer suite passed cleanly.
+- The final full workspace test run passed after the helper flattening.
+
+Why this helps:
+- `game_pak_prefetch_control_transfer_tests.rs` no longer carries raw ARM program-counter-load opcodes, loaded targets, waitcnt values, or duplicated writeback expectations inline; those details now live in shared constructors and a single scenario-driven assertion path.
+- The active prefetch control-transfer seam is more uniform: both block-transfer and program-counter-load control-transfer cases now route through shared support instead of mixing helper-driven and literal-driven coverage.
+- Future timing regressions in these ARM load-to-PC seams can be updated in one support path instead of across many nearly identical tests.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely inside the active GBA execution-test seam. No emulator implementation behavior changed.
+- The only regression encountered during the session was the temporary stack-overflow issue from returning large machine tuples by value; it was fixed in the same session before final verification.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue the same control-transfer seam cleanup by moving the remaining repeated single-control-transfer scenario setup in `game_pak_prefetch_control_transfer_tests.rs` behind shared scenario constructors, or stop test cleanup and move down into implementation only if a new failing timing seam appears.

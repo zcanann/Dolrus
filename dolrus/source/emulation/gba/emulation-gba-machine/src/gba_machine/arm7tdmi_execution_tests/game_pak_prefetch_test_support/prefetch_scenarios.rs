@@ -62,6 +62,14 @@ const THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_BRANCH_SUFFIX_OPCODE_BITS: u32 = 0x000
 const THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_BRANCH_PREFIX_LINK_REGISTER_VALUE: u32 = 0x0A00_0000;
 const THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_BRANCH_SUFFIX_LINK_REGISTER_VALUE: u32 = 0x0A00_0001;
 const ARM_ROM0_TO_ROM1_BRANCH_WITH_LINK_LINK_REGISTER_VALUE: u32 = 0x09FF_FFFC;
+const ARM_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_OPCODE_BITS: u32 = 0xE590_F000;
+const ARM_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS: u32 = 0xE5B0_F004;
+const ARM_HALFWORD_PROGRAM_COUNTER_LOAD_OPCODE_BITS: u32 = 0xE1D0_F0B0;
+const ARM_HALFWORD_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS: u32 = 0xE1F0_F0B4;
+const ARM_SIGNED_BYTE_PROGRAM_COUNTER_LOAD_OPCODE_BITS: u32 = 0xE1D0_F0D0;
+const ARM_SIGNED_BYTE_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS: u32 = 0xE1F0_F0D4;
+const ARM_SIGNED_HALFWORD_PROGRAM_COUNTER_LOAD_OPCODE_BITS: u32 = 0xE1D0_F0F0;
+const ARM_SIGNED_HALFWORD_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS: u32 = 0xE1F0_F0F4;
 const ARM_ROM0_TO_ROM1_BLOCK_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
 const ARM_ROM0_TO_ROM1_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
 const THUMB_ROM0_TO_ROM1_BLOCK_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFFC;
@@ -164,6 +172,126 @@ pub(in super::super) const THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SC
         target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_4004),
         register_writes: THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_REGISTER_WRITES,
     };
+
+pub(in super::super) fn arm_single_data_transfer_program_counter_load_prefetch_scenario(
+    writeback: ArmProgramCounterLoadWriteback
+) -> ArmProgramCounterLoadPrefetchScenario {
+    arm_program_counter_load_prefetch_scenario(
+        ArmProgramCounterLoadPrefetchRegion::NonRom,
+        ArmProgramCounterLoadPrefetchTarget::GamePak,
+        arm_program_counter_load_opcode(
+            ARM_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_OPCODE_BITS,
+            ARM_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS,
+            writeback,
+        ),
+        writeback,
+    )
+}
+
+pub(in super::super) fn arm_halfword_program_counter_load_prefetch_scenario(
+    writeback: ArmProgramCounterLoadWriteback
+) -> ArmProgramCounterLoadPrefetchScenario {
+    arm_program_counter_load_prefetch_scenario(
+        ArmProgramCounterLoadPrefetchRegion::NonRom,
+        ArmProgramCounterLoadPrefetchTarget::Bios,
+        arm_program_counter_load_opcode(
+            ARM_HALFWORD_PROGRAM_COUNTER_LOAD_OPCODE_BITS,
+            ARM_HALFWORD_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS,
+            writeback,
+        ),
+        writeback,
+    )
+}
+
+pub(in super::super) fn arm_signed_byte_program_counter_load_prefetch_scenario(
+    writeback: ArmProgramCounterLoadWriteback
+) -> ArmProgramCounterLoadPrefetchScenario {
+    arm_program_counter_load_prefetch_scenario(
+        ArmProgramCounterLoadPrefetchRegion::NonRom,
+        ArmProgramCounterLoadPrefetchTarget::Bios,
+        arm_program_counter_load_opcode(
+            ARM_SIGNED_BYTE_PROGRAM_COUNTER_LOAD_OPCODE_BITS,
+            ARM_SIGNED_BYTE_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS,
+            writeback,
+        ),
+        writeback,
+    )
+}
+
+pub(in super::super) fn arm_signed_halfword_program_counter_load_prefetch_scenario(
+    writeback: ArmProgramCounterLoadWriteback
+) -> ArmProgramCounterLoadPrefetchScenario {
+    arm_program_counter_load_prefetch_scenario(
+        ArmProgramCounterLoadPrefetchRegion::NonRom,
+        ArmProgramCounterLoadPrefetchTarget::Bios,
+        arm_program_counter_load_opcode(
+            ARM_SIGNED_HALFWORD_PROGRAM_COUNTER_LOAD_OPCODE_BITS,
+            ARM_SIGNED_HALFWORD_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS,
+            writeback,
+        ),
+        writeback,
+    )
+}
+
+pub(in super::super) fn arm_rom0_to_rom1_single_data_transfer_program_counter_load_prefetch_scenario(
+    writeback: ArmProgramCounterLoadWriteback
+) -> ArmProgramCounterLoadPrefetchScenario {
+    arm_program_counter_load_prefetch_scenario(
+        ArmProgramCounterLoadPrefetchRegion::Rom0ToRom1,
+        ArmProgramCounterLoadPrefetchTarget::GamePak,
+        arm_program_counter_load_opcode(
+            ARM_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_OPCODE_BITS,
+            ARM_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS,
+            writeback,
+        ),
+        writeback,
+    )
+}
+
+pub(in super::super) fn arm_rom0_to_rom1_halfword_program_counter_load_prefetch_scenario(
+    writeback: ArmProgramCounterLoadWriteback
+) -> ArmProgramCounterLoadPrefetchScenario {
+    arm_program_counter_load_prefetch_scenario(
+        ArmProgramCounterLoadPrefetchRegion::Rom0ToRom1,
+        ArmProgramCounterLoadPrefetchTarget::Bios,
+        arm_program_counter_load_opcode(
+            ARM_HALFWORD_PROGRAM_COUNTER_LOAD_OPCODE_BITS,
+            ARM_HALFWORD_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS,
+            writeback,
+        ),
+        writeback,
+    )
+}
+
+pub(in super::super) fn arm_rom0_to_rom1_signed_byte_program_counter_load_prefetch_scenario(
+    writeback: ArmProgramCounterLoadWriteback
+) -> ArmProgramCounterLoadPrefetchScenario {
+    arm_program_counter_load_prefetch_scenario(
+        ArmProgramCounterLoadPrefetchRegion::Rom0ToRom1,
+        ArmProgramCounterLoadPrefetchTarget::Bios,
+        arm_program_counter_load_opcode(
+            ARM_SIGNED_BYTE_PROGRAM_COUNTER_LOAD_OPCODE_BITS,
+            ARM_SIGNED_BYTE_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS,
+            writeback,
+        ),
+        writeback,
+    )
+}
+
+pub(in super::super) fn arm_rom0_to_rom1_signed_halfword_program_counter_load_prefetch_scenario(
+    writeback: ArmProgramCounterLoadWriteback
+) -> ArmProgramCounterLoadPrefetchScenario {
+    arm_program_counter_load_prefetch_scenario(
+        ArmProgramCounterLoadPrefetchRegion::Rom0ToRom1,
+        ArmProgramCounterLoadPrefetchTarget::Bios,
+        arm_program_counter_load_opcode(
+            ARM_SIGNED_HALFWORD_PROGRAM_COUNTER_LOAD_OPCODE_BITS,
+            ARM_SIGNED_HALFWORD_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS,
+            writeback,
+        ),
+        writeback,
+    )
+}
 
 pub(in super::super) fn arm_single_control_transfer_prefetch_expectation(
     scenario: ArmGamePakPrefetchControlTransferScenario<'_>,
@@ -583,6 +711,32 @@ pub(in super::super) fn thumb_rom0_to_rom1_branch_with_link_control_transfer_pre
 }
 
 #[derive(Clone, Copy)]
+pub(in super::super) enum ArmProgramCounterLoadWriteback {
+    Disabled,
+    Enabled,
+}
+
+#[derive(Clone, Copy)]
+pub(in super::super) struct ArmProgramCounterLoadPrefetchScenario {
+    pub region: ArmProgramCounterLoadPrefetchRegion,
+    pub target: ArmProgramCounterLoadPrefetchTarget,
+    pub opcode_bits: u32,
+    pub writeback: ArmProgramCounterLoadWriteback,
+}
+
+#[derive(Clone, Copy)]
+pub(in super::super) enum ArmProgramCounterLoadPrefetchRegion {
+    NonRom,
+    Rom0ToRom1,
+}
+
+#[derive(Clone, Copy)]
+pub(in super::super) enum ArmProgramCounterLoadPrefetchTarget {
+    GamePak,
+    Bios,
+}
+
+#[derive(Clone, Copy)]
 pub(in super::super) struct RegisterExpectation {
     pub register_index: usize,
     pub value: u32,
@@ -678,6 +832,31 @@ fn single_control_transfer_target_expectation(target_opcode: GamePakPrefetchTarg
     match target_opcode {
         GamePakPrefetchTargetOpcode::Arm(opcode_bits) => (ArmExecutionMode::Arm, opcode_bits, ARM_GAME_PAK_TARGET_CYCLE_COUNT),
         GamePakPrefetchTargetOpcode::Thumb(opcode_bits) => (ArmExecutionMode::Thumb, u32::from(opcode_bits), THUMB_GAME_PAK_TARGET_CYCLE_COUNT),
+    }
+}
+
+fn arm_program_counter_load_prefetch_scenario(
+    region: ArmProgramCounterLoadPrefetchRegion,
+    target: ArmProgramCounterLoadPrefetchTarget,
+    opcode_bits: u32,
+    writeback: ArmProgramCounterLoadWriteback,
+) -> ArmProgramCounterLoadPrefetchScenario {
+    ArmProgramCounterLoadPrefetchScenario {
+        region,
+        target,
+        opcode_bits,
+        writeback,
+    }
+}
+
+fn arm_program_counter_load_opcode(
+    base_opcode_bits: u32,
+    writeback_opcode_bits: u32,
+    writeback: ArmProgramCounterLoadWriteback,
+) -> u32 {
+    match writeback {
+        ArmProgramCounterLoadWriteback::Disabled => base_opcode_bits,
+        ArmProgramCounterLoadWriteback::Enabled => writeback_opcode_bits,
     }
 }
 

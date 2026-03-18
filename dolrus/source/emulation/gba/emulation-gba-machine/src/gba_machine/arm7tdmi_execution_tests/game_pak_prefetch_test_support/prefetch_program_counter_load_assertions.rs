@@ -1,8 +1,16 @@
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::super::GbaMachine;
+use super::super::execution_test_support::{
+    build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine, build_arm_game_pak_program_counter_load_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_program_counter_load_prefetch_test_machine,
+};
 use super::prefetch_assertion_support::{assert_next_instruction_step, assert_register_expectation, expected_post_refill_program_counter};
-use super::prefetch_scenarios::{GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS, RegisterExpectation};
+use super::prefetch_scenarios::{
+    ArmProgramCounterLoadPrefetchRegion, ArmProgramCounterLoadPrefetchScenario, ArmProgramCounterLoadPrefetchTarget, ArmProgramCounterLoadWriteback,
+    GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS, RegisterExpectation,
+};
 
 const ARM_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
 const BIOS_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS: u32 = 0x0000_0020;
@@ -12,6 +20,14 @@ const PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS: u32 = 0xE3A0_3003;
 const GAME_PAK_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT: u32 = 6;
 const GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT: u32 = 10;
 const BIOS_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT: u32 = 1;
+const NON_ROM_BASELINE_WAITCNT: u16 = 0x0404;
+const NON_ROM_PREFETCHED_WAITCNT: u16 = 0x4404;
+const ROM0_TO_ROM1_BASELINE_WAITCNT: u16 = 0x0414;
+const ROM0_TO_ROM1_PREFETCHED_WAITCNT: u16 = 0x4414;
+const PROGRAM_COUNTER_LOAD_BASE_WRITEBACK_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: 0,
+    value: 0x0300_0104,
+};
 const PROGRAM_COUNTER_LOAD_TARGET_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 3, value: 3 };
 
 const SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION: ArmProgramCounterLoadPrefetchExpectation = ArmProgramCounterLoadPrefetchExpectation {
@@ -30,161 +46,118 @@ const MODE_THREE_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION: ArmProgramCounterLoa
     target_cycle_count: BIOS_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
     target_register_expectation: PROGRAM_COUNTER_LOAD_TARGET_REGISTER_EXPECTATION,
 };
+const ROM0_TO_ROM1_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION: ArmProgramCounterLoadPrefetchExpectation =
+    ArmProgramCounterLoadPrefetchExpectation {
+        baseline_load_cycle_count: 28,
+        prefetched_load_cycle_count: 26,
+        target_instruction_address: GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
+        target_opcode_bits: PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS,
+        target_cycle_count: GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
+        target_register_expectation: PROGRAM_COUNTER_LOAD_TARGET_REGISTER_EXPECTATION,
+    };
+const ROM0_TO_ROM1_MODE_THREE_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION: ArmProgramCounterLoadPrefetchExpectation = ArmProgramCounterLoadPrefetchExpectation {
+    baseline_load_cycle_count: 10,
+    prefetched_load_cycle_count: 8,
+    target_instruction_address: BIOS_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
+    target_opcode_bits: PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS,
+    target_cycle_count: BIOS_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
+    target_register_expectation: PROGRAM_COUNTER_LOAD_TARGET_REGISTER_EXPECTATION,
+};
 
-pub(in super::super) fn assert_arm_single_data_transfer_program_counter_load_prefetch_behavior(
-    mut baseline_machine: GbaMachine,
-    mut prefetched_machine: GbaMachine,
-    opcode_bits: u32,
-) {
-    assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
-        &mut baseline_machine,
-        &mut prefetched_machine,
-        ARM_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
-        opcode_bits,
-        SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION,
-        None,
-    );
-}
+pub(in super::super) fn assert_arm_program_counter_load_prefetch_scenario(scenario: ArmProgramCounterLoadPrefetchScenario) {
+    let writeback_enabled = arm_program_counter_load_writeback_enabled(scenario.writeback);
+    let base_writeback_expectation = program_counter_load_base_writeback_expectation(scenario.writeback);
 
-pub(in super::super) fn assert_arm_single_data_transfer_program_counter_load_writeback_prefetch_behavior(
-    mut baseline_machine: GbaMachine,
-    mut prefetched_machine: GbaMachine,
-    opcode_bits: u32,
-    base_writeback_expectation: RegisterExpectation,
-) {
-    assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
-        &mut baseline_machine,
-        &mut prefetched_machine,
-        ARM_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
-        opcode_bits,
-        SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION,
-        Some(base_writeback_expectation),
-    );
-}
+    match (scenario.region, scenario.target) {
+        (ArmProgramCounterLoadPrefetchRegion::NonRom, ArmProgramCounterLoadPrefetchTarget::GamePak) => {
+            let mut baseline_machine = build_arm_game_pak_program_counter_load_prefetch_test_machine(
+                scenario.opcode_bits,
+                GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
+                writeback_enabled,
+                NON_ROM_BASELINE_WAITCNT,
+            );
+            let mut prefetched_machine = build_arm_game_pak_program_counter_load_prefetch_test_machine(
+                scenario.opcode_bits,
+                GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
+                writeback_enabled,
+                NON_ROM_PREFETCHED_WAITCNT,
+            );
 
-pub(in super::super) fn assert_arm_mode_three_program_counter_load_prefetch_behavior(
-    mut baseline_machine: GbaMachine,
-    mut prefetched_machine: GbaMachine,
-    opcode_bits: u32,
-) {
-    assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
-        &mut baseline_machine,
-        &mut prefetched_machine,
-        ARM_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
-        opcode_bits,
-        MODE_THREE_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION,
-        None,
-    );
-}
+            assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
+                &mut baseline_machine,
+                &mut prefetched_machine,
+                ARM_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
+                scenario.opcode_bits,
+                SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION,
+                base_writeback_expectation,
+            );
+        }
+        (ArmProgramCounterLoadPrefetchRegion::NonRom, ArmProgramCounterLoadPrefetchTarget::Bios) => {
+            let mut baseline_machine = build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(
+                scenario.opcode_bits,
+                BIOS_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
+                writeback_enabled,
+                NON_ROM_BASELINE_WAITCNT,
+            );
+            let mut prefetched_machine = build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine(
+                scenario.opcode_bits,
+                BIOS_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
+                writeback_enabled,
+                NON_ROM_PREFETCHED_WAITCNT,
+            );
 
-pub(in super::super) fn assert_arm_mode_three_program_counter_load_writeback_prefetch_behavior(
-    mut baseline_machine: GbaMachine,
-    mut prefetched_machine: GbaMachine,
-    opcode_bits: u32,
-    base_writeback_expectation: RegisterExpectation,
-) {
-    assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
-        &mut baseline_machine,
-        &mut prefetched_machine,
-        ARM_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
-        opcode_bits,
-        MODE_THREE_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION,
-        Some(base_writeback_expectation),
-    );
-}
+            assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
+                &mut baseline_machine,
+                &mut prefetched_machine,
+                ARM_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
+                scenario.opcode_bits,
+                MODE_THREE_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION,
+                base_writeback_expectation,
+            );
+        }
+        (ArmProgramCounterLoadPrefetchRegion::Rom0ToRom1, ArmProgramCounterLoadPrefetchTarget::GamePak) => {
+            let mut baseline_machine = build_arm_game_pak_rom0_to_rom1_program_counter_load_prefetch_test_machine(
+                scenario.opcode_bits,
+                writeback_enabled,
+                ROM0_TO_ROM1_BASELINE_WAITCNT,
+            );
+            let mut prefetched_machine = build_arm_game_pak_rom0_to_rom1_program_counter_load_prefetch_test_machine(
+                scenario.opcode_bits,
+                writeback_enabled,
+                ROM0_TO_ROM1_PREFETCHED_WAITCNT,
+            );
 
-pub(in super::super) fn assert_arm_rom0_to_rom1_single_data_transfer_program_counter_load_prefetch_behavior(
-    mut baseline_machine: GbaMachine,
-    mut prefetched_machine: GbaMachine,
-    opcode_bits: u32,
-    baseline_load_cycle_count: u32,
-    prefetched_load_cycle_count: u32,
-) {
-    assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
-        &mut baseline_machine,
-        &mut prefetched_machine,
-        GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
-        opcode_bits,
-        ArmProgramCounterLoadPrefetchExpectation {
-            baseline_load_cycle_count,
-            prefetched_load_cycle_count,
-            target_instruction_address: GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
-            target_opcode_bits: PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS,
-            target_cycle_count: GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
-            target_register_expectation: PROGRAM_COUNTER_LOAD_TARGET_REGISTER_EXPECTATION,
-        },
-        None,
-    );
-}
+            assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
+                &mut baseline_machine,
+                &mut prefetched_machine,
+                GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
+                scenario.opcode_bits,
+                ROM0_TO_ROM1_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION,
+                base_writeback_expectation,
+            );
+        }
+        (ArmProgramCounterLoadPrefetchRegion::Rom0ToRom1, ArmProgramCounterLoadPrefetchTarget::Bios) => {
+            let mut baseline_machine = build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(
+                scenario.opcode_bits,
+                writeback_enabled,
+                ROM0_TO_ROM1_BASELINE_WAITCNT,
+            );
+            let mut prefetched_machine = build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(
+                scenario.opcode_bits,
+                writeback_enabled,
+                ROM0_TO_ROM1_PREFETCHED_WAITCNT,
+            );
 
-pub(in super::super) fn assert_arm_rom0_to_rom1_single_data_transfer_program_counter_load_writeback_prefetch_behavior(
-    mut baseline_machine: GbaMachine,
-    mut prefetched_machine: GbaMachine,
-    opcode_bits: u32,
-    baseline_load_cycle_count: u32,
-    prefetched_load_cycle_count: u32,
-    base_writeback_expectation: RegisterExpectation,
-) {
-    assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
-        &mut baseline_machine,
-        &mut prefetched_machine,
-        GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
-        opcode_bits,
-        ArmProgramCounterLoadPrefetchExpectation {
-            baseline_load_cycle_count,
-            prefetched_load_cycle_count,
-            target_instruction_address: GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
-            target_opcode_bits: PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS,
-            target_cycle_count: GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
-            target_register_expectation: PROGRAM_COUNTER_LOAD_TARGET_REGISTER_EXPECTATION,
-        },
-        Some(base_writeback_expectation),
-    );
-}
-
-pub(in super::super) fn assert_arm_rom0_to_rom1_mode_three_program_counter_load_prefetch_behavior(
-    mut baseline_machine: GbaMachine,
-    mut prefetched_machine: GbaMachine,
-    opcode_bits: u32,
-) {
-    assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
-        &mut baseline_machine,
-        &mut prefetched_machine,
-        GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
-        opcode_bits,
-        ArmProgramCounterLoadPrefetchExpectation {
-            baseline_load_cycle_count: 10,
-            prefetched_load_cycle_count: 8,
-            target_instruction_address: BIOS_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
-            target_opcode_bits: PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS,
-            target_cycle_count: BIOS_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
-            target_register_expectation: PROGRAM_COUNTER_LOAD_TARGET_REGISTER_EXPECTATION,
-        },
-        None,
-    );
-}
-
-pub(in super::super) fn assert_arm_rom0_to_rom1_mode_three_program_counter_load_writeback_prefetch_behavior(
-    mut baseline_machine: GbaMachine,
-    mut prefetched_machine: GbaMachine,
-    opcode_bits: u32,
-    base_writeback_expectation: RegisterExpectation,
-) {
-    assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
-        &mut baseline_machine,
-        &mut prefetched_machine,
-        GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
-        opcode_bits,
-        ArmProgramCounterLoadPrefetchExpectation {
-            baseline_load_cycle_count: 10,
-            prefetched_load_cycle_count: 8,
-            target_instruction_address: BIOS_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
-            target_opcode_bits: PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS,
-            target_cycle_count: BIOS_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
-            target_register_expectation: PROGRAM_COUNTER_LOAD_TARGET_REGISTER_EXPECTATION,
-        },
-        Some(base_writeback_expectation),
-    );
+            assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
+                &mut baseline_machine,
+                &mut prefetched_machine,
+                GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
+                scenario.opcode_bits,
+                ROM0_TO_ROM1_MODE_THREE_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION,
+                base_writeback_expectation,
+            );
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -195,6 +168,20 @@ struct ArmProgramCounterLoadPrefetchExpectation {
     target_opcode_bits: u32,
     target_cycle_count: u32,
     target_register_expectation: RegisterExpectation,
+}
+
+fn arm_program_counter_load_writeback_enabled(writeback: ArmProgramCounterLoadWriteback) -> bool {
+    match writeback {
+        ArmProgramCounterLoadWriteback::Disabled => false,
+        ArmProgramCounterLoadWriteback::Enabled => true,
+    }
+}
+
+fn program_counter_load_base_writeback_expectation(writeback: ArmProgramCounterLoadWriteback) -> Option<RegisterExpectation> {
+    match writeback {
+        ArmProgramCounterLoadWriteback::Disabled => None,
+        ArmProgramCounterLoadWriteback::Enabled => Some(PROGRAM_COUNTER_LOAD_BASE_WRITEBACK_EXPECTATION),
+    }
 }
 
 fn assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
