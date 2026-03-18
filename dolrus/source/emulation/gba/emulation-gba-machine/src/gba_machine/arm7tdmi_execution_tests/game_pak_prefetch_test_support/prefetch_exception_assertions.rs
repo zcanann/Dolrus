@@ -14,9 +14,15 @@ const ARM_EXCEPTION_BASELINE_CYCLE_COUNTS: [u32; 3] = [14, 8, 1];
 const ARM_EXCEPTION_PREFETCHED_CYCLE_COUNTS: [u32; 3] = [13, 3, 1];
 const THUMB_EXCEPTION_BASELINE_CYCLE_COUNTS: [u32; 3] = [11, 5, 1];
 const THUMB_EXCEPTION_PREFETCHED_CYCLE_COUNTS: [u32; 3] = [10, 3, 1];
+const ARM_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS: [u32; 2] = [9, 1];
+const ARM_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS: [u32; 2] = [9, 1];
+const THUMB_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS: [u32; 2] = [6, 1];
+const THUMB_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS: [u32; 2] = [6, 1];
 
 const ARM_EXCEPTION_SOURCE_OPCODE_BITS: u32 = 0xE590_1000;
 const THUMB_EXCEPTION_SOURCE_OPCODE_BITS: u32 = 0x0000_6801;
+const ARM_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
+const THUMB_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFFC;
 const VECTOR_TARGET_CYCLE_COUNT: u32 = 1;
 const SOURCE_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
     register_index: 1,
@@ -47,6 +53,68 @@ pub(in super::super) fn assert_thumb_exception_prefetch_behavior(
 
     let mut prefetched_machine = build_machine(EXCEPTION_PREFETCHED_WAITCNT);
     assert_thumb_exception_machine_behavior(&mut prefetched_machine, THUMB_EXCEPTION_PREFETCHED_CYCLE_COUNTS, expectation);
+}
+
+pub(in super::super) fn assert_arm_rom0_to_rom1_exception_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    expectation: ExceptionPrefetchExpectation,
+) {
+    assert_prefetch_cycle_counts(
+        build_machine,
+        EXCEPTION_BASELINE_WAITCNT,
+        EXCEPTION_PREFETCHED_WAITCNT,
+        ARM_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS,
+        ARM_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
+    );
+
+    let mut baseline_machine = build_machine(EXCEPTION_BASELINE_WAITCNT);
+    assert_rom0_to_rom1_exception_machine_behavior(
+        &mut baseline_machine,
+        ArmExecutionMode::Arm,
+        ARM_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
+        ARM_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS[0],
+        expectation,
+    );
+
+    let mut prefetched_machine = build_machine(EXCEPTION_PREFETCHED_WAITCNT);
+    assert_rom0_to_rom1_exception_machine_behavior(
+        &mut prefetched_machine,
+        ArmExecutionMode::Arm,
+        ARM_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
+        ARM_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS[0],
+        expectation,
+    );
+}
+
+pub(in super::super) fn assert_thumb_rom0_to_rom1_exception_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    expectation: ExceptionPrefetchExpectation,
+) {
+    assert_prefetch_cycle_counts(
+        build_machine,
+        EXCEPTION_BASELINE_WAITCNT,
+        EXCEPTION_PREFETCHED_WAITCNT,
+        THUMB_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS,
+        THUMB_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
+    );
+
+    let mut baseline_machine = build_machine(EXCEPTION_BASELINE_WAITCNT);
+    assert_rom0_to_rom1_exception_machine_behavior(
+        &mut baseline_machine,
+        ArmExecutionMode::Thumb,
+        THUMB_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
+        THUMB_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS[0],
+        expectation,
+    );
+
+    let mut prefetched_machine = build_machine(EXCEPTION_PREFETCHED_WAITCNT);
+    assert_rom0_to_rom1_exception_machine_behavior(
+        &mut prefetched_machine,
+        ArmExecutionMode::Thumb,
+        THUMB_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
+        THUMB_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS[0],
+        expectation,
+    );
 }
 
 fn assert_arm_exception_machine_behavior(
@@ -112,6 +180,35 @@ fn assert_thumb_exception_machine_behavior(
         expected_saved_program_status_register,
         expectation.expected_privilege_mode,
         0x0800_0004,
+        expected_post_exception_program_counter,
+    );
+    assert_exception_vector_target_step(machine, expectation);
+}
+
+fn assert_rom0_to_rom1_exception_machine_behavior(
+    machine: &mut GbaMachine,
+    instruction_execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    exception_cycle_count: u32,
+    expectation: ExceptionPrefetchExpectation,
+) {
+    let expected_saved_program_status_register = read_program_status_register(machine);
+    let expected_post_exception_program_counter = expected_post_refill_program_counter(ArmExecutionMode::Arm, expectation.vector_instruction_address);
+    let expected_link_register_value = instruction_address.wrapping_add(instruction_execution_mode.instruction_width_bytes());
+
+    assert_program_status_register_execution_mode(expected_saved_program_status_register, instruction_execution_mode);
+    assert_exception_step(
+        machine,
+        instruction_execution_mode,
+        instruction_address,
+        expectation.exception_opcode_bits,
+        exception_cycle_count,
+    );
+    assert_exception_post_state(
+        machine,
+        expected_saved_program_status_register,
+        expectation.expected_privilege_mode,
+        expected_link_register_value,
         expected_post_exception_program_counter,
     );
     assert_exception_vector_target_step(machine, expectation);

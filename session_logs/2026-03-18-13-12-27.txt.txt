@@ -1,0 +1,56 @@
+Session: 2026-03-18 13:12:27
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak ROM0 -> ROM1 prefetch seam.
+- Extend ROM0 -> ROM1 exception-entry coverage so real ARM and Thumb exception transfers at the Game Pak ROM boundary are pinned when they jump into BIOS vectors.
+
+Why this task was chosen:
+- The requested recent logs showed the active seam was still GBA Game Pak ROM0 -> ROM1 prefetch timing in `emulation-gba-machine`.
+- ROM-boundary condition-failed exceptions were already covered, but true boundary exception entry still was not.
+- That left a nearby, high-value gap: an exception opcode fetched at the ROM0 boundary should enter BIOS exception state correctly without inheriting any extra prefetch credit across the boundary.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/exception_test_machines.rs`.
+  - Added `build_arm_game_pak_rom0_to_rom1_exception_prefetch_test_machine`.
+  - Added `build_thumb_game_pak_rom0_to_rom1_exception_prefetch_test_machine`.
+  - The new builders place the exception opcode at the ROM0 boundary, seed BIOS vector opcodes, and initialize CPSR state for real exception entry without reusing the source-load prefetch path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ROM-boundary ARM and Thumb exception builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_exception_assertions.rs`.
+  - Added ROM-boundary ARM and Thumb exception-entry assertion helpers.
+  - These helpers verify cycle counts, privilege-mode transitions, saved CPSR capture, link-register writes, and BIOS vector execution for boundary exception entry.
+  - Measured and pinned the boundary-specific cycle profile instead of assuming it matched the same-region BIOS transfer path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new ROM-boundary exception assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_exception_tests.rs`.
+  - Added:
+    - `arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_software_interrupt_exception_transfer_into_the_bios_vector`
+    - `arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_undefined_instruction_exception_transfer_into_the_bios_vector`
+    - `thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_software_interrupt_exception_transfer_into_the_bios_vector`
+    - `thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_undefined_instruction_exception_transfer_into_the_bios_vector`
+
+Measured behavior pinned by the new tests:
+- ARM ROM0 -> ROM1 exception entry for both `SWI` (`0xEF12_3456`) and undefined-instruction trap (`0xEE12_3456`) executes with:
+  - baseline cycles: `[9, 1]`
+  - prefetched cycles: `[9, 1]`
+- Thumb ROM0 -> ROM1 exception entry for both `SWI` (`0xDFAB`) and undefined-instruction trap (`0xDE34`) executes with:
+  - baseline cycles: `[6, 1]`
+  - prefetched cycles: `[6, 1]`
+- The useful takeaway is:
+  - real exception entry at the ROM boundary does not gain extra timing credit from Game Pak prefetch,
+  - both ARM and Thumb boundary exceptions still save CPSR, switch into the correct exception mode, and land in BIOS vectors correctly,
+  - and the boundary exception step costs one cycle more than the same-region BIOS-entry path for both execution modes.
+
+Verification:
+- `cargo test -p emulation-gba-machine game_pak_prefetch_exception -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed within the existing GBA prefetch timing/test seam; no runtime behavior outside test fixtures and assertions changed.
+- The ROM-boundary exception helpers intentionally model boundary entry directly instead of threading through the source-load prefetch path, because the current instruction is the boundary exception opcode itself.
+
+Next likely task:
+- Continue the ROM0 -> ROM1 prefetch seam by checking whether any remaining boundary exception-adjacent cases are still missing, or move to the next uncovered boundary timing family once true exception entry is considered closed.

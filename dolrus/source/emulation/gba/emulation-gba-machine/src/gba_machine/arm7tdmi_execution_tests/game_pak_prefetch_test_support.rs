@@ -22,7 +22,10 @@ pub(super) use prefetch_control_transfer_assertions::{
     assert_rom0_to_rom1_thumb_branch_with_link_control_transfer_prefetch_behavior, assert_single_control_transfer_prefetch_behavior,
     assert_status_restoring_program_counter_control_transfer_prefetch_behavior, assert_thumb_branch_with_link_control_transfer_prefetch_behavior,
 };
-pub(super) use prefetch_exception_assertions::{assert_arm_exception_prefetch_behavior, assert_thumb_exception_prefetch_behavior};
+pub(super) use prefetch_exception_assertions::{
+    assert_arm_exception_prefetch_behavior, assert_arm_rom0_to_rom1_exception_prefetch_behavior, assert_thumb_exception_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_exception_prefetch_behavior,
+};
 pub(super) use prefetch_program_counter_load_assertions::{
     assert_arm_mode_three_program_counter_load_prefetch_behavior, assert_arm_mode_three_program_counter_load_writeback_prefetch_behavior,
     assert_arm_rom0_to_rom1_mode_three_program_counter_load_prefetch_behavior,
