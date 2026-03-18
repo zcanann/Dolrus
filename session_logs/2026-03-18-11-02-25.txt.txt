@@ -1,0 +1,40 @@
+Session: 2026-03-18 11:02:25
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current workspace state.
+- Add ROM0 -> ROM1 machine-level coverage for empty-register-list block-load control transfers so the remaining special-case boundary path is pinned for both ARM and Thumb.
+
+Why this task was chosen:
+- The two most recent session logs show the active work is still concentrated in GBA Game Pak prefetch timing inside `emulation-gba-machine`, specifically around ROM0 -> ROM1 block-transfer behavior.
+- The recent threshold work already covered non-empty `STM/LDM` boundary behavior, and empty-store boundary behavior was already pinned, but there was still no matching ROM-boundary coverage for empty-register-list loads.
+- Empty-register-list loads are a high-leverage special case because they both exercise block-transfer semantics and trigger program-counter control-transfer refill behavior, which is easy to regress silently if future timing work changes the prefetch queue rules.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine`.
+  - Added `build_thumb_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine`.
+  - Both fixtures place the empty `LDMIA` boundary instruction in ROM0, load the program counter from IWRAM, and target a ROM1 instruction so the refill cost at the boundary is pinned directly.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new empty-load boundary builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added `arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_empty_load_multiple_control_transfer`.
+  - Added `thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_empty_load_multiple_control_transfer`.
+  - Both tests assert the full two-step cycle sequences and the post-target machine state.
+
+Verification:
+- `cargo test -p emulation-gba-machine rom0_to_rom1_empty_load_multiple_control_transfer` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No implementation fix was required; the machine already handled the empty-load boundary case and this session pinned the behavior with tests.
+- The new measured timings are:
+  - ARM empty `LDM`: baseline `[43, 10]`, prefetched `[45, 10]`.
+  - Thumb empty `LDM`: baseline `[31, 5]`, prefetched `[31, 5]`.
+- The important pinned behavior is that the ROM1 target refill cost stays unchanged in both modes, confirming that cross-region prefetch credit does not leak across the empty-load control transfer.
+- No ADR was added because this session only extended coverage inside the existing GBA machine timing seam.
+
+Next likely task:
+- Extend the same ROM0 -> ROM1 control-transfer coverage to the remaining non-empty block-load program-counter paths, especially ARM `LDM ... {.., pc}` and the status-restoring/special-load path, so the whole block-transfer control-transfer boundary surface is pinned.

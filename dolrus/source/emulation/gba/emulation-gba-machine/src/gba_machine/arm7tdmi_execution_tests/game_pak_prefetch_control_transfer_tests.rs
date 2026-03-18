@@ -1,12 +1,13 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::execution_test_support::{
     build_arm_game_pak_control_transfer_prefetch_test_machine, build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine, build_arm_game_pak_program_counter_load_prefetch_test_machine,
-    build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine, build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_status_restoring_immediate_program_counter_prefetch_test_machine,
     build_arm_game_pak_status_restoring_register_move_program_counter_prefetch_test_machine, build_thumb_game_pak_control_transfer_prefetch_test_machine,
-    build_thumb_game_pak_pop_program_counter_prefetch_test_machine,
+    build_thumb_game_pak_pop_program_counter_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine,
+    execute_instruction_cycle_counts, execute_machine_instructions,
 };
 use super::game_pak_prefetch_test_support::{
     ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_BRANCH_PREFETCH_SCENARIO, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
@@ -118,6 +119,25 @@ fn arm_game_pak_prefetch_does_not_carry_across_load_multiple_program_counter_con
         build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine(0x4404),
         arm_load_multiple_program_counter_control_transfer_prefetch_expectation(23, 22),
     );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_empty_load_multiple_control_transfer() {
+    let baseline_cycle_counts = execute_instruction_cycle_counts::<2>(build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine(0x0414));
+    let prefetched_cycle_counts = execute_instruction_cycle_counts::<2>(build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine(0x4414));
+    let machine = execute_machine_instructions(build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine(0x4414), 2);
+
+    assert_eq!(baseline_cycle_counts, [43, 10]);
+    assert_eq!(prefetched_cycle_counts, [45, 10]);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0300_0140);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0A00_002C
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
 }
 
 #[test]
@@ -262,6 +282,25 @@ fn thumb_game_pak_prefetch_does_not_carry_across_pop_program_counter_control_tra
         build_thumb_game_pak_pop_program_counter_prefetch_test_machine(0x4404),
         thumb_pop_program_counter_control_transfer_prefetch_expectation(14, 13),
     );
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_empty_load_multiple_control_transfer() {
+    let baseline_cycle_counts = execute_instruction_cycle_counts::<2>(build_thumb_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine(0x0414));
+    let prefetched_cycle_counts = execute_instruction_cycle_counts::<2>(build_thumb_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine(0x4414));
+    let machine = execute_machine_instructions(build_thumb_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine(0x4414), 2);
+
+    assert_eq!(baseline_cycle_counts, [31, 5]);
+    assert_eq!(prefetched_cycle_counts, [31, 5]);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0300_0140);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0A00_0026
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 5);
 }
 
 #[test]
