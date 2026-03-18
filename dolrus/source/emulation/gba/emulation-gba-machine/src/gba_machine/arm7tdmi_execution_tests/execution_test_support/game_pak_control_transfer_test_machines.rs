@@ -58,24 +58,14 @@ pub(in super::super) fn build_arm_game_pak_program_counter_load_prefetch_test_ma
     writeback: bool,
     waitcnt: u16,
 ) -> GbaMachine {
-    let mut machine = GbaMachine::new().unwrap();
-    let instruction_address = 0x0800_0000;
-    let data_address = 0x0300_0100;
-    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
-    rom_bytes[0x0000..0x0004].copy_from_slice(&opcode.to_le_bytes());
-    rom_bytes[0x0020..0x0024].copy_from_slice(&0xE3A0_3003u32.to_le_bytes());
-    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
-    let data_write_address = data_address + if writeback { 4 } else { 0 };
-    write_word(&mut machine, data_write_address, loaded_value);
-    write_waitcnt(&mut machine, waitcnt);
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| {
-            register_file.write_register(0, data_address)?;
-            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
-        })
-        .unwrap();
-
-    machine
+    build_arm_game_pak_program_counter_load_test_machine(
+        opcode,
+        loaded_value,
+        writeback,
+        waitcnt,
+        Some(GamePakPrefetchTargetOpcode::Arm(0xE3A0_3003)),
+        None,
+    )
 }
 
 pub(in super::super) fn build_arm_game_pak_load_multiple_program_counter_control_transfer_test_machine(waitcnt: u16) -> GbaMachine {
@@ -154,14 +144,29 @@ pub(in super::super) fn build_arm_game_pak_mode_three_program_counter_load_prefe
     writeback: bool,
     waitcnt: u16,
 ) -> GbaMachine {
+    build_arm_game_pak_program_counter_load_test_machine(opcode, loaded_value, writeback, waitcnt, None, Some(0xE3A0_3003))
+}
+
+fn build_arm_game_pak_program_counter_load_test_machine(
+    opcode: u32,
+    loaded_value: u32,
+    writeback: bool,
+    waitcnt: u16,
+    game_pak_target_opcode: Option<GamePakPrefetchTargetOpcode>,
+    bios_target_opcode: Option<u32>,
+) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
-    let instruction_address = 0x0800_0000;
     let data_address = 0x0300_0100;
     let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
     let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
-    bios_bytes[0x0020..0x0024].copy_from_slice(&0xE3A0_3003u32.to_le_bytes());
     rom_bytes[0x0000..0x0004].copy_from_slice(&opcode.to_le_bytes());
-    machine.load_bios_bytes(&bios_bytes).unwrap();
+    if let Some(target_opcode) = game_pak_target_opcode {
+        write_game_pak_prefetch_target_opcode(&mut rom_bytes, target_opcode);
+    }
+    if let Some(target_opcode) = bios_target_opcode {
+        bios_bytes[0x0020..0x0024].copy_from_slice(&target_opcode.to_le_bytes());
+        machine.load_bios_bytes(&bios_bytes).unwrap();
+    }
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     let data_write_address = data_address + if writeback { 4 } else { 0 };
     write_word(&mut machine, data_write_address, loaded_value);
@@ -169,7 +174,7 @@ pub(in super::super) fn build_arm_game_pak_mode_three_program_counter_load_prefe
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
             register_file.write_register(0, data_address)?;
-            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 8)
         })
         .unwrap();
 

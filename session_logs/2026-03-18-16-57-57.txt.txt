@@ -1,0 +1,34 @@
+Session: 2026-03-18 16:57:57
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active GBA ARM7TDMI Game Pak control-transfer seam.
+- Consolidate the remaining duplicated ARM program-counter load test-machine builders in `game_pak_control_transfer_test_machines.rs`.
+
+Why this task was chosen:
+- The two most recent session logs had already removed the duplicated block-transfer and status-restoring builders in the same file and pointed next at the remaining one-off program-counter load builders.
+- Repo state showed `build_arm_game_pak_program_counter_load_prefetch_test_machine` and `build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine` still hand-rolling nearly identical machine setup, differing only in whether the target opcode lived in Game Pak ROM or BIOS.
+- Unifying those builders was the smallest enabling change that reduced maintenance drift in the active ARM7TDMI Game Pak timing harness without inventing new architecture or leaving the current milestone.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Replaced the duplicated single-data-transfer and mode-three program-counter load builders with one shared private helper: `build_arm_game_pak_program_counter_load_test_machine`.
+  - Switched both public builders to delegate to that helper while keeping their existing signatures unchanged.
+  - Centralized the shared register initialization, loaded-value placement, and waitcnt setup, with the helper selecting either a Game Pak target opcode write or a BIOS target opcode write.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The direct/prefetch Game Pak control-transfer builder file now has one implementation path for ARM single-register program-counter load setup instead of separate Game Pak and BIOS copies.
+- Future timing edits in this seam can change base-register setup, loaded-value placement, or target-opcode wiring in one location without risking drift between the two load families.
+- This stays inside deterministic GBA execution-test support, matching the dependency guardrails and continuing the current ARM7TDMI bring-up cleanup work.
+
+Residual notes:
+- This session changed only `emulation-gba-machine` ARM7TDMI execution test-support code. Emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Apply the same normalization to the ROM0-to-ROM1 program-counter load builders in `game_pak_prefetch_timing_test_machines.rs`, or continue reducing one-off setup paths in adjacent ARM7TDMI Game Pak prefetch helpers if a smaller seam is clearer after that.
