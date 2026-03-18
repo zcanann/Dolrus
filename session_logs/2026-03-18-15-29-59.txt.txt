@@ -1,0 +1,45 @@
+Session: 2026-03-18 15:29:59
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch control-transfer seam.
+- Replace the two remaining coarse ROM-boundary empty load-multiple control-transfer tests in `game_pak_prefetch_control_transfer_tests.rs` with shared helper coverage.
+
+Why this task was chosen:
+- The recent session logs kept work inside `emulation-gba-machine`'s Game Pak prefetch timing seam and had already converted `game_pak_prefetch_tests.rs` to shared helper coverage for the simple non-boundary and ROM-boundary cases.
+- Repo state still showed two direct `execute_instruction_cycle_counts` plus `execute_machine_instructions` tests in `game_pak_prefetch_control_transfer_tests.rs` for the ARM and Thumb ROM0-to-ROM1 empty load-multiple control-transfer cases.
+- Converting those two remaining coarse tests was the smallest high-leverage execution task in the active seam: it removes the last ad hoc cycle-array coverage in that file without changing architecture or emulator behavior.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Added explicit ROM-boundary empty load-multiple control-transfer expectation builders for both ARM and Thumb.
+  - Added the corresponding opcode constants, post-control-transfer register expectations, and target register expectations so the empty-register-list cases share the same typed scenario path as the other block-transfer control-transfer tests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new ARM and Thumb ROM-boundary empty load-multiple expectation constructors.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Replaced the two remaining direct coarse tests with `assert_block_transfer_program_counter_control_transfer_prefetch_behavior(...)`.
+  - Removed the now-unused direct cycle-array execution helpers and the no-longer-needed `ARM_PROGRAM_COUNTER_REGISTER_INDEX` import.
+
+Verification findings during the session:
+- The first focused control-transfer run passed immediately after the helper conversion, confirming that the new expectation builders matched the existing ARM and Thumb empty load-multiple behavior.
+- That focused run exposed one cleanup item: `ARM_PROGRAM_COUNTER_REGISTER_INDEX` became unused after the direct tests were removed.
+- After removing that import, `cargo fmt --all` and the full workspace test run passed cleanly.
+
+Why this helps:
+- `game_pak_prefetch_control_transfer_tests.rs` no longer has direct cycle-array coverage for the ROM-boundary empty load-multiple control-transfer seam; the file now routes those cases through the same shared block-transfer helper path used by the neighboring control-transfer scenarios.
+- The new expectation constructors pin the odd ARM and Thumb empty-register-list semantics in one place, including the large base-register writeback and ROM1 target refill behavior, which makes future timing regressions fail at the specific expectation instead of through ad hoc assertions.
+- The active prefetch control-transfer seam is now more uniform, which lowers the cost of the next tightening pass because new work can focus on uncovered behavior rather than mixed assertion styles.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely inside the active GBA execution-test seam. No emulator implementation behavior changed.
+- The control-transfer prefetch file no longer contains direct `execute_instruction_cycle_counts` / `execute_machine_instructions` coverage for the ROM-boundary empty load-multiple cases.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue the same execution-test tightening pass in `game_pak_prefetch_control_transfer_tests.rs` by consolidating the repeated program-counter-load scenario literals into shared expectation constructors, or move down into the timing implementation only if a new failing seam appears.
