@@ -3,7 +3,10 @@ use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
-use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GbaIoRegisterBank};
+use emulation_gba_io::{
+    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
+    GbaIoRegisterBank,
+};
 use emulation_gba_memory::GbaDetachedMemory;
 use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
@@ -210,24 +213,25 @@ fn io_destination_is_audio_mmio_timed_replay_safe(
 
 fn io_halfword_destination_is_audio_mmio_timed_replay_safe(register_offset: u16) -> bool {
     machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(machine_owned_mmio_halfword_kind_for_register_offset(register_offset))
-        || interrupt_control_register_offset_is_audio_mmio_timed_replay_safe(register_offset)
+        || detached_io_halfword_destination_is_audio_mmio_timed_replay_safe(register_offset)
 }
 
 fn machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(machine_owned_mmio_kind: Option<GbaMachineOwnedMmioHalfwordKind>) -> bool {
     // Timed replay only restores audio controller state plus audio-owned MMIO. Input, serial,
-    // PPU, and detached interrupt-control writes can still affect IRQ-visible or future display
-    // state, but they stay outside the audio snapshot and do not participate in timer/audio
-    // stepping itself.
+    // and PPU writes can still affect IRQ-visible or future display state, but they stay outside
+    // the audio snapshot and do not participate in timer/audio stepping itself.
     matches!(
         machine_owned_mmio_kind,
         Some(GbaMachineOwnedMmioHalfwordKind::Input) | Some(GbaMachineOwnedMmioHalfwordKind::Ppu) | Some(GbaMachineOwnedMmioHalfwordKind::Serial)
     )
 }
 
-fn interrupt_control_register_offset_is_audio_mmio_timed_replay_safe(register_offset: u16) -> bool {
+fn detached_io_halfword_destination_is_audio_mmio_timed_replay_safe(register_offset: u16) -> bool {
+    // Detached IRQ control and WAITCNT still affect future CPU-visible behavior, but they do not
+    // change the timer/audio state that timed replay reconstructs for the completed instruction.
     matches!(
         register_offset,
-        GBA_IO_REGISTER_IE_OFFSET | GBA_IO_REGISTER_IF_OFFSET | GBA_IO_REGISTER_IME_OFFSET
+        GBA_IO_REGISTER_IE_OFFSET | GBA_IO_REGISTER_IF_OFFSET | GBA_IO_REGISTER_IME_OFFSET | GBA_IO_REGISTER_WAITCNT_OFFSET
     )
 }
 

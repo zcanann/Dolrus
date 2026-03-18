@@ -757,13 +757,15 @@ fn consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed(
 mod tests {
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
     use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
+    use emulation_gba_audio::GbaAudioStereoSample;
+    use emulation_gba_dma::GbaDmaChannelId;
     use emulation_gba_io::{
         GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET,
-        GBA_IO_REGISTER_SOUNDCNT_X_OFFSET,
+        GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
     };
 
     use super::super::{GbaMachine, dma_service::GbaMachineDmaServiceSummary};
-    use super::instruction_audio_mmio_replay_is_allowed;
+    use super::{instruction_audio_mmio_replay_is_allowed, record_instruction_timer_audio_step_chunks};
 
     const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
     const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
@@ -788,6 +790,65 @@ mod tests {
             &instruction_step,
             GbaMachineDmaServiceSummary::new(1, false),
         ));
+    }
+
+    #[test]
+    fn waitcnt_dma_writes_keep_instruction_audio_mmio_replay_timing_available() {
+        let mut machine = build_sound1_restart_halfword_store_test_machine();
+        let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+        let instruction_cycle_count = instruction_step.cycle_count();
+        let waitcnt_dma_source_address = 0x0200_1C10;
+        let waitcnt_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET);
+
+        write_word(&mut machine, waitcnt_dma_source_address, 0x0000_0414);
+        machine
+            .memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                machine
+                    .dma_controller
+                    .write_source_address(register_bank, GbaDmaChannelId::Dma0, waitcnt_dma_source_address)?;
+                machine
+                    .dma_controller
+                    .write_destination_address(register_bank, GbaDmaChannelId::Dma0, waitcnt_address)?;
+                machine
+                    .dma_controller
+                    .write_transfer_unit_count(register_bank, GbaDmaChannelId::Dma0, 1)?;
+                machine
+                    .dma_controller
+                    .write_control(register_bank, GbaDmaChannelId::Dma0, 0x8000)
+            })
+            .unwrap();
+
+        let dma_service_summary = machine
+            .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+            .unwrap();
+        let mut timer_audio_step_chunks = Vec::new();
+
+        assert_eq!(dma_service_summary, GbaMachineDmaServiceSummary::new(1, true));
+
+        record_instruction_timer_audio_step_chunks(
+            &mut machine,
+            &mut timer_audio_step_chunks,
+            &instruction_step,
+            instruction_cycle_count,
+            dma_service_summary,
+        )
+        .unwrap();
+
+        assert!(!timer_audio_step_chunks.is_empty());
+        machine
+            .memory_map
+            .with_io_register_bank(|register_bank| {
+                assert_eq!(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET))?, 0x0414);
+                assert_eq!(
+                    machine
+                        .audio_controller
+                        .current_mixed_stereo_sample(register_bank)?,
+                    GbaAudioStereoSample::default(),
+                );
+                Ok(())
+            })
+            .unwrap();
     }
 
     fn build_sound1_restart_halfword_store_test_machine() -> GbaMachine {

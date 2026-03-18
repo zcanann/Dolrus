@@ -1,0 +1,38 @@
+Session: 2026-03-17 20:59:59
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task from the current machine/audio replay seam.
+- Re-evaluate `WAITCNT` DMA writes in the post-instruction audio MMIO replay gate and implement the smallest safe refinement if the current conservative classification was blocking useful replay coverage.
+
+Why this task was chosen:
+- The two most recent session logs had already expanded replay-safe DMA handling for detached memory, DMA-owned MMIO rewrites, serial-owned MMIO, input-owned MMIO, PPU-owned MMIO, interrupt control, and system control.
+- Those logs explicitly called out `WAITCNT` as the remaining detached timing-sensitive DMA path in this seam.
+- Reading `step.rs`, `audio_mmio_replay.rs`, and the machine timing code showed that this replay gate is only about whether the machine can reconstruct timer/audio state for the instruction that already completed. `WAITCNT` changes future CPU/Game Pak timing, but it does not participate in the timer/audio stepping being replayed for that completed instruction.
+- That made `WAITCNT` the highest-leverage remaining enabling refinement in the current seam without inventing new architecture beyond the existing machine-local timing model.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`.
+  - Reclassified detached DMA writes to `WAITCNT` as audio-MMIO timed-replay-safe alongside the already-safe detached interrupt-control subset.
+  - Kept the classification narrow and documented why `WAITCNT` is safe for this replay gate even though it still affects future CPU-visible timing.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`.
+  - Replaced the old guard that expected `WAITCNT` DMA writes to remain replay-unsafe.
+  - Added/kept coverage proving the DMA service summary now reports the `WAITCNT` write as replay-safe while still applying the register update.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Added a step-level proof test that executes a real audio-MMIO replayable instruction, services a real DMA write to `WAITCNT`, and then confirms the instruction-timed audio replay still preserves the expected delayed audio state change.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_runtime_dma_service_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine step::tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This change only widens the post-instruction audio replay gate. It does not change ARM7TDMI timing itself, Game Pak waitstate behavior, or prefetch accounting.
+- CPU-authored `WAITCNT` writes during an instruction still block audio-MMIO replay, which remains appropriate because those writes occur inside the instruction whose sub-cycle timing is being reconstructed.
+- System-control DMA writes remain replay-unsafe because halt/stop immediately changes machine cadence, unlike `WAITCNT`.
+- I did not add an ADR because this is a narrow interpretation of existing machine-local replay semantics rather than a new architectural boundary.
+
+Next likely task:
+- Move off the nearly-exhausted replay-safe DMA classification seam and tackle the next concrete GBA timing/behavior gap that unblocks future porting, likely around a remaining ARM7TDMI timing edge or another machine-local integration behavior rather than widening this replay gate further by default.

@@ -539,7 +539,7 @@ fn interrupt_flag_dma_writes_are_reported_as_audio_replay_safe_dma_work() {
 }
 
 #[test]
-fn waitstate_control_dma_writes_remain_audio_replay_unsafe_dma_work() {
+fn waitstate_control_dma_writes_are_reported_as_audio_replay_safe_dma_work() {
     let mut machine = GbaMachine::new().unwrap();
     let source_address = 0x0200_0138;
     let destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET);
@@ -552,7 +552,7 @@ fn waitstate_control_dma_writes_remain_audio_replay_unsafe_dma_work() {
         .unwrap();
 
     assert_eq!(service_summary.serviced_transfer_count(), 1);
-    assert!(!service_summary.audio_mmio_timed_replay_safe());
+    assert!(service_summary.audio_mmio_timed_replay_safe());
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0414);
     assert_no_pending_dma(&machine);
 }
