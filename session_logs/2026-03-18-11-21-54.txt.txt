@@ -1,0 +1,45 @@
+Session: 2026-03-18 11:21:54
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current workspace state.
+- Add ROM0 -> ROM1 machine-level coverage for the remaining ARM single-data `pc` load control transfers so the cross-region refill boundary is pinned outside the block-transfer families.
+
+Why this task was chosen:
+- The two most recent session logs showed the active seam was still GBA Game Pak prefetch timing inside `emulation-gba-machine`, with ROM0 -> ROM1 block-transfer control transfers already pinned.
+- That left the remaining non-block `pc` load family as the highest-leverage gap in the same machine timing seam: ARM single-data `LDR ..., pc` still only had same-region coverage, so future timing changes could silently regress the ROM1 refill boundary for the word-load control-transfer path.
+- This stays inside the existing GBA machine timing layer, follows `dependency-rules.md`, and continues the current porting seam without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_rom0_to_rom1_program_counter_load_prefetch_test_machine`.
+  - The new fixture places an ARM single-data `pc` load at the ROM0 boundary, writes a ROM1 target address into IWRAM, and uses a ROM1 target instruction so the refill cost is measured at the cross-region edge.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ROM-boundary fixture builder.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_program_counter_load_assertions.rs`.
+  - Generalized the ARM `pc` load assertion helper so callers can specify the source instruction address.
+  - Added ROM1-target assertion helpers for ARM single-data `pc` loads, including the writeback variant.
+  - Pinned the ROM1 target refill to the ARM ROM1 cycle count directly.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new ROM1 single-data `pc` load assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added `arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_single_data_transfer_program_counter_control_transfer`.
+  - Added `arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_single_data_transfer_program_counter_control_transfer_with_writeback`.
+  - These tests assert the boundary instruction timing, the post-transfer register state, and the unchanged ROM1 target refill cycle count.
+
+Verification:
+- `cargo test -p emulation-gba-machine rom0_to_rom1_single_data_transfer_program_counter_control_transfer` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No implementation fix was required; the existing machine behavior already matched the intended ROM0 -> ROM1 boundary semantics and this session pinned it with dedicated tests.
+- The new measured timings are:
+  - ARM `LDR pc, [r0]`: baseline control-transfer cycles `28`, prefetched `26`, ROM1 target refill `10`.
+  - ARM `LDR pc, [r0, #4]!`: baseline control-transfer cycles `28`, prefetched `26`, ROM1 target refill `10`.
+- The important pinned behavior is that the ROM1 target refill itself remains unchanged at `10` cycles, while the prefetched machine only reduces the control-transfer step before that refill.
+- I did not add ROM0 -> ROM1 coverage for ARM mode-three `pc` loads in this session because the underlying ARM7TDMI execution path for halfword/signed-byte/signed-halfword loads only produces 8- or 16-bit load results (with sign extension where applicable), so those opcodes cannot legitimately load a `0x0A00_....` ROM1 target address. That is an instruction-semantics constraint, not an architecture decision, so no ADR was added.
+
+Next likely task:
+- Extend the same ROM0 -> ROM1 control-transfer coverage to the remaining non-block families that can actually target ROM1, especially the ARM branch/register-move/status-restoring data-processing paths, so the full non-block control-transfer refill surface is pinned consistently across instruction families.
