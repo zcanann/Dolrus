@@ -73,8 +73,6 @@ pub(in super::super) struct SingleControlTransferPrefetchExpectation {
     pub source_execution_mode: ArmExecutionMode,
     pub source_opcode_bits: u32,
     pub source_register_expectation: RegisterExpectation,
-    pub baseline_source_cycles: u32,
-    pub prefetched_source_cycles: u32,
     pub control_transfer_execution_mode: ArmExecutionMode,
     pub control_transfer_instruction_address: u32,
     pub control_transfer_opcode_bits: u32,

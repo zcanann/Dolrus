@@ -1,0 +1,37 @@
+Session: 2026-03-17 23:29:40
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the current `WAITCNT` timing seam in `emulation-gba-machine`.
+- Remove stale or redundant `WAITCNT` transition test code that was still obscuring the GBA prefetch timing model and leaving dead test-support paths behind.
+
+Why this task was chosen:
+- The recent session logs had already tightened the straight-line `WAITCNT` transition coverage, but `waitcnt_write_timing_tests.rs` still relied on indirect control-transfer delta comparisons and redundant aggregate assertions.
+- Converting those remaining checks to exact expected shapes was the smallest high-leverage cleanup in the current touched area because it removes low-signal test logic without changing timing implementation or architecture.
+- That cleanup also exposed obsolete Rom0-only waitcnt test-machine builders, which were dead code after the region-based helpers became the single source of coverage.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Replaced the remaining indirect control-transfer delta assertions with exact expected post-write control-transfer cycle arrays for ARM and Thumb.
+  - Added direct helper logic for expected control-transfer cycle shapes derived from the existing straight-line retained-credit helpers plus the refill timing helpers.
+  - Removed redundant aggregate sum and greater-than/less-than assertions where exact cycle-shape assertions already covered the behavior.
+  - Folded the last Rom0-only disabling-prefetch tests into the shared region-based helpers so the file no longer depended on separate special-case builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Removed the now-unused re-exports for the obsolete Rom0-only waitcnt write test builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/waitcnt_test_machines.rs`.
+  - Deleted the unused Rom0-only ARM/Thumb waitcnt write builder wrappers.
+  - Deleted the constant that existed only to feed those removed wrappers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine waitcnt_write_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session removed redundant test logic and dead test-support code only; it did not change runtime timing behavior, crate boundaries, or architecture.
+- No ADR was added because the work stayed within existing `emulation-gba-machine` test structure and dependency guardrails.
+- The targeted cleanup also removed the dead-code warnings introduced by the prior refactor in this touched area.
+
+Next likely task:
+- Inspect the adjacent GBA Game Pak prefetch/control-transfer test support for any remaining indirect delta-style assertions or Rom0-specific wrappers that are now redundant, and trim them if they still obscure the timing model.

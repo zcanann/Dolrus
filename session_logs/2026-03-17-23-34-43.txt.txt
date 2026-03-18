@@ -1,0 +1,34 @@
+Session: 2026-03-17 23:34:43
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the current `WAITCNT` / Game Pak prefetch timing seam in `emulation-gba-machine`.
+- Trim the remaining low-signal repetition in the adjacent Game Pak prefetch control-transfer tests so exact timing coverage remains explicit without repeating mode-invariant source-step constants in every scenario.
+
+Why this task was chosen:
+- The two most recent session logs had already tightened `WAITCNT` transition coverage in `waitcnt_write_timing_tests.rs` and explicitly pointed at the adjacent Game Pak prefetch/control-transfer support as the next likely cleanup target.
+- `game_pak_prefetch_control_transfer_tests.rs` still repeated the same baseline vs prefetched source-step cycle counts (`14/13` for ARM and `11/10` for Thumb) across every single-control-transfer scenario even though those values depend only on execution mode, not on the individual control-transfer opcode.
+- Centralizing those exact invariant values in shared test support was the next smallest cleanup in the current touched area because it removes noise, keeps the timing model exact, and avoids changing runtime behavior or crate boundaries.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Removed the redundant `baseline_source_cycles` and `prefetched_source_cycles` fields from `SingleControlTransferPrefetchExpectation`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added a shared helper that derives the exact Game Pak source-step timing from execution mode plus prefetch state.
+  - Switched the single-control-transfer, status-restoring control-transfer, and Thumb branch-with-link assertion helpers to use that shared exact source timing instead of scattered literals.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Removed the repeated ARM `14/13` and Thumb `11/10` source-step literals from the single-control-transfer expectations now that the helper derives them exactly.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed tests and test support only; it did not change GBA timing/runtime behavior, architecture, or crate dependencies.
+- The workspace still contained the uncommitted `WAITCNT` transition cleanup from the immediately prior session (`2026-03-17 23:29:40`), plus that session log. I kept those changes because they are the same verified timing seam and the combined workspace passed full verification.
+- No ADR was added because the work stayed within existing `emulation-gba-machine` test structure and dependency guardrails.
+
+Next likely task:
+- Continue trimming low-signal repetition in the remaining Game Pak prefetch test support, especially any helper paths that still hardcode shared timing shapes where exact expectations can be centralized without weakening coverage.

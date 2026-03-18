@@ -10,7 +10,6 @@ use super::{
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GAME_PAK_ROM1_SOURCE_INSTRUCTION_ADDRESS: u32 = 0x0A00_0000;
 const GAME_PAK_ROM2_SOURCE_INSTRUCTION_ADDRESS: u32 = 0x0C00_0000;
-const WAITCNT_PREFETCH_ENABLED_VALUE: u16 = 0x4414;
 
 #[derive(Clone, Copy)]
 pub(in super::super) enum WaitcntTestGamePakRegion {
@@ -27,10 +26,6 @@ impl WaitcntTestGamePakRegion {
             Self::Rom2 => GAME_PAK_ROM2_SOURCE_INSTRUCTION_ADDRESS,
         }
     }
-}
-
-pub(in super::super) fn build_arm_waitcnt_prefetch_write_test_machine(written_waitcnt: u16) -> GbaMachine {
-    build_arm_waitcnt_prefetch_write_test_machine_for_region(WAITCNT_PREFETCH_ENABLED_VALUE, written_waitcnt, WaitcntTestGamePakRegion::Rom0)
 }
 
 pub(in super::super) fn build_arm_waitcnt_prefetch_write_test_machine_for_region(
@@ -63,10 +58,6 @@ pub(in super::super) fn build_arm_waitcnt_prefetch_write_test_machine_for_region
         .unwrap();
 
     machine
-}
-
-pub(in super::super) fn build_thumb_waitcnt_prefetch_write_test_machine(written_waitcnt: u16) -> GbaMachine {
-    build_thumb_waitcnt_prefetch_write_test_machine_for_region(WAITCNT_PREFETCH_ENABLED_VALUE, written_waitcnt, WaitcntTestGamePakRegion::Rom0)
 }
 
 pub(in super::super) fn build_thumb_waitcnt_prefetch_write_test_machine_for_region(

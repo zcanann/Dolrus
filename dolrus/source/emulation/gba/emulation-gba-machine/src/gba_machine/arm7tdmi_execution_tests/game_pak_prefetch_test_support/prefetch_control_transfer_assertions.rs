@@ -15,13 +15,13 @@ pub(in super::super) fn assert_single_control_transfer_prefetch_behavior(
 ) {
     assert_single_control_transfer_machine_behavior(
         &mut baseline_machine,
-        expectation.baseline_source_cycles,
+        expected_game_pak_prefetch_source_cycle_count(expectation.source_execution_mode, false),
         expectation.baseline_control_transfer_cycles,
         expectation,
     );
     assert_single_control_transfer_machine_behavior(
         &mut prefetched_machine,
-        expectation.prefetched_source_cycles,
+        expected_game_pak_prefetch_source_cycle_count(expectation.source_execution_mode, true),
         expectation.prefetched_control_transfer_cycles,
         expectation,
     );
@@ -34,13 +34,13 @@ pub(in super::super) fn assert_status_restoring_program_counter_control_transfer
 ) {
     assert_status_restoring_program_counter_control_transfer_machine_behavior(
         &mut baseline_machine,
-        14,
+        expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Arm, false),
         expectation.baseline_control_transfer_cycles,
         expectation,
     );
     assert_status_restoring_program_counter_control_transfer_machine_behavior(
         &mut prefetched_machine,
-        13,
+        expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Arm, true),
         expectation.prefetched_control_transfer_cycles,
         expectation,
     );
@@ -53,14 +53,14 @@ pub(in super::super) fn assert_thumb_branch_with_link_control_transfer_prefetch_
 ) {
     assert_thumb_branch_with_link_control_transfer_machine_behavior(
         &mut baseline_machine,
-        11,
+        expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Thumb, false),
         expectation.baseline_branch_prefix_cycles,
         expectation.baseline_branch_suffix_cycles,
         expectation,
     );
     assert_thumb_branch_with_link_control_transfer_machine_behavior(
         &mut prefetched_machine,
-        10,
+        expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Thumb, true),
         expectation.prefetched_branch_prefix_cycles,
         expectation.prefetched_branch_suffix_cycles,
         expectation,
@@ -100,6 +100,18 @@ pub(in super::super) fn assert_block_transfer_program_counter_control_transfer_p
         expectation.target_register_expectation.register_index,
         expectation.target_register_expectation.value,
     );
+}
+
+fn expected_game_pak_prefetch_source_cycle_count(
+    execution_mode: ArmExecutionMode,
+    prefetched: bool,
+) -> u32 {
+    match (execution_mode, prefetched) {
+        (ArmExecutionMode::Arm, false) => 14,
+        (ArmExecutionMode::Arm, true) => 13,
+        (ArmExecutionMode::Thumb, false) => 11,
+        (ArmExecutionMode::Thumb, true) => 10,
+    }
 }
 
 fn assert_status_restoring_program_counter_control_transfer_machine_behavior(
