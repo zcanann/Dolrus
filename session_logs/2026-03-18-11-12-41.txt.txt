@@ -1,0 +1,48 @@
+Session: 2026-03-18 11:12:41
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current workspace state.
+- Add ROM0 -> ROM1 machine-level coverage for the remaining non-empty block-load program-counter control transfers so the cross-region refill boundary is pinned beyond the empty-register-list cases.
+
+Why this task was chosen:
+- The recent session logs showed the active seam was still GBA Game Pak prefetch timing inside `emulation-gba-machine`, with ROM0 -> ROM1 empty-load control transfers already covered and the threshold matrix for non-empty block transfers already pinned.
+- That left the highest-leverage gap in the same seam: the remaining non-empty block-load program-counter paths still only had same-region coverage, which meant future timing work could silently regress the ROM1 refill boundary for `LDM ... {.., pc}`, `LDM^ ... {.., pc}`, or Thumb `POP {..., pc}`.
+- This stays inside the existing GBA machine timing layer, follows `dependency-rules.md`, and strengthens a current porting seam without inventing architecture outside the documented placement rules.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_rom0_to_rom1_load_multiple_program_counter_prefetch_test_machine`.
+  - Added `build_arm_game_pak_rom0_to_rom1_special_load_multiple_program_counter_prefetch_test_machine`.
+  - Added `build_thumb_game_pak_rom0_to_rom1_pop_program_counter_prefetch_test_machine`.
+  - Each fixture places the control-transfer block-load instruction on the ROM0 boundary and targets a ROM1 instruction so the post-transfer refill cost is measured at the cross-region edge.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ROM-boundary fixture builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Added ROM0 -> ROM1 block-transfer expectation helpers for ARM `LDM ... {.., pc}`, ARM special `LDM^ ... {.., pc}`, and Thumb `POP {..., pc}`.
+  - Added ROM1-specific target cycle constants so the assertions pin the unchanged target refill cost directly instead of reusing the same-region target timings.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new ROM-boundary expectation helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added `arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_load_multiple_program_counter_control_transfer`.
+  - Added `arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_special_load_multiple_program_counter_control_transfer_when_restoring_thumb_mode`.
+  - Added `thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_pop_program_counter_control_transfer`.
+  - These tests assert the control-transfer cycle count, the post-transfer execution mode/register state, and the unchanged ROM1 target refill cycle count.
+
+Verification:
+- `cargo test -p emulation-gba-machine rom0_to_rom1_` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No implementation fix was required; the existing machine behavior already matched the intended boundary semantics and this session pinned it with additional tests.
+- The new measured ROM0 -> ROM1 control-transfer timings are:
+  - ARM `LDM ... {r1, pc}`: control-transfer cycles baseline `29`, prefetched `27`, ROM1 target refill `10`.
+  - ARM special `LDM^ ... {r1, pc}` restoring Thumb mode: control-transfer cycles baseline `19`, prefetched `17`, ROM1 target refill `5`.
+  - Thumb `POP {r0, pc}`: control-transfer cycles baseline `17`, prefetched `21`, ROM1 target refill `5`.
+- The important pinned behavior is that none of these control transfers hide the ROM1 target refill itself, even when the block-transfer body accumulated or reshaped prefetch credit before the program-counter write.
+- No ADR was added because this session extended coverage inside an existing GBA timing seam.
+
+Next likely task:
+- Extend the same ROM0 -> ROM1 timing coverage to the remaining program-counter load control transfers outside block transfers, especially the ARM single-data and mode-three `pc` load variants when the loaded target lands in ROM1, so the full control-transfer refill surface is pinned consistently across instruction families.

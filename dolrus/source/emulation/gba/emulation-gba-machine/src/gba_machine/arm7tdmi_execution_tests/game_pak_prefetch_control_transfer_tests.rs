@@ -3,17 +3,22 @@ use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_I
 use super::execution_test_support::{
     build_arm_game_pak_control_transfer_prefetch_test_machine, build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine, build_arm_game_pak_program_counter_load_prefetch_test_machine,
-    build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine, build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_load_multiple_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_special_load_multiple_program_counter_prefetch_test_machine,
+    build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_status_restoring_immediate_program_counter_prefetch_test_machine,
     build_arm_game_pak_status_restoring_register_move_program_counter_prefetch_test_machine, build_thumb_game_pak_control_transfer_prefetch_test_machine,
     build_thumb_game_pak_pop_program_counter_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine,
-    execute_instruction_cycle_counts, execute_machine_instructions,
+    build_thumb_game_pak_rom0_to_rom1_pop_program_counter_prefetch_test_machine, execute_instruction_cycle_counts, execute_machine_instructions,
 };
 use super::game_pak_prefetch_test_support::{
     ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_BRANCH_PREFETCH_SCENARIO, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
     ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, RegisterExpectation, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_BRANCH_PREFETCH_SCENARIO,
     THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
-    arm_load_multiple_program_counter_control_transfer_prefetch_expectation, arm_single_control_transfer_prefetch_expectation,
+    arm_load_multiple_program_counter_control_transfer_prefetch_expectation,
+    arm_rom0_to_rom1_load_multiple_program_counter_control_transfer_prefetch_expectation,
+    arm_rom0_to_rom1_special_load_multiple_program_counter_control_transfer_prefetch_expectation, arm_single_control_transfer_prefetch_expectation,
     arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation,
     arm_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation, assert_arm_mode_three_program_counter_load_prefetch_behavior,
@@ -21,7 +26,8 @@ use super::game_pak_prefetch_test_support::{
     assert_arm_single_data_transfer_program_counter_load_writeback_prefetch_behavior, assert_block_transfer_program_counter_control_transfer_prefetch_behavior,
     assert_single_control_transfer_prefetch_behavior, assert_status_restoring_program_counter_control_transfer_prefetch_behavior,
     assert_thumb_branch_with_link_control_transfer_prefetch_behavior, thumb_branch_with_link_control_transfer_prefetch_expectation,
-    thumb_pop_program_counter_control_transfer_prefetch_expectation, thumb_single_control_transfer_prefetch_expectation,
+    thumb_pop_program_counter_control_transfer_prefetch_expectation, thumb_rom0_to_rom1_pop_program_counter_control_transfer_prefetch_expectation,
+    thumb_single_control_transfer_prefetch_expectation,
 };
 
 #[test]
@@ -141,11 +147,29 @@ fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_empty_load_multiple_
 }
 
 #[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_load_multiple_program_counter_control_transfer() {
+    assert_block_transfer_program_counter_control_transfer_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_load_multiple_program_counter_prefetch_test_machine(0x0414),
+        build_arm_game_pak_rom0_to_rom1_load_multiple_program_counter_prefetch_test_machine(0x4414),
+        arm_rom0_to_rom1_load_multiple_program_counter_control_transfer_prefetch_expectation(29, 27),
+    );
+}
+
+#[test]
 fn arm_game_pak_prefetch_does_not_carry_across_special_load_multiple_program_counter_control_transfer_when_restoring_thumb_mode() {
     assert_block_transfer_program_counter_control_transfer_prefetch_behavior(
         build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine(0x0404),
         build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine(0x4404),
         arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation(17, 16),
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_special_load_multiple_program_counter_control_transfer_when_restoring_thumb_mode() {
+    assert_block_transfer_program_counter_control_transfer_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_special_load_multiple_program_counter_prefetch_test_machine(0x0414),
+        build_arm_game_pak_rom0_to_rom1_special_load_multiple_program_counter_prefetch_test_machine(0x4414),
+        arm_rom0_to_rom1_special_load_multiple_program_counter_control_transfer_prefetch_expectation(19, 17),
     );
 }
 
@@ -281,6 +305,15 @@ fn thumb_game_pak_prefetch_does_not_carry_across_pop_program_counter_control_tra
         build_thumb_game_pak_pop_program_counter_prefetch_test_machine(0x0404),
         build_thumb_game_pak_pop_program_counter_prefetch_test_machine(0x4404),
         thumb_pop_program_counter_control_transfer_prefetch_expectation(14, 13),
+    );
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_pop_program_counter_control_transfer() {
+    assert_block_transfer_program_counter_control_transfer_prefetch_behavior(
+        build_thumb_game_pak_rom0_to_rom1_pop_program_counter_prefetch_test_machine(0x0414),
+        build_thumb_game_pak_rom0_to_rom1_pop_program_counter_prefetch_test_machine(0x4414),
+        thumb_rom0_to_rom1_pop_program_counter_control_transfer_prefetch_expectation(17, 21),
     );
 }
 
