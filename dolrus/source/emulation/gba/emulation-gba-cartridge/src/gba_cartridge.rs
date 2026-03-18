@@ -4,7 +4,6 @@ use emulation_common_bus::BusDevice;
 use crate::gba_cartridge_detection::GbaCartridgeDetection;
 use crate::gba_cartridge_gpio::GbaCartridgeGpio;
 use crate::gba_cartridge_save_device::GbaCartridgeSaveDevice;
-use crate::gba_cartridge_tilt::GbaCartridgeTilt;
 use crate::{GbaCartridgeHeader, GbaCartridgeSaveType};
 
 pub const GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT: usize = 0x0200_0000;
@@ -21,7 +20,6 @@ pub struct GbaCartridge {
     rom_bytes: Vec<u8>,
     pristine_rom_byte_count: usize,
     save_device: GbaCartridgeSaveDevice,
-    tilt: Option<GbaCartridgeTilt>,
     visible_rom_byte_count: usize,
 }
 
@@ -40,7 +38,6 @@ impl GbaCartridge {
             rom_bytes: Vec::new(),
             pristine_rom_byte_count: 0,
             save_device: GbaCartridgeSaveDevice::None,
-            tilt: None,
             visible_rom_byte_count: 0,
         }
     }
@@ -87,7 +84,6 @@ impl GbaCartridge {
         let detected_gpio = hardware_profile
             .has_gpio()
             .then(|| GbaCartridgeGpio::new(hardware_profile));
-        let detected_tilt = hardware_profile.tilt_enabled().then(GbaCartridgeTilt::new);
 
         self.detected_save_type = detected_save_type;
         self.gpio = detected_gpio;
@@ -95,7 +91,6 @@ impl GbaCartridge {
         self.rom_bytes = normalized_rom_bytes;
         self.pristine_rom_byte_count = rom_bytes.len();
         self.save_device = GbaCartridgeSaveDevice::from_detected_save_type(detected_save_type);
-        self.tilt = detected_tilt;
         self.visible_rom_byte_count = visible_rom_byte_count;
         Ok(())
     }
@@ -144,20 +139,6 @@ impl GbaCartridge {
         self.gpio.as_mut()
     }
 
-    #[cfg(test)]
-    pub(crate) fn set_tilt_samples_for_testing(
-        &mut self,
-        configured_sample_x: u16,
-        configured_sample_y: u16,
-    ) -> bool {
-        let Some(tilt) = self.tilt.as_mut() else {
-            return false;
-        };
-
-        tilt.set_samples_for_testing(configured_sample_x, configured_sample_y);
-        true
-    }
-
     fn read_save_u8(
         &self,
         local_address: u32,
@@ -170,13 +151,6 @@ impl GbaCartridge {
         local_address: u32,
     ) -> Option<u8> {
         self.gpio.as_ref()?.read_u8(local_address)
-    }
-
-    fn read_tilt_u8(
-        &self,
-        local_address: u32,
-    ) -> Option<u8> {
-        self.tilt.as_ref()?.read_u8(local_address)
     }
 
     fn write_save_u8(
@@ -198,18 +172,6 @@ impl GbaCartridge {
 
         gpio.write_u8(local_address, value)
     }
-
-    fn write_tilt_u8(
-        &mut self,
-        local_address: u32,
-        value: u8,
-    ) -> bool {
-        let Some(tilt) = self.tilt.as_mut() else {
-            return false;
-        };
-
-        tilt.write_u8(local_address, value)
-    }
 }
 
 impl BusDevice for GbaCartridge {
@@ -224,10 +186,6 @@ impl BusDevice for GbaCartridge {
         let Some(save_local_address) = address.checked_sub(GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS) else {
             return Err(DolrusError::new(format!("gba cartridge local address 0x{address:08X} is out of range")));
         };
-
-        if let Some(tilt_byte) = self.read_tilt_u8(save_local_address) {
-            return Ok(tilt_byte);
-        }
 
         Ok(self.read_save_u8(save_local_address))
     }
@@ -248,10 +206,6 @@ impl BusDevice for GbaCartridge {
         let Some(save_local_address) = address.checked_sub(GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS) else {
             return Err(DolrusError::new(format!("gba cartridge local address 0x{address:08X} is out of range")));
         };
-
-        if self.write_tilt_u8(save_local_address, value) {
-            return Ok(());
-        }
 
         self.write_save_u8(save_local_address, value);
         Ok(())

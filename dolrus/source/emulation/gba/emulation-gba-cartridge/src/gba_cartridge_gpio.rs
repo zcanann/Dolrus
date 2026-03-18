@@ -1,8 +1,5 @@
-use crate::gba_cartridge_gyro::GbaCartridgeGyro;
 use crate::gba_cartridge_hardware_profile::GbaCartridgeHardwareProfile;
-use crate::gba_cartridge_light_sensor::GbaCartridgeLightSensor;
 use crate::gba_cartridge_rtc::GbaCartridgeRtc;
-use crate::gba_cartridge_rumble::GbaCartridgeRumble;
 
 pub(crate) const GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS: u32 = 0x0000_00C4;
 pub(crate) const GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS: u32 = 0x0000_00C6;
@@ -16,10 +13,7 @@ pub(crate) struct GbaCartridgeGpio {
     write_latch: u8,
     pin_state: u8,
     direction: u8,
-    gyro: Option<GbaCartridgeGyro>,
-    light_sensor: Option<GbaCartridgeLightSensor>,
     rtc: Option<GbaCartridgeRtc>,
-    rumble: Option<GbaCartridgeRumble>,
 }
 
 impl GbaCartridgeGpio {
@@ -29,12 +23,7 @@ impl GbaCartridgeGpio {
             write_latch: 0,
             pin_state: 0,
             direction: 0,
-            gyro: hardware_profile.gyro_enabled().then(GbaCartridgeGyro::new),
-            light_sensor: hardware_profile
-                .light_sensor_enabled()
-                .then(GbaCartridgeLightSensor::new),
             rtc: hardware_profile.rtc_enabled().then(GbaCartridgeRtc::new),
-            rumble: hardware_profile.rumble_enabled().then(GbaCartridgeRumble::new),
         }
     }
 
@@ -136,20 +125,6 @@ impl GbaCartridgeGpio {
             observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
         }
 
-        if let Some(gyro) = self.gyro.as_mut() {
-            let driven_pins = gyro.observe_pins(observed_pin_state);
-            observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
-        }
-
-        if let Some(rumble) = self.rumble.as_mut() {
-            rumble.observe_pins(observed_pin_state);
-        }
-
-        if let Some(light_sensor) = self.light_sensor.as_mut() {
-            let driven_pins = light_sensor.observe_pins(observed_pin_state);
-            observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
-        }
-
         self.pin_state = observed_pin_state;
     }
 }
@@ -246,39 +221,4 @@ fn write_gpio_data_pins(
     value: u16,
 ) {
     write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, value);
-}
-
-#[cfg(test)]
-impl GbaCartridgeGpio {
-    pub(crate) fn set_gyro_sample_for_testing(
-        &mut self,
-        configured_sample: u16,
-    ) -> bool {
-        let Some(gyro) = self.gyro.as_mut() else {
-            return false;
-        };
-
-        gyro.set_sample_for_testing(configured_sample);
-        true
-    }
-
-    pub(crate) fn set_light_sample_for_testing(
-        &mut self,
-        configured_sample: u8,
-    ) -> bool {
-        let Some(light_sensor) = self.light_sensor.as_mut() else {
-            return false;
-        };
-
-        light_sensor.set_sample_for_testing(configured_sample);
-        true
-    }
-
-    pub(crate) fn rumble_motor_enabled_for_testing(&self) -> bool {
-        let Some(rumble) = self.rumble.as_ref() else {
-            return false;
-        };
-
-        rumble.motor_enabled_for_testing()
-    }
 }

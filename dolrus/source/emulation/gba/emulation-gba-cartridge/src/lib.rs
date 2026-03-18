@@ -2,15 +2,11 @@ mod gba_cartridge;
 mod gba_cartridge_detection;
 mod gba_cartridge_eeprom_save_device;
 mod gba_cartridge_gpio;
-mod gba_cartridge_gyro;
 mod gba_cartridge_hardware_profile;
 mod gba_cartridge_header;
-mod gba_cartridge_light_sensor;
 mod gba_cartridge_rtc;
-mod gba_cartridge_rumble;
 mod gba_cartridge_save_device;
 mod gba_cartridge_save_type;
-mod gba_cartridge_tilt;
 
 #[cfg(test)]
 mod gba_cartridge_tests;

@@ -1,0 +1,43 @@
+Session: 2026-03-18 10:02:16
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the active GBA areas and remove unnecessary code/tests that are ahead of the current CPU/memory porting seam and keep extra cartridge-special-case complexity alive.
+
+Why this task was chosen:
+- The recent sessions were still focused on ARM7TDMI/Game Pak timing, which keeps the current milestone centered on CPU, memory, and timing seams rather than late cartridge-peripheral quirks.
+- The GBA cartridge crate still carried a game-code override table for rumble, gyro, tilt, light-sensor, RTC, and save-type special cases, plus dedicated peripheral modules and tests for those paths.
+- Those overrides are mGBA-style compatibility data rather than foundational hardware seams, and they sit ahead of the current porting order. Removing them is a high-leverage controlled burn because it trims nearly a thousand lines of low-signal compatibility code without inventing new architecture.
+
+What was changed this session:
+- Simplified `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_detection.rs`.
+  - Removed the game-code override database and the save/hardware override path.
+  - Kept signature-driven save detection and explicit RTC signature detection only.
+- Simplified `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_hardware_profile.rs`.
+  - Reduced the profile to the remaining RTC-backed GPIO case.
+- Simplified `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`.
+  - Removed gyro, light-sensor, and rumble plumbing so GPIO now only fronts RTC behavior.
+- Simplified `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`.
+  - Removed tilt-backed save-window handling and the related test-only hooks.
+- Deleted the now-unreachable specialty peripheral modules:
+  - `gba_cartridge_gyro.rs`
+  - `gba_cartridge_light_sensor.rs`
+  - `gba_cartridge_rumble.rs`
+  - `gba_cartridge_tilt.rs`
+- Updated tests to match the trimmed scope:
+  - Removed cartridge tests that asserted game-code-only rumble/gyro/tilt/light/RTC override behavior.
+  - Removed matching memory-map tests that depended on those title-code peripheral overrides.
+  - Removed the loader test that expected a known-title save override for a no-signature cartridge.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge -p emulation-gba-memory` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This burn intentionally keeps signature-based save detection and RTC signature support, but removes title-code compatibility heuristics and the specialty sensor modules they were keeping alive.
+- No ADR was added because this was a scope reduction inside the existing `emulation/gba/*` placement rules, not a new architecture decision.
+
+Next likely task:
+- Continue controlled burn in the cartridge seam by evaluating whether other compatibility-only behavior, such as Classic NES ROM mirroring or additional special-case loader expectations, should also be deferred until the cartridge milestone is active.

@@ -1,8 +1,8 @@
 use emulation_common_bus::BusDevice;
 
 use crate::gba_cartridge_gpio::{
-    GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, GbaCartridgeGpio,
-    build_rtc_command_byte, read_gpio_data_byte, read_gpio_low_byte, write_gpio_command_byte, write_gpio_data_byte, write_gpio_halfword,
+    GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, build_rtc_command_byte,
+    read_gpio_data_byte, read_gpio_low_byte, write_gpio_command_byte, write_gpio_data_byte, write_gpio_halfword,
 };
 use crate::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType};
 
@@ -180,84 +180,6 @@ fn auto_initializes_and_grows_eeprom_storage_when_high_blocks_are_accessed_witho
 }
 
 #[test]
-fn detects_rtc_gpio_support_from_known_game_codes_without_a_rom_signature() {
-    let mut cartridge = GbaCartridge::new();
-    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"AXVE");
-
-    cartridge.load_rom_bytes(&rom_bytes).unwrap();
-
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS)
-            .unwrap(),
-        0x00
-    );
-    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Flash1M));
-
-    program_flash_byte(&mut cartridge, 0x0010, 0xA5);
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_0010)
-            .unwrap(),
-        0xA5
-    );
-}
-
-#[test]
-fn detects_rumble_gpio_support_from_known_game_codes_without_a_rom_signature() {
-    let mut cartridge = GbaCartridge::new();
-    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"V49E");
-
-    cartridge.load_rom_bytes(&rom_bytes).unwrap();
-
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS)
-            .unwrap(),
-        0x00
-    );
-    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Sram));
-
-    cartridge
-        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_1234, 0x5A)
-        .unwrap();
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_1234)
-            .unwrap(),
-        0x5A
-    );
-}
-
-#[test]
-fn detects_mixed_rumble_and_gyro_gpio_support_from_warioware_game_codes_without_a_rom_signature() {
-    let mut cartridge = GbaCartridge::new();
-    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"RZWE");
-
-    cartridge.load_rom_bytes(&rom_bytes).unwrap();
-
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS)
-            .unwrap(),
-        0x00
-    );
-    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Sram));
-}
-
-#[test]
-fn detects_tilt_save_window_support_from_known_game_codes_without_a_rom_signature() {
-    let mut cartridge = GbaCartridge::new();
-    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"KYGE");
-
-    cartridge.load_rom_bytes(&rom_bytes).unwrap();
-    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Eeprom));
-    latch_tilt_sensor_samples(&mut cartridge);
-
-    assert_tilt_sensor_samples(&cartridge, 0x03A0, 0x03A0);
-}
-
-#[test]
 fn exposes_gpio_registers_only_after_the_control_register_enables_readback() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rtc_rom(0x0020_0000);
@@ -343,158 +265,6 @@ fn supports_rtc_datetime_reads_through_gpio() {
     assert_eq!(read_gpio_data_byte(gpio), 0x00);
     assert_eq!(read_gpio_data_byte(gpio), 0x00);
     assert_eq!(read_gpio_data_byte(gpio), 0x00);
-}
-
-#[test]
-fn supports_rtc_datetime_reads_for_boktai_game_code_detection() {
-    let mut cartridge = GbaCartridge::new();
-    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"U3IE");
-
-    cartridge.load_rom_bytes(&rom_bytes).unwrap();
-    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Eeprom));
-
-    let gpio = cartridge.gpio_mut_for_testing().unwrap();
-    write_gpio_command_byte(gpio, build_rtc_command_byte(2, true));
-
-    assert_eq!(read_gpio_data_byte(gpio), 0x00);
-    assert_eq!(read_gpio_data_byte(gpio), 0x01);
-    assert_eq!(read_gpio_data_byte(gpio), 0x01);
-    assert_eq!(read_gpio_data_byte(gpio), 0x06);
-    assert_eq!(read_gpio_data_byte(gpio), 0x00);
-    assert_eq!(read_gpio_data_byte(gpio), 0x00);
-    assert_eq!(read_gpio_data_byte(gpio), 0x00);
-}
-
-#[test]
-fn latches_light_sensor_samples_and_raises_gpio_pin_three_after_enough_clock_edges() {
-    let mut cartridge = GbaCartridge::new();
-    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"U3IE");
-
-    cartridge.load_rom_bytes(&rom_bytes).unwrap();
-
-    assert!(
-        cartridge
-            .gpio_mut_for_testing()
-            .unwrap()
-            .set_light_sample_for_testing(3)
-    );
-
-    cartridge
-        .write_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x01)
-        .unwrap();
-    cartridge
-        .write_u8(GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, 0x07)
-        .unwrap();
-
-    cartridge
-        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x02)
-        .unwrap();
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
-            .unwrap(),
-        0x02
-    );
-
-    cartridge
-        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x00)
-        .unwrap();
-    pulse_light_sensor_clock(&mut cartridge);
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
-            .unwrap(),
-        0x00
-    );
-
-    pulse_light_sensor_clock(&mut cartridge);
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
-            .unwrap(),
-        0x00
-    );
-
-    cartridge
-        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x01)
-        .unwrap();
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
-            .unwrap(),
-        0x09
-    );
-    cartridge
-        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x00)
-        .unwrap();
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
-            .unwrap(),
-        0x08
-    );
-}
-
-#[test]
-fn tracks_rumble_motor_state_from_gpio_pin_three_for_rumble_cartridges() {
-    let mut cartridge = GbaCartridge::new();
-    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"V49E");
-
-    cartridge.load_rom_bytes(&rom_bytes).unwrap();
-
-    let gpio = cartridge.gpio_mut_for_testing().unwrap();
-    assert!(!gpio.rumble_motor_enabled_for_testing());
-
-    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x0001);
-    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, 0x0008);
-    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0008);
-
-    assert_eq!(read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS), 0x08);
-    assert!(gpio.rumble_motor_enabled_for_testing());
-
-    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0000);
-
-    assert_eq!(read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS), 0x00);
-    assert!(!gpio.rumble_motor_enabled_for_testing());
-}
-
-#[test]
-fn streams_gyro_bits_from_gpio_pin_two_while_tracking_rumble_pin_three_for_warioware_cartridges() {
-    let mut cartridge = GbaCartridge::new();
-    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"RZWE");
-    let expected_sample = 0xA5C3;
-
-    cartridge.load_rom_bytes(&rom_bytes).unwrap();
-
-    let gpio = cartridge.gpio_mut_for_testing().unwrap();
-    assert!(gpio.set_gyro_sample_for_testing(expected_sample));
-    assert!(!gpio.rumble_motor_enabled_for_testing());
-
-    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x0001);
-    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, 0x000B);
-
-    assert_eq!(read_gyro_sample_through_gpio(gpio), expected_sample);
-    assert!(gpio.rumble_motor_enabled_for_testing());
-
-    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0000);
-    assert!(!gpio.rumble_motor_enabled_for_testing());
-}
-
-#[test]
-fn latches_tilt_sensor_samples_through_save_window_registers_for_koro_koro_cartridges() {
-    let mut cartridge = GbaCartridge::new();
-    let rom_bytes = build_test_rom_with_game_code(0x0020_0000, *b"KHPJ");
-    let expected_sample_x = 0x0456;
-    let expected_sample_y = 0x0123;
-
-    cartridge.load_rom_bytes(&rom_bytes).unwrap();
-    assert!(cartridge.set_tilt_samples_for_testing(expected_sample_x, expected_sample_y));
-
-    assert_tilt_sensor_samples(&cartridge, 0x03A0, 0x03A0);
-
-    latch_tilt_sensor_samples(&mut cartridge);
-
-    assert_tilt_sensor_samples(&cartridge, expected_sample_x, expected_sample_y);
 }
 
 #[test]
@@ -592,18 +362,11 @@ fn rejects_roms_that_do_not_reach_the_header() {
 }
 
 fn build_test_rom(rom_byte_count: usize) -> Vec<u8> {
-    build_test_rom_with_game_code(rom_byte_count, *b"ABCE")
-}
-
-fn build_test_rom_with_game_code(
-    rom_byte_count: usize,
-    game_code: [u8; 4],
-) -> Vec<u8> {
     let mut rom_bytes = vec![0xFF; rom_byte_count];
 
     rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
     rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
-    rom_bytes[0x00AC..0x00B0].copy_from_slice(&game_code);
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
     rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
     rom_bytes[0x00B2] = 0x96;
     rom_bytes[0x00B3] = 0x00;
@@ -624,70 +387,6 @@ fn build_test_rtc_rom(rom_byte_count: usize) -> Vec<u8> {
 
 fn expected_open_bus_byte(local_address: u32) -> u8 {
     (((local_address >> 1) >> ((local_address & 0x1) * 8)) & 0xFF) as u8
-}
-
-fn pulse_light_sensor_clock(cartridge: &mut GbaCartridge) {
-    cartridge
-        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x01)
-        .unwrap();
-    cartridge
-        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x00)
-        .unwrap();
-}
-
-fn latch_tilt_sensor_samples(cartridge: &mut GbaCartridge) {
-    cartridge
-        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_8000, 0x55)
-        .unwrap();
-    cartridge
-        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_8100, 0xAA)
-        .unwrap();
-}
-
-fn assert_tilt_sensor_samples(
-    cartridge: &GbaCartridge,
-    expected_sample_x: u16,
-    expected_sample_y: u16,
-) {
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_8200)
-            .unwrap(),
-        (expected_sample_x & 0x00FF) as u8
-    );
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_8300)
-            .unwrap(),
-        (((expected_sample_x >> 8) & 0x0F) as u8) | 0x80
-    );
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_8400)
-            .unwrap(),
-        (expected_sample_y & 0x00FF) as u8
-    );
-    assert_eq!(
-        cartridge
-            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_8500)
-            .unwrap(),
-        ((expected_sample_y >> 8) & 0x0F) as u8
-    );
-}
-
-fn read_gyro_sample_through_gpio(gpio: &mut GbaCartridgeGpio) -> u16 {
-    let mut assembled_sample = 0u16;
-
-    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0009);
-    assembled_sample |= u16::from((read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS) >> 2) & 0x1) << 15;
-
-    for bit_index in (0..15).rev() {
-        write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x000A);
-        write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0008);
-        assembled_sample |= u16::from((read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS) >> 2) & 0x1) << bit_index;
-    }
-
-    assembled_sample
 }
 
 fn begin_eeprom_read(

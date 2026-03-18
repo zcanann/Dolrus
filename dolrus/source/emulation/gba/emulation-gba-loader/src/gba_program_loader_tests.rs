@@ -141,34 +141,15 @@ fn reports_undetected_save_types_when_the_rom_has_no_standard_signature() {
     );
 }
 
-#[test]
-fn reports_known_title_save_overrides_when_a_hardware_cart_has_no_standard_signature() {
-    let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"KYGE", None);
-
-    let loaded_machine = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
-
-    let cartridge_metadata = loaded_machine.load_report().cartridge_metadata().unwrap();
-    assert_eq!(cartridge_metadata.detected_save_type(), Some(GbaCartridgeSaveType::Eeprom));
-    assert_eq!(cartridge_metadata.header().game_code_text(), "KYGE");
-}
-
 fn build_test_cartridge_rom(
     rom_byte_count: usize,
-    save_signature: Option<(usize, &[u8])>,
-) -> Vec<u8> {
-    build_test_cartridge_rom_with_game_code(rom_byte_count, *b"ABCE", save_signature)
-}
-
-fn build_test_cartridge_rom_with_game_code(
-    rom_byte_count: usize,
-    game_code: [u8; 4],
     save_signature: Option<(usize, &[u8])>,
 ) -> Vec<u8> {
     let mut rom_bytes = vec![0xFF; rom_byte_count];
 
     rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
     rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
-    rom_bytes[0x00AC..0x00B0].copy_from_slice(&game_code);
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
     rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
     rom_bytes[0x00B2] = 0x96;
     rom_bytes[0x00B3] = 0x00;

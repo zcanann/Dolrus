@@ -1,0 +1,34 @@
+Session: 2026-03-18 10:08:44
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA timing seam and current workspace state.
+- Add execution-level coverage for buffered Thumb block-transfer Game Pak prefetch credit when execution crosses from ROM0 into ROM1.
+
+Why this task was chosen:
+- The recent execution work was still centered on Game Pak prefetch timing, including cross-region execution coverage and buffered ARM block-transfer overlap.
+- The workspace also contained an uncommitted cartridge controlled-burn session, but that did not block continuing the active CPU/memory timing seam.
+- The timing core already had lower-level Thumb block-transfer correction coverage, and the execution suite already covered simple Thumb cross-region prefetch plus the ARM buffered boundary path. The missing high-leverage gap was the machine-level Thumb buffered boundary case.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_thumb_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine`.
+  - The fixture starts Thumb execution at `0x09FF_FFFC`, places an empty-list `STMIA r0!, {}` on the ROM0 -> ROM1 boundary, stores into IWRAM so corrected block-transfer body cycles can bank future fetch credit, and seeds Thumb fallthrough instructions across ROM0 and ROM1.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `thumb_game_pak_prefetch_carries_buffered_block_transfer_credit_from_rom0_into_rom1`.
+  - Verified baseline versus prefetched execution costs for the new Thumb boundary fixture.
+  - Verified the empty-list Thumb store-multiple writes `PC + 2` (`0x0A00_0002`) into IWRAM, applies the expected 64-byte writeback, and leaves the ROM1 fallthrough register results intact.
+
+Verification:
+- `cargo test -p emulation-gba-machine thumb_game_pak_prefetch_carries_buffered_block_transfer_credit_from_rom0_into_rom1` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The prefetched Thumb boundary case measured `[22, 1, 1, 1, 1, 1]` versus the baseline `[20, 2, 5, 5, 5, 5]`, confirming that buffered block-transfer overlap can carry substantial Thumb fetch credit across the ROM0 -> ROM1 boundary.
+- The workspace already contained the earlier cartridge controlled-burn edits and the `2026-03-18-10-02-16.txt.txt` session log; this session kept those changes and verified the combined workspace state rather than reverting them.
+- No ADR was added because the work stayed inside the existing `emulation/gba/*` execution-timing seam and followed the current placement rules.
+
+Next likely task:
+- Extend cross-region execution coverage to show where the buffered Thumb boundary queue finally exhausts, or add the corresponding boundary case for a non-empty Thumb block transfer so future timing changes remain pinned by machine-level tests.
