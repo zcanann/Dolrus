@@ -1,7 +1,9 @@
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
 
 use super::super::super::GbaMachine;
-use super::prefetch_assertion_support::{assert_prefetch_cycle_counts, assert_register_expectation, assert_register_expectations};
+use super::prefetch_assertion_support::{
+    assert_next_instruction_step, assert_prefetch_cycle_counts, assert_register_expectation, assert_register_expectations,
+};
 use super::prefetch_scenarios::RegisterExpectation;
 
 const CONDITION_FAILED_BASELINE_WAITCNT: u16 = 0x0404;
@@ -343,7 +345,7 @@ fn assert_thumb_condition_failed_prefetch_cycle_counts(build_machine: fn(u16) ->
 }
 
 fn assert_prefetched_arm_condition_failed_source_step(machine: &mut GbaMachine) {
-    assert_next_prefetched_instruction_step(
+    assert_next_instruction_step(
         machine,
         ArmExecutionMode::Arm,
         0x0800_0000,
@@ -357,7 +359,7 @@ fn assert_prefetched_arm_condition_failed_step(
     machine: &mut GbaMachine,
     condition_failed_opcode_bits: u32,
 ) {
-    assert_next_prefetched_instruction_step(
+    assert_next_instruction_step(
         machine,
         ArmExecutionMode::Arm,
         0x0800_0004,
@@ -367,7 +369,7 @@ fn assert_prefetched_arm_condition_failed_step(
 }
 
 fn assert_prefetched_arm_condition_failed_first_fallthrough_step(machine: &mut GbaMachine) {
-    assert_next_prefetched_instruction_step(
+    assert_next_instruction_step(
         machine,
         ArmExecutionMode::Arm,
         0x0800_0008,
@@ -378,7 +380,7 @@ fn assert_prefetched_arm_condition_failed_first_fallthrough_step(machine: &mut G
 }
 
 fn assert_prefetched_arm_condition_failed_second_fallthrough_step(machine: &mut GbaMachine) {
-    assert_next_prefetched_instruction_step(
+    assert_next_instruction_step(
         machine,
         ArmExecutionMode::Arm,
         0x0800_000C,
@@ -389,7 +391,7 @@ fn assert_prefetched_arm_condition_failed_second_fallthrough_step(machine: &mut 
 }
 
 fn assert_prefetched_thumb_condition_failed_source_step(machine: &mut GbaMachine) {
-    assert_next_prefetched_instruction_step(
+    assert_next_instruction_step(
         machine,
         ArmExecutionMode::Thumb,
         0x0800_0000,
@@ -403,7 +405,7 @@ fn assert_prefetched_thumb_condition_failed_step(
     machine: &mut GbaMachine,
     condition_failed_opcode_bits: u32,
 ) {
-    assert_next_prefetched_instruction_step(
+    assert_next_instruction_step(
         machine,
         ArmExecutionMode::Thumb,
         0x0800_0002,
@@ -413,7 +415,7 @@ fn assert_prefetched_thumb_condition_failed_step(
 }
 
 fn assert_prefetched_thumb_condition_failed_first_fallthrough_step(machine: &mut GbaMachine) {
-    assert_next_prefetched_instruction_step(
+    assert_next_instruction_step(
         machine,
         ArmExecutionMode::Thumb,
         0x0800_0004,
@@ -424,7 +426,7 @@ fn assert_prefetched_thumb_condition_failed_first_fallthrough_step(machine: &mut
 }
 
 fn assert_prefetched_thumb_condition_failed_second_fallthrough_step(machine: &mut GbaMachine) {
-    assert_next_prefetched_instruction_step(
+    assert_next_instruction_step(
         machine,
         ArmExecutionMode::Thumb,
         0x0800_0006,
@@ -432,19 +434,4 @@ fn assert_prefetched_thumb_condition_failed_second_fallthrough_step(machine: &mu
         THUMB_CONDITION_FAILED_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(machine, THUMB_SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
-}
-
-fn assert_next_prefetched_instruction_step(
-    machine: &mut GbaMachine,
-    execution_mode: ArmExecutionMode,
-    instruction_address: u32,
-    opcode_bits: u32,
-    cycle_count: u32,
-) {
-    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(instruction_step.execution_mode(), execution_mode);
-    assert_eq!(instruction_step.instruction_address(), instruction_address);
-    assert_eq!(instruction_step.opcode_bits(), opcode_bits);
-    assert_eq!(instruction_step.cycle_count(), cycle_count);
 }

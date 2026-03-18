@@ -1,0 +1,41 @@
+Session: 2026-03-18 00:13:45
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current repo state.
+- Centralize the shared execution-step and post-refill program-counter assertions used by the remaining Game Pak prefetch test-support helpers.
+
+Why this task was chosen:
+- The reviewed session logs showed the active work still focused on the GBA Game Pak prefetch seam, and the adjacent helper modules still each carried their own duplicate exact instruction-step assertion logic.
+- The README still prioritizes deterministic, robust emulation behavior, and tightening the shared timing-test seam keeps future prefetch behavior additions focused on scenario differences instead of repeated boilerplate.
+- The work stayed inside `emulation/gba/*` test support, which matches the dependency guardrails and unblocks future timing-port coverage without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_assertion_support.rs`.
+  - Added a shared `assert_next_instruction_step` helper for exact execution-step assertions.
+  - Added a shared `expected_post_refill_program_counter` helper for the visible program-counter value after pipeline refill.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Reused the new shared helpers for control-transfer execution steps and post-transfer program-counter expectations.
+  - Removed the local duplicate step assertion logic and repeated `+8` / `+4` program-counter calculations.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_exception_assertions.rs`.
+  - Reused the shared instruction-step helper for source, exception, and vector-target execution checks.
+  - Replaced the local exception post-refill program-counter helper with the shared support helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs`.
+  - Reused the shared instruction-step helper across the ARM and Thumb condition-failed source and fallthrough assertions.
+  - Removed the local duplicate prefetched-step assertion helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_program_counter_load_assertions.rs`.
+  - Reused the shared instruction-step and post-refill program-counter helpers for ARM program-counter load assertions.
+  - Removed the local duplicate ARM-only step and program-counter helpers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed GBA machine test support only; it did not change emulation behavior, crate placement, or dependency direction.
+- No ADR was added because the work stayed inside the existing `emulation-gba-machine` test-support seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue reducing duplication in the active GBA Game Pak prefetch seam by centralizing repeated program-status-register assertions in the remaining helper modules, or move to the next behavior-facing timing test seam once the prefetch support surface is consistent enough.

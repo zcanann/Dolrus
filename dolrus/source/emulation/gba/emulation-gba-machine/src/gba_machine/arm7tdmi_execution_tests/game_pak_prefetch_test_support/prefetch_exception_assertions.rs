@@ -1,7 +1,9 @@
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister};
 
 use super::super::super::GbaMachine;
-use super::prefetch_assertion_support::{assert_prefetch_cycle_counts, assert_register_expectation};
+use super::prefetch_assertion_support::{
+    assert_next_instruction_step, assert_prefetch_cycle_counts, assert_register_expectation, expected_post_refill_program_counter,
+};
 use super::prefetch_scenarios::{ExceptionPrefetchExpectation, RegisterExpectation};
 
 const EXCEPTION_BASELINE_WAITCNT: u16 = 0x0404;
@@ -52,7 +54,7 @@ fn assert_arm_exception_machine_behavior(
     expectation: ExceptionPrefetchExpectation,
 ) {
     let expected_saved_program_status_register = machine.arm7tdmi_register_file().program_status_register();
-    let expected_post_exception_program_counter = expected_post_exception_program_counter(expectation.vector_instruction_address);
+    let expected_post_exception_program_counter = expected_post_refill_program_counter(ArmExecutionMode::Arm, expectation.vector_instruction_address);
 
     assert_eq!(expected_saved_program_status_register.execution_mode(), ArmExecutionMode::Arm);
 
@@ -86,7 +88,7 @@ fn assert_thumb_exception_machine_behavior(
     expectation: ExceptionPrefetchExpectation,
 ) {
     let expected_saved_program_status_register = machine.arm7tdmi_register_file().program_status_register();
-    let expected_post_exception_program_counter = expected_post_exception_program_counter(expectation.vector_instruction_address);
+    let expected_post_exception_program_counter = expected_post_refill_program_counter(ArmExecutionMode::Arm, expectation.vector_instruction_address);
 
     assert_eq!(expected_saved_program_status_register.execution_mode(), ArmExecutionMode::Thumb);
 
@@ -230,23 +232,4 @@ fn assert_exception_vector_target_step(
         VECTOR_TARGET_CYCLE_COUNT,
     );
     assert_register_expectation(machine, expectation.target_register_expectation);
-}
-
-fn expected_post_exception_program_counter(vector_instruction_address: u32) -> u32 {
-    vector_instruction_address.wrapping_add(ArmExecutionMode::Arm.instruction_width_bytes().wrapping_mul(2))
-}
-
-fn assert_next_instruction_step(
-    machine: &mut GbaMachine,
-    execution_mode: ArmExecutionMode,
-    instruction_address: u32,
-    opcode_bits: u32,
-    cycle_count: u32,
-) {
-    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(instruction_step.execution_mode(), execution_mode);
-    assert_eq!(instruction_step.instruction_address(), instruction_address);
-    assert_eq!(instruction_step.opcode_bits(), opcode_bits);
-    assert_eq!(instruction_step.cycle_count(), cycle_count);
 }

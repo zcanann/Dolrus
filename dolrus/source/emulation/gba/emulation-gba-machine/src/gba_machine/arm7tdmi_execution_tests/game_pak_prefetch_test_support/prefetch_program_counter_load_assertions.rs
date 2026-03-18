@@ -1,7 +1,7 @@
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::super::GbaMachine;
-use super::prefetch_assertion_support::assert_register_expectation;
+use super::prefetch_assertion_support::{assert_next_instruction_step, assert_register_expectation, expected_post_refill_program_counter};
 use super::prefetch_scenarios::{GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS, RegisterExpectation};
 
 const ARM_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
@@ -126,41 +126,30 @@ fn assert_arm_program_counter_load_machine_behavior(
     expectation: ArmProgramCounterLoadPrefetchExpectation,
     base_writeback_expectation: Option<RegisterExpectation>,
 ) {
-    assert_next_arm_instruction_step(machine, ARM_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS, opcode_bits, load_cycle_count);
+    assert_next_instruction_step(
+        machine,
+        ArmExecutionMode::Arm,
+        ARM_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
+        opcode_bits,
+        load_cycle_count,
+    );
     assert_eq!(
         machine
             .arm7tdmi_register_file()
             .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
             .unwrap(),
-        expected_post_load_program_counter(expectation.target_instruction_address)
+        expected_post_refill_program_counter(ArmExecutionMode::Arm, expectation.target_instruction_address)
     );
     if let Some(register_expectation) = base_writeback_expectation {
         assert_register_expectation(machine, register_expectation);
     }
 
-    assert_next_arm_instruction_step(
+    assert_next_instruction_step(
         machine,
+        ArmExecutionMode::Arm,
         expectation.target_instruction_address,
         expectation.target_opcode_bits,
         expectation.target_cycle_count,
     );
     assert_register_expectation(machine, expectation.target_register_expectation);
-}
-
-fn expected_post_load_program_counter(target_instruction_address: u32) -> u32 {
-    target_instruction_address.wrapping_add(ArmExecutionMode::Arm.instruction_width_bytes().wrapping_mul(2))
-}
-
-fn assert_next_arm_instruction_step(
-    machine: &mut GbaMachine,
-    instruction_address: u32,
-    opcode_bits: u32,
-    cycle_count: u32,
-) {
-    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(instruction_step.instruction_address(), instruction_address);
-    assert_eq!(instruction_step.opcode_bits(), opcode_bits);
-    assert_eq!(instruction_step.cycle_count(), cycle_count);
 }

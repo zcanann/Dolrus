@@ -2,7 +2,7 @@ use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_I
 
 use super::super::super::GbaMachine;
 use super::super::control_transfer_test_assertions::assert_block_transfer_program_counter_control_transfer_refill;
-use super::prefetch_assertion_support::assert_register_expectation;
+use super::prefetch_assertion_support::{assert_next_instruction_step, assert_register_expectation, expected_post_refill_program_counter};
 use super::prefetch_scenarios::{
     BlockTransferProgramCounterControlTransferPrefetchExpectation, RegisterExpectation, SingleControlTransferPrefetchExpectation,
     StatusRestoringProgramCounterControlTransferPrefetchExpectation, ThumbBranchWithLinkControlTransferPrefetchExpectation,
@@ -135,11 +135,8 @@ fn assert_status_restoring_program_counter_control_transfer_machine_behavior(
         .arm7tdmi_register_file()
         .saved_program_status_register()
         .unwrap();
-    let expected_post_control_transfer_program_counter = expectation.target_instruction_address
-        + match expected_program_status_register.execution_mode() {
-            ArmExecutionMode::Arm => 8,
-            ArmExecutionMode::Thumb => 4,
-        };
+    let expected_post_control_transfer_program_counter =
+        expected_post_refill_program_counter(expected_program_status_register.execution_mode(), expectation.target_instruction_address);
     assert_prefetch_source_step(machine, ArmExecutionMode::Arm, ARM_PREFETCH_SOURCE_OPCODE_BITS, source_cycle_count);
     assert_next_instruction_step(
         machine,
@@ -166,11 +163,8 @@ fn assert_single_control_transfer_machine_behavior(
     control_transfer_cycle_count: u32,
     expectation: SingleControlTransferPrefetchExpectation,
 ) {
-    let expected_post_control_transfer_program_counter = expectation.target_instruction_address
-        + match expectation.target_execution_mode {
-            ArmExecutionMode::Arm => 8,
-            ArmExecutionMode::Thumb => 4,
-        };
+    let expected_post_control_transfer_program_counter =
+        expected_post_refill_program_counter(expectation.target_execution_mode, expectation.target_instruction_address);
     assert_source_step(
         machine,
         expectation.source_execution_mode,
@@ -215,7 +209,7 @@ fn assert_thumb_branch_with_link_control_transfer_machine_behavior(
     branch_suffix_cycle_count: u32,
     expectation: ThumbBranchWithLinkControlTransferPrefetchExpectation,
 ) {
-    let expected_post_control_transfer_program_counter = expectation.target_instruction_address + 4;
+    let expected_post_control_transfer_program_counter = expected_post_refill_program_counter(ArmExecutionMode::Thumb, expectation.target_instruction_address);
     assert_prefetch_source_step(machine, ArmExecutionMode::Thumb, THUMB_PREFETCH_SOURCE_OPCODE_BITS, source_cycle_count);
     assert_link_register_control_transfer_step(
         machine,
@@ -302,19 +296,4 @@ fn assert_program_counter(
             .unwrap(),
         expected_program_counter
     );
-}
-
-fn assert_next_instruction_step(
-    machine: &mut GbaMachine,
-    execution_mode: ArmExecutionMode,
-    instruction_address: u32,
-    opcode_bits: u32,
-    cycle_count: u32,
-) {
-    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(instruction_step.execution_mode(), execution_mode);
-    assert_eq!(instruction_step.instruction_address(), instruction_address);
-    assert_eq!(instruction_step.opcode_bits(), opcode_bits);
-    assert_eq!(instruction_step.cycle_count(), cycle_count);
 }
