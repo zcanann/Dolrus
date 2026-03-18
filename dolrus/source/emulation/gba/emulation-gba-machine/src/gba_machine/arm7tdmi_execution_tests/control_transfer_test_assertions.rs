@@ -448,6 +448,68 @@ pub(super) fn assert_thumb_single_control_transfer_refill(
     );
 }
 
+pub(super) fn assert_thumb_branch_with_link_control_transfer_refill(
+    mut machine: GbaMachine,
+    branch_prefix_opcode_bits: u32,
+    branch_prefix_cycle_count: u32,
+    branch_prefix_link_register_value: u32,
+    branch_suffix_opcode_bits: u32,
+    branch_suffix_cycle_count: u32,
+    branch_suffix_link_register_value: u32,
+    expected_post_control_transfer_execution_mode: ArmExecutionMode,
+    expected_post_control_transfer_program_counter: u32,
+    target_execution_mode: ArmExecutionMode,
+    target_instruction_address: u32,
+    target_opcode_bits: u32,
+    target_cycle_count: u32,
+    target_register_index: usize,
+    target_register_value: u32,
+) {
+    let branch_prefix_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(branch_prefix_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(branch_prefix_step.instruction_address(), 0x0800_0000);
+    assert_eq!(branch_prefix_step.opcode_bits(), branch_prefix_opcode_bits);
+    assert_eq!(branch_prefix_step.cycle_count(), branch_prefix_cycle_count);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(14).unwrap(), branch_prefix_link_register_value);
+
+    let branch_suffix_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(branch_suffix_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(branch_suffix_step.instruction_address(), 0x0800_0002);
+    assert_eq!(branch_suffix_step.opcode_bits(), branch_suffix_opcode_bits);
+    assert_eq!(branch_suffix_step.cycle_count(), branch_suffix_cycle_count);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(14).unwrap(), branch_suffix_link_register_value);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        expected_post_control_transfer_execution_mode
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        expected_post_control_transfer_program_counter
+    );
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), target_execution_mode);
+    assert_eq!(target_step.instruction_address(), target_instruction_address);
+    assert_eq!(target_step.opcode_bits(), target_opcode_bits);
+    assert_eq!(target_step.cycle_count(), target_cycle_count);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(target_register_index)
+            .unwrap(),
+        target_register_value
+    );
+}
+
 pub(super) fn assert_thumb_condition_failed_branch_fallthrough(
     mut machine: GbaMachine,
     opcode_bits: u32,

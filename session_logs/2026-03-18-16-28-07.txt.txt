@@ -1,0 +1,47 @@
+Session: 2026-03-18 16:28:07
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak control-transfer seam.
+- Finish lifting the remaining hand-wired Thumb direct Game Pak control-transfer cases in `thumb_game_pak_control_transfer_tests.rs` behind shared test-support builders and assertions.
+
+Why this task was chosen:
+- The two most recent session logs completed the helper-driven cleanup for the Game Pak prefetch control-transfer seam and both pointed next at `thumb_game_pak_control_transfer_tests.rs` or `arm_game_pak_control_transfer_tests.rs`.
+- Repo state showed the Thumb direct file was the smaller next unit: it still hand-stepped the specialized Thumb branch-with-link case and manually built the POP PC machine inline.
+- Tightening that file first keeps the work inside the current GBA timing seam and removes repeated setup without inventing new architecture or drifting into the larger ARM direct file.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_test_assertions.rs`.
+  - Added a reusable `assert_thumb_branch_with_link_control_transfer_refill` helper for the specialized two-step Thumb branch-with-link control-transfer path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Added `build_thumb_game_pak_pop_program_counter_control_transfer_test_machine` so the direct POP PC test no longer wires a machine inline.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new Thumb POP PC direct builder.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/thumb_game_pak_control_transfer_tests.rs`.
+  - Replaced the hand-stepped Thumb branch-with-link test body with the new shared assertion helper.
+  - Replaced the inline POP PC machine construction with the new shared builder while keeping the existing block-transfer assertion path.
+  - Removed now-unused direct machine-setup imports.
+
+Verification findings during the session:
+- `cargo fmt --all` passed from `C:\Projects\Dolrus\dolrus`.
+- The first focused `cargo test -p emulation-gba-machine thumb_game_pak_control_transfer -- --nocapture` compile surfaced one missing `write_halfword` import in the new POP PC builder.
+- After importing that helper and rerunning formatting, the focused Thumb Game Pak control-transfer test target passed.
+- `cargo test --workspace` then passed from `C:\Projects\Dolrus\dolrus`.
+
+Why this helps:
+- `thumb_game_pak_control_transfer_tests.rs` is now fully helper-driven across the remaining direct Game Pak control-transfer cases instead of mixing shared assertions with ad hoc machine wiring and per-step verification.
+- Future Thumb control-transfer timing edits in this seam can stay inside the shared support layer rather than reopening specialized inline setup in the test file.
+- The next cleanup step can move to the larger ARM direct control-transfer file with the Thumb specialized patterns already normalized.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine thumb_game_pak_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed inside `emulation-gba-machine` test-support code. No emulator runtime behavior changed.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue into `arm_game_pak_control_transfer_tests.rs` and lift the remaining direct load-multiple, special load-multiple, and any other specialized control-transfer setup behind shared builders/assertions the same way.

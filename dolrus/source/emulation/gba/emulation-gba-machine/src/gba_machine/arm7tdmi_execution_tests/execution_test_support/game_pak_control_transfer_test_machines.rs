@@ -4,8 +4,8 @@ use super::super::super::GbaMachine;
 use super::{
     ArmGamePakPrefetchControlTransferScenario, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE,
     GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT, GBA_BIOS_BYTE_COUNT,
-    GamePakPrefetchTargetOpcode, ThumbGamePakPrefetchControlTransferScenario, build_test_cartridge_rom, write_game_pak_prefetch_target_opcode, write_halfwords,
-    write_waitcnt, write_word,
+    GamePakPrefetchTargetOpcode, ThumbGamePakPrefetchControlTransferScenario, build_test_cartridge_rom, write_game_pak_prefetch_target_opcode, write_halfword,
+    write_halfwords, write_waitcnt, write_word,
 };
 
 pub(in super::super) fn build_arm_game_pak_control_transfer_prefetch_test_machine(
@@ -204,6 +204,30 @@ pub(in super::super) fn build_thumb_game_pak_control_transfer_test_machine(
                 register_file.write_register(*register_index, *value)?;
             }
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+
+    machine
+}
+
+pub(in super::super) fn build_thumb_game_pak_pop_program_counter_control_transfer_test_machine(waitcnt: u16) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0880;
+    let data_address = 0x0800_0100;
+    let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT);
+    rom_bytes[0x0020..0x0022].copy_from_slice(&0x2105u16.to_le_bytes());
+    rom_bytes[0x0100..0x0104].copy_from_slice(&0xCAFE_BABEu32.to_le_bytes());
+    rom_bytes[0x0104..0x0108].copy_from_slice(&(GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1).to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    write_halfword(&mut machine, instruction_address, 0xBD01);
+    write_waitcnt(&mut machine, waitcnt);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(13, data_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
         })
         .unwrap();
 
