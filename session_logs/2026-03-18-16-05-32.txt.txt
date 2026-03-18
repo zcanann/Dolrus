@@ -1,0 +1,45 @@
+Session: 2026-03-18 16:05:32
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch control-transfer seam.
+- Finish the remaining Thumb branch-with-link Game Pak prefetch control-transfer helper extraction so `game_pak_prefetch_control_transfer_tests.rs` no longer wires those machine pairs and expectations inline.
+
+Why this task was chosen:
+- The two most recent session logs kept the active seam inside `emulation-gba-machine`'s Game Pak prefetch control-transfer tests and had already converted the other repeated single-control-transfer cases to scenario-driven helpers.
+- Repo state showed only the standard and ROM0-to-ROM1 Thumb branch-with-link prefetch cases still reaching directly into baseline/prefetched machine builders plus case-specific expectation constructors.
+- Lifting those last specialized cases behind shared support completed the helper-driven boundary for the prefetch control-transfer seam without inventing new architecture or drifting out of the current milestone's testing work.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added dedicated assertion entry points for the standard and ROM0-to-ROM1 Thumb branch-with-link prefetch scenarios.
+  - Kept the existing specialized behavior assertions and scenario/expectation builders as the internal implementation path behind those new entry points.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new helper entry points.
+  - Trimmed no-longer-needed Thumb branch-with-link scenario and expectation re-exports from the shared support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Replaced the remaining inline Thumb branch-with-link and ROM0-to-ROM1 Thumb branch-with-link setup with one-line helper calls.
+  - Removed now-unused direct imports of the Thumb branch-with-link machine builders, scenario constants, and expectation constructors.
+
+Verification findings during the session:
+- `cargo fmt --all` passed after the refactor.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer -- --nocapture` passed, including both Thumb branch-with-link prefetch cases on the new helper path.
+- `cargo test --workspace` passed from `C:\Projects\Dolrus\dolrus`.
+
+Why this helps:
+- `game_pak_prefetch_control_transfer_tests.rs` now uses helper-driven assertions consistently across the control-transfer prefetch seam, including the last Thumb branch-with-link holdouts.
+- The shared support boundary is tighter because the test file no longer depends on Thumb branch-with-link scenario constants or expectation constructors directly.
+- Future timing updates in this seam now route through one support layer instead of mixing helper-driven cases with a remaining hand-wired Thumb special case.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed inside the active GBA prefetch control-transfer test-support seam. No emulator implementation behavior changed.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Move outward from the now-uniform prefetch seam into `thumb_game_pak_control_transfer_tests.rs` or `arm_game_pak_control_transfer_tests.rs` and give the remaining specialized direct control-transfer cases the same helper tightening treatment, starting with Thumb branch-with-link if that still looks like the smallest next unit.
