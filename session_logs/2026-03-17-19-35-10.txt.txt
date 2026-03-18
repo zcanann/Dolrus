@@ -1,0 +1,48 @@
+Session: 2026-03-17 19:35:10
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the current audio seam.
+- Implement the smallest machine-side seam that replays CPU-originated audio MMIO writes at recorded instruction cycle offsets during GBA machine stepping.
+
+Why this task was chosen:
+- The most recent session log identified machine-side sample-before-write fidelity as the next meaningful audio timing gap after the live-envelope fixes.
+- `README.md` keeps the project focused on deterministic hardware behavior, and `docs/architecture/dependency-rules.md` requires the timing/orchestration work to stay in the machine layer instead of leaking scheduler concerns into unrelated crates.
+- `docs/architecture/gba-porting-order.md` still favors high-leverage enabling work inside the GBA core over meta-work, and timed replay of CPU-originated audio MMIO writes unblocks future audio timing fidelity without requiring a broader architecture invention.
+- A full generalized timing rewrite was still too large for one safe session, so I chose the smallest coherent slice: per-instruction replay for CPU audio MMIO writes with conservative fallbacks.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/audio_mmio_replay.rs`.
+  - Captures per-instruction audio MMIO writes together with their instruction-local cycle offsets.
+  - Stores pre-write `GbaAudioController` and `GbaIoRegisterBank` snapshots so replay can restore audio-visible state before applying writes at their recorded boundaries.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - Added instruction-local replay tracking to the ARM7TDMI machine memory view.
+  - Audio MMIO stores now record replay descriptors while preserving normal immediate CPU-visible register mutation.
+  - Pending replay writes are flushed after store timing is recorded so the write offset matches the instruction cycle counter.
+  - If non-audio MMIO writes occur after audio replay has started, replay is conservatively blocked for that instruction.
+  - Fixed the audio MMIO word-store path so store timing is recorded instead of returning early before `record_store_timing(...)`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+  - ARM7TDMI instruction steps now carry an optional audio replay plan extracted from the memory view after execution.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Reworked CPU budgeting so timers and audio can advance in active-cycle chunks while instructions execute.
+  - For safe fully-consumed instructions, the machine now restores pre-write audio state, advances to each recorded write offset, applies the audio MMIO write, and then advances the remaining instruction cycles.
+  - Falls back to the older coarse stepping path when the instruction overruns the step budget, replay was blocked, or post-instruction DMA service occurred.
+  - Added step-outcome accumulation helpers usage so timer/audio outcomes remain consistent across chunked stepping.
+- Updated `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_step_outcome.rs` and `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_timer_step_outcome.rs`.
+  - Added accumulation helpers for combining multiple timer/audio stepping chunks plus trailing cycles.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_audio_timed_replay_integration_tests.rs` and wired it into `machine_integration_tests.rs`.
+  - Added an integration test covering a real ARM `STRH` restart write to `SOUND1CNT_X`, proving that the write becomes visible immediately while audible sample generation still reflects the cycle boundary after the store.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine cpu_sound1_restart_halfword_stores_replay_audio_state_changes_after_the_store_cycle_boundary` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Replay is intentionally conservative. It falls back to coarse stepping when an instruction is only partially consumed by the current budget, when replay was blocked by later non-audio MMIO activity, or when post-instruction DMA transfers were serviced.
+- This session only covers CPU-originated audio MMIO replay inside machine stepping. It does not generalize to all MMIO devices or introduce a broader scheduler rewrite.
+- No ADR was needed because the work stayed within existing GBA machine/audio/timer ownership boundaries defined by `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Extend timed replay coverage to the remaining CPU audio MMIO cases that still require conservative fallback, especially around wider instruction shapes and interactions that currently force the post-instruction DMA guard path.

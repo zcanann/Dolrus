@@ -231,6 +231,10 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         GbaMachineArm7tdmiInstructionTimingOutcome::new(self.total_cycle_count, self.game_pak_prefetch_state)
     }
 
+    pub(crate) const fn total_cycle_count(&self) -> u32 {
+        self.total_cycle_count
+    }
+
     fn record_access(
         &mut self,
         register_bank: &GbaIoRegisterBank,

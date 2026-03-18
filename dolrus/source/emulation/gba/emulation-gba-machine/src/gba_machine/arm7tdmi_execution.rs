@@ -94,6 +94,7 @@ impl GbaMachine {
                 memory.record_control_transfer_pipeline_refill(target_instruction_address, target_execution_mode)?;
             }
             let timing_outcome = memory.finish_instruction_cycle_counting()?;
+            let audio_mmio_replay_plan = memory.finish_instruction_audio_mmio_replay_plan();
 
             Ok((
                 GbaMachineArm7tdmiInstructionStep::new(
@@ -102,6 +103,7 @@ impl GbaMachine {
                     instruction_address,
                     opcode_bits,
                     execution_outcome,
+                    audio_mmio_replay_plan,
                 ),
                 timing_outcome.game_pak_prefetch_state(),
             ))

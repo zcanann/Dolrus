@@ -4,6 +4,8 @@ use emulation_arm_arm7tdmi::{
 };
 use emulation_arm_core::ArmExecutionMode;
 
+use crate::gba_machine::audio_mmio_replay::GbaMachineInstructionAudioMmioReplayPlan;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum GbaMachineArm7tdmiInstructionExecutionOutcome {
     Arm(Arm7tdmiArmOpcodeExecutionOutcome),
@@ -101,8 +103,9 @@ fn effective_block_transfer_word_count(register_list: u16) -> u8 {
     if register_list == 0 { 16 } else { register_list.count_ones() as u8 }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiInstructionStep {
+    audio_mmio_replay_plan: Option<GbaMachineInstructionAudioMmioReplayPlan>,
     cycle_count: u32,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
@@ -117,8 +120,10 @@ impl GbaMachineArm7tdmiInstructionStep {
         instruction_address: u32,
         opcode_bits: u32,
         execution_outcome: GbaMachineArm7tdmiInstructionExecutionOutcome,
+        audio_mmio_replay_plan: Option<GbaMachineInstructionAudioMmioReplayPlan>,
     ) -> Self {
         Self {
+            audio_mmio_replay_plan,
             cycle_count,
             execution_mode,
             instruction_address,
@@ -129,6 +134,10 @@ impl GbaMachineArm7tdmiInstructionStep {
 
     pub(crate) const fn cycle_count(&self) -> u32 {
         self.cycle_count
+    }
+
+    pub(crate) const fn audio_mmio_replay_plan(&self) -> Option<&GbaMachineInstructionAudioMmioReplayPlan> {
+        self.audio_mmio_replay_plan.as_ref()
     }
 
     #[cfg(test)]

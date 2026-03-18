@@ -4,6 +4,7 @@ mod arm7tdmi_low_power_state;
 mod arm7tdmi_memory;
 mod arm7tdmi_timing;
 mod audio_dma_request;
+pub(crate) mod audio_mmio_replay;
 mod boot;
 mod dma_audio_binding;
 mod dma_destination_store;

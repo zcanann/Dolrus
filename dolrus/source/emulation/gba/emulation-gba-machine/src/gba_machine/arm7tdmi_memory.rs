@@ -18,6 +18,7 @@ use super::{
         GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionCycleCounter,
         GbaMachineArm7tdmiInstructionTimingOutcome,
     },
+    audio_mmio_replay::{GbaMachineInstructionAudioMmioReplayPlan, GbaMachineInstructionAudioMmioReplayTracker, GbaMachineInstructionAudioMmioWriteKind},
     dma_audio_binding::refresh_audio_dma_binding_for_channel,
     mmio_addressing::{GBA_IO_START_ADDRESS, local_io_register_offset, next_halfword_address},
     mmio_ownership::{
@@ -41,6 +42,7 @@ pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     input_controller: &'machine mut GbaInputController,
     instruction_fetch_pending: bool,
     instruction_cycle_counter: Option<GbaMachineArm7tdmiInstructionCycleCounter>,
+    instruction_audio_mmio_replay_tracker: Option<GbaMachineInstructionAudioMmioReplayTracker>,
     memory_map: &'machine mut GbaMemoryMap,
     ppu_controller: &'machine mut GbaPpuController,
     serial_controller: &'machine mut GbaSerialController,
@@ -71,6 +73,7 @@ impl GbaMachine {
             input_controller: &mut self.input_controller,
             instruction_fetch_pending: false,
             instruction_cycle_counter: None,
+            instruction_audio_mmio_replay_tracker: None,
             memory_map: &mut self.memory_map,
             ppu_controller: &mut self.ppu_controller,
             serial_controller: &mut self.serial_controller,
@@ -117,12 +120,14 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
                     local_io_register_offset(aligned_address),
                     Ok(register_offset) if audio_mmio_word_register_offset(register_offset)
                 ) {
-                    return self.route_audio_mmio_word_store(aligned_address, value);
+                    self.route_audio_mmio_word_store(aligned_address, value)?;
+                } else {
+                    let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
+                    self.store_halfword(aligned_address, u16::from_le_bytes([byte_0, byte_1]))?;
+                    self.store_halfword(next_halfword_address(aligned_address)?, u16::from_le_bytes([byte_2, byte_3]))?;
                 }
 
-                let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
-                self.store_halfword(aligned_address, u16::from_le_bytes([byte_0, byte_1]))?;
-                self.store_halfword(next_halfword_address(aligned_address)?, u16::from_le_bytes([byte_2, byte_3]))
+                Ok(())
             }
         }?;
 
@@ -144,6 +149,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             execution_mode,
             game_pak_prefetch_state,
         ));
+        self.instruction_audio_mmio_replay_tracker = None;
         self.current_instruction_address = Some(instruction_address);
         self.current_instruction_execution_mode = Some(execution_mode);
         self.instruction_fetch_pending = true;
@@ -159,6 +165,12 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         self.current_instruction_execution_mode = None;
         self.instruction_fetch_pending = false;
         Ok(timing_outcome)
+    }
+
+    pub(crate) fn finish_instruction_audio_mmio_replay_plan(&mut self) -> Option<GbaMachineInstructionAudioMmioReplayPlan> {
+        self.instruction_audio_mmio_replay_tracker
+            .take()
+            .map(GbaMachineInstructionAudioMmioReplayTracker::finish)
     }
 
     pub(crate) fn record_control_transfer_pipeline_refill(
@@ -225,6 +237,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
     ) -> Result<(), DolrusError> {
         let aligned_halfword_address = address & !1;
         if is_system_control_address(aligned_halfword_address) {
+            self.block_instruction_audio_mmio_replay_if_started();
             if !self.current_instruction_executes_in_bios() {
                 return Ok(());
             }
@@ -241,6 +254,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         let machine_owned_mmio_kind = machine_owned_mmio_halfword_kind(aligned_halfword_address);
         if machine_owned_mmio_kind == Some(GbaMachineOwnedMmioHalfwordKind::Audio) {
             let register_offset = local_io_register_offset(address)?;
+            self.record_audio_mmio_write(GbaMachineInstructionAudioMmioWriteKind::Byte { register_offset, value })?;
             return self.memory_map.with_io_register_bank_mut(|register_bank| {
                 self.audio_controller
                     .write_mmio_byte(register_bank, register_offset, value)
@@ -248,6 +262,9 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         }
 
         if machine_owned_mmio_kind.is_none() {
+            if local_io_register_offset(address).is_ok() {
+                self.block_instruction_audio_mmio_replay_if_started();
+            }
             self.memory_map
                 .store(address, Arm7tdmiMemoryAccessWidth::Byte, u32::from(value))?;
             self.refresh_arm7tdmi_irq_entry_delay_if_interrupt_control_write(aligned_halfword_address)?;
@@ -261,9 +278,11 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             (current_halfword & 0x00FF) | (u16::from(value) << 8)
         };
         if machine_owned_mmio_kind == Some(GbaMachineOwnedMmioHalfwordKind::Dma) {
+            self.block_instruction_audio_mmio_replay_if_started();
             return self.route_machine_owned_mmio_halfword_store(aligned_halfword_address, next_halfword);
         }
 
+        self.block_instruction_audio_mmio_replay_if_started();
         let audio_controller = &mut self.audio_controller;
         let input_controller = &mut self.input_controller;
         let ppu_controller = &mut self.ppu_controller;
@@ -291,6 +310,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         value: u16,
     ) -> Result<(), DolrusError> {
         if is_system_control_address(aligned_address) {
+            self.block_instruction_audio_mmio_replay_if_started();
             if !self.current_instruction_executes_in_bios() {
                 return Ok(());
             }
@@ -301,7 +321,14 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         }
 
         if let Ok(register_offset) = local_io_register_offset(aligned_address) {
-            if machine_owned_mmio_halfword_kind_for_register_offset(register_offset) == Some(GbaMachineOwnedMmioHalfwordKind::Dma) {
+            let register_kind = machine_owned_mmio_halfword_kind_for_register_offset(register_offset);
+            if register_kind == Some(GbaMachineOwnedMmioHalfwordKind::Audio) {
+                self.record_audio_mmio_write(GbaMachineInstructionAudioMmioWriteKind::Halfword { register_offset, value })?;
+            } else {
+                self.block_instruction_audio_mmio_replay_if_started();
+            }
+
+            if register_kind == Some(GbaMachineOwnedMmioHalfwordKind::Dma) {
                 return self.route_machine_owned_mmio_halfword_store(aligned_address, value);
             }
 
@@ -366,6 +393,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         value: u32,
     ) -> Result<(), DolrusError> {
         let register_offset = local_io_register_offset(aligned_address)?;
+        self.record_audio_mmio_write(GbaMachineInstructionAudioMmioWriteKind::Word { register_offset, value })?;
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             if !audio_mmio_word_register_offset(register_offset) {
                 return Err(DolrusError::new(format!(
@@ -433,7 +461,57 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
         self.memory_map
             .with_io_register_bank(|register_bank| instruction_cycle_counter.record_store(register_bank, address, access_width))?;
+        self.flush_audio_mmio_replay_store_timing()?;
 
+        Ok(())
+    }
+
+    fn block_instruction_audio_mmio_replay_if_started(&mut self) {
+        if let Some(replay_tracker) = self.instruction_audio_mmio_replay_tracker.as_mut() {
+            replay_tracker.block_replay();
+        }
+    }
+
+    fn record_audio_mmio_write(
+        &mut self,
+        write_kind: GbaMachineInstructionAudioMmioWriteKind,
+    ) -> Result<(), DolrusError> {
+        if self.instruction_cycle_counter.is_none() {
+            return Ok(());
+        }
+
+        if self.instruction_audio_mmio_replay_tracker.is_none() {
+            let audio_controller_snapshot = self.audio_controller.clone();
+            let io_register_bank_snapshot = self
+                .memory_map
+                .with_io_register_bank(|register_bank| Ok(register_bank.clone()))?;
+            self.instruction_audio_mmio_replay_tracker = Some(GbaMachineInstructionAudioMmioReplayTracker::new(
+                audio_controller_snapshot,
+                io_register_bank_snapshot,
+            ));
+        }
+
+        if let Some(replay_tracker) = self.instruction_audio_mmio_replay_tracker.as_mut() {
+            replay_tracker.record_pending_write(write_kind);
+        }
+
+        Ok(())
+    }
+
+    fn flush_audio_mmio_replay_store_timing(&mut self) -> Result<(), DolrusError> {
+        let Some(replay_tracker) = self.instruction_audio_mmio_replay_tracker.as_mut() else {
+            return Ok(());
+        };
+        if !replay_tracker.has_pending_writes() {
+            return Ok(());
+        }
+
+        let cycle_offset = self
+            .instruction_cycle_counter
+            .as_ref()
+            .ok_or_else(|| DolrusError::new("GBA ARM7TDMI audio MMIO replay flush requires an active instruction cycle counter"))?
+            .total_cycle_count();
+        replay_tracker.flush_pending_writes(cycle_offset);
         Ok(())
     }
 
