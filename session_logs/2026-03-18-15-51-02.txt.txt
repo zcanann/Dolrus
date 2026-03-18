@@ -1,0 +1,47 @@
+Session: 2026-03-18 15:51:02
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete cleanup task in the active GBA Game Pak prefetch control-transfer seam.
+- Replace the remaining inline non-ROM ARM/Thumb single-control-transfer prefetch expectation literals in `game_pak_prefetch_control_transfer_tests.rs` with shared support constructors and reduce the exposed helper surface accordingly.
+
+Why this task was chosen:
+- The two most recent session logs kept the active cleanup seam inside `emulation-gba-machine`'s Game Pak prefetch control-transfer tests and had already converted the program-counter-load and empty load-multiple cases to shared support.
+- Repo state still showed seven non-ROM single-control-transfer prefetch tests in `game_pak_prefetch_control_transfer_tests.rs` carrying duplicate cycle counts, execution-mode transitions, link-register expectations, and target-register expectations inline.
+- Consolidating those last repeated expectation literals was the smallest high-leverage cleanup step that improved responsibility boundaries inside the existing test-support module without changing emulator behavior or inventing new architecture outside the dependency rules.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Added shared expectation constructors for the remaining non-ROM ARM and Thumb single-control-transfer prefetch cases: branch, branch-with-link, register-move-to-PC, and branch-exchange.
+  - Added a named constant for the non-ROM ARM branch-with-link link-register value so the helper no longer relied on an inline literal in the test file.
+  - Narrowed the generic `arm_single_control_transfer_prefetch_expectation(...)` and `thumb_single_control_transfer_prefetch_expectation(...)` builders to private helpers because they are now implementation details behind the specific case constructors.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new case-specific non-ROM expectation constructors.
+  - Stopped re-exporting the generic single-control-transfer expectation builders, which were no longer needed by consumers after the cleanup.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Replaced the remaining inline non-ROM ARM/Thumb single-control-transfer expectation construction with the new shared helpers.
+  - Removed now-unneeded direct imports for `ARM_LINK_REGISTER_INDEX`, `ArmExecutionMode`, the generic single-control-transfer expectation builders, and direct `RegisterExpectation` construction in those tests.
+
+Verification findings during the session:
+- `cargo fmt --all` passed immediately after the refactor.
+- The focused control-transfer prefetch suite passed after the helper swap, confirming the new constructors matched the existing timing and register expectations.
+- The final full workspace test run passed cleanly with the narrowed support-module exports.
+
+Why this helps:
+- `game_pak_prefetch_control_transfer_tests.rs` no longer embeds the remaining repeated non-ROM single-control-transfer cycle and register expectation literals; those details now live in the shared support layer beside the ROM-boundary helpers added in earlier sessions.
+- The support boundary is tighter: the generic single-control-transfer expectation builders are now private implementation details, which better matches the cleanup runbook's guidance to avoid exposing more library surface than necessary.
+- The active prefetch control-transfer seam is more uniform, which lowers the cost of future refactors because branch-family timing expectations are now updated through one support module instead of a mix of helper-driven and literal-driven test code.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely inside the active GBA execution-test cleanup seam. No emulator implementation behavior changed.
+- The non-ROM single-control-transfer tests still build baseline/prefetched machines inline; only the expectation data moved behind shared support in this pass.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue the same cleanup seam by lifting the repeated baseline/prefetched machine-builder pairing for single-control-transfer prefetch tests behind scenario-driven assertion entry points, or if that no longer seems worthwhile, move one file outward to `arm_game_pak_control_transfer_tests.rs` and start the same literal-to-helper tightening pass there.

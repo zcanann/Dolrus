@@ -61,6 +61,7 @@ const THUMB_BRANCH_WITH_LINK_BRANCH_SUFFIX_LINK_REGISTER_VALUE: u32 = 0x0800_000
 const THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_BRANCH_SUFFIX_OPCODE_BITS: u32 = 0x0000_F810;
 const THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_BRANCH_PREFIX_LINK_REGISTER_VALUE: u32 = 0x0A00_0000;
 const THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_BRANCH_SUFFIX_LINK_REGISTER_VALUE: u32 = 0x0A00_0001;
+const ARM_BRANCH_WITH_LINK_LINK_REGISTER_VALUE: u32 = 0x0800_0008;
 const ARM_ROM0_TO_ROM1_BRANCH_WITH_LINK_LINK_REGISTER_VALUE: u32 = 0x09FF_FFFC;
 const ARM_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_OPCODE_BITS: u32 = 0xE590_F000;
 const ARM_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS: u32 = 0xE5B0_F004;
@@ -172,6 +173,28 @@ pub(in super::super) const THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SC
         target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_4004),
         register_writes: THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_REGISTER_WRITES,
     };
+
+#[derive(Clone, Copy)]
+pub(in super::super) enum GamePakSingleControlTransferPrefetchScenario {
+    ArmBranch,
+    ArmBranchWithLink,
+    ArmRegisterMoveProgramCounter,
+    ArmBranchExchangeToThumb,
+    ThumbBranch,
+    ThumbHighRegisterMoveProgramCounter,
+    ThumbBranchExchangeToArm,
+}
+
+#[derive(Clone, Copy)]
+pub(in super::super) enum GamePakRom0ToRom1SingleControlTransferPrefetchScenario {
+    ArmBranch,
+    ArmBranchWithLink,
+    ArmRegisterMoveProgramCounter,
+    ArmBranchExchangeToThumb,
+    ThumbBranch,
+    ThumbHighRegisterMoveProgramCounter,
+    ThumbBranchExchangeToArm,
+}
 
 pub(in super::super) fn arm_single_data_transfer_program_counter_load_prefetch_scenario(
     writeback: ArmProgramCounterLoadWriteback
@@ -293,7 +316,87 @@ pub(in super::super) fn arm_rom0_to_rom1_signed_halfword_program_counter_load_pr
     )
 }
 
-pub(in super::super) fn arm_single_control_transfer_prefetch_expectation(
+pub(in super::super) fn arm_branch_control_transfer_prefetch_expectation() -> SingleControlTransferPrefetchExpectation {
+    arm_single_control_transfer_prefetch_expectation(
+        ARM_BRANCH_PREFETCH_SCENARIO,
+        19,
+        14,
+        None,
+        None,
+        RegisterExpectation { register_index: 4, value: 4 },
+    )
+}
+
+pub(in super::super) fn arm_branch_with_link_control_transfer_prefetch_expectation() -> SingleControlTransferPrefetchExpectation {
+    arm_single_control_transfer_prefetch_expectation(
+        ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
+        19,
+        14,
+        None,
+        Some(RegisterExpectation {
+            register_index: ARM_LINK_REGISTER_INDEX,
+            value: ARM_BRANCH_WITH_LINK_LINK_REGISTER_VALUE,
+        }),
+        RegisterExpectation { register_index: 5, value: 5 },
+    )
+}
+
+pub(in super::super) fn arm_register_move_program_counter_control_transfer_prefetch_expectation() -> SingleControlTransferPrefetchExpectation {
+    arm_single_control_transfer_prefetch_expectation(
+        ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+        19,
+        14,
+        None,
+        None,
+        RegisterExpectation { register_index: 6, value: 6 },
+    )
+}
+
+pub(in super::super) fn arm_branch_exchange_program_counter_control_transfer_prefetch_expectation() -> SingleControlTransferPrefetchExpectation {
+    arm_single_control_transfer_prefetch_expectation(
+        ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO,
+        13,
+        8,
+        Some(ArmExecutionMode::Thumb),
+        None,
+        RegisterExpectation { register_index: 5, value: 5 },
+    )
+}
+
+pub(in super::super) fn thumb_branch_control_transfer_prefetch_expectation() -> SingleControlTransferPrefetchExpectation {
+    thumb_single_control_transfer_prefetch_expectation(
+        THUMB_BRANCH_PREFETCH_SCENARIO,
+        10,
+        8,
+        None,
+        None,
+        RegisterExpectation { register_index: 5, value: 5 },
+    )
+}
+
+pub(in super::super) fn thumb_high_register_move_program_counter_control_transfer_prefetch_expectation() -> SingleControlTransferPrefetchExpectation {
+    thumb_single_control_transfer_prefetch_expectation(
+        THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+        10,
+        8,
+        None,
+        None,
+        RegisterExpectation { register_index: 6, value: 6 },
+    )
+}
+
+pub(in super::super) fn thumb_branch_exchange_program_counter_control_transfer_prefetch_expectation() -> SingleControlTransferPrefetchExpectation {
+    thumb_single_control_transfer_prefetch_expectation(
+        THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO,
+        16,
+        14,
+        Some(ArmExecutionMode::Arm),
+        None,
+        RegisterExpectation { register_index: 4, value: 4 },
+    )
+}
+
+fn arm_single_control_transfer_prefetch_expectation(
     scenario: ArmGamePakPrefetchControlTransferScenario<'_>,
     baseline_control_transfer_cycles: u32,
     prefetched_control_transfer_cycles: u32,
@@ -322,7 +425,7 @@ pub(in super::super) fn arm_single_control_transfer_prefetch_expectation(
     }
 }
 
-pub(in super::super) fn thumb_single_control_transfer_prefetch_expectation(
+fn thumb_single_control_transfer_prefetch_expectation(
     scenario: ThumbGamePakPrefetchControlTransferScenario<'_>,
     baseline_control_transfer_cycles: u32,
     prefetched_control_transfer_cycles: u32,

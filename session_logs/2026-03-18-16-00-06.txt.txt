@@ -1,0 +1,50 @@
+Session: 2026-03-18 16:00:06
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch control-transfer seam.
+- Replace the remaining repeated baseline/prefetched machine-pair setup for single-control-transfer prefetch tests in `game_pak_prefetch_control_transfer_tests.rs` with shared scenario-driven assertion entry points.
+
+Why this task was chosen:
+- The latest session logs kept the active seam inside `emulation-gba-machine`'s Game Pak prefetch control-transfer tests and had already moved repeated expectation literals behind shared support.
+- Repo state still showed repeated baseline/prefetched builder pairs for the non-branch-with-link single-control-transfer prefetch cases, even after the expectation cleanup.
+- Moving that setup behind scenario-driven assertion helpers was the smallest high-leverage next step that reduces future timing-test churn without changing emulator behavior or inventing architecture outside the current test-support boundary.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Added typed scenario selectors for standard and ROM0-to-ROM1 single-control-transfer prefetch cases.
+  - Kept the earlier case-specific expectation constructors and used them as the backing data source for the new scenario-driven assertions.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added scenario-driven assertion entry points that build baseline and prefetched machines internally for ARM and Thumb single-control-transfer cases.
+  - Added internal helper functions for the ARM/Thumb and ROM-boundary machine-pair construction paths so tests no longer repeat those builder calls inline.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new scenario enums and scenario-driven assertion entry points.
+  - Trimmed now-unneeded root-module re-exports so the shared helper surface stays tighter after the refactor.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Replaced the repeated single-control-transfer baseline/prefetched builder pairs with one-line scenario-driven assertions for the applicable non-ROM and ROM0-to-ROM1 cases.
+  - Left the block-transfer, status-restoring, and Thumb branch-with-link cases on their specialized assertion paths.
+
+Verification findings during the session:
+- `cargo fmt --all` passed after the refactor.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer -- --nocapture` passed, confirming the new scenario-driven entry points preserved the control-transfer prefetch behavior in the focused seam.
+- The first focused run surfaced only unused-import warnings from stale root-module re-exports; trimming those exports removed the warnings before final verification.
+- `cargo test --workspace` passed after the re-export cleanup.
+
+Why this helps:
+- `game_pak_prefetch_control_transfer_tests.rs` no longer rebuilds the same baseline and prefetched machine pairs across the repeated single-control-transfer cases; that setup now lives in shared support beside the scenario and expectation data.
+- The control-transfer prefetch seam is more uniform: program-counter-load cases already used scenario-driven helpers, and the remaining single-control-transfer cases now follow the same pattern.
+- Future timing changes in this seam now update through one support boundary instead of a mix of inline builder wiring and shared expectations.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed inside the active GBA execution-test cleanup seam. No emulator implementation behavior changed.
+- The workspace already contained the prior single-control-transfer expectation cleanup from the immediately preceding session; this session built directly on top of that dirty state rather than discarding it.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue the same seam by lifting the remaining Thumb branch-with-link machine-pair setup behind a scenario-driven helper, or if that no longer looks worth the indirection, move outward to `arm_game_pak_control_transfer_tests.rs` and start the same setup deduplication there.

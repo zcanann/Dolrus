@@ -1,8 +1,5 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode};
-
 use super::execution_test_support::{
-    build_arm_game_pak_control_transfer_prefetch_test_machine, build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine,
-    build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine,
+    build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_special_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_status_restoring_immediate_program_counter_prefetch_test_machine,
@@ -14,39 +11,27 @@ use super::execution_test_support::{
     build_thumb_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_pop_program_counter_prefetch_test_machine,
 };
 use super::game_pak_prefetch_test_support::{
-    ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_BRANCH_PREFETCH_SCENARIO, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
-    ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO,
-    ARM_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO, ARM_ROM0_TO_ROM1_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
-    ARM_ROM0_TO_ROM1_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, ArmProgramCounterLoadWriteback, RegisterExpectation,
-    THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_BRANCH_PREFETCH_SCENARIO, THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
-    THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO,
-    THUMB_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO, THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
-    THUMB_ROM0_TO_ROM1_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, arm_halfword_program_counter_load_prefetch_scenario,
-    arm_load_multiple_program_counter_control_transfer_prefetch_expectation, arm_rom0_to_rom1_branch_control_transfer_prefetch_expectation,
-    arm_rom0_to_rom1_branch_exchange_program_counter_control_transfer_prefetch_expectation,
-    arm_rom0_to_rom1_branch_with_link_control_transfer_prefetch_expectation,
+    ArmProgramCounterLoadWriteback, GamePakRom0ToRom1SingleControlTransferPrefetchScenario, GamePakSingleControlTransferPrefetchScenario,
+    THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO, THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_PREFETCH_SCENARIO, arm_halfword_program_counter_load_prefetch_scenario,
+    arm_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_rom0_to_rom1_empty_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_rom0_to_rom1_halfword_program_counter_load_prefetch_scenario, arm_rom0_to_rom1_load_multiple_program_counter_control_transfer_prefetch_expectation,
-    arm_rom0_to_rom1_register_move_program_counter_control_transfer_prefetch_expectation, arm_rom0_to_rom1_signed_byte_program_counter_load_prefetch_scenario,
-    arm_rom0_to_rom1_signed_halfword_program_counter_load_prefetch_scenario, arm_rom0_to_rom1_single_data_transfer_program_counter_load_prefetch_scenario,
+    arm_rom0_to_rom1_signed_byte_program_counter_load_prefetch_scenario, arm_rom0_to_rom1_signed_halfword_program_counter_load_prefetch_scenario,
+    arm_rom0_to_rom1_single_data_transfer_program_counter_load_prefetch_scenario,
     arm_rom0_to_rom1_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_rom0_to_rom1_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation,
     arm_rom0_to_rom1_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation,
     arm_signed_byte_program_counter_load_prefetch_scenario, arm_signed_halfword_program_counter_load_prefetch_scenario,
-    arm_single_control_transfer_prefetch_expectation, arm_single_data_transfer_program_counter_load_prefetch_scenario,
-    arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
+    arm_single_data_transfer_program_counter_load_prefetch_scenario, arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation,
     arm_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation, assert_arm_program_counter_load_prefetch_scenario,
-    assert_block_transfer_program_counter_control_transfer_prefetch_behavior, assert_rom0_to_rom1_single_control_transfer_prefetch_behavior,
-    assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_prefetch_behavior,
-    assert_rom0_to_rom1_thumb_branch_with_link_control_transfer_prefetch_behavior, assert_single_control_transfer_prefetch_behavior,
-    assert_status_restoring_program_counter_control_transfer_prefetch_behavior, assert_thumb_branch_with_link_control_transfer_prefetch_behavior,
-    thumb_branch_with_link_control_transfer_prefetch_expectation, thumb_pop_program_counter_control_transfer_prefetch_expectation,
-    thumb_rom0_to_rom1_branch_control_transfer_prefetch_expectation, thumb_rom0_to_rom1_branch_exchange_program_counter_control_transfer_prefetch_expectation,
-    thumb_rom0_to_rom1_branch_with_link_control_transfer_prefetch_expectation,
+    assert_block_transfer_program_counter_control_transfer_prefetch_behavior, assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario,
+    assert_game_pak_single_control_transfer_prefetch_scenario, assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_prefetch_behavior,
+    assert_rom0_to_rom1_thumb_branch_with_link_control_transfer_prefetch_behavior, assert_status_restoring_program_counter_control_transfer_prefetch_behavior,
+    assert_thumb_branch_with_link_control_transfer_prefetch_behavior, thumb_branch_with_link_control_transfer_prefetch_expectation,
+    thumb_pop_program_counter_control_transfer_prefetch_expectation, thumb_rom0_to_rom1_branch_with_link_control_transfer_prefetch_expectation,
     thumb_rom0_to_rom1_empty_load_multiple_program_counter_control_transfer_prefetch_expectation,
-    thumb_rom0_to_rom1_high_register_move_program_counter_control_transfer_prefetch_expectation,
-    thumb_rom0_to_rom1_pop_program_counter_control_transfer_prefetch_expectation, thumb_single_control_transfer_prefetch_expectation,
+    thumb_rom0_to_rom1_pop_program_counter_control_transfer_prefetch_expectation,
 };
 
 #[test]
@@ -236,130 +221,54 @@ fn arm_game_pak_prefetch_does_not_carry_across_status_restoring_immediate_progra
 
 #[test]
 fn arm_game_pak_prefetch_does_not_carry_across_branch_immediate_control_transfer() {
-    assert_single_control_transfer_prefetch_behavior(
-        build_arm_game_pak_control_transfer_prefetch_test_machine(0x0404, ARM_BRANCH_PREFETCH_SCENARIO),
-        build_arm_game_pak_control_transfer_prefetch_test_machine(0x4404, ARM_BRANCH_PREFETCH_SCENARIO),
-        arm_single_control_transfer_prefetch_expectation(
-            ARM_BRANCH_PREFETCH_SCENARIO,
-            19,
-            14,
-            None,
-            None,
-            RegisterExpectation { register_index: 4, value: 4 },
-        ),
-    );
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ArmBranch);
 }
 
 #[test]
 fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_immediate_control_transfer() {
-    assert_rom0_to_rom1_single_control_transfer_prefetch_behavior(
-        build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x0414, ARM_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO),
-        build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x4414, ARM_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO),
-        arm_rom0_to_rom1_branch_control_transfer_prefetch_expectation(26, 26),
-    );
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmBranch);
 }
 
 #[test]
 fn arm_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transfer() {
-    assert_single_control_transfer_prefetch_behavior(
-        build_arm_game_pak_control_transfer_prefetch_test_machine(0x0404, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO),
-        build_arm_game_pak_control_transfer_prefetch_test_machine(0x4404, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO),
-        arm_single_control_transfer_prefetch_expectation(
-            ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
-            19,
-            14,
-            None,
-            Some(RegisterExpectation {
-                register_index: ARM_LINK_REGISTER_INDEX,
-                value: 0x0800_0008,
-            }),
-            RegisterExpectation { register_index: 5, value: 5 },
-        ),
-    );
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ArmBranchWithLink);
 }
 
 #[test]
 fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_with_link_control_transfer() {
-    assert_rom0_to_rom1_single_control_transfer_prefetch_behavior(
-        build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x0414, ARM_ROM0_TO_ROM1_BRANCH_WITH_LINK_PREFETCH_SCENARIO),
-        build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x4414, ARM_ROM0_TO_ROM1_BRANCH_WITH_LINK_PREFETCH_SCENARIO),
-        arm_rom0_to_rom1_branch_with_link_control_transfer_prefetch_expectation(26, 26),
-    );
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmBranchWithLink);
 }
 
 #[test]
 fn arm_game_pak_prefetch_does_not_carry_across_register_move_program_counter_control_transfer() {
-    assert_single_control_transfer_prefetch_behavior(
-        build_arm_game_pak_control_transfer_prefetch_test_machine(0x0404, ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO),
-        build_arm_game_pak_control_transfer_prefetch_test_machine(0x4404, ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO),
-        arm_single_control_transfer_prefetch_expectation(
-            ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
-            19,
-            14,
-            None,
-            None,
-            RegisterExpectation { register_index: 6, value: 6 },
-        ),
-    );
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter);
 }
 
 #[test]
 fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_register_move_program_counter_control_transfer() {
-    assert_rom0_to_rom1_single_control_transfer_prefetch_behavior(
-        build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x0414, ARM_ROM0_TO_ROM1_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO),
-        build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x4414, ARM_ROM0_TO_ROM1_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO),
-        arm_rom0_to_rom1_register_move_program_counter_control_transfer_prefetch_expectation(26, 26),
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+        GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter,
     );
 }
 
 #[test]
 fn arm_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfer_when_switching_to_thumb_mode() {
-    assert_single_control_transfer_prefetch_behavior(
-        build_arm_game_pak_control_transfer_prefetch_test_machine(0x0404, ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO),
-        build_arm_game_pak_control_transfer_prefetch_test_machine(0x4404, ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO),
-        arm_single_control_transfer_prefetch_expectation(
-            ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO,
-            13,
-            8,
-            Some(ArmExecutionMode::Thumb),
-            None,
-            RegisterExpectation { register_index: 5, value: 5 },
-        ),
-    );
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ArmBranchExchangeToThumb);
 }
 
 #[test]
 fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_exchange_control_transfer_when_switching_to_thumb_mode() {
-    assert_rom0_to_rom1_single_control_transfer_prefetch_behavior(
-        build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x0414, ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO),
-        build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x4414, ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO),
-        arm_rom0_to_rom1_branch_exchange_program_counter_control_transfer_prefetch_expectation(16, 16),
-    );
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmBranchExchangeToThumb);
 }
 
 #[test]
 fn thumb_game_pak_prefetch_does_not_carry_across_unconditional_branch_control_transfer() {
-    assert_single_control_transfer_prefetch_behavior(
-        build_thumb_game_pak_control_transfer_prefetch_test_machine(0x0404, THUMB_BRANCH_PREFETCH_SCENARIO),
-        build_thumb_game_pak_control_transfer_prefetch_test_machine(0x4404, THUMB_BRANCH_PREFETCH_SCENARIO),
-        thumb_single_control_transfer_prefetch_expectation(
-            THUMB_BRANCH_PREFETCH_SCENARIO,
-            10,
-            8,
-            None,
-            None,
-            RegisterExpectation { register_index: 5, value: 5 },
-        ),
-    );
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ThumbBranch);
 }
 
 #[test]
 fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_unconditional_branch_control_transfer() {
-    assert_rom0_to_rom1_single_control_transfer_prefetch_behavior(
-        build_thumb_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x0414, THUMB_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO),
-        build_thumb_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x4414, THUMB_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO),
-        thumb_rom0_to_rom1_branch_control_transfer_prefetch_expectation(14, 14),
-    );
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ThumbBranch);
 }
 
 #[test]
@@ -382,32 +291,13 @@ fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_with_link_c
 
 #[test]
 fn thumb_game_pak_prefetch_does_not_carry_across_high_register_move_program_counter_control_transfer() {
-    assert_single_control_transfer_prefetch_behavior(
-        build_thumb_game_pak_control_transfer_prefetch_test_machine(0x0404, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO),
-        build_thumb_game_pak_control_transfer_prefetch_test_machine(0x4404, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO),
-        thumb_single_control_transfer_prefetch_expectation(
-            THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
-            10,
-            8,
-            None,
-            None,
-            RegisterExpectation { register_index: 6, value: 6 },
-        ),
-    );
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ThumbHighRegisterMoveProgramCounter);
 }
 
 #[test]
 fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_high_register_move_program_counter_control_transfer() {
-    assert_rom0_to_rom1_single_control_transfer_prefetch_behavior(
-        build_thumb_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(
-            0x0414,
-            THUMB_ROM0_TO_ROM1_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
-        ),
-        build_thumb_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(
-            0x4414,
-            THUMB_ROM0_TO_ROM1_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
-        ),
-        thumb_rom0_to_rom1_high_register_move_program_counter_control_transfer_prefetch_expectation(14, 14),
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+        GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ThumbHighRegisterMoveProgramCounter,
     );
 }
 
@@ -440,25 +330,10 @@ fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_empty_load_multipl
 
 #[test]
 fn thumb_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfer_when_switching_to_arm_mode() {
-    assert_single_control_transfer_prefetch_behavior(
-        build_thumb_game_pak_control_transfer_prefetch_test_machine(0x0404, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO),
-        build_thumb_game_pak_control_transfer_prefetch_test_machine(0x4404, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO),
-        thumb_single_control_transfer_prefetch_expectation(
-            THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO,
-            16,
-            14,
-            Some(ArmExecutionMode::Arm),
-            None,
-            RegisterExpectation { register_index: 4, value: 4 },
-        ),
-    );
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ThumbBranchExchangeToArm);
 }
 
 #[test]
 fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_exchange_control_transfer_when_switching_to_arm_mode() {
-    assert_rom0_to_rom1_single_control_transfer_prefetch_behavior(
-        build_thumb_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x0414, THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO),
-        build_thumb_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x4414, THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO),
-        thumb_rom0_to_rom1_branch_exchange_program_counter_control_transfer_prefetch_expectation(24, 24),
-    );
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ThumbBranchExchangeToArm);
 }

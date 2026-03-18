@@ -2,14 +2,35 @@ use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_I
 
 use super::super::super::GbaMachine;
 use super::super::control_transfer_test_assertions::assert_block_transfer_program_counter_control_transfer_refill;
+use super::super::execution_test_support::{
+    ArmGamePakPrefetchControlTransferScenario, ThumbGamePakPrefetchControlTransferScenario, build_arm_game_pak_control_transfer_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine, build_thumb_game_pak_control_transfer_prefetch_test_machine,
+    build_thumb_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine,
+};
 use super::prefetch_assertion_support::{
     assert_next_instruction_step, assert_program_status_register, assert_register_expectation, expected_post_refill_program_counter,
     read_saved_program_status_register,
 };
 use super::prefetch_scenarios::{
-    BlockTransferProgramCounterControlTransferPrefetchExpectation, RegisterExpectation, RomBoundarySingleControlTransferPrefetchExpectation,
-    SingleControlTransferPrefetchExpectation, StatusRestoringProgramCounterControlTransferPrefetchExpectation,
-    ThumbBranchWithLinkControlTransferPrefetchExpectation,
+    ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_BRANCH_PREFETCH_SCENARIO, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
+    ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO,
+    ARM_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO, ARM_ROM0_TO_ROM1_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
+    ARM_ROM0_TO_ROM1_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, BlockTransferProgramCounterControlTransferPrefetchExpectation,
+    GamePakRom0ToRom1SingleControlTransferPrefetchScenario, GamePakSingleControlTransferPrefetchScenario, RegisterExpectation,
+    RomBoundarySingleControlTransferPrefetchExpectation, SingleControlTransferPrefetchExpectation,
+    StatusRestoringProgramCounterControlTransferPrefetchExpectation, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_BRANCH_PREFETCH_SCENARIO,
+    THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO,
+    THUMB_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO, THUMB_ROM0_TO_ROM1_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+    ThumbBranchWithLinkControlTransferPrefetchExpectation, arm_branch_control_transfer_prefetch_expectation,
+    arm_branch_exchange_program_counter_control_transfer_prefetch_expectation, arm_branch_with_link_control_transfer_prefetch_expectation,
+    arm_register_move_program_counter_control_transfer_prefetch_expectation, arm_rom0_to_rom1_branch_control_transfer_prefetch_expectation,
+    arm_rom0_to_rom1_branch_exchange_program_counter_control_transfer_prefetch_expectation,
+    arm_rom0_to_rom1_branch_with_link_control_transfer_prefetch_expectation,
+    arm_rom0_to_rom1_register_move_program_counter_control_transfer_prefetch_expectation, thumb_branch_control_transfer_prefetch_expectation,
+    thumb_branch_exchange_program_counter_control_transfer_prefetch_expectation,
+    thumb_high_register_move_program_counter_control_transfer_prefetch_expectation, thumb_rom0_to_rom1_branch_control_transfer_prefetch_expectation,
+    thumb_rom0_to_rom1_branch_exchange_program_counter_control_transfer_prefetch_expectation,
+    thumb_rom0_to_rom1_high_register_move_program_counter_control_transfer_prefetch_expectation,
 };
 
 const PREFETCH_SOURCE_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
@@ -25,6 +46,78 @@ const PREFETCH_SOURCE_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpect
     register_index: 1,
     value: 0xCAFE_BABE,
 };
+
+pub(in super::super) fn assert_game_pak_single_control_transfer_prefetch_scenario(scenario: GamePakSingleControlTransferPrefetchScenario) {
+    match scenario {
+        GamePakSingleControlTransferPrefetchScenario::ArmBranch => {
+            assert_arm_single_control_transfer_prefetch_scenario(ARM_BRANCH_PREFETCH_SCENARIO, arm_branch_control_transfer_prefetch_expectation())
+        }
+        GamePakSingleControlTransferPrefetchScenario::ArmBranchWithLink => assert_arm_single_control_transfer_prefetch_scenario(
+            ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
+            arm_branch_with_link_control_transfer_prefetch_expectation(),
+        ),
+        GamePakSingleControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter => assert_arm_single_control_transfer_prefetch_scenario(
+            ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+            arm_register_move_program_counter_control_transfer_prefetch_expectation(),
+        ),
+        GamePakSingleControlTransferPrefetchScenario::ArmBranchExchangeToThumb => assert_arm_single_control_transfer_prefetch_scenario(
+            ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO,
+            arm_branch_exchange_program_counter_control_transfer_prefetch_expectation(),
+        ),
+        GamePakSingleControlTransferPrefetchScenario::ThumbBranch => {
+            assert_thumb_single_control_transfer_prefetch_scenario(THUMB_BRANCH_PREFETCH_SCENARIO, thumb_branch_control_transfer_prefetch_expectation())
+        }
+        GamePakSingleControlTransferPrefetchScenario::ThumbHighRegisterMoveProgramCounter => assert_thumb_single_control_transfer_prefetch_scenario(
+            THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+            thumb_high_register_move_program_counter_control_transfer_prefetch_expectation(),
+        ),
+        GamePakSingleControlTransferPrefetchScenario::ThumbBranchExchangeToArm => assert_thumb_single_control_transfer_prefetch_scenario(
+            THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO,
+            thumb_branch_exchange_program_counter_control_transfer_prefetch_expectation(),
+        ),
+    }
+}
+
+pub(in super::super) fn assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+    scenario: GamePakRom0ToRom1SingleControlTransferPrefetchScenario
+) {
+    match scenario {
+        GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmBranch => assert_arm_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+            ARM_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO,
+            arm_rom0_to_rom1_branch_control_transfer_prefetch_expectation(26, 26),
+        ),
+        GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmBranchWithLink => assert_arm_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+            ARM_ROM0_TO_ROM1_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
+            arm_rom0_to_rom1_branch_with_link_control_transfer_prefetch_expectation(26, 26),
+        ),
+        GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter => {
+            assert_arm_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+                ARM_ROM0_TO_ROM1_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+                arm_rom0_to_rom1_register_move_program_counter_control_transfer_prefetch_expectation(26, 26),
+            )
+        }
+        GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmBranchExchangeToThumb => assert_arm_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+            ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO,
+            arm_rom0_to_rom1_branch_exchange_program_counter_control_transfer_prefetch_expectation(16, 16),
+        ),
+        GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ThumbBranch => assert_thumb_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+            THUMB_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO,
+            thumb_rom0_to_rom1_branch_control_transfer_prefetch_expectation(14, 14),
+        ),
+        GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ThumbHighRegisterMoveProgramCounter => {
+            assert_thumb_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+                THUMB_ROM0_TO_ROM1_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+                thumb_rom0_to_rom1_high_register_move_program_counter_control_transfer_prefetch_expectation(14, 14),
+            )
+        }
+        GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ThumbBranchExchangeToArm => {
+            assert_thumb_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+                THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO,
+                thumb_rom0_to_rom1_branch_exchange_program_counter_control_transfer_prefetch_expectation(24, 24),
+            )
+        }
+    }
+}
 
 pub(in super::super) fn assert_single_control_transfer_prefetch_behavior(
     mut baseline_machine: GbaMachine,
@@ -162,6 +255,50 @@ pub(in super::super) fn assert_block_transfer_program_counter_control_transfer_p
         expectation.target_cycle_count,
         expectation.target_register_expectation.register_index,
         expectation.target_register_expectation.value,
+    );
+}
+
+fn assert_arm_single_control_transfer_prefetch_scenario(
+    scenario: ArmGamePakPrefetchControlTransferScenario<'static>,
+    expectation: SingleControlTransferPrefetchExpectation,
+) {
+    assert_single_control_transfer_prefetch_behavior(
+        build_arm_game_pak_control_transfer_prefetch_test_machine(0x0404, scenario),
+        build_arm_game_pak_control_transfer_prefetch_test_machine(0x4404, scenario),
+        expectation,
+    );
+}
+
+fn assert_thumb_single_control_transfer_prefetch_scenario(
+    scenario: ThumbGamePakPrefetchControlTransferScenario<'static>,
+    expectation: SingleControlTransferPrefetchExpectation,
+) {
+    assert_single_control_transfer_prefetch_behavior(
+        build_thumb_game_pak_control_transfer_prefetch_test_machine(0x0404, scenario),
+        build_thumb_game_pak_control_transfer_prefetch_test_machine(0x4404, scenario),
+        expectation,
+    );
+}
+
+fn assert_arm_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+    scenario: ArmGamePakPrefetchControlTransferScenario<'static>,
+    expectation: RomBoundarySingleControlTransferPrefetchExpectation,
+) {
+    assert_rom0_to_rom1_single_control_transfer_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x0414, scenario),
+        build_arm_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x4414, scenario),
+        expectation,
+    );
+}
+
+fn assert_thumb_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+    scenario: ThumbGamePakPrefetchControlTransferScenario<'static>,
+    expectation: RomBoundarySingleControlTransferPrefetchExpectation,
+) {
+    assert_rom0_to_rom1_single_control_transfer_prefetch_behavior(
+        build_thumb_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x0414, scenario),
+        build_thumb_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine(0x4414, scenario),
+        expectation,
     );
 }
 
