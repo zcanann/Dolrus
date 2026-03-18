@@ -1,0 +1,42 @@
+Session: 2026-03-18 10:54:03
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current workspace state.
+- Add a small ROM0 -> ROM1 block-transfer exhaustion matrix so the exact register-count threshold where prefetch credit starts hiding the first ROM1 fetch is pinned for both ARM and Thumb `STM/LDM` paths.
+
+Why this task was chosen:
+- The two most recent session logs show the active work is still concentrated in GBA Game Pak prefetch timing inside `emulation-gba-machine`, with the most recent session adding the ROM0 -> ROM1 non-empty `LDM` coverage.
+- That left a narrower but high-value gap: the tests still did not pin the exact register-count threshold where buffered block-transfer overlap stops or starts hiding the first ROM1 fetch, which is the easiest place for future timing changes to drift silently.
+- This stays inside the current GBA timing milestone, follows the documented dependency rules, and strengthens existing behavior without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added shared block-transfer test data helpers and register-mask builders for contiguous low-register `STM/LDM` fixtures.
+  - Parameterized the existing ROM0 -> ROM1 non-empty `STM/LDM` fixture builders so tests can request specific register counts while keeping the existing seven-register builders intact.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new register-count-aware ROM0 -> ROM1 `STM/LDM` builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added four threshold tests:
+    - `arm_game_pak_prefetch_hides_the_first_rom1_store_multiple_fetch_only_after_eight_registers`.
+    - `arm_game_pak_prefetch_hides_the_first_rom1_load_multiple_fetch_only_after_seven_registers`.
+    - `thumb_game_pak_prefetch_hides_the_first_rom1_store_multiple_fetch_only_after_three_registers`.
+    - `thumb_game_pak_prefetch_hides_the_first_rom1_load_multiple_fetch_only_after_two_registers`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine hides_the_first_rom1` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No implementation fix was required; the machine already produced stable threshold behavior and this session pinned it with tests.
+- The new measured thresholds and prefetched cycle matrices are:
+  - ARM `STM`: 7 registers stays below the threshold with `[11, 1, 5, 10]`; 8 registers crosses it with `[18, 1, 1, 10]`.
+  - ARM `LDM`: 6 registers stays below the threshold with `[11, 1, 5, 10]`; 7 registers crosses it with `[18, 1, 1, 10]`.
+  - Thumb `STM`: 2 registers stays below the threshold with `[4, 1, 5, 5]`; 3 registers crosses it with `[11, 1, 1, 5]`.
+  - Thumb `LDM`: 1 register stays below the threshold with `[4, 1, 5, 5]`; 2 registers crosses it with `[11, 1, 1, 5]`.
+- No ADR was added because this session only extended timing coverage inside an existing GBA machine test seam.
+
+Next likely task:
+- Extend the same ROM-boundary exhaustion coverage to empty-register-list block transfers and control-transfer block loads so the prefetch queue boundary is pinned for the remaining special-case block-transfer paths.
