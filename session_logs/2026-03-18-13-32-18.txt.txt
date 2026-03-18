@@ -1,0 +1,50 @@
+Session: 2026-03-18 13:32:18
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak ROM0 -> ROM1 prefetch seam.
+- Extend ROM0 -> ROM1 prefetch timing coverage to Game Pak literal loads so boundary literal-data accesses are pinned for both ARM and Thumb execution.
+
+Why this task was chosen:
+- The requested recent logs showed the active seam was still GBA Game Pak ROM0 -> ROM1 prefetch timing in `emulation-gba-machine`.
+- Boundary exception entry, condition-failed fallthrough, block transfers, and ARM internal-wait cases were already pinned nearby.
+- Same-region literal-load timing was already covered, but ROM0 -> ROM1 literal-load behavior was still unmeasured even though literal fetches are a distinct Game Pak data-access path that can wipe out buffered prefetch credit.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_rom0_to_rom1_literal_load_test_machine`.
+  - Added `build_thumb_game_pak_rom0_to_rom1_literal_load_test_machine`.
+  - The ARM fixture executes `LDR r1, [pc, #4]` from the last ROM0 word, falls through into ROM1 alias instructions, and reads its literal pool from ROM1.
+  - The Thumb fixture executes `LDR r1, [pc, #8]` from the ROM0 boundary, falls through into ROM1 alias halfword instructions, and reads its literal pool from ROM1.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ARM and Thumb ROM-boundary literal-load builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `arm_game_pak_prefetch_does_not_carry_across_a_rom0_to_rom1_literal_load_data_access`.
+  - Added `thumb_game_pak_prefetch_does_not_carry_across_a_rom0_to_rom1_literal_load_data_access`.
+  - Both tests pin the measured baseline and prefetched cycle counts and confirm the literal value plus ROM1 fallthrough path execute.
+
+Measured behavior pinned by the new tests:
+- ARM ROM0 -> ROM1 literal load:
+  - baseline cycles: `[17, 10, 10]`
+  - prefetched cycles: `[17, 10, 10]`
+- Thumb ROM0 -> ROM1 literal load:
+  - baseline cycles: `[15, 2, 5, 5, 5]`
+  - prefetched cycles: `[15, 2, 5, 5, 5]`
+- The useful takeaway is:
+  - a Game Pak literal-data access at the ROM0 -> ROM1 boundary consumes any buffered prefetch advantage before the ROM1 fallthrough fetches run,
+  - so unlike nearby non-literal boundary cases, enabling prefetch does not accelerate either the source literal load or the subsequent ROM1 instruction fetches in these fixtures,
+  - and both execution modes still complete the intended literal load and fallthrough path correctly.
+
+Verification:
+- `cargo test -p emulation-gba-machine arm_game_pak_prefetch_does_not_carry_across_a_rom0_to_rom1_literal_load_data_access -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine thumb_game_pak_prefetch_does_not_carry_across_a_rom0_to_rom1_literal_load_data_access -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely inside the existing GBA prefetch timing/test seam; no emulator runtime behavior outside test fixtures and assertions changed.
+- The Thumb boundary literal test validates the fallthrough window by checking the loaded literal value, the first three ROM1 immediate writes, and the final program counter after the fifth executed instruction.
+
+Next likely task:
+- Continue the same ROM0 -> ROM1 prefetch seam by checking the remaining boundary timing families that already have fixture builders but no pinned assertions yet, with the empty load-multiple boundary path as the most obvious adjacent gap.

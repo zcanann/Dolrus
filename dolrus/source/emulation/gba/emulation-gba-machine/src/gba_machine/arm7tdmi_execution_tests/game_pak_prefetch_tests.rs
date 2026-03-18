@@ -36,14 +36,15 @@ use super::execution_test_support::{
     build_arm_game_pak_rom0_to_rom1_condition_failed_special_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_condition_failed_status_restoring_immediate_program_counter_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_condition_failed_status_restoring_register_move_program_counter_prefetch_test_machine,
-    build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine,
-    build_arm_game_pak_rom0_to_rom1_multiply_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_register_shift_prefetch_test_machine,
-    build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine, build_thumb_game_pak_condition_failed_branch_prefetch_test_machine,
-    build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine, build_thumb_game_pak_literal_load_test_machine, build_thumb_game_pak_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_literal_load_test_machine,
+    build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_multiply_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_register_shift_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine,
+    build_thumb_game_pak_condition_failed_branch_prefetch_test_machine, build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine,
+    build_thumb_game_pak_literal_load_test_machine, build_thumb_game_pak_prefetch_test_machine,
     build_thumb_game_pak_rom0_to_rom1_condition_failed_branch_prefetch_test_machine,
-    build_thumb_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine,
-    build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine,
-    execute_instruction_cycle_counts, execute_machine_instructions,
+    build_thumb_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_literal_load_test_machine,
+    build_thumb_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine,
+    build_thumb_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine, execute_instruction_cycle_counts, execute_machine_instructions,
 };
 use super::game_pak_prefetch_test_support::{
     RegisterExpectation, assert_arm_condition_failed_program_counter_load_prefetch_behavior,
@@ -306,6 +307,48 @@ fn thumb_game_pak_literal_loads_pay_the_rom_fetch_penalty_after_the_data_access(
 
     assert_eq!(non_rom_cycle_counts, [11, 2]);
     assert_eq!(rom_literal_cycle_counts, [13, 2]);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_a_rom0_to_rom1_literal_load_data_access() {
+    assert_prefetch_cycle_counts(
+        build_arm_game_pak_rom0_to_rom1_literal_load_test_machine,
+        0x0414,
+        0x4414,
+        [17, 10, 10],
+        [17, 10, 10],
+    );
+
+    let machine = execute_machine_instructions(build_arm_game_pak_rom0_to_rom1_literal_load_test_machine(0x4414), 3);
+
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x1234_5678);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_a_rom0_to_rom1_literal_load_data_access() {
+    assert_prefetch_cycle_counts(
+        build_thumb_game_pak_rom0_to_rom1_literal_load_test_machine,
+        0x0414,
+        0x4414,
+        [15, 2, 5, 5, 5],
+        [15, 2, 5, 5, 5],
+    );
+
+    let machine = execute_machine_instructions(build_thumb_game_pak_rom0_to_rom1_literal_load_test_machine(0x4414), 5);
+
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0xCAFE_BABE);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0A00_000A
+    );
 }
 
 #[test]
