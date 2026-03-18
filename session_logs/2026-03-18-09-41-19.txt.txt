@@ -1,0 +1,32 @@
+Session: 2026-03-18 09:41:19
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current repo state.
+- Add execution-level coverage for Thumb Game Pak prefetch behavior when a straight-line instruction stream crosses from ROM0 into ROM1.
+
+Why this task was chosen:
+- The two recent session logs showed the active seam was still GBA Game Pak prefetch timing, and the last behavior fix corrected cross-waitstate overlap accounting in the instruction timing core.
+- That timing-core fix already had unit coverage, but the execution suite did not yet drive the `0x09FF_FFFE -> 0x0A00_0000` boundary through full ARM7TDMI instruction stepping.
+- Adding machine-level coverage was the smallest high-leverage follow-up because it validates the existing fix at the emulation seam without introducing new architecture or leaving the active timing work half-verified.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added a dedicated Thumb prefetch test fixture that starts execution at `0x09FF_FFFC`, places the fallthrough instructions across the ROM0 -> ROM1 cartridge slot boundary, and uses a max-size test ROM so the boundary address is backed by real cartridge data instead of open-bus bytes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added an execution-level test that compares disabled-vs-enabled prefetch cycle counts across the ROM0 -> ROM1 boundary.
+  - Verified that the prefetched path spends the extra source-step cycle to bank cross-region credit, accelerates the next three Thumb fetches across the boundary, and then falls back to ROM1 sequential timing once the banked credit is exhausted.
+  - Verified the executed instructions still produce the expected register results after crossing into ROM1.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed GBA machine test support and execution tests only; it did not change emulation behavior or crate placement.
+- No ADR was added because the work stayed inside the existing `emulation/gba/*` timing-validation seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Add complementary execution coverage for an already-partially-banked cross-region prefetch queue, or continue the active timing seam by checking whether ARM block-transfer overlap needs equivalent ROM-slot boundary coverage through machine execution.
