@@ -275,6 +275,27 @@ fn services_immediate_dma_transfers_into_timer_mmio_through_the_machine_dispatch
 }
 
 #[test]
+fn timer_mmio_dma_writes_are_reported_as_audio_replay_unsafe_dma_work() {
+    let mut machine = GbaMachine::new().unwrap();
+    let source_address = 0x0200_00C0;
+    let destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_TM0CNT_LO_OFFSET);
+
+    write_word(&mut machine, source_address, 0x00C0_FFFE);
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, source_address, destination_address, 1, 0x8400);
+
+    let service_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(service_summary.serviced_transfer_count(), 1);
+    assert!(!service_summary.audio_mmio_timed_replay_safe());
+    assert_eq!(machine.timer_controller.reload_value(GbaTimerId::Timer0), 0xFFFE);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_TM0CNT_LO_OFFSET), 0xFFFE);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_TM0CNT_HI_OFFSET), 0x00C0);
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
 fn services_immediate_dma_transfers_into_joybus_transmit_mmio_through_the_machine_dispatch() {
     let mut machine = GbaMachine::new().unwrap();
     let source_address = 0x0200_00E0;
@@ -375,4 +396,40 @@ fn services_immediate_dma_transfers_into_dma_control_mmio_and_refreshes_audio_dm
 
     assert_eq!(dma0_transfer_outcome.channel_id(), GbaDmaChannelId::Dma0);
     assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()], Some(dma_channel_id));
+}
+
+#[test]
+fn dma_control_rewrites_are_reported_as_audio_replay_safe_dma_work() {
+    let mut machine = GbaMachine::new().unwrap();
+    let dma_channel_id = GbaDmaChannelId::Dma1;
+    let transfer_configuration_address = 0x0200_0110;
+    let count_and_control_address = GBA_IO_START_ADDRESS + u32::from(dma_channel_id.transfer_unit_count_register_offset());
+
+    write_word(&mut machine, transfer_configuration_address, 0xB640_0001);
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .dma_controller
+                .write_destination_address(register_bank, dma_channel_id, 0x0400_00A0)
+        })
+        .unwrap();
+    configure_dma_registers(
+        &mut machine,
+        GbaDmaChannelId::Dma0,
+        transfer_configuration_address,
+        count_and_control_address,
+        1,
+        0x8400,
+    );
+
+    let service_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(service_summary.serviced_transfer_count(), 1);
+    assert!(service_summary.audio_mmio_timed_replay_safe());
+    assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()], Some(dma_channel_id));
+    assert_no_pending_dma(&machine);
 }

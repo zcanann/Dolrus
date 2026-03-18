@@ -15,6 +15,7 @@ use super::audio_mmio_replay::{
     GbaMachineInstructionAudioMmioReplayPlan, GbaMachineInstructionAudioMmioWriteEvent, GbaMachineInstructionAudioMmioWriteKind,
     GbaMachinePendingInstructionAudioMmioReplay, restore_audio_mmio_snapshot,
 };
+use super::dma_service::GbaMachineDmaServiceSummary;
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use crate::GbaMachineStepOutcome;
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
@@ -249,10 +250,10 @@ fn execute_arm7tdmi_instruction_budget(
             .executed_instruction_count
             .checked_add(1)
             .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during machine stepping"))?;
-        let serviced_dma_transfer_count_after_instruction = machine.service_all_pending_dma_transfers()?;
+        let post_instruction_dma_service_summary = machine.service_all_pending_dma_transfers_with_audio_mmio_replay_summary()?;
         step_outcome.serviced_dma_transfer_count = step_outcome
             .serviced_dma_transfer_count
-            .checked_add(serviced_dma_transfer_count_after_instruction)
+            .checked_add(post_instruction_dma_service_summary.serviced_transfer_count())
             .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed after instruction execution"))?;
         let consumed_instruction_cycle_count = instruction_step.cycle_count().min(available_cycles);
         consume_machine_active_cycles(machine, &mut step_outcome, consumed_instruction_cycle_count)?;
@@ -261,7 +262,7 @@ fn execute_arm7tdmi_instruction_budget(
             &mut timer_audio_step_chunks,
             &instruction_step,
             consumed_instruction_cycle_count,
-            serviced_dma_transfer_count_after_instruction == 0,
+            post_instruction_dma_service_summary,
         )?;
 
         if instruction_step.cycle_count() > available_cycles {
@@ -383,21 +384,18 @@ fn record_instruction_timer_audio_step_chunks(
     timer_audio_step_chunks: &mut Vec<GbaMachineTimerAudioStepChunk>,
     instruction_step: &GbaMachineArm7tdmiInstructionStep,
     active_cycle_count: u32,
-    allow_audio_mmio_replay: bool,
+    post_instruction_dma_service_summary: GbaMachineDmaServiceSummary,
 ) -> Result<(), DolrusError> {
     if active_cycle_count == 0 {
         return Ok(());
     }
-    if !allow_audio_mmio_replay {
+    if !instruction_audio_mmio_replay_is_allowed(instruction_step, post_instruction_dma_service_summary) {
         return record_timer_audio_step_chunk(machine, timer_audio_step_chunks, active_cycle_count);
     }
 
     let Some(audio_mmio_replay_plan) = instruction_step.audio_mmio_replay_plan() else {
         return record_timer_audio_step_chunk(machine, timer_audio_step_chunks, active_cycle_count);
     };
-    if !audio_mmio_replay_plan.replay_is_safe() {
-        return record_timer_audio_step_chunk(machine, timer_audio_step_chunks, active_cycle_count);
-    }
 
     replay_instruction_audio_mmio_timed_step(machine, timer_audio_step_chunks, audio_mmio_replay_plan, active_cycle_count)?;
     if active_cycle_count == instruction_step.cycle_count() {
@@ -415,6 +413,16 @@ fn record_instruction_timer_audio_step_chunks(
         active_cycle_count,
     )?);
     Ok(())
+}
+
+fn instruction_audio_mmio_replay_is_allowed(
+    instruction_step: &GbaMachineArm7tdmiInstructionStep,
+    post_instruction_dma_service_summary: GbaMachineDmaServiceSummary,
+) -> bool {
+    post_instruction_dma_service_summary.audio_mmio_timed_replay_safe()
+        && instruction_step
+            .audio_mmio_replay_plan()
+            .is_some_and(GbaMachineInstructionAudioMmioReplayPlan::replay_is_safe)
 }
 
 fn finalize_timer_audio_step_outcomes(
@@ -743,4 +751,106 @@ fn consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+    use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
+    use emulation_gba_io::{
+        GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET,
+        GBA_IO_REGISTER_SOUNDCNT_X_OFFSET,
+    };
+
+    use super::super::{GbaMachine, dma_service::GbaMachineDmaServiceSummary};
+    use super::instruction_audio_mmio_replay_is_allowed;
+
+    const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
+    const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
+
+    #[test]
+    fn replay_gate_allows_replay_safe_post_instruction_dma_work() {
+        let mut machine = build_sound1_restart_halfword_store_test_machine();
+        let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+        assert!(instruction_audio_mmio_replay_is_allowed(
+            &instruction_step,
+            GbaMachineDmaServiceSummary::new(1, true),
+        ));
+    }
+
+    #[test]
+    fn replay_gate_blocks_replay_unsafe_post_instruction_dma_work() {
+        let mut machine = build_sound1_restart_halfword_store_test_machine();
+        let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+        assert!(!instruction_audio_mmio_replay_is_allowed(
+            &instruction_step,
+            GbaMachineDmaServiceSummary::new(1, false),
+        ));
+    }
+
+    fn build_sound1_restart_halfword_store_test_machine() -> GbaMachine {
+        let mut machine = GbaMachine::new().unwrap();
+        let instruction_address = 0x0200_1C00;
+        let sound1_restart_control_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND1CNT_X_OFFSET);
+        let sound1_restart_control_value = 0x87FF;
+
+        write_word(&mut machine, instruction_address, AUDIO_CONTROL_HALFWORD_STORE_OPCODE);
+        machine
+            .with_arm7tdmi_memory(|memory| {
+                memory.store(
+                    GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET),
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    0x0080,
+                )?;
+                memory.store(
+                    GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET),
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    0x1070,
+                )?;
+                memory.store(
+                    GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET),
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    0x0001,
+                )?;
+                memory.store(
+                    GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET),
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    0xF0C0,
+                )
+            })
+            .unwrap();
+        initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| {
+                register_file.write_register(0, sound1_restart_control_address)?;
+                register_file.write_register(1, sound1_restart_control_value)
+            })
+            .unwrap();
+
+        machine
+    }
+
+    fn initialize_arm7tdmi_instruction_execution(
+        machine: &mut GbaMachine,
+        instruction_address: u32,
+    ) {
+        machine.arm7tdmi_execution_enabled = true;
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8))
+            .unwrap();
+    }
+
+    fn write_word(
+        machine: &mut GbaMachine,
+        address: u32,
+        value: u32,
+    ) {
+        let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
+        machine.memory_map.write_u8(address, byte_0).unwrap();
+        machine.memory_map.write_u8(address + 1, byte_1).unwrap();
+        machine.memory_map.write_u8(address + 2, byte_2).unwrap();
+        machine.memory_map.write_u8(address + 3, byte_3).unwrap();
+    }
 }

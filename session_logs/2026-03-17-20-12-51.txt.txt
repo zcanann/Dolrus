@@ -1,0 +1,38 @@
+Session: 2026-03-17 20:12:51
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task from repo state and the current machine/audio replay seam.
+- Narrow the remaining conservative post-instruction DMA replay fallback only for DMA work that can be proven not to invalidate timed audio replay.
+
+Why this task was chosen:
+- The two most recent session logs left one explicit conservative fallback in the timed audio replay path: any post-instruction DMA service disabled replay, even when that DMA work only rewrote DMA-owned MMIO state.
+- `README.md` keeps this work focused on deterministic core emulation behavior inside `emulation/*`, and `docs/architecture/dependency-rules.md` keeps the change in `emulation-gba-machine` rather than pushing timing logic into runtime or platform layers.
+- DMA-owned MMIO rewrites were the smallest safe next step because they only mutate DMA controller state and audio DMA bindings, not timer state, audio runtime state, or the audio MMIO snapshot restored by replay.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`.
+  - Added a `GbaMachineDmaDestinationStoreOutcome` so DMA destination dispatch can report whether the serviced transfer is safe for post-instruction audio MMIO timed replay.
+  - Classified only DMA-owned MMIO rewrites as replay-safe. All other DMA destinations remain conservative.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_service.rs`.
+  - Added `GbaMachineDmaServiceSummary` and an internal per-transfer summary path so the machine can distinguish replay-safe DMA work from replay-unsafe side effects.
+  - Kept the existing `service_next_dma_transfer(...)` and count-only `service_all_pending_dma_transfers(...)` surface intact for existing callers and tests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - Replaced the blanket `serviced_dma_transfer_count_after_instruction == 0` replay gate with a summary-based gate that allows timed audio replay to survive replay-safe post-instruction DMA rewrites.
+  - Added focused unit coverage proving the replay gate stays enabled for replay-safe DMA summaries and stays blocked for replay-unsafe summaries.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`.
+  - Added coverage proving timer-MMIO DMA writes are still classified as replay-unsafe.
+  - Added coverage proving DMA-control rewrites are classified as replay-safe while still refreshing audio DMA bindings correctly.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session only narrows replay blocking for DMA-owned MMIO rewrites. DMA transfers into timer, audio, serial, PPU, input, generic IO, or non-IO memory still conservatively disable post-instruction timed audio replay.
+- No ADR was needed because this change narrows an existing machine-local replay rule without introducing a new cross-layer architecture decision.
+
+Next likely task:
+- Extend the same post-instruction DMA replay summary to the next smallest provably safe DMA destination class, or document why a broader replay-safe classification would need new machine-timing architecture.

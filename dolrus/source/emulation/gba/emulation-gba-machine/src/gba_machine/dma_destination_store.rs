@@ -50,6 +50,32 @@ impl GbaMachineStagedDmaMmioWrites {
     }
 }
 
+#[derive(Debug)]
+pub(super) struct GbaMachineDmaDestinationStoreOutcome {
+    audio_mmio_timed_replay_safe: bool,
+    staged_dma_mmio_writes: GbaMachineStagedDmaMmioWrites,
+}
+
+impl GbaMachineDmaDestinationStoreOutcome {
+    fn new(
+        audio_mmio_timed_replay_safe: bool,
+        staged_dma_mmio_writes: GbaMachineStagedDmaMmioWrites,
+    ) -> Self {
+        Self {
+            audio_mmio_timed_replay_safe,
+            staged_dma_mmio_writes,
+        }
+    }
+
+    pub(super) const fn audio_mmio_timed_replay_safe(&self) -> bool {
+        self.audio_mmio_timed_replay_safe
+    }
+
+    pub(super) fn into_staged_dma_mmio_writes(self) -> GbaMachineStagedDmaMmioWrites {
+        self.staged_dma_mmio_writes
+    }
+}
+
 pub(super) fn store_dma_destination<Memory>(
     audio_controller: &mut GbaAudioController,
     input_controller: &mut GbaInputController,
@@ -63,7 +89,7 @@ pub(super) fn store_dma_destination<Memory>(
     access_width: Arm7tdmiMemoryAccessWidth,
     transferred_value: u32,
     remaining_transfer_unit_count: u32,
-) -> Result<GbaMachineStagedDmaMmioWrites, DolrusError>
+) -> Result<GbaMachineDmaDestinationStoreOutcome, DolrusError>
 where
     Memory: GbaDetachedMemory + ?Sized,
 {
@@ -71,7 +97,7 @@ where
 
     if !is_io_address(destination_address) {
         memory.store_dma(destination_address, access_width, transferred_value, remaining_transfer_unit_count)?;
-        return Ok(staged_dma_mmio_writes);
+        return Ok(GbaMachineDmaDestinationStoreOutcome::new(false, staged_dma_mmio_writes));
     }
 
     let aligned_destination_address = access_width.aligned_address(destination_address);
@@ -84,7 +110,7 @@ where
             Arm7tdmiMemoryAccessWidth::Byte => return Err(unsupported_byte_io_error(aligned_destination_address)),
             Arm7tdmiMemoryAccessWidth::Halfword => {
                 staged_dma_mmio_writes.stage_halfword(register_offset, transferred_value as u16)?;
-                return Ok(staged_dma_mmio_writes);
+                return Ok(GbaMachineDmaDestinationStoreOutcome::new(true, staged_dma_mmio_writes));
             }
             Arm7tdmiMemoryAccessWidth::Word => {
                 let [byte_0, byte_1, byte_2, byte_3] = transferred_value.to_le_bytes();
@@ -93,7 +119,7 @@ where
                     local_io_register_offset(next_halfword_address(aligned_destination_address)?)?,
                     u16::from_le_bytes([byte_2, byte_3]),
                 )?;
-                return Ok(staged_dma_mmio_writes);
+                return Ok(GbaMachineDmaDestinationStoreOutcome::new(true, staged_dma_mmio_writes));
             }
         }
     }
@@ -124,7 +150,7 @@ where
         ),
     }?;
 
-    Ok(staged_dma_mmio_writes)
+    Ok(GbaMachineDmaDestinationStoreOutcome::new(false, staged_dma_mmio_writes))
 }
 
 fn is_io_address(address: u32) -> bool {
