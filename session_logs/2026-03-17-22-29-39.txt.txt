@@ -1,0 +1,37 @@
+Session: 2026-03-17 22:29:39
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the current `WAITCNT` / Game Pak prefetch timing seam in `emulation-gba-machine`.
+- Tighten the slower prefetch-enabled Thumb control-transfer coverage so ARM and Thumb both prove the immediate branch/refill timing seam across ROM0 / ROM1 / ROM2.
+
+Why this task was chosen:
+- The two most recent session logs left the repo in the `WAITCNT` slower prefetch-enabled transition seam and explicitly called out Thumb as the remaining imprecise control-transfer case.
+- ARM already had region-aware exact assertions for slower prefetch-enabled control transfers, so the highest-leverage unblocked next step was to give Thumb the same strict guardrail before later timing work builds on this seam.
+- This stays inside the existing `emulation-gba-machine` execution-test boundary, respects the dependency rules, and adds confidence for future cartridge timing/refill changes without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Added precise Thumb slower prefetch-enabled control-transfer tests for ROM0, ROM1, and ROM2.
+  - Added a shared Thumb assertion helper that compares the slower-vs-faster branch-step delta against:
+    - the already-covered straight-line post-write fetch delta in the same region, plus
+    - the expected Thumb control-transfer refill delta derived from `GbaWaitstateControl`.
+  - Added explicit assertions that the post-branch sequential fetch uses the slower sequential waitstate in each affected region.
+  - Added a Thumb-specific expected control-transfer refill helper based on nonsequential plus sequential halfword fetch timing.
+- Kept the existing looser Thumb slower “later ROM fetches” checks in place.
+  - I briefly tried aligning those checks to the straight-line write machine, but the current timing model did not support that expectation, so I reverted that cleanup and kept this session focused on the precise control-transfer gap only.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine waitcnt_write_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session adds execution-timing coverage only; it does not change `emulation-gba-machine` timing implementation.
+- The new Thumb slower control-transfer assertions passed as written, so the current timing model already satisfies the stricter ROM0 / ROM1 / ROM2 branch/refill expectations.
+- The older Thumb slower “later ROM fetches” coverage remains intentionally looser because a stricter straight-line expectation did not hold under the current model; that is an implementation/coverage investigation for a future session rather than something to guess at here.
+- No ADR was added because the work remains inside the existing GBA execution-test boundary and does not alter crate placement or dependency direction.
+
+Next likely task:
+- Investigate whether the remaining Thumb slower prefetch-enabled straight-line “later ROM fetches” coverage should stay coarse or whether the timing model needs an additional fix/test seam to explain why the stricter straight-line expectation diverges from ARM.
