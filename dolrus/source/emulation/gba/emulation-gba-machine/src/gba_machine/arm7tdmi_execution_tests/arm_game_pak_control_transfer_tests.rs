@@ -1,4 +1,4 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
 
 use super::super::GbaMachine;
@@ -26,9 +26,10 @@ use super::execution_test_support::{
     build_arm_game_pak_condition_failed_special_load_multiple_program_counter_direct_test_machine,
     build_arm_game_pak_condition_failed_status_restoring_immediate_program_counter_direct_test_machine,
     build_arm_game_pak_condition_failed_status_restoring_register_move_program_counter_direct_test_machine, build_arm_game_pak_control_transfer_test_machine,
-    build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine, build_arm_game_pak_program_counter_load_prefetch_test_machine,
+    build_arm_game_pak_load_multiple_program_counter_control_transfer_test_machine, build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine,
+    build_arm_game_pak_program_counter_load_prefetch_test_machine, build_arm_game_pak_special_load_multiple_program_counter_control_transfer_test_machine,
     build_arm_game_pak_status_restoring_immediate_program_counter_control_transfer_test_machine,
-    build_arm_game_pak_status_restoring_register_move_program_counter_control_transfer_test_machine, build_test_cartridge_rom, write_word,
+    build_arm_game_pak_status_restoring_register_move_program_counter_control_transfer_test_machine, build_test_cartridge_rom,
 };
 use super::game_pak_prefetch_test_support::{ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO};
 
@@ -406,38 +407,15 @@ fn arm_game_pak_signed_halfword_program_counter_load_with_writeback_refills_the_
 
 #[test]
 fn arm_game_pak_load_multiple_program_counter_load_refills_the_arm_pipeline_using_waitcnt_cycles() {
-    let mut machine = GbaMachine::new().unwrap();
-    let instruction_address = 0x0200_0840;
-    let data_address = 0x0800_0100;
     let target_instruction_address: u32 = 0x0800_0020;
-    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
-    rom_bytes[0x0020..0x0024].copy_from_slice(&0xE3A0_3003u32.to_le_bytes());
-    rom_bytes[0x0100..0x0104].copy_from_slice(&0xAAAA_0001u32.to_le_bytes());
-    rom_bytes[0x0104..0x0108].copy_from_slice(&target_instruction_address.to_le_bytes());
-    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
-    write_word(&mut machine, instruction_address, 0xE8B0_8002);
-    machine
-        .memory_map
-        .with_io_register_bank_mut(|register_bank| {
-            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0414)?;
-            Ok(())
-        })
-        .unwrap();
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| {
-            register_file.write_register(0, data_address)?;
-            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
-        })
-        .unwrap();
-
     assert_block_transfer_program_counter_control_transfer_refill(
-        machine,
+        build_arm_game_pak_load_multiple_program_counter_control_transfer_test_machine(0x0414),
         ArmExecutionMode::Arm,
-        instruction_address,
+        0x0200_0840,
         0xE8B0_8002,
         25,
         ArmExecutionMode::Arm,
-        &[(0, data_address + 8), (1, 0xAAAA_0001)],
+        &[(0, 0x0800_0108), (1, 0xAAAA_0001)],
         target_instruction_address,
         0xE3A0_3003,
         4,
@@ -470,39 +448,11 @@ fn arm_game_pak_status_restoring_immediate_program_counter_control_transfer_refi
 
 #[test]
 fn arm_special_game_pak_load_multiple_program_counter_load_refills_the_thumb_pipeline_using_the_restored_execution_mode() {
-    let mut machine = GbaMachine::new().unwrap();
-    let instruction_address = 0x0200_0860;
-    let data_address = 0x0800_0100;
     let target_instruction_address: u32 = 0x0800_0020;
-    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
-    rom_bytes[0x0020..0x0022].copy_from_slice(&0x2207u16.to_le_bytes());
-    rom_bytes[0x0100..0x0104].copy_from_slice(&0xBBBB_0002u32.to_le_bytes());
-    rom_bytes[0x0104..0x0108].copy_from_slice(&0x0800_0021u32.to_le_bytes());
-    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
-    write_word(&mut machine, instruction_address, 0xE8D0_8002);
-    machine
-        .memory_map
-        .with_io_register_bank_mut(|register_bank| {
-            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0414)?;
-            Ok(())
-        })
-        .unwrap();
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| {
-            register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)?;
-            let mut saved_program_status_register = ArmProgramStatusRegister::from_bits(0);
-            saved_program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
-            saved_program_status_register.set_privilege_mode(ArmPrivilegeMode::System);
-            register_file.set_saved_program_status_register(saved_program_status_register)?;
-            register_file.write_register(0, data_address)?;
-            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
-        })
-        .unwrap();
-
     assert_block_transfer_program_counter_control_transfer_refill(
-        machine,
+        build_arm_game_pak_special_load_multiple_program_counter_control_transfer_test_machine(0x0414),
         ArmExecutionMode::Arm,
-        instruction_address,
+        0x0200_0860,
         0xE8D0_8002,
         21,
         ArmExecutionMode::Thumb,

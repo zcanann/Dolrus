@@ -1,0 +1,48 @@
+Session: 2026-03-18 16:32:58
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active ARM Game Pak control-transfer test-support seam.
+- Lift the remaining direct ARM block-transfer Game Pak control-transfer setups in `arm_game_pak_control_transfer_tests.rs` behind shared execution test-support builders.
+
+Why this task was chosen:
+- The two most recent session logs had already normalized the prefetch control-transfer seam and the Thumb direct control-transfer seam, and both pointed next at `arm_game_pak_control_transfer_tests.rs`.
+- Repo state showed the ARM direct file still hand-built the two specialized block-transfer control-transfer machines inline even though the assertions were already shared.
+- Moving those setups into `execution_test_support` was the smallest next unit that tightened the active seam without inventing new architecture or leaving the current GBA timing work.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Added `build_arm_game_pak_load_multiple_program_counter_control_transfer_test_machine`.
+  - Added `build_arm_game_pak_special_load_multiple_program_counter_control_transfer_test_machine`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ARM direct block-transfer builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/arm_game_pak_control_transfer_tests.rs`.
+  - Replaced the inline ARM load-multiple control-transfer machine setup with the new shared builder.
+  - Replaced the inline special load-multiple control-transfer machine setup with the new shared builder.
+  - Removed no-longer-needed direct setup imports tied to the old inline path.
+
+Verification findings during the session:
+- `cargo fmt --all` passed from `C:\Projects\Dolrus\dolrus`.
+- The first focused `cargo test -p emulation-gba-machine arm_game_pak_control_transfer -- --nocapture` compile surfaced two issues from the extraction:
+  - an unused `write_word` import left behind in `arm_game_pak_control_transfer_tests.rs`
+  - an ambiguous integer type for the new direct load-multiple builder target address
+- After removing the unused import and typing the target address as `u32`, the focused ARM Game Pak control-transfer test target passed.
+- `cargo test --workspace` then passed from `C:\Projects\Dolrus\dolrus`.
+
+Why this helps:
+- The remaining specialized ARM direct block-transfer control-transfer coverage now uses the shared builder boundary instead of mixing assertions with ad hoc machine construction in the test file.
+- Future edits to this ARM Game Pak timing seam can stay inside `execution_test_support` for these block-transfer paths, matching the cleanup already done for the prefetch and Thumb seams.
+- The direct ARM control-transfer file is now narrower and easier to finish normalizing without touching execution logic.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed inside `emulation-gba-machine` ARM execution test-support code. No emulator runtime behavior changed.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Finish normalizing the remaining older hand-wired direct ARM branch control-transfer test in `arm_game_pak_control_transfer_tests.rs`, or move to the next nearby direct-control-transfer test seam once that file is fully helper-driven.
