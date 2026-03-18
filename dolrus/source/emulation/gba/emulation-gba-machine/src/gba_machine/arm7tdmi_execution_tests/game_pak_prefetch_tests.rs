@@ -54,10 +54,10 @@ use super::game_pak_prefetch_test_support::{
     assert_arm_rom0_to_rom1_condition_failed_program_counter_load_prefetch_behavior,
     assert_arm_rom0_to_rom1_condition_failed_program_counter_write_prefetch_behavior,
     assert_arm_rom0_to_rom1_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior,
-    assert_arm_rom0_to_rom1_condition_failed_status_restoring_program_counter_load_prefetch_behavior,
+    assert_arm_rom0_to_rom1_condition_failed_status_restoring_program_counter_load_prefetch_behavior, assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior,
     assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_prefetch_cycle_counts, assert_prefetched_first_instruction_cycle_count,
     assert_thumb_condition_failed_branch_prefetch_behavior, assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior,
-    assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior,
+    assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior, assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior,
 };
 
 const EMPTY_REGISTER_EXPECTATIONS: &[RegisterExpectation] = &[];
@@ -90,32 +90,12 @@ fn game_pak_prefetch_can_cover_multiple_future_thumb_fetches_after_a_non_rom_loa
 
 #[test]
 fn thumb_game_pak_prefetch_carries_cross_region_fetch_credit_from_rom0_into_rom1() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<5>(build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine(0x0414));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<5>(build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine(0x4414));
-    let machine = execute_machine_instructions(build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine(0x4414), 5);
-
-    assert_eq!(baseline_cycle_counts, [11, 2, 5, 5, 5]);
-    assert_eq!(prefetched_cycle_counts, [12, 1, 1, 1, 5]);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0xCAFE_BABE);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 2);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
+    assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior(build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine);
 }
 
 #[test]
 fn arm_game_pak_prefetch_carries_cross_region_fetch_credit_from_rom0_into_rom1() {
-    let baseline_cycle_counts = execute_instruction_cycle_counts::<5>(build_arm_game_pak_rom0_to_rom1_prefetch_test_machine(0x0414));
-    let prefetched_cycle_counts = execute_instruction_cycle_counts::<5>(build_arm_game_pak_rom0_to_rom1_prefetch_test_machine(0x4414));
-    let machine = execute_machine_instructions(build_arm_game_pak_rom0_to_rom1_prefetch_test_machine(0x4414), 5);
-
-    assert_eq!(baseline_cycle_counts, [13, 4, 10, 10, 10]);
-    assert_eq!(prefetched_cycle_counts, [11, 1, 5, 10, 10]);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0xCAFE_BABE);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 2);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
+    assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior(build_arm_game_pak_rom0_to_rom1_prefetch_test_machine);
 }
 
 #[test]

@@ -4,6 +4,7 @@ mod prefetch_control_transfer_assertions;
 mod prefetch_exception_assertions;
 mod prefetch_literal_load_assertions;
 mod prefetch_program_counter_load_assertions;
+mod prefetch_rom_boundary_fallthrough_assertions;
 mod prefetch_scenarios;
 
 pub(super) use prefetch_assertion_support::{assert_prefetch_cycle_counts, assert_prefetched_first_instruction_cycle_count};
@@ -38,6 +39,9 @@ pub(super) use prefetch_program_counter_load_assertions::{
     assert_arm_rom0_to_rom1_single_data_transfer_program_counter_load_prefetch_behavior,
     assert_arm_rom0_to_rom1_single_data_transfer_program_counter_load_writeback_prefetch_behavior,
     assert_arm_single_data_transfer_program_counter_load_prefetch_behavior, assert_arm_single_data_transfer_program_counter_load_writeback_prefetch_behavior,
+};
+pub(super) use prefetch_rom_boundary_fallthrough_assertions::{
+    assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior, assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior,
 };
 pub(super) use prefetch_scenarios::{
     ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_BRANCH_PREFETCH_SCENARIO, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,

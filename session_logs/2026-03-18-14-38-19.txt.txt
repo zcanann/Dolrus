@@ -1,0 +1,43 @@
+Session: 2026-03-18 14:38:19
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch timing seam.
+- Replace the remaining simple ROM0-to-ROM1 fallthrough-credit regressions in `game_pak_prefetch_tests.rs` that still relied on aggregate cycle arrays and end-state register assertions with shared step-by-step helper coverage.
+
+Why this task was chosen:
+- The two most recent session logs stayed in the `emulation-gba-machine` ARM7TDMI Game Pak prefetch timing seam and had already converted the ROM-boundary condition-failed and literal-load families onto shared helper paths.
+- Repo state still had the plain ARM and Thumb ROM0-to-ROM1 fallthrough-credit tests in `game_pak_prefetch_tests.rs` using ad hoc cycle arrays plus final register checks.
+- Tightening those two regressions was the next smallest high-leverage unit in the same seam, fit the current architecture guardrails, and improved failure localization without changing emulator behavior.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_rom_boundary_fallthrough_assertions.rs`.
+  - Added shared ARM and Thumb ROM0-to-ROM1 fallthrough-prefetch assertion helpers.
+  - Centralized the baseline and prefetched cycle expectations, step addresses, opcode bits, register expectations, and final architectural PC expectations for the plain ROM-boundary carry case.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Registered and re-exported the new ROM-boundary fallthrough assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Replaced the ad hoc ARM and Thumb ROM0-to-ROM1 fallthrough-credit tests with the new shared helpers.
+
+Verification findings during the session:
+- The first focused run showed the new ARM helper had the wrong final architectural PC expectation.
+- The actual post-step ARM PC after the fifth ROM-boundary fallthrough instruction is `0x0A00_0014`, not `0x0A00_0010`, matching the existing pipeline-ahead behavior in the other ARM prefetch helpers.
+- After correcting that expectation, the focused regression and full workspace both passed.
+
+Why this helps:
+- The plain ROM0-to-ROM1 fallthrough-carry seam now fails on the exact step that drifts instead of only on a coarse cycle array or end-of-test register snapshots.
+- The ARM and Thumb fallthrough-credit regressions now share one support path, which reduces duplicated fixture detail inside `game_pak_prefetch_tests.rs`.
+- The helper explicitly documents the ARM and Thumb ROM-boundary instruction-address progression, including the residual boundary-step sequencing that matters for future timing work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine cross_region_fetch_credit_from_rom0_into_rom1 -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely in the active Game Pak prefetch execution-test seam. No emulator implementation behavior changed.
+- The final workspace diff for this session is limited to the one new helper file plus the support re-export and the two converted tests in the existing prefetch test file.
+
+Next likely task:
+- Continue replacing the remaining ROM-boundary Game Pak prefetch regressions in `game_pak_prefetch_tests.rs` that still rely on ad hoc aggregate assertions, likely starting with the ROM0-to-ROM1 block-transfer and load-multiple timing families.
