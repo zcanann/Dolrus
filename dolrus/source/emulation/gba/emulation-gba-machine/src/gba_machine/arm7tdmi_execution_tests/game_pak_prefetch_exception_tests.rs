@@ -2,11 +2,11 @@ use emulation_arm_core::ArmPrivilegeMode;
 
 use super::execution_test_support::{
     build_arm_game_pak_condition_failed_exception_prefetch_test_machine, build_arm_game_pak_exception_prefetch_test_machine,
-    build_thumb_game_pak_exception_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_condition_failed_exception_prefetch_test_machine, build_thumb_game_pak_exception_prefetch_test_machine,
 };
 use super::game_pak_prefetch_test_support::{
     ExceptionPrefetchExpectation, RegisterExpectation, assert_arm_condition_failed_exception_prefetch_behavior, assert_arm_exception_prefetch_behavior,
-    assert_thumb_exception_prefetch_behavior,
+    assert_arm_rom0_to_rom1_condition_failed_exception_prefetch_behavior, assert_thumb_exception_prefetch_behavior,
 };
 
 const ARM_UNDEFINED_INSTRUCTION_VECTOR_ADDRESS: u32 = 0x0000_0004;
@@ -52,6 +52,22 @@ fn arm_game_pak_prefetch_survives_a_condition_failed_software_interrupt_and_acce
 fn arm_game_pak_prefetch_survives_a_condition_failed_undefined_instruction_and_accelerates_the_fallthrough_fetches() {
     assert_arm_condition_failed_exception_prefetch_behavior(
         |waitcnt| build_arm_game_pak_condition_failed_exception_prefetch_test_machine(waitcnt, 0x1E12_3456),
+        0x1E12_3456,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_software_interrupt() {
+    assert_arm_rom0_to_rom1_condition_failed_exception_prefetch_behavior(
+        |waitcnt| build_arm_game_pak_rom0_to_rom1_condition_failed_exception_prefetch_test_machine(waitcnt, 0x1F12_3456),
+        0x1F12_3456,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_undefined_instruction() {
+    assert_arm_rom0_to_rom1_condition_failed_exception_prefetch_behavior(
+        |waitcnt| build_arm_game_pak_rom0_to_rom1_condition_failed_exception_prefetch_test_machine(waitcnt, 0x1E12_3456),
         0x1E12_3456,
     );
 }

@@ -333,6 +333,40 @@ pub(in super::super) fn assert_arm_condition_failed_exception_prefetch_behavior(
     assert_missing_saved_program_status_register(&prefetched_machine);
 }
 
+pub(in super::super) fn assert_arm_rom0_to_rom1_condition_failed_exception_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+) {
+    assert_arm_rom0_to_rom1_condition_failed_prefetch_cycle_counts(build_machine);
+
+    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
+    let expected_program_status_register = read_program_status_register(&prefetched_machine);
+
+    assert_program_status_register_execution_mode(expected_program_status_register, ArmExecutionMode::Arm);
+    assert_program_status_register_privilege_mode(expected_program_status_register, ArmPrivilegeMode::System);
+    assert!(expected_program_status_register.zero());
+    assert!(expected_program_status_register.carry());
+
+    assert_prefetched_arm_rom0_to_rom1_condition_failed_source_step(&mut prefetched_machine);
+
+    assert_prefetched_arm_rom0_to_rom1_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_missing_saved_program_status_register(&prefetched_machine);
+    assert_eq!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_LINK_REGISTER_INDEX)
+            .unwrap(),
+        0
+    );
+
+    assert_prefetched_arm_rom0_to_rom1_condition_failed_first_fallthrough_step(&mut prefetched_machine);
+
+    assert_prefetched_arm_rom0_to_rom1_condition_failed_second_fallthrough_step(&mut prefetched_machine);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_missing_saved_program_status_register(&prefetched_machine);
+}
+
 fn assert_arm_condition_failed_prefetch_cycle_counts(build_machine: fn(u16) -> GbaMachine) {
     assert_prefetch_cycle_counts(
         build_machine,

@@ -18,7 +18,8 @@ pub(super) use arm_condition_failed_program_counter_write_test_machines::*;
 pub(super) use arm_condition_failed_status_restoring_test_machines::*;
 pub(super) use exception_test_machines::{
     build_arm_game_pak_condition_failed_exception_direct_test_machine, build_arm_game_pak_condition_failed_exception_prefetch_test_machine,
-    build_arm_game_pak_exception_direct_test_machine, build_arm_game_pak_exception_prefetch_test_machine, build_thumb_game_pak_exception_direct_test_machine,
+    build_arm_game_pak_exception_direct_test_machine, build_arm_game_pak_exception_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_condition_failed_exception_prefetch_test_machine, build_thumb_game_pak_exception_direct_test_machine,
     build_thumb_game_pak_exception_prefetch_test_machine,
 };
 pub(super) use game_pak_control_transfer_test_machines::{

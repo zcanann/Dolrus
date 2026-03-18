@@ -1,6 +1,7 @@
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::super::GbaMachine;
+use super::arm_condition_failed_rom_boundary_test_machine_support::build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine;
 use super::{
     ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE,
     GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT, GBA_BIOS_BYTE_COUNT, THUMB_GAME_PAK_PREFETCH_SOURCE_OPCODE,
@@ -43,6 +44,22 @@ pub(in super::super) fn build_arm_game_pak_condition_failed_exception_direct_tes
     exception_opcode: u32,
 ) -> GbaMachine {
     build_arm_game_pak_condition_failed_exception_test_machine(waitcnt, None, exception_opcode)
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_exception_prefetch_test_machine(
+    waitcnt: u16,
+    exception_opcode: u32,
+) -> GbaMachine {
+    let mut machine = build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine(waitcnt, exception_opcode, &[], &[]);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_carry(true);
+            register_file.apply_cpsr(program_status_register)
+        })
+        .unwrap();
+
+    machine
 }
 
 pub(in super::super) fn build_thumb_game_pak_exception_prefetch_test_machine(

@@ -1,0 +1,53 @@
+Session: 2026-03-18 13:04:08
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak ROM0 -> ROM1 prefetch seam.
+- Extend ROM0 -> ROM1 prefetch coverage to ARM condition-failed exception opcodes so failing `SWI` and undefined-instruction cases are pinned when fallthrough crosses from ROM0 into ROM1.
+
+Why this task was chosen:
+- The two requested recent logs showed the active seam was still ARM/Thumb Game Pak ROM0 -> ROM1 prefetch behavior in `emulation-gba-machine`.
+- Positive ARM control-transfer families at that boundary were already covered, and same-region condition-failed exception prefetch tests already existed.
+- The remaining nearby gap was the ROM-boundary version of ARM condition-failed exceptions: the failing exception opcode sits in the last ROM0 word, falls through instead of entering BIOS exception state, and the subsequent fetch path crosses into ROM1.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/exception_test_machines.rs`.
+  - Added `build_arm_game_pak_rom0_to_rom1_condition_failed_exception_prefetch_test_machine`.
+  - Reused the existing ROM-boundary condition-failed machine support and explicitly restored the exception seam's expected `C` flag precondition so the new builder matches the existing same-region exception setup.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ROM-boundary condition-failed exception builder.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs`.
+  - Added `assert_arm_rom0_to_rom1_condition_failed_exception_prefetch_behavior`.
+  - The new assertion path verifies that the ROM-boundary failing exception opcode:
+    - preserves CPSR instead of entering exception state,
+    - leaves the link register untouched,
+    - does not create an SPSR,
+    - and still executes the ROM0 and ROM1 fallthrough instructions with the existing boundary cycle profile.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new ROM-boundary condition-failed exception assertion helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_exception_tests.rs`.
+  - Added:
+    - `arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_software_interrupt`
+    - `arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_undefined_instruction`
+
+Measured behavior pinned by the new tests:
+- ARM ROM0 -> ROM1 condition-failed exception opcodes (`0x1F12_3456` and `0x1E12_3456`) share the existing ROM-boundary non-branch fallthrough timing:
+  - baseline cycles: `[14, 6, 6, 10]`
+  - prefetched cycles: `[13, 1, 3, 10]`
+- The useful takeaway is:
+  - the prefetched source load still reduces the first two steps at the ROM boundary,
+  - the failing exception opcode does not enter supervisor/undefined exception state,
+  - and the final ROM1 fallthrough fetch still pays the full ROM1 refill cost instead of inheriting extra prefetch credit across the boundary.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine rom0_to_rom1_fallthrough_credit_across_a_condition_failed -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely in the existing GBA prefetch timing/test seam; no emulator runtime behavior outside the test-support surface changed.
+- The new ROM-boundary exception builder intentionally reuses the existing generic ROM-boundary condition-failed fixture path so future boundary exception variants do not need their own separate machine skeleton.
+
+Next likely task:
+- Continue the ROM0 -> ROM1 prefetch seam by checking whether any remaining boundary exception or non-control-transfer cases are still uncovered, or move to the next nearby unpinned Thumb/ARM boundary prefetch scenario once this condition-failed exception gap is considered closed.
