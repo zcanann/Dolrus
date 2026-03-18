@@ -2,7 +2,10 @@ use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_I
 
 use super::super::super::GbaMachine;
 use super::super::control_transfer_test_assertions::assert_block_transfer_program_counter_control_transfer_refill;
-use super::prefetch_assertion_support::{assert_next_instruction_step, assert_register_expectation, expected_post_refill_program_counter};
+use super::prefetch_assertion_support::{
+    assert_next_instruction_step, assert_program_status_register, assert_register_expectation, expected_post_refill_program_counter,
+    read_saved_program_status_register,
+};
 use super::prefetch_scenarios::{
     BlockTransferProgramCounterControlTransferPrefetchExpectation, RegisterExpectation, SingleControlTransferPrefetchExpectation,
     StatusRestoringProgramCounterControlTransferPrefetchExpectation, ThumbBranchWithLinkControlTransferPrefetchExpectation,
@@ -131,10 +134,7 @@ fn assert_status_restoring_program_counter_control_transfer_machine_behavior(
     control_transfer_cycle_count: u32,
     expectation: StatusRestoringProgramCounterControlTransferPrefetchExpectation,
 ) {
-    let expected_program_status_register = machine
-        .arm7tdmi_register_file()
-        .saved_program_status_register()
-        .unwrap();
+    let expected_program_status_register = read_saved_program_status_register(machine);
     let expected_post_control_transfer_program_counter =
         expected_post_refill_program_counter(expected_program_status_register.execution_mode(), expectation.target_instruction_address);
     assert_prefetch_source_step(machine, ArmExecutionMode::Arm, ARM_PREFETCH_SOURCE_OPCODE_BITS, source_cycle_count);
@@ -145,7 +145,7 @@ fn assert_status_restoring_program_counter_control_transfer_machine_behavior(
         expectation.control_transfer_opcode_bits,
         control_transfer_cycle_count,
     );
-    assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
+    assert_program_status_register(machine, expected_program_status_register);
     assert_program_counter(machine, expected_post_control_transfer_program_counter);
     assert_target_step(
         machine,

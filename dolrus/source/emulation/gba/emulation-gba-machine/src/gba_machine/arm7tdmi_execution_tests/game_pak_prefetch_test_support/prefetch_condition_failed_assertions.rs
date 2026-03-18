@@ -2,7 +2,9 @@ use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode, ArmPrivilege
 
 use super::super::super::GbaMachine;
 use super::prefetch_assertion_support::{
-    assert_next_instruction_step, assert_prefetch_cycle_counts, assert_register_expectation, assert_register_expectations,
+    assert_missing_saved_program_status_register, assert_next_instruction_step, assert_prefetch_cycle_counts, assert_program_status_register,
+    assert_program_status_register_execution_mode, assert_program_status_register_privilege_mode, assert_register_expectation, assert_register_expectations,
+    assert_saved_program_status_register, read_program_status_register, read_saved_program_status_register,
 };
 use super::prefetch_scenarios::RegisterExpectation;
 
@@ -38,43 +40,21 @@ pub(in super::super) fn assert_arm_condition_failed_program_counter_write_prefet
     assert_arm_condition_failed_prefetch_cycle_counts(build_machine);
 
     let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
-    let expected_program_status_register = prefetched_machine
-        .arm7tdmi_register_file()
-        .program_status_register();
+    let expected_program_status_register = read_program_status_register(&prefetched_machine);
 
     assert_prefetched_arm_condition_failed_source_step(&mut prefetched_machine);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
 
     assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
     assert_register_expectations(&prefetched_machine, preserved_register_expectations);
 
     assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
     assert_register_expectations(&prefetched_machine, preserved_register_expectations);
 
     assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
     assert_register_expectations(&prefetched_machine, preserved_register_expectations);
 }
 
@@ -115,62 +95,25 @@ pub(in super::super) fn assert_arm_condition_failed_status_restoring_program_cou
     assert_arm_condition_failed_prefetch_cycle_counts(build_machine);
 
     let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
-    let expected_program_status_register = prefetched_machine
-        .arm7tdmi_register_file()
-        .program_status_register();
-    let expected_saved_program_status_register = prefetched_machine
-        .arm7tdmi_register_file()
-        .saved_program_status_register()
-        .unwrap();
+    let expected_program_status_register = read_program_status_register(&prefetched_machine);
+    let expected_saved_program_status_register = read_saved_program_status_register(&prefetched_machine);
 
-    assert_eq!(expected_program_status_register.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(expected_saved_program_status_register.execution_mode(), ArmExecutionMode::Thumb);
+    assert_program_status_register_execution_mode(expected_program_status_register, ArmExecutionMode::Arm);
+    assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Thumb);
 
     assert_prefetched_arm_condition_failed_source_step(&mut prefetched_machine);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
 
     assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .unwrap(),
-        expected_saved_program_status_register
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
 
     assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
 
     assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .unwrap(),
-        expected_saved_program_status_register
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
 }
 
 pub(in super::super) fn assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior(
@@ -181,65 +124,28 @@ pub(in super::super) fn assert_arm_condition_failed_status_restoring_program_cou
     assert_arm_condition_failed_prefetch_cycle_counts(build_machine);
 
     let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
-    let expected_program_status_register = prefetched_machine
-        .arm7tdmi_register_file()
-        .program_status_register();
-    let expected_saved_program_status_register = prefetched_machine
-        .arm7tdmi_register_file()
-        .saved_program_status_register()
-        .unwrap();
+    let expected_program_status_register = read_program_status_register(&prefetched_machine);
+    let expected_saved_program_status_register = read_saved_program_status_register(&prefetched_machine);
 
-    assert_eq!(expected_program_status_register.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(expected_saved_program_status_register.execution_mode(), ArmExecutionMode::Thumb);
+    assert_program_status_register_execution_mode(expected_program_status_register, ArmExecutionMode::Arm);
+    assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Thumb);
 
     assert_prefetched_arm_condition_failed_source_step(&mut prefetched_machine);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
 
     assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .unwrap(),
-        expected_saved_program_status_register
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
     if let Some(register_expectation) = post_condition_failed_register_expectation {
         assert_register_expectation(&prefetched_machine, register_expectation);
     }
 
     assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
 
     assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .unwrap(),
-        expected_saved_program_status_register
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
     if let Some(register_expectation) = post_condition_failed_register_expectation {
         assert_register_expectation(&prefetched_machine, register_expectation);
     }
@@ -275,30 +181,18 @@ pub(in super::super) fn assert_arm_condition_failed_exception_prefetch_behavior(
     assert_arm_condition_failed_prefetch_cycle_counts(build_machine);
 
     let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
-    let expected_program_status_register = prefetched_machine
-        .arm7tdmi_register_file()
-        .program_status_register();
+    let expected_program_status_register = read_program_status_register(&prefetched_machine);
 
-    assert_eq!(expected_program_status_register.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(expected_program_status_register.try_privilege_mode().unwrap(), ArmPrivilegeMode::System);
+    assert_program_status_register_execution_mode(expected_program_status_register, ArmExecutionMode::Arm);
+    assert_program_status_register_privilege_mode(expected_program_status_register, ArmPrivilegeMode::System);
     assert!(expected_program_status_register.zero());
     assert!(expected_program_status_register.carry());
 
     assert_prefetched_arm_condition_failed_source_step(&mut prefetched_machine);
 
     assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
-    assert!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .is_err()
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_missing_saved_program_status_register(&prefetched_machine);
     assert_eq!(
         prefetched_machine
             .arm7tdmi_register_file()
@@ -310,18 +204,8 @@ pub(in super::super) fn assert_arm_condition_failed_exception_prefetch_behavior(
     assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine);
 
     assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .program_status_register(),
-        expected_program_status_register
-    );
-    assert!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .is_err()
-    );
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_missing_saved_program_status_register(&prefetched_machine);
 }
 
 fn assert_arm_condition_failed_prefetch_cycle_counts(build_machine: fn(u16) -> GbaMachine) {

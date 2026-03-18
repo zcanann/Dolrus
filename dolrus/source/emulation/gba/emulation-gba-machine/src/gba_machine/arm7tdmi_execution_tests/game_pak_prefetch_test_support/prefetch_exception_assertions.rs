@@ -2,7 +2,8 @@ use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_I
 
 use super::super::super::GbaMachine;
 use super::prefetch_assertion_support::{
-    assert_next_instruction_step, assert_prefetch_cycle_counts, assert_register_expectation, expected_post_refill_program_counter,
+    assert_next_instruction_step, assert_prefetch_cycle_counts, assert_program_status_register_execution_mode, assert_program_status_register_privilege_mode,
+    assert_register_expectation, assert_saved_program_status_register, expected_post_refill_program_counter, read_program_status_register,
 };
 use super::prefetch_scenarios::{ExceptionPrefetchExpectation, RegisterExpectation};
 
@@ -53,10 +54,10 @@ fn assert_arm_exception_machine_behavior(
     expected_cycle_counts: [u32; 3],
     expectation: ExceptionPrefetchExpectation,
 ) {
-    let expected_saved_program_status_register = machine.arm7tdmi_register_file().program_status_register();
+    let expected_saved_program_status_register = read_program_status_register(machine);
     let expected_post_exception_program_counter = expected_post_refill_program_counter(ArmExecutionMode::Arm, expectation.vector_instruction_address);
 
-    assert_eq!(expected_saved_program_status_register.execution_mode(), ArmExecutionMode::Arm);
+    assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Arm);
 
     assert_exception_source_step(
         machine,
@@ -87,10 +88,10 @@ fn assert_thumb_exception_machine_behavior(
     expected_cycle_counts: [u32; 3],
     expectation: ExceptionPrefetchExpectation,
 ) {
-    let expected_saved_program_status_register = machine.arm7tdmi_register_file().program_status_register();
+    let expected_saved_program_status_register = read_program_status_register(machine);
     let expected_post_exception_program_counter = expected_post_refill_program_counter(ArmExecutionMode::Arm, expectation.vector_instruction_address);
 
-    assert_eq!(expected_saved_program_status_register.execution_mode(), ArmExecutionMode::Thumb);
+    assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Thumb);
 
     assert_exception_source_step(
         machine,
@@ -164,46 +165,14 @@ fn assert_exception_post_state(
     expected_link_register_value: u32,
     expected_post_exception_program_counter: u32,
 ) {
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .execution_mode(),
-        ArmExecutionMode::Arm
-    );
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .try_privilege_mode()
-            .unwrap(),
-        expected_privilege_mode
-    );
-    assert!(
-        machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .irq_disabled()
-    );
-    assert!(
-        machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .negative()
-    );
-    assert!(
-        machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .carry()
-    );
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .unwrap(),
-        expected_saved_program_status_register
-    );
+    let actual_program_status_register = read_program_status_register(machine);
+
+    assert_program_status_register_execution_mode(actual_program_status_register, ArmExecutionMode::Arm);
+    assert_program_status_register_privilege_mode(actual_program_status_register, expected_privilege_mode);
+    assert!(actual_program_status_register.irq_disabled());
+    assert!(actual_program_status_register.negative());
+    assert!(actual_program_status_register.carry());
+    assert_saved_program_status_register(machine, expected_saved_program_status_register);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
