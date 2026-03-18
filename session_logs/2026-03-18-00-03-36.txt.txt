@@ -1,0 +1,34 @@
+Session: 2026-03-18 00:03:36
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current repo state.
+- Remove the remaining repeated exact block-transfer, status-restoring, and Thumb branch-with-link expectation shapes in `game_pak_prefetch_control_transfer_tests.rs`.
+
+Why this task was chosen:
+- The two reviewed session logs had already tightened adjacent Game Pak prefetch expectation helpers and both pointed at the neighboring repeated control-transfer blocks as the next unfinished seam.
+- The current repo state was clean, and the most localized high-leverage task was still in `emulation-gba-machine` test support rather than a broader architecture move.
+- Centralizing these exact expectations keeps the active GBA timing-port surface focused on behavior and cycle counts, which lowers noise for future timing work without crossing dependency boundaries.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Added shared constructors for block-transfer program-counter control transfers, status-restoring program-counter control transfers, and Thumb branch-with-link control transfers.
+  - Centralized the fixed opcode bits, target instruction metadata, target cycle counts, post-control-transfer register expectations, and branch-with-link link-register expectations used by those test paths.
+  - Generalized the shared Game Pak target cycle-count constants used by the existing single-control-transfer helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new expectation constructors and dropped the direct struct re-exports that the test file no longer needs.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Replaced the remaining repeated `BlockTransferProgramCounterControlTransferPrefetchExpectation`, `StatusRestoringProgramCounterControlTransferPrefetchExpectation`, and `ThumbBranchWithLinkControlTransferPrefetchExpectation` literals with the new shared constructors.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed GBA machine test support and tests only; it did not change runtime timing behavior, crate placement, or architecture boundaries.
+- No ADR was added because the work stayed inside the existing `emulation-gba-machine` test-support seam and followed the current dependency guardrails.
+
+Next likely task:
+- Continue the active Game Pak prefetch timing cleanup by extracting any remaining repeated exact execution-step literals from `prefetch_control_transfer_assertions.rs`, or move to the next behavior-facing timing seam in `emulation-gba-machine` once the control-transfer helpers are fully normalized.

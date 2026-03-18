@@ -10,15 +10,17 @@ use super::execution_test_support::{
 };
 use super::game_pak_prefetch_test_support::{
     ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_BRANCH_PREFETCH_SCENARIO, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
-    ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, BlockTransferProgramCounterControlTransferPrefetchExpectation,
-    GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS, RegisterExpectation, StatusRestoringProgramCounterControlTransferPrefetchExpectation,
-    THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_BRANCH_PREFETCH_SCENARIO, THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
-    THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, ThumbBranchWithLinkControlTransferPrefetchExpectation,
-    arm_single_control_transfer_prefetch_expectation, assert_arm_mode_three_program_counter_load_prefetch_behavior,
+    ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, RegisterExpectation, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_BRANCH_PREFETCH_SCENARIO,
+    THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+    arm_load_multiple_program_counter_control_transfer_prefetch_expectation, arm_single_control_transfer_prefetch_expectation,
+    arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
+    arm_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation,
+    arm_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation, assert_arm_mode_three_program_counter_load_prefetch_behavior,
     assert_arm_mode_three_program_counter_load_writeback_prefetch_behavior, assert_arm_single_data_transfer_program_counter_load_prefetch_behavior,
     assert_arm_single_data_transfer_program_counter_load_writeback_prefetch_behavior, assert_block_transfer_program_counter_control_transfer_prefetch_behavior,
     assert_single_control_transfer_prefetch_behavior, assert_status_restoring_program_counter_control_transfer_prefetch_behavior,
-    assert_thumb_branch_with_link_control_transfer_prefetch_behavior, thumb_single_control_transfer_prefetch_expectation,
+    assert_thumb_branch_with_link_control_transfer_prefetch_behavior, thumb_branch_with_link_control_transfer_prefetch_expectation,
+    thumb_pop_program_counter_control_transfer_prefetch_expectation, thumb_single_control_transfer_prefetch_expectation,
 };
 
 #[test]
@@ -114,19 +116,7 @@ fn arm_game_pak_prefetch_does_not_carry_across_load_multiple_program_counter_con
     assert_block_transfer_program_counter_control_transfer_prefetch_behavior(
         build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine(0x0404),
         build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine(0x4404),
-        BlockTransferProgramCounterControlTransferPrefetchExpectation {
-            instruction_execution_mode: ArmExecutionMode::Arm,
-            instruction_address: 0x0800_0000,
-            opcode_bits: 0xE8B0_8002,
-            baseline_control_transfer_cycles: 23,
-            prefetched_control_transfer_cycles: 22,
-            post_control_transfer_execution_mode: ArmExecutionMode::Arm,
-            post_control_transfer_register_expectations: &[(0, 0x0300_0108), (1, 0xAAAA_0001)],
-            target_instruction_address: 0x0800_0020,
-            target_opcode_bits: 0xE3A0_3003,
-            target_cycle_count: 6,
-            target_register_expectation: RegisterExpectation { register_index: 3, value: 3 },
-        },
+        arm_load_multiple_program_counter_control_transfer_prefetch_expectation(23, 22),
     );
 }
 
@@ -135,19 +125,7 @@ fn arm_game_pak_prefetch_does_not_carry_across_special_load_multiple_program_cou
     assert_block_transfer_program_counter_control_transfer_prefetch_behavior(
         build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine(0x0404),
         build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine(0x4404),
-        BlockTransferProgramCounterControlTransferPrefetchExpectation {
-            instruction_execution_mode: ArmExecutionMode::Arm,
-            instruction_address: 0x0800_0000,
-            opcode_bits: 0xE8D0_8002,
-            baseline_control_transfer_cycles: 17,
-            prefetched_control_transfer_cycles: 16,
-            post_control_transfer_execution_mode: ArmExecutionMode::Thumb,
-            post_control_transfer_register_expectations: &[(1, 0xBBBB_0002)],
-            target_instruction_address: 0x0800_0020,
-            target_opcode_bits: 0x0000_2207,
-            target_cycle_count: 3,
-            target_register_expectation: RegisterExpectation { register_index: 2, value: 7 },
-        },
+        arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation(17, 16),
     );
 }
 
@@ -156,15 +134,7 @@ fn arm_game_pak_prefetch_does_not_carry_across_status_restoring_register_move_pr
     assert_status_restoring_program_counter_control_transfer_prefetch_behavior(
         build_arm_game_pak_status_restoring_register_move_program_counter_prefetch_test_machine(0x0404),
         build_arm_game_pak_status_restoring_register_move_program_counter_prefetch_test_machine(0x4404),
-        StatusRestoringProgramCounterControlTransferPrefetchExpectation {
-            control_transfer_opcode_bits: 0xE1B0_F002,
-            baseline_control_transfer_cycles: 13,
-            prefetched_control_transfer_cycles: 8,
-            target_instruction_address: 0x0800_0020,
-            target_opcode_bits: 0x0000_2505,
-            target_cycle_count: 3,
-            target_register_expectation: RegisterExpectation { register_index: 5, value: 5 },
-        },
+        arm_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation(13, 8),
     );
 }
 
@@ -173,15 +143,7 @@ fn arm_game_pak_prefetch_does_not_carry_across_status_restoring_immediate_progra
     assert_status_restoring_program_counter_control_transfer_prefetch_behavior(
         build_arm_game_pak_status_restoring_immediate_program_counter_prefetch_test_machine(0x0404),
         build_arm_game_pak_status_restoring_immediate_program_counter_prefetch_test_machine(0x4404),
-        StatusRestoringProgramCounterControlTransferPrefetchExpectation {
-            control_transfer_opcode_bits: 0xE3B0_F001,
-            baseline_control_transfer_cycles: 8,
-            prefetched_control_transfer_cycles: 3,
-            target_instruction_address: 0x0000_0000,
-            target_opcode_bits: 0x0000_2505,
-            target_cycle_count: 1,
-            target_register_expectation: RegisterExpectation { register_index: 5, value: 5 },
-        },
+        arm_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation(8, 3),
     );
 }
 
@@ -273,20 +235,7 @@ fn thumb_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transf
     assert_thumb_branch_with_link_control_transfer_prefetch_behavior(
         build_thumb_game_pak_control_transfer_prefetch_test_machine(0x0404, THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO),
         build_thumb_game_pak_control_transfer_prefetch_test_machine(0x4404, THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO),
-        ThumbBranchWithLinkControlTransferPrefetchExpectation {
-            branch_prefix_opcode_bits: 0x0000_F000,
-            baseline_branch_prefix_cycles: 3,
-            prefetched_branch_prefix_cycles: 1,
-            branch_prefix_link_register_value: 0x0800_0006,
-            branch_suffix_opcode_bits: 0x0000_F80D,
-            baseline_branch_suffix_cycles: 10,
-            prefetched_branch_suffix_cycles: 8,
-            branch_suffix_link_register_value: 0x0800_0007,
-            target_instruction_address: GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
-            target_opcode_bits: 0x0000_2606,
-            target_cycle_count: 3,
-            target_register_expectation: RegisterExpectation { register_index: 6, value: 6 },
-        },
+        thumb_branch_with_link_control_transfer_prefetch_expectation(3, 1, 10, 8),
     );
 }
 
@@ -311,19 +260,7 @@ fn thumb_game_pak_prefetch_does_not_carry_across_pop_program_counter_control_tra
     assert_block_transfer_program_counter_control_transfer_prefetch_behavior(
         build_thumb_game_pak_pop_program_counter_prefetch_test_machine(0x0404),
         build_thumb_game_pak_pop_program_counter_prefetch_test_machine(0x4404),
-        BlockTransferProgramCounterControlTransferPrefetchExpectation {
-            instruction_execution_mode: ArmExecutionMode::Thumb,
-            instruction_address: 0x0800_0000,
-            opcode_bits: 0x0000_BD01,
-            baseline_control_transfer_cycles: 14,
-            prefetched_control_transfer_cycles: 13,
-            post_control_transfer_execution_mode: ArmExecutionMode::Thumb,
-            post_control_transfer_register_expectations: &[(0, 0xCAFE_BABE), (13, 0x0300_0108)],
-            target_instruction_address: 0x0800_0020,
-            target_opcode_bits: 0x0000_2105,
-            target_cycle_count: 3,
-            target_register_expectation: RegisterExpectation { register_index: 1, value: 5 },
-        },
+        thumb_pop_program_counter_control_transfer_prefetch_expectation(14, 13),
     );
 }
 

@@ -18,12 +18,34 @@ const ARM_SINGLE_CONTROL_TRANSFER_SOURCE_OPCODE_BITS: u32 = 0xE590_1000;
 const THUMB_SINGLE_CONTROL_TRANSFER_SOURCE_OPCODE_BITS: u32 = 0x0000_6801;
 const ARM_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
 const THUMB_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0800_0002;
-const ARM_SINGLE_CONTROL_TRANSFER_TARGET_CYCLE_COUNT: u32 = 6;
-const THUMB_SINGLE_CONTROL_TRANSFER_TARGET_CYCLE_COUNT: u32 = 3;
+const ARM_GAME_PAK_TARGET_CYCLE_COUNT: u32 = 6;
+const THUMB_GAME_PAK_TARGET_CYCLE_COUNT: u32 = 3;
 const SINGLE_CONTROL_TRANSFER_SOURCE_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
     register_index: 1,
     value: 0xCAFE_BABE,
 };
+const ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(0, 0x0300_0108), (1, 0xAAAA_0001)];
+const ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(1, 0xBBBB_0002)];
+const THUMB_POP_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(0, 0xCAFE_BABE), (13, 0x0300_0108)];
+const ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 3, value: 3 };
+const ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 2, value: 7 };
+const STATUS_RESTORING_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 5, value: 5 };
+const THUMB_BRANCH_WITH_LINK_TARGET_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 6, value: 6 };
+const THUMB_POP_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 1, value: 5 };
+const ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_OPCODE_BITS: u32 = 0xE3A0_3003;
+const ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_OPCODE_BITS: u32 = 0x0000_2207;
+const STATUS_RESTORING_PROGRAM_COUNTER_TARGET_OPCODE_BITS: u32 = 0x0000_2505;
+const THUMB_POP_PROGRAM_COUNTER_TARGET_OPCODE_BITS: u32 = 0x0000_2105;
+const THUMB_BRANCH_WITH_LINK_TARGET_OPCODE_BITS: u32 = 0x0000_2606;
+const ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0xE8B0_8002;
+const ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0xE8D0_8002;
+const THUMB_POP_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0x0000_BD01;
+const ARM_STATUS_RESTORING_REGISTER_MOVE_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0xE1B0_F002;
+const ARM_STATUS_RESTORING_IMMEDIATE_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0xE3B0_F001;
+const THUMB_BRANCH_WITH_LINK_BRANCH_PREFIX_OPCODE_BITS: u32 = 0x0000_F000;
+const THUMB_BRANCH_WITH_LINK_BRANCH_SUFFIX_OPCODE_BITS: u32 = 0x0000_F80D;
+const THUMB_BRANCH_WITH_LINK_BRANCH_PREFIX_LINK_REGISTER_VALUE: u32 = 0x0800_0006;
+const THUMB_BRANCH_WITH_LINK_BRANCH_SUFFIX_LINK_REGISTER_VALUE: u32 = 0x0800_0007;
 
 pub(in super::super) const ARM_BRANCH_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> = ArmGamePakPrefetchControlTransferScenario {
     control_transfer_opcode: 0xEA00_0005,
@@ -132,6 +154,115 @@ pub(in super::super) fn thumb_single_control_transfer_prefetch_expectation(
     }
 }
 
+pub(in super::super) fn arm_load_multiple_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> BlockTransferProgramCounterControlTransferPrefetchExpectation<'static> {
+    block_transfer_program_counter_control_transfer_prefetch_expectation(
+        ArmExecutionMode::Arm,
+        0x0800_0000,
+        ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        ArmExecutionMode::Arm,
+        ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS,
+        GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
+        ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        ARM_GAME_PAK_TARGET_CYCLE_COUNT,
+        ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
+pub(in super::super) fn arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> BlockTransferProgramCounterControlTransferPrefetchExpectation<'static> {
+    block_transfer_program_counter_control_transfer_prefetch_expectation(
+        ArmExecutionMode::Arm,
+        0x0800_0000,
+        ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        ArmExecutionMode::Thumb,
+        ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS,
+        GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
+        ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        THUMB_GAME_PAK_TARGET_CYCLE_COUNT,
+        ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
+pub(in super::super) fn thumb_pop_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> BlockTransferProgramCounterControlTransferPrefetchExpectation<'static> {
+    block_transfer_program_counter_control_transfer_prefetch_expectation(
+        ArmExecutionMode::Thumb,
+        0x0800_0000,
+        THUMB_POP_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        ArmExecutionMode::Thumb,
+        THUMB_POP_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS,
+        GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
+        THUMB_POP_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        THUMB_GAME_PAK_TARGET_CYCLE_COUNT,
+        THUMB_POP_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
+pub(in super::super) fn arm_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> StatusRestoringProgramCounterControlTransferPrefetchExpectation {
+    status_restoring_program_counter_control_transfer_prefetch_expectation(
+        ARM_STATUS_RESTORING_REGISTER_MOVE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
+        STATUS_RESTORING_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        THUMB_GAME_PAK_TARGET_CYCLE_COUNT,
+        STATUS_RESTORING_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
+pub(in super::super) fn arm_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> StatusRestoringProgramCounterControlTransferPrefetchExpectation {
+    status_restoring_program_counter_control_transfer_prefetch_expectation(
+        ARM_STATUS_RESTORING_IMMEDIATE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        0x0000_0000,
+        STATUS_RESTORING_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        1,
+        STATUS_RESTORING_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
+pub(in super::super) fn thumb_branch_with_link_control_transfer_prefetch_expectation(
+    baseline_branch_prefix_cycles: u32,
+    prefetched_branch_prefix_cycles: u32,
+    baseline_branch_suffix_cycles: u32,
+    prefetched_branch_suffix_cycles: u32,
+) -> ThumbBranchWithLinkControlTransferPrefetchExpectation {
+    ThumbBranchWithLinkControlTransferPrefetchExpectation {
+        branch_prefix_opcode_bits: THUMB_BRANCH_WITH_LINK_BRANCH_PREFIX_OPCODE_BITS,
+        baseline_branch_prefix_cycles,
+        prefetched_branch_prefix_cycles,
+        branch_prefix_link_register_value: THUMB_BRANCH_WITH_LINK_BRANCH_PREFIX_LINK_REGISTER_VALUE,
+        branch_suffix_opcode_bits: THUMB_BRANCH_WITH_LINK_BRANCH_SUFFIX_OPCODE_BITS,
+        baseline_branch_suffix_cycles,
+        prefetched_branch_suffix_cycles,
+        branch_suffix_link_register_value: THUMB_BRANCH_WITH_LINK_BRANCH_SUFFIX_LINK_REGISTER_VALUE,
+        target_instruction_address: GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
+        target_opcode_bits: THUMB_BRANCH_WITH_LINK_TARGET_OPCODE_BITS,
+        target_cycle_count: THUMB_GAME_PAK_TARGET_CYCLE_COUNT,
+        target_register_expectation: THUMB_BRANCH_WITH_LINK_TARGET_REGISTER_EXPECTATION,
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(in super::super) struct RegisterExpectation {
     pub register_index: usize,
@@ -210,11 +341,55 @@ pub(in super::super) struct ExceptionPrefetchExpectation {
 
 fn single_control_transfer_target_expectation(target_opcode: GamePakPrefetchTargetOpcode) -> (ArmExecutionMode, u32, u32) {
     match target_opcode {
-        GamePakPrefetchTargetOpcode::Arm(opcode_bits) => (ArmExecutionMode::Arm, opcode_bits, ARM_SINGLE_CONTROL_TRANSFER_TARGET_CYCLE_COUNT),
-        GamePakPrefetchTargetOpcode::Thumb(opcode_bits) => (
-            ArmExecutionMode::Thumb,
-            u32::from(opcode_bits),
-            THUMB_SINGLE_CONTROL_TRANSFER_TARGET_CYCLE_COUNT,
-        ),
+        GamePakPrefetchTargetOpcode::Arm(opcode_bits) => (ArmExecutionMode::Arm, opcode_bits, ARM_GAME_PAK_TARGET_CYCLE_COUNT),
+        GamePakPrefetchTargetOpcode::Thumb(opcode_bits) => (ArmExecutionMode::Thumb, u32::from(opcode_bits), THUMB_GAME_PAK_TARGET_CYCLE_COUNT),
+    }
+}
+
+fn block_transfer_program_counter_control_transfer_prefetch_expectation(
+    instruction_execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    opcode_bits: u32,
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+    post_control_transfer_execution_mode: ArmExecutionMode,
+    post_control_transfer_register_expectations: &'static [(usize, u32)],
+    target_instruction_address: u32,
+    target_opcode_bits: u32,
+    target_cycle_count: u32,
+    target_register_expectation: RegisterExpectation,
+) -> BlockTransferProgramCounterControlTransferPrefetchExpectation<'static> {
+    BlockTransferProgramCounterControlTransferPrefetchExpectation {
+        instruction_execution_mode,
+        instruction_address,
+        opcode_bits,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        post_control_transfer_execution_mode,
+        post_control_transfer_register_expectations,
+        target_instruction_address,
+        target_opcode_bits,
+        target_cycle_count,
+        target_register_expectation,
+    }
+}
+
+fn status_restoring_program_counter_control_transfer_prefetch_expectation(
+    control_transfer_opcode_bits: u32,
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+    target_instruction_address: u32,
+    target_opcode_bits: u32,
+    target_cycle_count: u32,
+    target_register_expectation: RegisterExpectation,
+) -> StatusRestoringProgramCounterControlTransferPrefetchExpectation {
+    StatusRestoringProgramCounterControlTransferPrefetchExpectation {
+        control_transfer_opcode_bits,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        target_instruction_address,
+        target_opcode_bits,
+        target_cycle_count,
+        target_register_expectation,
     }
 }
