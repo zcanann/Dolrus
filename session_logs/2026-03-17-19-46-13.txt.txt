@@ -1,0 +1,33 @@
+Session: 2026-03-17 19:46:13
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task from the current audio timing seam.
+- Extend machine-level timed-audio-replay coverage across the remaining CPU audio MMIO access widths without inventing a broader timing architecture.
+
+Why this task was chosen:
+- The two most recent session logs left the machine-side audio replay seam in place but only proved one `STRH` restart case.
+- `README.md` keeps the milestone focused on deterministic emulation behavior, and `docs/architecture/dependency-rules.md` keeps that timing work inside the GBA machine/audio seam rather than moving it into runtime or platform layers.
+- `docs/architecture/gba-porting-order.md` still favors enabling work inside the GBA machine/audio path. Tightening replay coverage for real CPU store shapes is smaller and safer than broadening the scheduler or inventing generalized MMIO timing infrastructure.
+- Repo state showed the new replay path already records byte, halfword, and word audio writes, so the highest-leverage next unit was to validate the remaining access widths with machine integration tests and let a failing test expose any genuine seam bug.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_audio_timed_replay_integration_tests.rs`.
+  - Added a timed replay integration test for CPU `STRB` writes that restart Sound 1 through the high byte of `SOUND1CNT_X`.
+  - Added a timed replay integration test for CPU `STR` word writes through the aligned Wave RAM MMIO path, proving that aligned audio word stores stay silent until the recorded store boundary and only affect Sound 3 output on the following cycle.
+  - Refactored the existing Sound 1 halfword restart test to share a helper with the new byte-width case.
+- During test design, I verified that a naive sound-control word-store restart test was invalid because the GBA aligns 32-bit stores and the relevant restart registers are not word-aligned. I replaced that with the aligned Wave RAM word-store case rather than forcing a misleading test.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_audio_timed_replay_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session adds coverage, not new replay machinery. The replay implementation itself was already present from the previous session.
+- The new aligned word-width test covers the special audio `write_mmio_word` route through Wave RAM. It does not yet prove every possible mixed-width or post-instruction-DMA interaction that still falls back to coarse stepping.
+- No ADR was needed because the work stayed within the existing GBA machine/audio ownership boundaries.
+
+Next likely task:
+- Reduce the remaining conservative fallbacks around timed audio replay, especially instruction shapes or post-instruction interactions that still force the coarse machine-stepping path even after the new byte/halfword/word coverage.
