@@ -1,0 +1,36 @@
+Session: 2026-03-18 16:53:31
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active GBA ARM7TDMI Game Pak control-transfer seam.
+- Consolidate the remaining duplicated status-restoring ARM program-counter test-machine builders in `game_pak_control_transfer_test_machines.rs`.
+
+Why this task was chosen:
+- The two most recent session logs had already normalized the shared single-control-transfer and block-transfer builders in the same file and pointed next at the still-duplicated status-restoring paths.
+- Repo state already contained an uncommitted refactor in `game_pak_control_transfer_test_machines.rs` from the prior iteration; I kept that change because it matched the recent session log, stayed within the active seam, and passed verification once combined with this session's work.
+- Unifying the last duplicated status-restoring builder path was the smallest enabling change that reduced maintenance drift in the current ARM7TDMI Game Pak timing harness without inventing new architecture or leaving the current milestone focus.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Replaced the separate prefetch and direct status-restoring data-processing builders with one shared private helper: `build_arm_game_pak_status_restoring_data_processing_program_counter_test_machine`.
+  - Switched the four public status-restoring register-move/immediate builders to delegate to that shared helper with an `include_prefetch_source` toggle.
+  - Reused `ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE` instead of restating the source opcode inline.
+  - Kept the existing public builder API unchanged so the ARM control-transfer and prefetch assertion call sites did not need to move.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The active Game Pak control-transfer builder file now has one implementation path for the status-restoring ARM program-counter setup instead of separate direct and prefetch copies.
+- Future timing edits in this seam can change ROM layout, source-data setup, CPSR/SPSR preparation, or register initialization in one location without risking direct/prefetch drift.
+- This keeps the work inside deterministic GBA execution-test support, which fits the dependency guardrails and supports continued ARM7TDMI port validation.
+
+Residual notes:
+- This session only changed `emulation-gba-machine` ARM7TDMI execution test-support code.
+- Emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Finish normalizing the remaining one-off Game Pak program-counter load builders in `game_pak_control_transfer_test_machines.rs`, or move to the next nearby ARM7TDMI timing-support seam once this helper file no longer carries duplicate setup patterns.

@@ -1,0 +1,35 @@
+Session: 2026-03-18 16:49:53
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete removal in the active GBA ARM7TDMI Game Pak control-transfer seam.
+- Remove duplicated direct-vs-prefetch block-transfer and Thumb POP test-machine wiring from `game_pak_control_transfer_test_machines.rs`.
+
+Why this task was chosen:
+- The two most recent session logs had already finished the shared single-control-transfer builder cleanup and pointed next at the remaining block-transfer duplication in the same file.
+- Repo state showed six public builders in `game_pak_control_transfer_test_machines.rs` still carrying nearly identical setup code for ARM load-multiple, ARM special load-multiple, and Thumb `POP {.., pc}` cases, split only by whether the instruction/data lived in Game Pak ROM or system memory.
+- Removing that duplication was the smallest controlled-burn change that reduced maintenance drag in the active GBA timing seam without inventing new architecture or moving work outside the current milestone.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Replaced the duplicated direct and prefetch ARM block-transfer builders with a shared private helper: `build_arm_game_pak_block_transfer_program_counter_test_machine`.
+  - Replaced the duplicated direct and prefetch Thumb `POP {.., pc}` builders with a shared private helper: `build_thumb_game_pak_pop_program_counter_test_machine`.
+  - Added small private storage-routing helpers so the shared builders can write instructions or stack/data words into either the temporary Game Pak ROM image or system memory based on the address being used.
+  - Kept the existing public builder surface unchanged so nearby tests and assertion helpers did not need to move.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The remaining duplicated machine wiring in the active Game Pak control-transfer builder file is now centralized behind two private constructors instead of six mostly parallel implementations.
+- Future timing edits in this seam can change ROM-vs-RAM placement rules, saved-state setup, or target opcode plumbing once without risking direct/prefetch drift.
+- This keeps the cleanup inside GBA deterministic test-support code, matching the architecture guardrails and the current bring-up focus.
+
+Residual notes:
+- This session changed only `emulation-gba-machine` ARM7TDMI execution test-support code. Emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue the controlled burn in the same area by consolidating the remaining duplicated status-restoring program-counter builder paths in `game_pak_control_transfer_test_machines.rs`, or remove now-unnecessary helper branching if another nearby seam becomes cleaner after that.
