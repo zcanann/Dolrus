@@ -1,0 +1,40 @@
+Session: 2026-03-18 14:23:26
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch timing seam.
+- Replace the remaining ad hoc ARM ROM0-to-ROM1 condition-failed branch-family regressions with the existing shared step-by-step condition-failed assertion path.
+
+Why this task was chosen:
+- The two most recent session logs stayed in the `emulation-gba-machine` Game Pak prefetch timing seam and had just strengthened the Thumb ROM-boundary condition-failed branch coverage.
+- Repo state still had three ARM ROM0-to-ROM1 condition-failed branch-family tests in `game_pak_prefetch_tests.rs` that were using one-off aggregate cycle-count and final-state assertions instead of the shared helper style already used by the surrounding ARM condition-failed families.
+- Tightening those three regressions was the smallest high-leverage unit that stayed inside the active seam, fit the existing architecture and placement rules, and reduced the chance of future ROM-boundary prefetch timing drift.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `BRANCH_EXCHANGE_REGISTER_EXPECTATIONS` for the preserved `r3` target value used by the condition-failed BX family.
+  - Replaced the ad hoc ARM ROM0-to-ROM1 condition-failed `B`, `BL`, and `BX` prefetch regressions with `assert_arm_rom0_to_rom1_condition_failed_program_counter_write_prefetch_behavior`.
+  - Removed the duplicated aggregate `assert_prefetch_cycle_counts` blocks and the extra post-run register assertions that are now covered through the shared step-by-step helper path.
+
+Verification findings during the session:
+- My first pass introduced a new branch-specific helper, but focused test runs showed that the ARM ROM0-to-ROM1 branch family under the condition-failed helper waitcnt pair (`0x0404` / `0x4404`) uses the same observed cycle profile as the existing shared ARM ROM-boundary program-counter-write helper.
+- The old ad hoc tests had been asserting against the generic `0x0414` / `0x4414` waitcnt pair instead of the condition-failed helper pair used by the rest of this assertion family.
+- I removed the duplicate helper and reused the existing shared helper instead, leaving a smaller and cleaner final diff.
+
+Why this helps:
+- The last ARM ROM-boundary condition-failed branch-family regressions in this seam now fail on the exact step that drifts instead of only on coarse cycle arrays or end-of-test register snapshots.
+- The tests now use the same assertion path and waitcnt conventions as the surrounding ARM condition-failed ROM-boundary helpers, which reduces fixture drift and makes future timing changes easier to interpret.
+- The final change stayed minimal: one test file now delegates to already-established shared support instead of carrying more duplicated test logic.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The final workspace diff is limited to the one test file above.
+- No emulation implementation logic changed this session; this was targeted regression strengthening inside the active ARM7TDMI Game Pak prefetch timing seam.
+
+Next likely task:
+- Continue replacing any remaining ROM-boundary Game Pak prefetch regressions that still rely on ad hoc aggregate assertions with the existing shared helper families, or, if that seam is exhausted, move to the next smallest missing GBA timing regression that directly supports later machine-layer porting work.

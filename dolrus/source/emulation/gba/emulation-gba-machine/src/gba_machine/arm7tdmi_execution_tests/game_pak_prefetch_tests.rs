@@ -64,6 +64,10 @@ const BRANCH_WITH_LINK_REGISTER_EXPECTATIONS: &[RegisterExpectation] = &[Registe
     register_index: ARM_LINK_REGISTER_INDEX,
     value: 0x1234_5678,
 }];
+const BRANCH_EXCHANGE_REGISTER_EXPECTATIONS: &[RegisterExpectation] = &[RegisterExpectation {
+    register_index: 3,
+    value: 0x0A00_0021,
+}];
 
 #[test]
 fn game_pak_prefetch_can_cover_multiple_future_arm_fetches_after_a_non_rom_load() {
@@ -396,67 +400,29 @@ fn arm_game_pak_prefetch_survives_a_condition_failed_branch_exchange_without_swi
 
 #[test]
 fn arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch() {
-    assert_prefetch_cycle_counts(
+    assert_arm_rom0_to_rom1_condition_failed_program_counter_write_prefetch_behavior(
         build_arm_game_pak_rom0_to_rom1_condition_failed_branch_prefetch_test_machine,
-        0x0414,
-        0x4414,
-        [13, 4, 4, 10],
-        [13, 1, 1, 5],
+        0x1A00_0005,
+        EMPTY_REGISTER_EXPECTATIONS,
     );
-
-    let machine = execute_machine_instructions(build_arm_game_pak_rom0_to_rom1_condition_failed_branch_prefetch_test_machine(0x4414), 4);
-
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0xCAFE_BABE);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
 }
 
 #[test]
 fn arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch_with_link_without_updating_the_link_register() {
-    assert_prefetch_cycle_counts(
+    assert_arm_rom0_to_rom1_condition_failed_program_counter_write_prefetch_behavior(
         build_arm_game_pak_rom0_to_rom1_condition_failed_branch_with_link_prefetch_test_machine,
-        0x0414,
-        0x4414,
-        [13, 4, 4, 10],
-        [13, 1, 1, 5],
-    );
-
-    let machine = execute_machine_instructions(
-        build_arm_game_pak_rom0_to_rom1_condition_failed_branch_with_link_prefetch_test_machine(0x4414),
-        4,
-    );
-
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0xCAFE_BABE);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_LINK_REGISTER_INDEX)
-            .unwrap(),
-        0x1234_5678
+        0x1B00_0005,
+        BRANCH_WITH_LINK_REGISTER_EXPECTATIONS,
     );
 }
 
 #[test]
 fn arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch_exchange_without_switching_execution_mode() {
-    assert_prefetch_cycle_counts(
+    assert_arm_rom0_to_rom1_condition_failed_program_counter_write_prefetch_behavior(
         build_arm_game_pak_rom0_to_rom1_condition_failed_branch_exchange_prefetch_test_machine,
-        0x0414,
-        0x4414,
-        [13, 4, 4, 10],
-        [13, 1, 1, 5],
+        0x112F_FF13,
+        BRANCH_EXCHANGE_REGISTER_EXPECTATIONS,
     );
-
-    let machine = execute_machine_instructions(
-        build_arm_game_pak_rom0_to_rom1_condition_failed_branch_exchange_prefetch_test_machine(0x4414),
-        4,
-    );
-
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0xCAFE_BABE);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 0x0A00_0021);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
 }
 
 #[test]
