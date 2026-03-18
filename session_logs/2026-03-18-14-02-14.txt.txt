@@ -1,0 +1,33 @@
+Session: 2026-03-18 14:02:14
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch timing seam.
+- Complete the remaining direct-vs-prefetch private builder cleanup in `arm_condition_failed_branch_test_machines.rs` so future ROM-boundary timing work only has one private constructor path for the ARM condition-failed branch family.
+
+Why this task was chosen:
+- The worktree was clean, and the two most recent session logs both pointed to the same `emulation-gba-machine` Game Pak prefetch timing seam.
+- The neighboring condition-failed program-counter-write, program-counter-load, and status-restoring support files had already been collapsed onto shared private builders, while `arm_condition_failed_branch_test_machines.rs` still duplicated direct and prefetched private assembly paths.
+- Finishing that remaining branch-family cleanup was the smallest enabling task that reduced friction in the current porting seam without inventing new architecture or leaving the current milestone.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_branch_test_machines.rs`.
+  - Replaced the paired private helpers `build_arm_game_pak_condition_failed_branch_family_prefetch_test_machine` and `build_arm_game_pak_condition_failed_branch_family_direct_test_machine` with a single shared helper: `build_arm_game_pak_condition_failed_branch_family_test_machine`.
+  - Changed the public direct and prefetched fixture builders in that file to pass either `None` or `Some(ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE)` into the shared helper.
+  - Preserved the prefetched-only behavior differences by keeping staged source-data writes and `r0` preload behind the `Option<u32>` path only.
+
+Why this helps:
+- Future condition-failed ARM branch timing additions now have one private constructor path instead of parallel direct and prefetched internals that must be edited in lockstep.
+- This keeps the work inside the active `emulation/gba/emulation-gba-machine` execution-test seam and reduces the chance of fixture drift during later ROM-boundary prefetch coverage work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally changed execution-test support code only. No emulation behavior or test expectations were intentionally changed.
+- The condition-failed ARM support seam now has the same direct-vs-prefetch private-builder shape across branch, program-counter-write, program-counter-load, and status-restoring fixture families.
+
+Next likely task:
+- Review whether `exception_test_machines.rs` or `game_pak_prefetch_timing_test_machines.rs` still has any worthwhile ROM-boundary prefetch support cleanup or missing regression coverage in the same seam before moving on to a new GBA timing task.
