@@ -1,0 +1,33 @@
+Session: 2026-03-18 09:48:51
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current repo state.
+- Add execution-level coverage for buffered ARM block-transfer Game Pak prefetch credit when the fallthrough instruction stream crosses from ROM0 into ROM1.
+
+Why this task was chosen:
+- The recent logs showed the active seam was still Game Pak prefetch timing, with the last two sessions fixing cross-region overlap accounting and then covering the simple Thumb execution path across the ROM0 -> ROM1 boundary.
+- The timing core already had unit coverage for buffered block-transfer prefetch overlap, but the machine execution suite did not yet drive that buffered path through real ARM7TDMI stepping at a waitstate-region boundary.
+- Adding this execution test was the smallest high-leverage follow-up because it validates the buffered overlap path without changing architecture or drifting away from the current GBA timing milestone.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added a dedicated ARM boundary fixture that starts execution at `0x09FF_FFF8`, places an empty-list `STMIA r0!, {}` at the ROM0 -> ROM1 boundary, and seeds fallthrough ARM instructions in ROM0 and ROM1.
+  - Configured the fixture to store into IWRAM so the buffered block-transfer timing correction can bank future Game Pak fetch credit across the boundary.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added an execution-level test comparing disabled-vs-enabled prefetch cycle counts for the new boundary fixture.
+  - Verified that the prefetched path spends extra cycles on the empty-list store-multiple instruction, accelerates the next three ARM fetches across the ROM0 -> ROM1 boundary, and falls back to ROM1 sequential timing once the buffered credit is exhausted.
+  - Verified the empty-list store-multiple still writes the expected `PC + 4` value to IWRAM, applies the 64-byte writeback, and leaves the followthrough register results intact.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_prefetch_carries_buffered_block_transfer_credit_from_rom0_into_rom1 -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed GBA machine execution test support and execution tests only; it did not change emulation behavior or crate placement.
+- No ADR was added because the work stayed inside the existing `emulation/gba/*` timing-validation seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Add equivalent execution coverage for a partially banked cross-region prefetch queue extension, or cover the same buffered ROM0 -> ROM1 block-transfer overlap path in Thumb mode.
