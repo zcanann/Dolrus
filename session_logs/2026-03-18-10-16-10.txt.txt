@@ -1,0 +1,34 @@
+Session: 2026-03-18 10:16:10
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA execution timing seam and current workspace state.
+- Add machine-level coverage for a non-empty Thumb block transfer at the ROM0 -> ROM1 Game Pak boundary so buffered prefetch credit across the boundary stays pinned by tests.
+
+Why this task was chosen:
+- The current milestone is still inside the GBA CPU/memory/timing seam, and the recent execution sessions were focused on Game Pak prefetch behavior rather than later-phase machine or cartridge work.
+- The previous execution session added the empty-list Thumb boundary case and identified the corresponding non-empty Thumb block transfer boundary case as the next likely high-leverage gap.
+- This work stays inside `emulation/gba/*`, follows the documented porting order, and strengthens the timing seam without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added `build_thumb_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine`.
+  - The fixture starts Thumb execution at `0x09FF_FFFC`, places a non-empty `STMIA r0!, {r1-r7}` on the ROM0 -> ROM1 boundary, stores into IWRAM so the corrected block-transfer body can bank prefetch credit, and seeds fallthrough Thumb instructions across the remaining ROM0 slot and into ROM1.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `thumb_game_pak_prefetch_carries_non_empty_block_transfer_credit_from_rom0_into_rom1`.
+  - Verified baseline versus prefetched execution costs for the new non-empty boundary fixture.
+  - Verified the seven stored IWRAM words, the expected base writeback to `0x0300_011C`, and the fallthrough register results after execution crossed into ROM1.
+
+Verification:
+- `cargo test -p emulation-gba-machine thumb_game_pak_prefetch_carries_non_empty_block_transfer_credit_from_rom0_into_rom1` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- The new non-empty Thumb boundary case measured baseline cycle counts `[11, 2, 5, 5, 5, 5]` versus prefetched `[15, 1, 1, 1, 5, 5]`.
+- This shows the buffered non-empty Thumb block transfer can carry fetch credit from ROM0 into ROM1, but the queue exhausts before the last two ROM1 fallthrough instructions in this seven-register `STMIA` scenario.
+- No ADR was added because the work stayed inside the existing GBA execution-timing placement rules.
+
+Next likely task:
+- Add the matching machine-level boundary case for a non-empty ARM block transfer, or add a focused boundary exhaustion test that pins exactly where the buffered Thumb queue runs out for different non-empty transfer sizes.
