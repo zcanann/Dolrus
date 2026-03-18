@@ -1,0 +1,50 @@
+Session: 2026-03-18 11:52:39
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current workspace state.
+- Add ROM0 -> ROM1 machine-level coverage for the remaining Thumb single-control-transfer families so the cross-region refill boundary is pinned across the non-block Thumb control-transfer surface.
+
+Why this task was chosen:
+- The two most recent session logs showed the active seam was still GBA Game Pak prefetch timing inside `emulation-gba-machine`, and the prior session explicitly called out the remaining Thumb single-control-transfer families as the next likely task.
+- ARM ROM0 -> ROM1 control transfers and Thumb `POP {pc}` were already covered, leaving Thumb branch, branch-with-link, high-register `pc` move, and branch-exchange as the highest-leverage missing boundary cases in the same timing seam.
+- This work stays inside `emulation/gba/emulation-gba-machine`, follows `dependency-rules.md`, and continues the current porting seam without inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_thumb_game_pak_rom0_to_rom1_control_transfer_prefetch_test_machine`.
+  - The new fixture places Thumb control-transfer opcodes at the ROM0 boundary, writes ROM1 target opcodes through the shared helper, and applies scenario-specific register writes so both single-halfword and BL control transfers can reuse the same boundary builder.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new Thumb ROM-boundary control-transfer fixture.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Added Thumb ROM0 -> ROM1 branch, branch-with-link, high-register `pc` move, and branch-exchange scenarios.
+  - Added Thumb ROM-boundary expectation helpers for the three single-halfword families and a ROM-boundary BL expectation helper with dedicated LR values and ROM1 target timing.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added `assert_rom0_to_rom1_thumb_branch_with_link_control_transfer_prefetch_behavior`.
+  - Added boundary-specific BL instruction addresses so the prefix and suffix are asserted at `0x09FF_FFFC` and `0x09FF_FFFE` before the ROM1 refill step.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new Thumb ROM-boundary scenarios, expectation helpers, and BL assertion helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added `thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_unconditional_branch_control_transfer`.
+  - Added `thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_with_link_control_transfer`.
+  - Added `thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_high_register_move_program_counter_control_transfer`.
+  - Added `thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_exchange_control_transfer_when_switching_to_arm_mode`.
+  - These tests assert the boundary instruction timing, post-transfer mode/LR/register state, and the unchanged ROM1 target refill cycle count.
+
+Verification:
+- `cargo test -p emulation-gba-machine thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_ -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No implementation fix was required; the existing machine behavior already matched the intended Thumb ROM0 -> ROM1 boundary semantics and this session pinned it with dedicated tests.
+- The new measured Thumb ROM0 -> ROM1 timings are:
+  - Thumb `B` to ROM1: control-transfer cycles baseline `14`, prefetched `14`, ROM1 target refill `5`.
+  - Thumb `BL` to ROM1: branch prefix cycles baseline `4`, prefetched `4`; branch suffix cycles baseline `12`, prefetched `12`; ROM1 target refill `5`.
+  - Thumb high-register `MOV pc, r8` to ROM1: control-transfer cycles baseline `14`, prefetched `14`, ROM1 target refill `5`.
+  - Thumb `BX r3` to an ARM ROM1 target: control-transfer cycles baseline `24`, prefetched `24`, ARM ROM1 target refill `10`.
+- The important pinned behavior is that, unlike same-region Thumb control transfers, enabling prefetch does not reduce these ROM-boundary control-transfer steps. The ROM1 refill remains fully visible after the control transfer, and even BL keeps identical baseline and prefetched prefix/suffix costs at the boundary.
+
+Next likely task:
+- Extend the same ROM0 -> ROM1 coverage to the remaining Thumb block-transfer control-transfer surface beyond `POP {pc}`, especially full `LDM ... , {.., pc}` boundary cases, so the rest of the Thumb control-transfer refill matrix is pinned consistently across single and block transfer families.

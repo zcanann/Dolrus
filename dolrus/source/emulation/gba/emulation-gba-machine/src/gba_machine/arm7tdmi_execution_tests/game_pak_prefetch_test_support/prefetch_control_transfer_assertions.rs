@@ -17,6 +17,8 @@ const ARM_ROM0_TO_ROM1_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
 const ARM_STATUS_RESTORING_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
 const THUMB_BRANCH_WITH_LINK_PREFIX_INSTRUCTION_ADDRESS: u32 = 0x0800_0002;
 const THUMB_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
+const THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_PREFIX_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFFC;
+const THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFFE;
 const ARM_PREFETCH_SOURCE_OPCODE_BITS: u32 = 0xE590_1000;
 const THUMB_PREFETCH_SOURCE_OPCODE_BITS: u32 = 0x0000_6801;
 const PREFETCH_SOURCE_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
@@ -103,6 +105,25 @@ pub(in super::super) fn assert_thumb_branch_with_link_control_transfer_prefetch_
     assert_thumb_branch_with_link_control_transfer_machine_behavior(
         &mut prefetched_machine,
         expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Thumb, true),
+        expectation.prefetched_branch_prefix_cycles,
+        expectation.prefetched_branch_suffix_cycles,
+        expectation,
+    );
+}
+
+pub(in super::super) fn assert_rom0_to_rom1_thumb_branch_with_link_control_transfer_prefetch_behavior(
+    mut baseline_machine: GbaMachine,
+    mut prefetched_machine: GbaMachine,
+    expectation: ThumbBranchWithLinkControlTransferPrefetchExpectation,
+) {
+    assert_rom0_to_rom1_thumb_branch_with_link_control_transfer_machine_behavior(
+        &mut baseline_machine,
+        expectation.baseline_branch_prefix_cycles,
+        expectation.baseline_branch_suffix_cycles,
+        expectation,
+    );
+    assert_rom0_to_rom1_thumb_branch_with_link_control_transfer_machine_behavior(
+        &mut prefetched_machine,
         expectation.prefetched_branch_prefix_cycles,
         expectation.prefetched_branch_suffix_cycles,
         expectation,
@@ -313,6 +334,38 @@ fn assert_thumb_branch_with_link_control_transfer_machine_behavior(
     assert_link_register_control_transfer_step(
         machine,
         THUMB_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS,
+        expectation.branch_suffix_opcode_bits,
+        branch_suffix_cycle_count,
+        expectation.branch_suffix_link_register_value,
+    );
+    assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    assert_target_step(
+        machine,
+        ArmExecutionMode::Thumb,
+        expectation.target_instruction_address,
+        expectation.target_opcode_bits,
+        expectation.target_cycle_count,
+        expectation.target_register_expectation,
+    );
+}
+
+fn assert_rom0_to_rom1_thumb_branch_with_link_control_transfer_machine_behavior(
+    machine: &mut GbaMachine,
+    branch_prefix_cycle_count: u32,
+    branch_suffix_cycle_count: u32,
+    expectation: ThumbBranchWithLinkControlTransferPrefetchExpectation,
+) {
+    let expected_post_control_transfer_program_counter = expected_post_refill_program_counter(ArmExecutionMode::Thumb, expectation.target_instruction_address);
+    assert_link_register_control_transfer_step(
+        machine,
+        THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_PREFIX_INSTRUCTION_ADDRESS,
+        expectation.branch_prefix_opcode_bits,
+        branch_prefix_cycle_count,
+        expectation.branch_prefix_link_register_value,
+    );
+    assert_link_register_control_transfer_step(
+        machine,
+        THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS,
         expectation.branch_suffix_opcode_bits,
         branch_suffix_cycle_count,
         expectation.branch_suffix_link_register_value,
