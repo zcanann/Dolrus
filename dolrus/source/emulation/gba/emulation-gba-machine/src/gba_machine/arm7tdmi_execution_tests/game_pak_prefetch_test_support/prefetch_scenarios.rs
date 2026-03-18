@@ -196,6 +196,34 @@ pub(in super::super) enum GamePakRom0ToRom1SingleControlTransferPrefetchScenario
     ThumbBranchExchangeToArm,
 }
 
+#[derive(Clone, Copy)]
+pub(in super::super) enum GamePakBlockTransferControlTransferPrefetchScenario {
+    ArmLoadMultipleProgramCounter,
+    ArmSpecialLoadMultipleProgramCounter,
+    ThumbPopProgramCounter,
+}
+
+#[derive(Clone, Copy)]
+pub(in super::super) enum GamePakRom0ToRom1BlockTransferControlTransferPrefetchScenario {
+    ArmEmptyLoadMultipleProgramCounter,
+    ArmLoadMultipleProgramCounter,
+    ArmSpecialLoadMultipleProgramCounter,
+    ThumbPopProgramCounter,
+    ThumbEmptyLoadMultipleProgramCounter,
+}
+
+#[derive(Clone, Copy)]
+pub(in super::super) enum GamePakStatusRestoringControlTransferPrefetchScenario {
+    ArmRegisterMoveProgramCounter,
+    ArmImmediateProgramCounter,
+}
+
+#[derive(Clone, Copy)]
+pub(in super::super) enum GamePakRom0ToRom1StatusRestoringControlTransferPrefetchScenario {
+    ArmRegisterMoveProgramCounter,
+    ArmImmediateProgramCounter,
+}
+
 pub(in super::super) fn arm_single_data_transfer_program_counter_load_prefetch_scenario(
     writeback: ArmProgramCounterLoadWriteback
 ) -> ArmProgramCounterLoadPrefetchScenario {

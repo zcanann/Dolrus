@@ -1,0 +1,51 @@
+Session: 2026-03-18 16:20:50
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task inside the active GBA Game Pak prefetch control-transfer seam.
+- Finish lifting the remaining direct block-transfer and status-restoring prefetch control-transfer cases in `game_pak_prefetch_control_transfer_tests.rs` behind shared scenario-driven helpers.
+
+Why this task was chosen:
+- The two most recent session logs had already finished the single-control-transfer helper cleanup inside `game_pak_prefetch_control_transfer_tests.rs`.
+- Repo state still showed the same file directly wiring machine pairs and expectation constructors for block-transfer and status-restoring cases, which kept the seam only partially helper-driven.
+- Completing that remaining direct wiring was the smallest next unit that tightened the active test-support boundary without inventing new architecture or drifting out of the current GBA timing seam.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Added scenario enums for non-ROM and ROM0-to-ROM1 block-transfer prefetch cases.
+  - Added scenario enums for non-ROM and ROM0-to-ROM1 status-restoring control-transfer prefetch cases.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added scenario-driven assertion entry points for the remaining block-transfer and status-restoring prefetch cases.
+  - Switched those new helper paths to pass builder function pointers plus WAITCNT values instead of passing full `GbaMachine` values through an extra frame.
+  - Reused shared expectation constructors internally so the test file no longer needs to wire machine pairs or expectations inline for those cases.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new scenario enums and helper entry points.
+  - Trimmed no-longer-needed re-exports for the old direct expectation constructor path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Replaced the remaining direct block-transfer and status-restoring machine/expectation wiring with one-line scenario helper calls.
+  - Removed the now-unused direct imports from `execution_test_support` and the old expectation constructor imports from `game_pak_prefetch_test_support`.
+
+Verification findings during the session:
+- `cargo fmt --all` passed from `C:\Projects\Dolrus\dolrus`.
+- The first focused run of `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer -- --nocapture` surfaced stack overflows in two new ROM-boundary helper cases.
+- Root cause was extra stack pressure from routing large `GbaMachine` values through the new helper layer by value; changing the helper boundary to pass builder function pointers instead fixed the issue without changing test behavior.
+- After that adjustment, the focused prefetch control-transfer test target passed.
+- `cargo test --workspace` then passed from `C:\Projects\Dolrus\dolrus`.
+
+Why this helps:
+- `game_pak_prefetch_control_transfer_tests.rs` is now consistently helper-driven across the remaining block-transfer, status-restoring, single-control-transfer, and specialized Thumb branch-with-link cases.
+- Future prefetch timing edits in this seam can stay inside the shared support layer instead of touching ad hoc machine-pair setup in the test file.
+- The helper boundary is safer on Windows because the new block-transfer and status-restoring helper path no longer forwards large `GbaMachine` values through an extra stack frame.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed inside the active GBA prefetch control-transfer test-support seam. No emulator runtime behavior changed.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Move outward from the now-fully helper-driven `game_pak_prefetch_control_transfer_tests.rs` seam into `thumb_game_pak_control_transfer_tests.rs` or `arm_game_pak_control_transfer_tests.rs` and apply the same boundary tightening to the remaining direct block-transfer/control-transfer setup there.
