@@ -1,0 +1,45 @@
+Session: 2026-03-18 12:55:57
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak ROM0 -> ROM1 prefetch seam.
+- Extend ROM0 -> ROM1 control-transfer coverage for the missing ARM status-restoring immediate program-counter transfer so the boundary seam is pinned across both status-restoring data-processing families.
+
+Why this task was chosen:
+- The two requested recent logs showed the active seam was still the ARM ROM0 -> ROM1 Game Pak prefetch boundary in `emulation-gba-machine`.
+- The recent control-transfer work had already covered ROM-boundary register-move, branch, load-multiple, special-load-multiple, and mode-three program-counter transfer families.
+- The remaining obvious asymmetry was the missing positive ROM0 -> ROM1 status-restoring immediate program-counter control-transfer case: same-region coverage existed, condition-failed boundary coverage existed, and ROM-boundary status-restoring register-move coverage existed, but the immediate control-transfer variant was still unpinned.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_rom0_to_rom1_status_restoring_immediate_program_counter_prefetch_test_machine`.
+  - Generalized the ROM-boundary status-restoring data-processing fixture helper so it can target either ROM1 or BIOS, matching the existing same-region status-restoring fixture split.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ROM-boundary status-restoring immediate fixture builder.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Added `arm_rom0_to_rom1_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new ROM-boundary status-restoring immediate expectation helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added `arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_status_restoring_immediate_program_counter_control_transfer_when_restoring_thumb_mode`.
+
+Measured behavior pinned by the new test:
+- The ROM0 -> ROM1 status-restoring immediate program-counter transfer that restores Thumb mode and lands in BIOS executes with:
+  - baseline control-transfer cycles: `8`
+  - prefetched control-transfer cycles: `8`
+- The useful takeaway is:
+  - unlike the nearby ROM-boundary status-restoring register-move transfer into ROM1 Thumb code, this immediate variant does not pay a Game Pak ROM1 refill cost because it restores into BIOS,
+  - and the ROM0 -> ROM1 seam carries no extra prefetch credit into the transfer itself for this case.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine rom0_to_rom1_status_restoring_immediate_program_counter_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely within the existing GBA prefetch timing/test seam; no emulator implementation logic changed outside fixture and expectation support.
+- The observed `8`/`8` result was measured during the focused test run rather than inferred up front.
+
+Next likely task:
+- Continue the ROM0 -> ROM1 prefetch seam by checking whether any remaining BIOS-targeting boundary control-transfer families are still missing from `game_pak_prefetch_control_transfer_tests.rs`, or move to the next uncovered ROM-boundary prefetch case once this status-restoring family is considered complete.

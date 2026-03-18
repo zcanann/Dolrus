@@ -371,8 +371,13 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_status_restoring_registe
         waitcnt,
         0xE1B0_F002,
         &[(2, 0x0A00_0021)],
-        GamePakPrefetchTargetOpcode::Thumb(0x2505),
+        Some(GamePakPrefetchTargetOpcode::Thumb(0x2505)),
+        None,
     )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_status_restoring_immediate_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom0_to_rom1_status_restoring_data_processing_program_counter_prefetch_test_machine(waitcnt, 0xE3B0_F001, &[], None, Some(0x2505))
 }
 
 pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_load_multiple_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
@@ -454,13 +459,21 @@ fn build_arm_game_pak_rom0_to_rom1_status_restoring_data_processing_program_coun
     waitcnt: u16,
     opcode: u32,
     register_writes: &[(usize, u32)],
-    target_opcode: GamePakPrefetchTargetOpcode,
+    game_pak_target_opcode: Option<GamePakPrefetchTargetOpcode>,
+    bios_target_opcode: Option<u16>,
 ) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS;
+    let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
     let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT);
     rom_bytes[0x01FF_FFF8..0x01FF_FFFC].copy_from_slice(&opcode.to_le_bytes());
-    write_game_pak_prefetch_target_opcode(&mut rom_bytes, target_opcode);
+    if let Some(target_opcode) = game_pak_target_opcode {
+        write_game_pak_prefetch_target_opcode(&mut rom_bytes, target_opcode);
+    }
+    if let Some(target_opcode) = bios_target_opcode {
+        bios_bytes[0x0000..0x0002].copy_from_slice(&target_opcode.to_le_bytes());
+        machine.load_bios_bytes(&bios_bytes).unwrap();
+    }
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     write_waitcnt(&mut machine, waitcnt);
     machine

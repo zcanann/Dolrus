@@ -8,6 +8,7 @@ use super::execution_test_support::{
     build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_program_counter_load_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_special_load_multiple_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_status_restoring_immediate_program_counter_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_status_restoring_register_move_program_counter_prefetch_test_machine,
     build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_status_restoring_immediate_program_counter_prefetch_test_machine,
@@ -30,6 +31,7 @@ use super::game_pak_prefetch_test_support::{
     arm_rom0_to_rom1_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_rom0_to_rom1_register_move_program_counter_control_transfer_prefetch_expectation,
     arm_rom0_to_rom1_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
+    arm_rom0_to_rom1_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation,
     arm_rom0_to_rom1_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation, arm_single_control_transfer_prefetch_expectation,
     arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation,
@@ -300,6 +302,15 @@ fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_status_restoring_reg
         build_arm_game_pak_rom0_to_rom1_status_restoring_register_move_program_counter_prefetch_test_machine(0x0414),
         build_arm_game_pak_rom0_to_rom1_status_restoring_register_move_program_counter_prefetch_test_machine(0x4414),
         arm_rom0_to_rom1_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation(16, 16),
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_status_restoring_immediate_program_counter_control_transfer_when_restoring_thumb_mode() {
+    assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_status_restoring_immediate_program_counter_prefetch_test_machine(0x0414),
+        build_arm_game_pak_rom0_to_rom1_status_restoring_immediate_program_counter_prefetch_test_machine(0x4414),
+        arm_rom0_to_rom1_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation(8, 8),
     );
 }
 
