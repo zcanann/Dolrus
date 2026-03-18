@@ -8,6 +8,7 @@ mod arm_condition_failed_program_counter_load_test_machines;
 mod arm_condition_failed_program_counter_write_test_machines;
 mod arm_condition_failed_status_restoring_test_machines;
 mod exception_test_machines;
+mod waitcnt_test_machines;
 
 pub(super) use arm_condition_failed_branch_test_machines::*;
 pub(super) use arm_condition_failed_program_counter_load_test_machines::*;
@@ -17,6 +18,11 @@ pub(super) use exception_test_machines::{
     build_arm_game_pak_condition_failed_exception_direct_test_machine, build_arm_game_pak_condition_failed_exception_prefetch_test_machine,
     build_arm_game_pak_exception_direct_test_machine, build_arm_game_pak_exception_prefetch_test_machine, build_thumb_game_pak_exception_direct_test_machine,
     build_thumb_game_pak_exception_prefetch_test_machine,
+};
+pub(super) use waitcnt_test_machines::{
+    WaitcntTestGamePakRegion, build_arm_waitcnt_prefetch_write_test_machine, build_arm_waitcnt_prefetch_write_test_machine_for_region,
+    build_thumb_waitcnt_prefetch_control_transfer_test_machine, build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region,
+    build_thumb_waitcnt_prefetch_write_test_machine, execute_machine_instructions, read_waitcnt,
 };
 
 const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;

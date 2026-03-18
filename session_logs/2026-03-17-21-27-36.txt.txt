@@ -1,0 +1,35 @@
+Session: 2026-03-17 21:27:36
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage removal-oriented task from the current hot area instead of widening GBA timing coverage again.
+- Remove duplicated `WAITCNT` execution-test scaffolding that was accumulating in the recent ARM7TDMI timing seam and pushing more one-off setup code into `waitcnt_write_timing_tests.rs`.
+
+Why this task was chosen:
+- The two most recent session logs both extended the same `WAITCNT` timing seam in `emulation-gba-machine`, and the newest test file had already picked up bespoke machine builders plus local MMIO helpers instead of using shared execution-test support.
+- That duplication was small but directly in the active bring-up path, which makes the next ROM-slot or timing edge coverage more expensive than it needs to be.
+- Removing this scaffolding stays inside the current Phase 1 / GBA timing milestone, does not invent architecture, and fits the dependency rules because all work remains test-only inside `emulation/gba/emulation-gba-machine`.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Registered a dedicated `waitcnt_test_machines` support module and re-exported the reusable helpers needed by the `WAITCNT` timing tests.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/waitcnt_test_machines.rs`.
+  - Moved the ARM and Thumb `WAITCNT` write machine builders into shared execution-test support.
+  - Moved the generic "execute a fixed number of instructions" helper and `WAITCNT` readback helper out of the test file.
+  - Reused existing shared support for cartridge ROM construction, Game Pak data setup, halfword writing, and `WAITCNT` initialization instead of leaving that setup duplicated in the test file.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Deleted the local one-off machine builders and MMIO helpers.
+  - Reduced the file to the actual timing assertions plus the scenario constants.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This was a controlled-burn cleanup only; it does not change `WAITCNT` timing behavior or widen coverage.
+- The new support module is intentionally narrow and tied to the current `WAITCNT` seam so future timing work can extend shared support instead of rebuilding helpers in test files.
+- No ADR was added because this work does not change crate placement or architectural boundaries.
+
+Next likely task:
+- Continue the `WAITCNT` timing seam with ROM1/ROM2 slot coverage, or remove the next duplicated execution-test setup that appears as future ARM7TDMI timing cases are added.

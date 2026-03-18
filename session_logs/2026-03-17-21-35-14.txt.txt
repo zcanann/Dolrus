@@ -1,0 +1,38 @@
+Session: 2026-03-17 21:35:14
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task after the recent `WAITCNT` timing cleanup and slot-0 execution coverage.
+- Add execution-level `WAITCNT` timing coverage for the ROM1 and ROM2 Game Pak windows so future cartridge timing work cannot silently regress waitstate-slot selection.
+
+Why this task was chosen:
+- The two most recent session logs left ROM1/ROM2 `WAITCNT` timing coverage as the next likely gap in the active seam.
+- `emulation-gba-io` and `arm7tdmi_timing/access_cycles.rs` already decode the three Game Pak waitstate slots, but the execution tests only exercised ROM0 addresses.
+- Extending the existing machine-local `WAITCNT` seam is a small, high-leverage guardrail that stays inside `emulation/gba/emulation-gba-machine` and does not invent new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the slot-aware `WAITCNT` test helpers used by the execution tests.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/waitcnt_test_machines.rs`.
+  - Moved the shared `WAITCNT` write builders into a dedicated support module.
+  - Added `WaitcntTestGamePakRegion` so the same builders can execute from ROM0, ROM1, or ROM2 address windows.
+  - Added builder variants that accept both an initial `WAITCNT` value and a written `WAITCNT` value, which lets the tests compare fast and slow slot-specific writes without changing the rest of the machine setup.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Kept the existing ROM0 `WAITCNT` timing assertions.
+  - Added ARM and Thumb execution tests proving that CPU-authored slower prefetch-enabled writes to waitstate slot 1 slow later ROM1 fetches.
+  - Added ARM and Thumb execution tests proving the same seam for waitstate slot 2 and ROM2 fetches.
+  - Reduced repeated assertion boilerplate with small local helpers for the new region-specific comparisons.
+
+Verification:
+- `cargo test -p emulation-gba-machine waitcnt_write_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session adds coverage only; it does not change ARM7TDMI or Game Pak timing behavior.
+- The workspace already contained the previous session's uncommitted `WAITCNT` support extraction plus its session log. I kept that work because it is coherent with this seam and directly supports the new ROM1/ROM2 coverage.
+- No ADR was added because the work stays inside the existing machine-local timing and test-support boundaries.
+
+Next likely task:
+- Extend the same execution seam to ROM1/ROM2 prefetch-disable transitions, or move to the next uncovered Game Pak timing edge if cartridge bring-up needs a different guardrail first.
