@@ -3,6 +3,7 @@ mod prefetch_block_transfer_assertions;
 mod prefetch_condition_failed_assertions;
 mod prefetch_control_transfer_assertions;
 mod prefetch_exception_assertions;
+mod prefetch_internal_wait_assertions;
 mod prefetch_literal_load_assertions;
 mod prefetch_program_counter_load_assertions;
 mod prefetch_rom_boundary_fallthrough_assertions;
@@ -34,6 +35,9 @@ pub(super) use prefetch_control_transfer_assertions::{
 pub(super) use prefetch_exception_assertions::{
     assert_arm_exception_prefetch_behavior, assert_arm_rom0_to_rom1_exception_prefetch_behavior, assert_thumb_exception_prefetch_behavior,
     assert_thumb_rom0_to_rom1_exception_prefetch_behavior,
+};
+pub(super) use prefetch_internal_wait_assertions::{
+    assert_arm_rom0_to_rom1_multiply_prefetch_behavior, assert_arm_rom0_to_rom1_register_shift_prefetch_behavior,
 };
 pub(super) use prefetch_literal_load_assertions::{
     assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior,

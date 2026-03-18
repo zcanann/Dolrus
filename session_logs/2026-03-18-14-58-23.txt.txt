@@ -1,0 +1,44 @@
+Session: 2026-03-18 14:58:23
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch timing seam.
+- Replace the last ROM0-to-ROM1 internal-wait regressions in `game_pak_prefetch_tests.rs` that still relied on aggregate cycle arrays plus separate end-state assertions with shared step-by-step helper coverage.
+
+Why this task was chosen:
+- The two most recent session logs stayed in the `emulation-gba-machine` ARM7TDMI Game Pak prefetch seam and had already converted the ROM-boundary fallthrough, literal-load, and block-transfer families onto shared helper paths.
+- Repo state still had the two remaining ROM-boundary internal-wait regressions in `game_pak_prefetch_tests.rs`: the ARM register-shift wait case and the ARM multiply wait case.
+- Tightening those final ROM-boundary aggregate tests was the next smallest high-leverage unit in the same seam, matched the current architecture guardrails, and removed the last ROM-boundary prefetch regressions in that file that only failed on coarse cycle arrays or final register snapshots.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_internal_wait_assertions.rs`.
+  - Added shared ARM ROM0-to-ROM1 assertion helpers for the register-shift internal wait case and the multiply internal wait case.
+  - Centralized the baseline and prefetched cycle counts, instruction addresses, opcode bits, source-step register expectations, fallthrough register expectations, and final architectural PC expectations for those two ROM-boundary timing seams.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Registered and re-exported the new internal-wait assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Replaced the ad hoc ROM0-to-ROM1 register-shift and multiply timing regressions with the new helper calls.
+  - Removed the now-unused `execute_machine_instructions` import after the helper conversion.
+
+Verification findings during the session:
+- The focused ROM-boundary register-shift and multiply tests both passed on the first run after the helper conversion.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus` also passed, so the helper extraction did not disturb the wider workspace.
+
+Why this helps:
+- The last ROM-boundary internal-wait prefetch regressions now fail on the exact instruction step that drifts instead of only on aggregate cycle arrays or end-of-test register checks.
+- The helper module now documents the exact source-step and ROM1 fallthrough sequencing for the register-shift and multiply seams, including the register writes that matter for future timing work.
+- `game_pak_prefetch_tests.rs` now no longer contains ROM-boundary aggregate timing checks for this seam; the remaining aggregate assertions in that file are limited to non-boundary cases.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_banks_a_short_register_shift_wait_into_the_first_rom1_fetch_at_the_rom0_boundary -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_banks_a_rom_boundary_multiply_wait_into_the_first_rom1_fetch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely in the active Game Pak prefetch execution-test seam. No emulator implementation behavior changed.
+- The final workspace diff for this session is limited to one new helper module, one support re-export update, and the two converted ROM-boundary timing tests.
+
+Next likely task:
+- Continue the same tightening pass on the remaining non-boundary aggregate timing checks in `game_pak_prefetch_tests.rs`, starting with the ARM register-shift, ARM multiply, and corrected IWRAM load-multiple cases that still use shared cycle-array assertions without step-by-step instruction checks.

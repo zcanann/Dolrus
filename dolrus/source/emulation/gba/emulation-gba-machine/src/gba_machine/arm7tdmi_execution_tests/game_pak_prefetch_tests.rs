@@ -44,7 +44,7 @@ use super::execution_test_support::{
     build_thumb_game_pak_rom0_to_rom1_condition_failed_branch_prefetch_test_machine,
     build_thumb_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_literal_load_test_machine,
     build_thumb_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine,
-    build_thumb_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine, execute_instruction_cycle_counts, execute_machine_instructions,
+    build_thumb_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine, execute_instruction_cycle_counts,
 };
 use super::game_pak_prefetch_test_support::{
     RegisterExpectation, assert_arm_condition_failed_program_counter_load_prefetch_behavior,
@@ -57,6 +57,7 @@ use super::game_pak_prefetch_test_support::{
     assert_arm_rom0_to_rom1_condition_failed_status_restoring_program_counter_load_prefetch_behavior,
     assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_behavior, assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior,
     assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior,
+    assert_arm_rom0_to_rom1_multiply_prefetch_behavior, assert_arm_rom0_to_rom1_register_shift_prefetch_behavior,
     assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior, assert_prefetch_cycle_counts, assert_prefetched_first_instruction_cycle_count,
     assert_thumb_condition_failed_branch_prefetch_behavior, assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior,
     assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_behavior, assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior,
@@ -540,17 +541,7 @@ fn game_pak_prefetch_partially_hides_the_following_arm_fetch_after_a_short_regis
 
 #[test]
 fn game_pak_prefetch_banks_a_short_register_shift_wait_into_the_first_rom1_fetch_at_the_rom0_boundary() {
-    assert_prefetch_cycle_counts(
-        build_arm_game_pak_rom0_to_rom1_register_shift_prefetch_test_machine,
-        0x0414,
-        0x4414,
-        [7, 10],
-        [9, 5],
-    );
-
-    let machine = execute_machine_instructions(build_arm_game_pak_rom0_to_rom1_register_shift_prefetch_test_machine(0x4414), 2);
-
-    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 3);
+    assert_arm_rom0_to_rom1_register_shift_prefetch_behavior(build_arm_game_pak_rom0_to_rom1_register_shift_prefetch_test_machine);
 }
 
 #[test]
@@ -560,16 +551,5 @@ fn game_pak_prefetch_can_partially_hide_the_second_future_arm_fetch_after_a_rom_
 
 #[test]
 fn game_pak_prefetch_banks_a_rom_boundary_multiply_wait_into_the_first_rom1_fetch() {
-    assert_prefetch_cycle_counts(
-        build_arm_game_pak_rom0_to_rom1_multiply_prefetch_test_machine,
-        0x0414,
-        0x4414,
-        [10, 10, 10],
-        [9, 5, 10],
-    );
-
-    let machine = execute_machine_instructions(build_arm_game_pak_rom0_to_rom1_multiply_prefetch_test_machine(0x4414), 3);
-
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
+    assert_arm_rom0_to_rom1_multiply_prefetch_behavior(build_arm_game_pak_rom0_to_rom1_multiply_prefetch_test_machine);
 }
