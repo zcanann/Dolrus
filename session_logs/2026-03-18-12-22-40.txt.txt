@@ -1,0 +1,64 @@
+Session: 2026-03-18 12:22:40
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current workspace state.
+- Extend ROM0 -> ROM1 Game Pak prefetch coverage for the remaining ARM condition-failed program-counter-changing families that still only had same-region fallthrough tests, focusing on data-processing and load-multiple variants plus their status-restoring counterparts.
+
+Why this task was chosen:
+- The most recent session added ROM0 -> ROM1 coverage for condition-failed branch-family opcodes, and the follow-up noted that the remaining gap was non-branch condition-failed program-counter-changing instructions.
+- This stays inside the active `emulation-gba-machine` timing seam, does not invent new architecture, and adds behavior-pinning tests that keep future prefetch refactors honest.
+- It also directly answers a subtle question left open by the previous session: whether non-branch condition-failed PC-changing opcodes behave like failed branches at the ROM boundary, or whether their prefetch carry is weaker.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added ROM0 -> ROM1 fixture builders for:
+    - condition-failed register-move `pc`
+    - condition-failed immediate data-processing write to `pc`
+    - condition-failed `LDM ... {.., pc}`
+    - condition-failed status-restoring register-move `pc`
+    - condition-failed status-restoring immediate data-processing write to `pc`
+    - condition-failed status-restoring `LDM^ ... {.., pc}`
+  - Added internal boundary helper builders for plain data-processing, plain load, status-restoring data-processing, and status-restoring load variants so these fixtures all share the same ROM0 -> ROM1 layout.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ROM-boundary fixture builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs`.
+  - Added ROM0 -> ROM1 assertion helpers for:
+    - condition-failed program-counter writes
+    - condition-failed program-counter loads
+    - condition-failed status-restoring data-processing writes to `pc`
+    - condition-failed status-restoring loads to `pc`
+  - Pinned the measured ROM-boundary cycle counts and step addresses for this non-branch family.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new ROM-boundary condition-failed assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added six new ROM0 -> ROM1 tests:
+    - `arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_register_move_program_counter_write`
+    - `arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_immediate_program_counter_write`
+    - `arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_load_multiple_program_counter_write_without_loading_registers`
+    - `arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_status_restoring_register_move_program_counter_write_without_restoring_spsr`
+    - `arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_status_restoring_immediate_program_counter_write_without_restoring_spsr`
+    - `arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_status_restoring_load_multiple_program_counter_write_without_restoring_spsr`
+
+Measured behavior pinned by the new tests:
+- ARM ROM0 -> ROM1 condition-failed non-branch PC-changing families in this session:
+  - baseline cycle counts: `[14, 6, 6, 10]`
+  - prefetched cycle counts: `[13, 1, 3, 10]`
+- The important behavior is:
+  - These instructions still fall through and preserve side effects correctly when the condition fails.
+  - They do not behave like true control transfers, so they do not refill the pipeline.
+  - But unlike the previously pinned failed branch-family boundary cases, they do not carry enough prefetch credit into ROM1 to hide the first ROM1 fetch. The remaining credit only softens the last ROM0 fallthrough fetch.
+- This distinction showed up immediately during targeted test bring-up: the initial branch-family-style expectation was wrong, and the measured result above is what the implementation already does.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after pinning the measured non-branch boundary cycle counts.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- No emulator implementation change was required. The session ended as test/fixture/assertion expansion plus a correction to the expected timing model for this specific ROM-boundary family.
+- The useful new takeaway is the split between failed branch-family behavior and failed non-branch PC-changing behavior at the ROM0 -> ROM1 seam. Future work in this area should not assume one shared expectation.
+
+Next likely task:
+- Extend the same ROM0 -> ROM1 condition-failed coverage to the remaining ARM single-data-transfer and mode-three program-counter load variants, including writeback forms, to complete the non-branch boundary seam before moving on to a different timing area.
