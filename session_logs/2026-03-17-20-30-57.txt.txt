@@ -1,0 +1,33 @@
+Session: 2026-03-17 20:30:57
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task from the current machine/audio replay seam.
+- Expand the post-instruction DMA replay-safe classification only for the next machine-owned MMIO class that can be proven independent from timed audio replay.
+
+Why this task was chosen:
+- The two recent session logs had already narrowed replay-safe post-instruction DMA work to detached non-IO memory, DMA-owned MMIO rewrites, and serial-owned MMIO destinations.
+- `README.md` and `docs/architecture/dependency-rules.md` keep this work inside deterministic emulation behavior under `emulation/gba/emulation-gba-machine`.
+- `KEYCNT` is the only input-owned machine MMIO register, and its side effects stay in input-controller state plus interrupt-visible machine state rather than timer/audio stepping or the audio-only MMIO snapshot.
+- I deliberately skipped PPU-owned MMIO for this pass because `DISPSTAT` and related display registers couple to IRQ phase timing, which makes them a less isolated replay-safe expansion than input.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`.
+  - Expanded the replay-safe helper so input-owned MMIO destinations are treated like serial-owned ones for post-instruction audio MMIO replay gating.
+  - Added a clarifying comment that input/serial DMA writes can affect IRQ-visible machine state without touching the audio snapshot or participating in timer/audio stepping.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`.
+  - Added coverage proving a halfword DMA write into `KEYCNT` is reported as replay-safe.
+  - Verified that the same DMA write still updates `KEYCNT`, raises the keypad interrupt request, and rearms the ARM7TDMI IRQ delivery delay.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_runtime_dma_service_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- Input replay-safe coverage is still limited to `KEYCNT`. Timer, audio, PPU, interrupt-control, system-control, and other detached IO paths remain conservative unless they were already explicitly classified safe in earlier sessions.
+- I kept the existing in-worktree serial replay-safe classification changes and their prior session log because they matched this seam and still verified cleanly.
+
+Next likely task:
+- Evaluate whether another single machine-owned MMIO class can be proven replay-safe without introducing timing ambiguity, most likely a narrowly scoped non-IRQ-sensitive display subset if one exists; otherwise continue only with similarly isolated machine-owned destinations.

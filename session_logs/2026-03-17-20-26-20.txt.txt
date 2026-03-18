@@ -1,0 +1,34 @@
+Session: 2026-03-17 20:26:20
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete cleanup or enabling task from the current GBA machine/audio replay seam.
+- Expand the post-instruction DMA replay-safe classification for the next smallest machine-owned MMIO class that can be proven independent from the timed audio replay snapshot.
+
+Why this task was chosen:
+- The two most recent session logs narrowed replay blocking for DMA-owned MMIO rewrites and detached non-IO memory writes, but all remaining machine-owned MMIO destinations still conservatively blocked timed audio replay.
+- `README.md` keeps this work inside deterministic emulation behavior under `emulation/*`, and `docs/architecture/dependency-rules.md` keeps the decision local to `emulation-gba-machine`.
+- Recent touched areas showed that serial-owned DMA MMIO writes already flow through the machine-owned serial seam with integration coverage, making them the next smallest provably safe expansion.
+- Serial-owned MMIO writes mutate serial state and serial register-bank values, but they do not participate in the audio controller or audio-only MMIO snapshot restored by timed audio replay.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`.
+  - Added a small helper that classifies IO destinations for post-instruction audio MMIO replay safety instead of hardcoding the fallback outcome at the end of the function.
+  - Marked serial-owned MMIO destinations as replay-safe while leaving audio, timer, input, PPU, interrupt-control, and other detached IO paths conservative.
+  - Kept DMA-owned MMIO rewrites on their existing staged path and left system-control IO unsupported.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`.
+  - Added coverage proving a DMA word write into JoyBus transmit MMIO is reported as replay-safe by the DMA service summary.
+  - Verified that the same replay-safe DMA write still updates JoyBus state and queues the pending host transfer command.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_runtime_dma_service_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session only broadens replay-safe classification for serial-owned DMA MMIO writes. Timer, audio, input, PPU, interrupt-control, and other non-serial IO destinations remain conservative unless they were already explicitly classified in earlier sessions.
+- I did not add an ADR because this is still a machine-local replay classification refinement, not a new cross-layer architecture decision.
+
+Next likely task:
+- Evaluate whether another single machine-owned MMIO class, most likely a narrowly scoped PPU or input subset, can be proven independent from the timed audio replay snapshot without inventing broader machine-timing architecture.

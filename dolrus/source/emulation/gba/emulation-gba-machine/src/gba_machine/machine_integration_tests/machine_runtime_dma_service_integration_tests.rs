@@ -1,8 +1,12 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_dma::GbaDmaChannelId;
+use emulation_gba_input::GbaKey;
 use emulation_gba_interrupts::GbaInterruptKind;
-use emulation_gba_io::{GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET};
+use emulation_gba_io::{
+    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET,
+    GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
+};
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode};
 use emulation_gba_timers::GbaTimerId;
 
@@ -316,6 +320,42 @@ fn timer_mmio_dma_writes_are_reported_as_audio_replay_unsafe_dma_work() {
 }
 
 #[test]
+fn key_control_dma_writes_are_reported_as_audio_replay_safe_dma_work() {
+    let mut machine = GbaMachine::new().unwrap();
+    let source_address = 0x0200_00D0;
+    let destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_KEYCNT_OFFSET);
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Keypad.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    assert!(!machine.press_key(GbaKey::A).unwrap());
+    write_halfword(&mut machine, source_address, 0x4000 | GbaKey::A.bit_mask());
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, source_address, destination_address, 1, 0x8000);
+
+    let service_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(service_summary.serviced_transfer_count(), 1);
+    assert!(service_summary.audio_mmio_timed_replay_safe());
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_KEYCNT_OFFSET), 0x4001);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Keypad.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
 fn services_immediate_dma_transfers_into_joybus_transmit_mmio_through_the_machine_dispatch() {
     let mut machine = GbaMachine::new().unwrap();
     let source_address = 0x0200_00E0;
@@ -330,6 +370,32 @@ fn services_immediate_dma_transfers_into_joybus_transmit_mmio_through_the_machin
     let serial_port_state = machine.serial_port_state().unwrap();
 
     assert_eq!(dma_transfer_outcome.destination_address(), destination_address);
+    assert_eq!(serial_port_state.mode(), GbaSerialMode::JoyBus);
+    assert_eq!(serial_port_state.joybus_status(), 0x0038);
+    assert_eq!(serial_port_state.joybus_transmit_data(), 0x1122_3344);
+    assert_eq!(machine.pending_serial_joybus_host_command().unwrap(), Some(GbaSerialJoybusCommand::Transfer));
+    assert_eq!(serial_port_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn joybus_transmit_dma_writes_are_reported_as_audio_replay_safe_dma_work() {
+    let mut machine = GbaMachine::new().unwrap();
+    let source_address = 0x0200_00E0;
+    let destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET);
+
+    write_word(&mut machine, source_address, 0x1122_3344);
+    machine.write_serial_mode_control(0xC000).unwrap();
+    machine.write_serial_joybus_status(0x0030).unwrap();
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, source_address, destination_address, 1, 0x8400);
+
+    let service_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+    let serial_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(service_summary.serviced_transfer_count(), 1);
+    assert!(service_summary.audio_mmio_timed_replay_safe());
     assert_eq!(serial_port_state.mode(), GbaSerialMode::JoyBus);
     assert_eq!(serial_port_state.joybus_status(), 0x0038);
     assert_eq!(serial_port_state.joybus_transmit_data(), 0x1122_3344);

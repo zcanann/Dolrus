@@ -126,6 +126,7 @@ where
         }
     }
 
+    let audio_mmio_timed_replay_safe = io_destination_is_audio_mmio_timed_replay_safe(aligned_destination_address, access_width)?;
     match access_width {
         Arm7tdmiMemoryAccessWidth::Byte => Err(unsupported_byte_io_error(aligned_destination_address)),
         Arm7tdmiMemoryAccessWidth::Halfword => store_machine_mmio_halfword(
@@ -152,7 +153,7 @@ where
         ),
     }?;
 
-    Ok(GbaMachineDmaDestinationStoreOutcome::new(false, staged_dma_mmio_writes))
+    Ok(GbaMachineDmaDestinationStoreOutcome::new(audio_mmio_timed_replay_safe, staged_dma_mmio_writes))
 }
 
 fn is_io_address(address: u32) -> bool {
@@ -163,6 +164,34 @@ fn unsupported_system_control_io_error(destination_address: u32) -> DolrusError 
     DolrusError::new(format!(
         "gba machine DMA cannot write system control IO address 0x{destination_address:08X}; halt/stop side effects still require a dedicated machine-owned path"
     ))
+}
+
+fn io_destination_is_audio_mmio_timed_replay_safe(
+    aligned_destination_address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> Result<bool, DolrusError> {
+    let lower_register_kind = machine_owned_mmio_halfword_kind_for_register_offset(local_io_register_offset(aligned_destination_address)?);
+
+    Ok(match access_width {
+        Arm7tdmiMemoryAccessWidth::Byte => false,
+        Arm7tdmiMemoryAccessWidth::Halfword => machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(lower_register_kind),
+        Arm7tdmiMemoryAccessWidth::Word => {
+            let upper_register_kind =
+                machine_owned_mmio_halfword_kind_for_register_offset(local_io_register_offset(next_halfword_address(aligned_destination_address)?)?);
+            machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(lower_register_kind)
+                && machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(upper_register_kind)
+        }
+    })
+}
+
+fn machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(machine_owned_mmio_kind: Option<GbaMachineOwnedMmioHalfwordKind>) -> bool {
+    // Timed replay only restores audio controller state plus audio-owned MMIO. Input and serial
+    // writes can still affect IRQ-visible machine state, but they stay outside the audio snapshot.
+    // They also do not participate in timer/audio stepping itself.
+    matches!(
+        machine_owned_mmio_kind,
+        Some(GbaMachineOwnedMmioHalfwordKind::Input) | Some(GbaMachineOwnedMmioHalfwordKind::Serial)
+    )
 }
 
 pub(super) fn apply_staged_dma_mmio_writes(
