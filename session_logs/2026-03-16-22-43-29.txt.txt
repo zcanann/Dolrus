@@ -1,0 +1,36 @@
+Session: 2026-03-16 22:43:29
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the recent GBA audio work area and choose the highest-leverage cleanup task that improves responsibility boundaries without changing crate placement.
+- Split the monolithic `emulation-gba-audio` controller implementation into focused internal modules so future PSG/audio ports do not keep expanding a single 700-line file.
+
+Why this task was chosen:
+- The two most recent session logs both added more PSG behavior to `emulation-gba-audio`, and the main hotspot they extended was `src/gba_audio_controller.rs`.
+- That file had become the clear boundary problem in the recent touched area: register ownership, runtime stepping, mixing, and channel-specific control logic were all co-located in one module.
+- `README.md` and `dependency-rules.md` both keep this work inside the `emulation-gba-audio` hardware boundary, so the best cleanup unit was an internal split rather than moving logic across crates.
+- This cleanup directly unblocks future channel work, especially additional PSG ports, by making the controller seam easier to extend without turning `gba_audio_controller.rs` into a dumping ground.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs`.
+  - Reduced the file to controller structure, constructor, and internal module declarations only.
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/register_control.rs`.
+  - Moved global audio register read/write ownership there, including bias, direct sound control, enable control, FIFO writes, and master-audio-disable register clearing.
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/channel_registers.rs`.
+  - Moved Sound 1, Sound 2, and Sound 3 register write ownership there, plus Wave RAM window synchronization and the controller's channel-oriented test accessors.
+- Added `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/runtime_mixing.rs`.
+  - Moved produced-sample mixing, timer-overflow consumption, PSG runtime stepping, sample-frame scheduling, and direct-sound overflow collection there.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This was a structural cleanup only. Existing behavior was preserved and verified through the workspace tests; no new tests were needed for the split itself.
+- `emulation-gba-audio` still exposes a broader public helper surface than ideal because `emulation-gba-machine` tests intentionally drive the audio seam through those methods. Tightening that API should be a separate follow-up after deciding what the intended cross-crate seam should be.
+- `gba_audio_controller_tests.rs` is now the largest remaining file in the immediate area, but the controller implementation split was higher leverage because it improves the production seam future ports will extend.
+- No ADR was needed because the work stayed within the documented `emulation-gba-audio` boundary and only improved file responsibility boundaries.
+
+Next likely task:
+- Use the cleaner controller split to port Sound 4 noise into `emulation-gba-audio`, or if staying on cleanup work, split `gba_audio_controller_tests.rs` by responsibility so audio test growth follows the same boundaries as the implementation.
