@@ -1,7 +1,3 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
-use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
-
-use super::super::GbaMachine;
 use super::control_transfer_test_assertions::{
     assert_arm_condition_failed_program_counter_load_fallthrough, assert_arm_condition_failed_program_counter_write_fallthrough,
     assert_arm_condition_failed_status_restoring_program_counter_load_fallthrough,
@@ -29,15 +25,21 @@ use super::execution_test_support::{
     build_arm_game_pak_load_multiple_program_counter_control_transfer_test_machine, build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine,
     build_arm_game_pak_program_counter_load_prefetch_test_machine, build_arm_game_pak_special_load_multiple_program_counter_control_transfer_test_machine,
     build_arm_game_pak_status_restoring_immediate_program_counter_control_transfer_test_machine,
-    build_arm_game_pak_status_restoring_register_move_program_counter_control_transfer_test_machine, build_test_cartridge_rom,
+    build_arm_game_pak_status_restoring_register_move_program_counter_control_transfer_test_machine,
 };
 use super::game_pak_prefetch_test_support::{ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode};
 
 const EMPTY_REGISTER_WRITES: &[(usize, u32)] = &[];
 const EMPTY_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[];
 const BASE_REGISTER_UNCHANGED_EXPECTATIONS: &[(usize, u32)] = &[(2, 0x0300_0100)];
 const LOAD_MULTIPLE_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(2, 0x0300_0100), (3, 0)];
 
+const ARM_BRANCH_DIRECT_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> = ArmGamePakPrefetchControlTransferScenario {
+    control_transfer_opcode: 0xEA00_0006,
+    target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_0007),
+    register_writes: EMPTY_REGISTER_WRITES,
+};
 const ARM_BRANCH_WITH_LINK_DIRECT_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> = ArmGamePakPrefetchControlTransferScenario {
     control_transfer_opcode: 0xEB00_0006,
     target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_5005),
@@ -46,45 +48,20 @@ const ARM_BRANCH_WITH_LINK_DIRECT_SCENARIO: ArmGamePakPrefetchControlTransferSce
 
 #[test]
 fn arm_control_transfer_refills_game_pak_pipeline_using_waitcnt_cycles() {
-    let mut machine = GbaMachine::new().unwrap();
-    let instruction_address = 0x0800_0000;
-    let target_instruction_address = 0x0800_0010;
-    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
-    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0002u32.to_le_bytes());
-    rom_bytes[0x0010..0x0014].copy_from_slice(&0xE3A0_0007u32.to_le_bytes());
-    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
-    machine
-        .memory_map
-        .with_io_register_bank_mut(|register_bank| {
-            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0414)?;
-            Ok(())
-        })
-        .unwrap();
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8))
-        .unwrap();
-
-    let branch_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(branch_step.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(branch_step.instruction_address(), instruction_address);
-    assert_eq!(branch_step.opcode_bits(), 0xEA00_0002);
-    assert_eq!(branch_step.cycle_count(), 16);
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
-            .unwrap(),
-        target_instruction_address + 8
+    assert_arm_single_control_transfer_refill(
+        build_arm_game_pak_control_transfer_test_machine(0x0414, ARM_BRANCH_DIRECT_SCENARIO),
+        0xEA00_0006,
+        16,
+        ArmExecutionMode::Arm,
+        0x0800_0028,
+        None,
+        ArmExecutionMode::Arm,
+        0x0800_0020,
+        0xE3A0_0007,
+        4,
+        0,
+        7,
     );
-
-    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(target_step.instruction_address(), target_instruction_address);
-    assert_eq!(target_step.opcode_bits(), 0xE3A0_0007);
-    assert_eq!(target_step.cycle_count(), 4);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 7);
 }
 
 #[test]

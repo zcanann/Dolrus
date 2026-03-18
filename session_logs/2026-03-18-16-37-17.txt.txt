@@ -1,0 +1,35 @@
+Session: 2026-03-18 16:37:17
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active ARM Game Pak control-transfer test seam.
+- Finish normalizing the remaining inline direct ARM branch control-transfer test in `arm_game_pak_control_transfer_tests.rs` so the file is helper-driven end to end.
+
+Why this task was chosen:
+- The two most recent session logs had already extracted the Thumb direct seam and the ARM direct block-transfer setups, and both pointed next at the last older hand-wired ARM branch control-transfer test.
+- Repo state showed `arm_game_pak_control_transfer_tests.rs` still kept one ad hoc baseline branch test at the top while the rest of the file had already moved to shared builders and assertion helpers.
+- Replacing that one inline path was the smallest next unit that tightened the current GBA timing seam without inventing new architecture or drifting away from active bring-up work.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/arm_game_pak_control_transfer_tests.rs`.
+  - Added `ARM_BRANCH_DIRECT_SCENARIO` for the remaining direct ARM branch control-transfer case.
+  - Replaced the fully inline `arm_control_transfer_refills_game_pak_pipeline_using_waitcnt_cycles` setup/assertion flow with `build_arm_game_pak_control_transfer_test_machine` plus `assert_arm_single_control_transfer_refill`.
+  - Removed no-longer-needed imports tied to the deleted ad hoc machine setup.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm_game_pak_control_transfer -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- `arm_game_pak_control_transfer_tests.rs` no longer mixes one-off machine wiring with the shared assertion and builder seam used by the rest of the direct ARM control-transfer coverage.
+- Future edits in this Game Pak timing area can stay inside the established helper path instead of reopening bespoke setup in the test file.
+- The direct ARM control-transfer file is now consistently structured, which lowers friction for the next nearby cleanup or behavior-focused porting step.
+
+Residual notes:
+- This session stayed inside `emulation-gba-machine` ARM execution test code. No emulator runtime behavior changed.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Move to the next nearby direct-control-transfer seam or shared assertion cleanup in `arm7tdmi_execution_tests`, now that both Thumb and ARM direct Game Pak control-transfer files are helper-driven.
