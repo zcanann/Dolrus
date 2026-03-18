@@ -8,6 +8,17 @@ use super::prefetch_scenarios::{
     StatusRestoringProgramCounterControlTransferPrefetchExpectation, ThumbBranchWithLinkControlTransferPrefetchExpectation,
 };
 
+const PREFETCH_SOURCE_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
+const ARM_STATUS_RESTORING_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
+const THUMB_BRANCH_WITH_LINK_PREFIX_INSTRUCTION_ADDRESS: u32 = 0x0800_0002;
+const THUMB_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
+const ARM_PREFETCH_SOURCE_OPCODE_BITS: u32 = 0xE590_1000;
+const THUMB_PREFETCH_SOURCE_OPCODE_BITS: u32 = 0x0000_6801;
+const PREFETCH_SOURCE_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: 1,
+    value: 0xCAFE_BABE,
+};
+
 pub(in super::super) fn assert_single_control_transfer_prefetch_behavior(
     mut baseline_machine: GbaMachine,
     mut prefetched_machine: GbaMachine,
@@ -129,42 +140,24 @@ fn assert_status_restoring_program_counter_control_transfer_machine_behavior(
             ArmExecutionMode::Arm => 8,
             ArmExecutionMode::Thumb => 4,
         };
-    let source_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(source_step.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(source_step.instruction_address(), 0x0800_0000);
-    assert_eq!(source_step.opcode_bits(), 0xE590_1000);
-    assert_eq!(source_step.cycle_count(), source_cycle_count);
-    assert_register_expectation(
+    assert_prefetch_source_step(machine, ArmExecutionMode::Arm, ARM_PREFETCH_SOURCE_OPCODE_BITS, source_cycle_count);
+    assert_next_instruction_step(
         machine,
-        RegisterExpectation {
-            register_index: 1,
-            value: 0xCAFE_BABE,
-        },
+        ArmExecutionMode::Arm,
+        ARM_STATUS_RESTORING_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
+        expectation.control_transfer_opcode_bits,
+        control_transfer_cycle_count,
     );
-
-    let control_transfer_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(control_transfer_step.execution_mode(), ArmExecutionMode::Arm);
-    assert_eq!(control_transfer_step.instruction_address(), 0x0800_0004);
-    assert_eq!(control_transfer_step.opcode_bits(), expectation.control_transfer_opcode_bits);
-    assert_eq!(control_transfer_step.cycle_count(), control_transfer_cycle_count);
     assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
-            .unwrap(),
-        expected_post_control_transfer_program_counter
+    assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    assert_target_step(
+        machine,
+        expected_program_status_register.execution_mode(),
+        expectation.target_instruction_address,
+        expectation.target_opcode_bits,
+        expectation.target_cycle_count,
+        expectation.target_register_expectation,
     );
-
-    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(target_step.execution_mode(), expected_program_status_register.execution_mode());
-    assert_eq!(target_step.instruction_address(), expectation.target_instruction_address);
-    assert_eq!(target_step.opcode_bits(), expectation.target_opcode_bits);
-    assert_eq!(target_step.cycle_count(), expectation.target_cycle_count);
-    assert_register_expectation(machine, expectation.target_register_expectation);
 }
 
 fn assert_single_control_transfer_machine_behavior(
@@ -178,27 +171,21 @@ fn assert_single_control_transfer_machine_behavior(
             ArmExecutionMode::Arm => 8,
             ArmExecutionMode::Thumb => 4,
         };
-    let source_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(source_step.execution_mode(), expectation.source_execution_mode);
-    assert_eq!(source_step.instruction_address(), 0x0800_0000);
-    assert_eq!(source_step.opcode_bits(), expectation.source_opcode_bits);
-    assert_eq!(source_step.cycle_count(), source_cycle_count);
-    assert_register_expectation(machine, expectation.source_register_expectation);
-
-    let control_transfer_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(control_transfer_step.execution_mode(), expectation.control_transfer_execution_mode);
-    assert_eq!(control_transfer_step.instruction_address(), expectation.control_transfer_instruction_address);
-    assert_eq!(control_transfer_step.opcode_bits(), expectation.control_transfer_opcode_bits);
-    assert_eq!(control_transfer_step.cycle_count(), control_transfer_cycle_count);
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
-            .unwrap(),
-        expected_post_control_transfer_program_counter
+    assert_source_step(
+        machine,
+        expectation.source_execution_mode,
+        expectation.source_opcode_bits,
+        source_cycle_count,
+        expectation.source_register_expectation,
     );
+    assert_next_instruction_step(
+        machine,
+        expectation.control_transfer_execution_mode,
+        expectation.control_transfer_instruction_address,
+        expectation.control_transfer_opcode_bits,
+        control_transfer_cycle_count,
+    );
+    assert_program_counter(machine, expected_post_control_transfer_program_counter);
     if let Some(execution_mode) = expectation.post_control_transfer_execution_mode {
         assert_eq!(
             machine
@@ -211,14 +198,14 @@ fn assert_single_control_transfer_machine_behavior(
     if let Some(register_expectation) = expectation.post_control_transfer_register_expectation {
         assert_register_expectation(machine, register_expectation);
     }
-
-    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(target_step.execution_mode(), expectation.target_execution_mode);
-    assert_eq!(target_step.instruction_address(), expectation.target_instruction_address);
-    assert_eq!(target_step.opcode_bits(), expectation.target_opcode_bits);
-    assert_eq!(target_step.cycle_count(), expectation.target_cycle_count);
-    assert_register_expectation(machine, expectation.target_register_expectation);
+    assert_target_step(
+        machine,
+        expectation.target_execution_mode,
+        expectation.target_instruction_address,
+        expectation.target_opcode_bits,
+        expectation.target_cycle_count,
+        expectation.target_register_expectation,
+    );
 }
 
 fn assert_thumb_branch_with_link_control_transfer_machine_behavior(
@@ -229,60 +216,105 @@ fn assert_thumb_branch_with_link_control_transfer_machine_behavior(
     expectation: ThumbBranchWithLinkControlTransferPrefetchExpectation,
 ) {
     let expected_post_control_transfer_program_counter = expectation.target_instruction_address + 4;
-    let source_step = machine.execute_next_arm7tdmi_instruction().unwrap();
-
-    assert_eq!(source_step.execution_mode(), ArmExecutionMode::Thumb);
-    assert_eq!(source_step.instruction_address(), 0x0800_0000);
-    assert_eq!(source_step.opcode_bits(), 0x0000_6801);
-    assert_eq!(source_step.cycle_count(), source_cycle_count);
-    assert_register_expectation(
+    assert_prefetch_source_step(machine, ArmExecutionMode::Thumb, THUMB_PREFETCH_SOURCE_OPCODE_BITS, source_cycle_count);
+    assert_link_register_control_transfer_step(
         machine,
-        RegisterExpectation {
-            register_index: 1,
-            value: 0xCAFE_BABE,
-        },
+        THUMB_BRANCH_WITH_LINK_PREFIX_INSTRUCTION_ADDRESS,
+        expectation.branch_prefix_opcode_bits,
+        branch_prefix_cycle_count,
+        expectation.branch_prefix_link_register_value,
     );
+    assert_link_register_control_transfer_step(
+        machine,
+        THUMB_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS,
+        expectation.branch_suffix_opcode_bits,
+        branch_suffix_cycle_count,
+        expectation.branch_suffix_link_register_value,
+    );
+    assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    assert_target_step(
+        machine,
+        ArmExecutionMode::Thumb,
+        expectation.target_instruction_address,
+        expectation.target_opcode_bits,
+        expectation.target_cycle_count,
+        expectation.target_register_expectation,
+    );
+}
 
-    let branch_prefix_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+fn assert_prefetch_source_step(
+    machine: &mut GbaMachine,
+    execution_mode: ArmExecutionMode,
+    opcode_bits: u32,
+    cycle_count: u32,
+) {
+    assert_source_step(machine, execution_mode, opcode_bits, cycle_count, PREFETCH_SOURCE_REGISTER_EXPECTATION);
+}
 
-    assert_eq!(branch_prefix_step.execution_mode(), ArmExecutionMode::Thumb);
-    assert_eq!(branch_prefix_step.instruction_address(), 0x0800_0002);
-    assert_eq!(branch_prefix_step.opcode_bits(), expectation.branch_prefix_opcode_bits);
-    assert_eq!(branch_prefix_step.cycle_count(), branch_prefix_cycle_count);
+fn assert_source_step(
+    machine: &mut GbaMachine,
+    execution_mode: ArmExecutionMode,
+    opcode_bits: u32,
+    cycle_count: u32,
+    register_expectation: RegisterExpectation,
+) {
+    assert_next_instruction_step(machine, execution_mode, PREFETCH_SOURCE_INSTRUCTION_ADDRESS, opcode_bits, cycle_count);
+    assert_register_expectation(machine, register_expectation);
+}
+
+fn assert_link_register_control_transfer_step(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+    opcode_bits: u32,
+    cycle_count: u32,
+    link_register_value: u32,
+) {
+    assert_next_instruction_step(machine, ArmExecutionMode::Thumb, instruction_address, opcode_bits, cycle_count);
     assert_register_expectation(
         machine,
         RegisterExpectation {
             register_index: ARM_LINK_REGISTER_INDEX,
-            value: expectation.branch_prefix_link_register_value,
+            value: link_register_value,
         },
     );
+}
 
-    let branch_suffix_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+fn assert_target_step(
+    machine: &mut GbaMachine,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    opcode_bits: u32,
+    cycle_count: u32,
+    register_expectation: RegisterExpectation,
+) {
+    assert_next_instruction_step(machine, execution_mode, instruction_address, opcode_bits, cycle_count);
+    assert_register_expectation(machine, register_expectation);
+}
 
-    assert_eq!(branch_suffix_step.execution_mode(), ArmExecutionMode::Thumb);
-    assert_eq!(branch_suffix_step.instruction_address(), 0x0800_0004);
-    assert_eq!(branch_suffix_step.opcode_bits(), expectation.branch_suffix_opcode_bits);
-    assert_eq!(branch_suffix_step.cycle_count(), branch_suffix_cycle_count);
-    assert_register_expectation(
-        machine,
-        RegisterExpectation {
-            register_index: ARM_LINK_REGISTER_INDEX,
-            value: expectation.branch_suffix_link_register_value,
-        },
-    );
+fn assert_program_counter(
+    machine: &GbaMachine,
+    expected_program_counter: u32,
+) {
     assert_eq!(
         machine
             .arm7tdmi_register_file()
             .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
             .unwrap(),
-        expected_post_control_transfer_program_counter
+        expected_program_counter
     );
+}
 
-    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+fn assert_next_instruction_step(
+    machine: &mut GbaMachine,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    opcode_bits: u32,
+    cycle_count: u32,
+) {
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
-    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Thumb);
-    assert_eq!(target_step.instruction_address(), expectation.target_instruction_address);
-    assert_eq!(target_step.opcode_bits(), expectation.target_opcode_bits);
-    assert_eq!(target_step.cycle_count(), expectation.target_cycle_count);
-    assert_register_expectation(machine, expectation.target_register_expectation);
+    assert_eq!(instruction_step.execution_mode(), execution_mode);
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.opcode_bits(), opcode_bits);
+    assert_eq!(instruction_step.cycle_count(), cycle_count);
 }

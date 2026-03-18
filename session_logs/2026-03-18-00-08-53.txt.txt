@@ -1,0 +1,30 @@
+Session: 2026-03-18 00:08:53
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next concrete task from the active GBA Game Pak prefetch timing seam and current repo state.
+- Remove the remaining repeated exact execution-step and program-counter assertion shapes in `prefetch_control_transfer_assertions.rs`.
+
+Why this task was chosen:
+- The two reviewed session logs had already normalized the adjacent expectation-construction seam and both pointed at the neighboring repeated control-transfer assertion literals as the next unfinished area.
+- The README still frames Dolrus around deterministic, robust emulation behavior, and tightening the active GBA prefetch assertion seam keeps the timing-port surface easier to extend without inventing new architecture.
+- The work stayed fully inside `emulation/gba/*` test support, which matches the dependency guardrails and the current bring-up order instead of crossing into unrelated layers.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added shared local constants for the fixed Game Pak prefetch source and Thumb branch-with-link control-transfer instruction addresses and opcode bits.
+  - Replaced repeated inline source-step, target-step, and program-counter assertions with shared helpers for source steps, link-register control-transfer steps, target steps, and next-instruction execution checks.
+  - Simplified the single-control-transfer, status-restoring, and Thumb branch-with-link prefetch behavior assertions so they now focus on scenario-specific cycle counts and post-control-transfer state instead of repeating exact step literals.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session changed GBA machine test support only; it did not change emulation behavior, crate placement, or dependency direction.
+- No ADR was added because the work stayed inside the existing `emulation-gba-machine` test-support seam and followed `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue normalizing the adjacent Game Pak prefetch assertion helpers in `prefetch_exception_assertions.rs` and `prefetch_condition_failed_assertions.rs`, or move to the next behavior-facing timing seam in `emulation-gba-machine` once the assertion support surface is consistent.
