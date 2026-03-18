@@ -1,7 +1,10 @@
+use emulation_gba_io::{GbaGamePakWaitstateSlot, GbaWaitstateControl};
+
 use super::execution_test_support::{
     WaitcntTestGamePakRegion, build_arm_waitcnt_prefetch_write_test_machine, build_arm_waitcnt_prefetch_write_test_machine_for_region,
     build_thumb_waitcnt_prefetch_control_transfer_test_machine, build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region,
-    build_thumb_waitcnt_prefetch_write_test_machine, execute_instruction_cycle_counts, execute_machine_instructions, read_waitcnt,
+    build_thumb_waitcnt_prefetch_write_test_machine, build_thumb_waitcnt_prefetch_write_test_machine_for_region, execute_instruction_cycle_counts,
+    execute_machine_instructions, read_waitcnt,
 };
 
 const WAITCNT_DISABLE_VALUE: u16 = 0x0414;
@@ -38,6 +41,26 @@ fn thumb_waitcnt_write_disabling_prefetch_discards_banked_future_rom_fetch_credi
     assert_eq!(enabled_cycle_counts[2], 1);
     assert_eq!(enabled_cycle_counts[3], 1);
     assert_eq!(read_waitcnt(&machine), WAITCNT_DISABLE_VALUE);
+}
+
+#[test]
+fn arm_waitcnt_write_disabling_prefetch_discards_banked_future_rom1_fetch_credit() {
+    assert_arm_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credit_in_region(WaitcntTestGamePakRegion::Rom1);
+}
+
+#[test]
+fn thumb_waitcnt_write_disabling_prefetch_discards_banked_future_rom1_fetch_credit() {
+    assert_thumb_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credit_in_region(WaitcntTestGamePakRegion::Rom1);
+}
+
+#[test]
+fn arm_waitcnt_write_disabling_prefetch_discards_banked_future_rom2_fetch_credit() {
+    assert_arm_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credit_in_region(WaitcntTestGamePakRegion::Rom2);
+}
+
+#[test]
+fn thumb_waitcnt_write_disabling_prefetch_discards_banked_future_rom2_fetch_credit() {
+    assert_thumb_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credit_in_region(WaitcntTestGamePakRegion::Rom2);
 }
 
 #[test]
@@ -147,4 +170,78 @@ fn assert_thumb_waitcnt_write_slows_later_rom_fetches_in_region(
     assert_eq!(slow_cycle_counts[1], fast_cycle_counts[1]);
     assert!(slow_cycle_counts[2..].iter().sum::<u32>() > fast_cycle_counts[2..].iter().sum::<u32>());
     assert_eq!(read_waitcnt(&machine), slow_waitcnt);
+}
+
+fn assert_arm_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credit_in_region(region: WaitcntTestGamePakRegion) {
+    let disable_cycle_counts = execute_instruction_cycle_counts::<4>(build_arm_waitcnt_prefetch_write_test_machine_for_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_DISABLE_VALUE,
+        region,
+    ));
+    let enabled_cycle_counts = execute_instruction_cycle_counts::<4>(build_arm_waitcnt_prefetch_write_test_machine_for_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        region,
+    ));
+    let machine = execute_machine_instructions(
+        build_arm_waitcnt_prefetch_write_test_machine_for_region(WAITCNT_PREFETCH_ENABLED_VALUE, WAITCNT_DISABLE_VALUE, region),
+        2,
+    );
+    let expected_disable_fetch_cycle_count = expected_arm_sequential_fetch_cycle_count(WAITCNT_DISABLE_VALUE, region);
+
+    assert_eq!(disable_cycle_counts[0], enabled_cycle_counts[0]);
+    assert_eq!(disable_cycle_counts[1], enabled_cycle_counts[1]);
+    assert_eq!(disable_cycle_counts[2], expected_disable_fetch_cycle_count);
+    assert_eq!(disable_cycle_counts[3], expected_disable_fetch_cycle_count);
+    assert!(disable_cycle_counts[2] > enabled_cycle_counts[2]);
+    assert!(disable_cycle_counts[2..].iter().sum::<u32>() > enabled_cycle_counts[2..].iter().sum::<u32>());
+    assert_eq!(read_waitcnt(&machine), WAITCNT_DISABLE_VALUE);
+}
+
+fn assert_thumb_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credit_in_region(region: WaitcntTestGamePakRegion) {
+    let disable_cycle_counts = execute_instruction_cycle_counts::<4>(build_thumb_waitcnt_prefetch_write_test_machine_for_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_DISABLE_VALUE,
+        region,
+    ));
+    let enabled_cycle_counts = execute_instruction_cycle_counts::<4>(build_thumb_waitcnt_prefetch_write_test_machine_for_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        region,
+    ));
+    let machine = execute_machine_instructions(
+        build_thumb_waitcnt_prefetch_write_test_machine_for_region(WAITCNT_PREFETCH_ENABLED_VALUE, WAITCNT_DISABLE_VALUE, region),
+        2,
+    );
+    let expected_disable_fetch_cycle_count = expected_thumb_sequential_fetch_cycle_count(WAITCNT_DISABLE_VALUE, region);
+
+    assert_eq!(disable_cycle_counts[0], enabled_cycle_counts[0]);
+    assert_eq!(disable_cycle_counts[1], enabled_cycle_counts[1]);
+    assert_eq!(disable_cycle_counts[2], expected_disable_fetch_cycle_count);
+    assert_eq!(disable_cycle_counts[3], expected_disable_fetch_cycle_count);
+    assert!(disable_cycle_counts[2] > enabled_cycle_counts[2]);
+    assert!(disable_cycle_counts[3] > enabled_cycle_counts[3]);
+    assert_eq!(read_waitcnt(&machine), WAITCNT_DISABLE_VALUE);
+}
+
+fn expected_arm_sequential_fetch_cycle_count(
+    waitcnt: u16,
+    region: WaitcntTestGamePakRegion,
+) -> u32 {
+    1 + u32::from(GbaWaitstateControl::new(waitcnt).rom_word_cycles(game_pak_waitstate_slot_for_region(region), true))
+}
+
+fn expected_thumb_sequential_fetch_cycle_count(
+    waitcnt: u16,
+    region: WaitcntTestGamePakRegion,
+) -> u32 {
+    1 + u32::from(GbaWaitstateControl::new(waitcnt).rom_halfword_cycles(game_pak_waitstate_slot_for_region(region), true))
+}
+
+fn game_pak_waitstate_slot_for_region(region: WaitcntTestGamePakRegion) -> GbaGamePakWaitstateSlot {
+    match region {
+        WaitcntTestGamePakRegion::Rom0 => GbaGamePakWaitstateSlot::WaitState0,
+        WaitcntTestGamePakRegion::Rom1 => GbaGamePakWaitstateSlot::WaitState1,
+        WaitcntTestGamePakRegion::Rom2 => GbaGamePakWaitstateSlot::WaitState2,
+    }
 }

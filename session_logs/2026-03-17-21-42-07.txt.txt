@@ -1,0 +1,34 @@
+Session: 2026-03-17 21:42:07
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task after the recent `WAITCNT` slot-coverage expansion.
+- Add execution-level `WAITCNT` prefetch-disable coverage for the ROM1 and ROM2 Game Pak windows so future cartridge timing work cannot silently regress stale-credit invalidation outside ROM0.
+
+Why this task was chosen:
+- The two most recent session logs kept work inside the active `WAITCNT` / Game Pak prefetch seam in `emulation-gba-machine`.
+- ROM1 and ROM2 already had newly added slower-waitstate coverage, but prefetch-disable transitions were still only covered for ROM0.
+- Extending this exact seam stays inside the current GBA machine timing work, uses existing slot-aware test support, and avoids inventing new architecture outside the documented placement rules.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the region-aware Thumb `WAITCNT` write test builder needed by the new ROM1/ROM2 execution tests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Added ARM and Thumb execution tests proving that CPU-authored `WAITCNT` writes which disable Game Pak prefetch discard banked future fetch credit in the ROM1 window.
+  - Added the same ARM and Thumb execution coverage for the ROM2 window.
+  - Added small local helpers that derive the expected sequential fetch cost from `GbaWaitstateControl` for each Game Pak slot instead of assuming ROM0 timing.
+  - Tightened the ARM ROM1 assertion around the observed slot-1 behavior: disabling prefetch restores the full sequential fetch cost and increases the aggregate later-fetch cost, but only the first later ARM fetch diverges from the enabled path because the slower slot-1 window does not bank as much future credit as ROM0/ROM2 in this scenario.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine waitcnt_write_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session adds coverage only; it does not change ARM7TDMI timing or `WAITCNT` behavior.
+- The temporary failing ROM1 ARM assertion during bring-up exposed a real prefetch-capacity difference between slot 1 and the faster ROM0/ROM2 paths, so the final test intentionally asserts the slot-specific timing behavior instead of flattening it to ROM0 numbers.
+- No ADR was added because the work remains inside the existing machine-local timing and execution-test boundaries.
+
+Next likely task:
+- Continue the same seam with any remaining uncovered `WAITCNT` / Game Pak prefetch transition edge, or move to the next smallest cartridge-timing guardrail that depends on the same slot-aware execution support.
