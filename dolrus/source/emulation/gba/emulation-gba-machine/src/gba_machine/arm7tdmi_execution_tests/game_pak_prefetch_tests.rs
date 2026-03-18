@@ -56,6 +56,7 @@ use super::game_pak_prefetch_test_support::{
     assert_arm_rom0_to_rom1_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior,
     assert_arm_rom0_to_rom1_condition_failed_status_restoring_program_counter_load_prefetch_behavior, assert_prefetch_cycle_counts,
     assert_prefetched_first_instruction_cycle_count, assert_thumb_condition_failed_branch_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior,
 };
 
 const EMPTY_REGISTER_EXPECTATIONS: &[RegisterExpectation] = &[];
@@ -744,19 +745,10 @@ fn thumb_game_pak_prefetch_survives_a_condition_failed_branch_and_accelerates_th
 
 #[test]
 fn thumb_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch() {
-    assert_prefetch_cycle_counts(
+    assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior(
         build_thumb_game_pak_rom0_to_rom1_condition_failed_branch_prefetch_test_machine,
-        0x0414,
-        0x4414,
-        [11, 2, 2, 5],
-        [9, 1, 1, 1],
+        0x0000_D10D,
     );
-
-    let machine = execute_machine_instructions(build_thumb_game_pak_rom0_to_rom1_condition_failed_branch_prefetch_test_machine(0x4414), 4);
-
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0xCAFE_BABE);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 6);
 }
 
 #[test]

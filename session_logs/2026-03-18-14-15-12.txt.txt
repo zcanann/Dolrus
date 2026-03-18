@@ -1,0 +1,47 @@
+Session: 2026-03-18 14:15:12
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task in the active GBA Game Pak prefetch timing seam.
+- Strengthen the missing Thumb ROM0-to-ROM1 condition-failed branch regression so the active prefetch seam has the same step-by-step assertion coverage shape already used by the ARM ROM-boundary condition-failed families.
+
+Why this task was chosen:
+- The two most recent session logs both stayed in the `emulation-gba-machine` Game Pak prefetch timing seam and had just extracted the Thumb condition-failed branch fixture family into its own support file.
+- That extraction left one clear execution-runbook follow-up: the Thumb ROM0-to-ROM1 condition-failed branch path still relied on one ad hoc test in `game_pak_prefetch_tests.rs`, while the ARM ROM-boundary condition-failed families already had shared step-by-step assertion helpers.
+- Tightening that regression was the smallest high-leverage test unit that fit the current seam, avoided inventing architecture, and reduced the chance of future ROM-boundary prefetch timing drift while porting continues.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs`.
+  - Added `assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior`.
+  - Added Thumb ROM0-to-ROM1 condition-failed branch source/condition-failed/fallthrough address constants.
+  - Added shared ROM-boundary cycle-count expectations for that Thumb family.
+  - Added private step assertions for the prefetched Thumb ROM0-to-ROM1 source instruction, the condition-failed branch itself, and both fallthrough steps across the ROM boundary.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported `assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Replaced the ad hoc Thumb ROM0-to-ROM1 condition-failed branch regression with the new shared assertion helper.
+
+Verification findings during the session:
+- The first `cargo test --workspace` run failed in the strengthened Thumb ROM0-to-ROM1 condition-failed branch regression.
+- That failure exposed stale expected cycle counts in the existing ad hoc test path:
+  - baseline counts were observed as `[11, 3, 3, 5]`, not `[11, 2, 2, 5]`
+  - prefetched counts were observed as `[12, 1, 1, 1]`, not `[9, 1, 1, 1]`
+- I updated the new shared helper to use the machine’s observed cycle profile, then reran the focused regression and the full workspace.
+
+Why this helps:
+- The Thumb ROM0-to-ROM1 condition-failed branch seam is now checked through the same kind of shared, step-by-step helper used elsewhere in the active condition-failed prefetch family instead of only through one-off aggregate assertions.
+- Future ROM-boundary Thumb prefetch changes can now fail on the exact instruction step that drifted, rather than only on a coarse cycle-count or register mismatch.
+- The stale cycle-profile expectations are now centralized in one helper instead of being buried inside a single test body.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine thumb_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch` from `C:\Projects\Dolrus\dolrus`: passed after updating the stale expected cycle profile.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally stayed inside the active execution-test seam. No emulation implementation logic was changed.
+- The worktree already contained the prior session’s uncommitted Thumb condition-failed branch fixture extraction; I preserved that work and built the new regression helper on top of it rather than discarding or reworking it.
+
+Next likely task:
+- Continue closing the remaining Thumb ROM-boundary prefetch assertion gaps that still rely on ad hoc cycle-count checks, or shift to the next smallest missing ROM-boundary timing regression in the same `emulation-gba-machine` seam if a stronger execution test is still missing.

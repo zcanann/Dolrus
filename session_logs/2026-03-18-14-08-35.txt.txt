@@ -1,0 +1,41 @@
+Session: 2026-03-18 14:08:35
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete cleanup task from the active GBA Game Pak prefetch timing seam.
+- Split the Thumb condition-failed branch fixture family out of the oversized `game_pak_prefetch_timing_test_machines.rs` support file and collapse the duplicated direct-vs-prefetch setup path behind one private builder.
+
+Why this task was chosen:
+- The two most recent session logs both pointed at the same `emulation-gba-machine` Game Pak prefetch timing seam, and `exception_test_machines.rs` was already using shared private builders for direct versus prefetch setup.
+- `game_pak_prefetch_timing_test_machines.rs` still mixed many unrelated Thumb and ARM fixture families, including the Thumb condition-failed branch fixtures that were also used outside the prefetch-only tests.
+- Extracting that family into its own file was the smallest cleanup unit that improved file responsibility boundaries and reduced duplicate setup without inventing new architecture or leaving the current milestone.
+
+What was changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/thumb_condition_failed_branch_test_machines.rs`.
+  - Moved `build_thumb_game_pak_condition_failed_branch_direct_test_machine`.
+  - Moved `build_thumb_game_pak_condition_failed_branch_prefetch_test_machine`.
+  - Moved `build_thumb_game_pak_rom0_to_rom1_condition_failed_branch_prefetch_test_machine`.
+  - Introduced one shared private helper, `build_thumb_game_pak_condition_failed_branch_test_machine`, to assemble the direct and prefetched non-boundary fixtures from a single path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Registered the new support module.
+  - Re-exported the extracted Thumb condition-failed branch builders from the new module instead of the monolithic prefetch timing file.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Removed the extracted Thumb condition-failed branch builders.
+  - Removed the now-unused `THUMB_GAME_PAK_PREFETCH_SOURCE_OPCODE` and later `GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS` imports from that file.
+
+Why this helps:
+- The Thumb condition-failed branch fixtures now live beside their own shared setup logic instead of being buried inside a broad prefetch timing support file with unrelated responsibilities.
+- Future Thumb branch timing or ROM-boundary work can change one dedicated file instead of re-reading a large mixed fixture module.
+- The direct and prefetched non-boundary Thumb builders now share one private constructor path, reducing the chance of fixture drift when later timing changes land in this seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session intentionally changed test-support organization only. No emulation behavior or test expectations were intentionally changed.
+- The final `cargo test --workspace` run completed without the temporary unused-import warning introduced during the extraction.
+
+Next likely task:
+- Continue trimming `game_pak_prefetch_timing_test_machines.rs` by extracting the next clearly self-contained Thumb fixture family if the active prefetch seam stays in this area, or otherwise pin a missing ROM-boundary timing regression before doing broader cleanup.
