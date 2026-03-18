@@ -1,0 +1,50 @@
+Session: 2026-03-18 13:22:06
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak ROM0 -> ROM1 prefetch seam.
+- Extend ROM0 -> ROM1 prefetch timing coverage to ARM internal-wait instructions so short register-shift and multiply bodies are pinned when their fallthrough crosses into ROM1.
+
+Why this task was chosen:
+- The requested recent logs showed the active seam was still GBA Game Pak ROM0 -> ROM1 prefetch timing in `emulation-gba-machine`.
+- Boundary exception entry and condition-failed exception fallthrough were already covered, and the nearby single-control-transfer and block-transfer families had also been pinned.
+- The remaining nearby gap was internal-wait ARM execution at the ROM boundary: same-region tests already pinned register-shift and multiply prefetch behavior, but ROM0 -> ROM1 fallthrough timing after those waits was still unmeasured.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported new ROM-boundary ARM register-shift and multiply prefetch fixture builders.
+  - Added `GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_FINAL_SOURCE_INSTRUCTION_ADDRESS` so ARM fixtures that execute from the last ROM0 word do not borrow the Thumb-named boundary constant.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_rom0_to_rom1_register_shift_prefetch_test_machine`.
+  - Added `build_arm_game_pak_rom0_to_rom1_multiply_prefetch_test_machine`.
+  - Both builders execute the source instruction from the last ROM0 word and place the fallthrough instructions in the ROM1 alias so the boundary is crossed by normal sequential execution rather than by a branch fixture.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `game_pak_prefetch_banks_a_short_register_shift_wait_into_the_first_rom1_fetch_at_the_rom0_boundary`.
+  - Added `game_pak_prefetch_banks_a_rom_boundary_multiply_wait_into_the_first_rom1_fetch`.
+  - Both tests assert the measured cycle counts and confirm the ROM1 fallthrough instructions execute.
+
+Measured behavior pinned by the new tests:
+- ARM ROM0 -> ROM1 short register-shift wait:
+  - baseline cycles: `[7, 10]`
+  - prefetched cycles: `[9, 5]`
+- ARM ROM0 -> ROM1 multiply wait:
+  - baseline cycles: `[10, 10, 10]`
+  - prefetched cycles: `[9, 5, 10]`
+- The useful takeaway is:
+  - a short register-shift wait at the ROM boundary does not reduce the source instruction's own cycle cost under prefetch, but it still banks enough credit to cut the first ROM1 fetch in half,
+  - a multiply wait at the ROM boundary reduces the source step slightly and also cuts only the first ROM1 fetch in half,
+  - and in both cases the second future ROM1 fetch does not inherit additional credit once the first ROM1 refill is consumed.
+
+Verification:
+- `cargo test -p emulation-gba-machine game_pak_prefetch_banks_a_short_register_shift_wait_into_the_first_rom1_fetch_at_the_rom0_boundary -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch_banks_a_rom_boundary_multiply_wait_into_the_first_rom1_fetch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session stayed entirely in the existing GBA prefetch timing/test seam; no emulator runtime behavior outside test-support fixtures and assertions changed.
+- The new boundary builders intentionally execute from the last ROM0 word because these timing cases are about sequential fallthrough into ROM1, not about branch targets or exception vectors.
+
+Next likely task:
+- Continue the same ROM0 -> ROM1 prefetch seam by checking the remaining nearby non-control-transfer timing families that still only have same-region coverage, with ROM literal-load timing as the most obvious adjacent boundary case.
