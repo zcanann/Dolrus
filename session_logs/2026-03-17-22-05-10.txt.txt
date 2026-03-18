@@ -1,0 +1,42 @@
+Session: 2026-03-17 22:05:10
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage cleanup task in the recently touched GBA machine execution-test area without inventing new architecture outside the dependency rules.
+- Split the oversized Game Pak prefetch execution-test support module so future `WAITCNT` / prefetch / control-transfer work is easier to extend safely.
+
+Why this task was chosen:
+- The two most recent session logs stayed inside the `WAITCNT` / Game Pak prefetch seam in `emulation-gba-machine`.
+- The most obvious cleanup problem in that seam was `game_pak_prefetch_test_support.rs`, which had grown to more than 1,200 lines and mixed scenario definitions, generic assertion helpers, control-transfer assertions, exception assertions, and condition-failed assertions.
+- Splitting that file improves responsibility boundaries exactly where current GBA timing work is happening, stays within the same crate and test module boundary, and does not change crate layering or public crate APIs.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Reduced it to a thin module-and-re-export surface for the existing sibling test files.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Moved Game Pak prefetch scenario constants and expectation structs into a dedicated file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_assertion_support.rs`.
+  - Moved shared cycle-count and register-expectation helpers into a common support file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Moved control-transfer-specific prefetch assertions and machine-behavior helpers into a dedicated file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_exception_assertions.rs`.
+  - Moved exception-transfer prefetch assertions into a dedicated file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs`.
+  - Moved condition-failed branch/program-counter/exception prefetch assertions into a dedicated file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_program_counter_load_assertions.rs`.
+  - Moved program-counter-load prefetch assertions into a dedicated file.
+- Kept the existing import surface stable for the surrounding test files by re-exporting only the names they already consume.
+- Scoped the new submodule visibility with `pub(in super::super)` so the helpers are visible only up to `arm7tdmi_execution_tests`, rather than widening them to crate scope.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session is cleanup only; it does not change emulation behavior or test expectations.
+- No ADR was added because the work stays within the existing `emulation-gba-machine` execution-test boundary and does not alter architecture or dependency direction.
+
+Next likely task:
+- Split `execution_test_support.rs` or the larger control-transfer assertion support next, since those are the adjacent large support seams still growing in the same GBA execution-test area.

@@ -1,10 +1,10 @@
 use emulation_gba_io::{GbaGamePakWaitstateSlot, GbaWaitstateControl};
 
 use super::execution_test_support::{
-    WaitcntTestGamePakRegion, build_arm_waitcnt_prefetch_write_test_machine, build_arm_waitcnt_prefetch_write_test_machine_for_region,
-    build_thumb_waitcnt_prefetch_control_transfer_test_machine, build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region,
-    build_thumb_waitcnt_prefetch_write_test_machine, build_thumb_waitcnt_prefetch_write_test_machine_for_region, execute_instruction_cycle_counts,
-    execute_machine_instructions, read_waitcnt,
+    WaitcntTestGamePakRegion, build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region, build_arm_waitcnt_prefetch_write_test_machine,
+    build_arm_waitcnt_prefetch_write_test_machine_for_region, build_thumb_waitcnt_prefetch_control_transfer_test_machine,
+    build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region, build_thumb_waitcnt_prefetch_write_test_machine,
+    build_thumb_waitcnt_prefetch_write_test_machine_for_region, execute_instruction_cycle_counts, execute_machine_instructions, read_waitcnt,
 };
 
 const WAITCNT_DISABLE_VALUE: u16 = 0x0414;
@@ -44,6 +44,16 @@ fn thumb_waitcnt_write_disabling_prefetch_discards_banked_future_rom_fetch_credi
 }
 
 #[test]
+fn arm_waitcnt_write_disabling_prefetch_prevents_immediate_branch_fetch_acceleration_before_control_transfer_refill() {
+    assert_arm_waitcnt_write_disabling_prefetch_prevents_immediate_control_transfer_fetch_acceleration_in_region(WaitcntTestGamePakRegion::Rom0);
+}
+
+#[test]
+fn thumb_waitcnt_write_disabling_prefetch_prevents_immediate_branch_fetch_acceleration_before_control_transfer_refill() {
+    assert_thumb_waitcnt_write_disabling_prefetch_prevents_immediate_control_transfer_fetch_acceleration_in_region(WaitcntTestGamePakRegion::Rom0);
+}
+
+#[test]
 fn arm_waitcnt_write_disabling_prefetch_discards_banked_future_rom1_fetch_credit() {
     assert_arm_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credit_in_region(WaitcntTestGamePakRegion::Rom1);
 }
@@ -64,6 +74,26 @@ fn thumb_waitcnt_write_disabling_prefetch_discards_banked_future_rom2_fetch_cred
 }
 
 #[test]
+fn arm_waitcnt_write_disabling_prefetch_prevents_immediate_rom1_branch_fetch_acceleration_before_control_transfer_refill() {
+    assert_arm_waitcnt_write_disabling_prefetch_prevents_immediate_control_transfer_fetch_acceleration_in_region(WaitcntTestGamePakRegion::Rom1);
+}
+
+#[test]
+fn thumb_waitcnt_write_disabling_prefetch_prevents_immediate_rom1_branch_fetch_acceleration_before_control_transfer_refill() {
+    assert_thumb_waitcnt_write_disabling_prefetch_prevents_immediate_control_transfer_fetch_acceleration_in_region(WaitcntTestGamePakRegion::Rom1);
+}
+
+#[test]
+fn arm_waitcnt_write_disabling_prefetch_prevents_immediate_rom2_branch_fetch_acceleration_before_control_transfer_refill() {
+    assert_arm_waitcnt_write_disabling_prefetch_prevents_immediate_control_transfer_fetch_acceleration_in_region(WaitcntTestGamePakRegion::Rom2);
+}
+
+#[test]
+fn thumb_waitcnt_write_disabling_prefetch_prevents_immediate_rom2_branch_fetch_acceleration_before_control_transfer_refill() {
+    assert_thumb_waitcnt_write_disabling_prefetch_prevents_immediate_control_transfer_fetch_acceleration_in_region(WaitcntTestGamePakRegion::Rom2);
+}
+
+#[test]
 fn arm_waitcnt_write_enabling_prefetch_banks_immediate_future_rom_fetch_credit() {
     assert_arm_waitcnt_write_enabling_prefetch_banks_immediate_rom_fetch_credit_in_region(WaitcntTestGamePakRegion::Rom0);
 }
@@ -71,6 +101,16 @@ fn arm_waitcnt_write_enabling_prefetch_banks_immediate_future_rom_fetch_credit()
 #[test]
 fn thumb_waitcnt_write_enabling_prefetch_banks_immediate_future_rom_fetch_credit() {
     assert_thumb_waitcnt_write_enabling_prefetch_banks_immediate_rom_fetch_credit_in_region(WaitcntTestGamePakRegion::Rom0);
+}
+
+#[test]
+fn arm_waitcnt_write_enabling_prefetch_accelerates_only_the_immediate_branch_fetch_before_control_transfer_refill() {
+    assert_arm_waitcnt_write_enabling_prefetch_accelerates_only_immediate_control_transfer_fetch_in_region(WaitcntTestGamePakRegion::Rom0);
+}
+
+#[test]
+fn thumb_waitcnt_write_enabling_prefetch_accelerates_only_the_immediate_branch_fetch_before_control_transfer_refill() {
+    assert_thumb_waitcnt_write_enabling_prefetch_accelerates_only_immediate_control_transfer_fetch_in_region(WaitcntTestGamePakRegion::Rom0);
 }
 
 #[test]
@@ -91,6 +131,26 @@ fn arm_waitcnt_write_enabling_prefetch_banks_immediate_future_rom2_fetch_credit(
 #[test]
 fn thumb_waitcnt_write_enabling_prefetch_banks_immediate_future_rom2_fetch_credit() {
     assert_thumb_waitcnt_write_enabling_prefetch_banks_immediate_rom_fetch_credit_in_region(WaitcntTestGamePakRegion::Rom2);
+}
+
+#[test]
+fn arm_waitcnt_write_enabling_prefetch_accelerates_only_the_immediate_rom1_branch_fetch_before_control_transfer_refill() {
+    assert_arm_waitcnt_write_enabling_prefetch_accelerates_only_immediate_control_transfer_fetch_in_region(WaitcntTestGamePakRegion::Rom1);
+}
+
+#[test]
+fn thumb_waitcnt_write_enabling_prefetch_accelerates_only_the_immediate_rom1_branch_fetch_before_control_transfer_refill() {
+    assert_thumb_waitcnt_write_enabling_prefetch_accelerates_only_immediate_control_transfer_fetch_in_region(WaitcntTestGamePakRegion::Rom1);
+}
+
+#[test]
+fn arm_waitcnt_write_enabling_prefetch_accelerates_only_the_immediate_rom2_branch_fetch_before_control_transfer_refill() {
+    assert_arm_waitcnt_write_enabling_prefetch_accelerates_only_immediate_control_transfer_fetch_in_region(WaitcntTestGamePakRegion::Rom2);
+}
+
+#[test]
+fn thumb_waitcnt_write_enabling_prefetch_accelerates_only_the_immediate_rom2_branch_fetch_before_control_transfer_refill() {
+    assert_thumb_waitcnt_write_enabling_prefetch_accelerates_only_immediate_control_transfer_fetch_in_region(WaitcntTestGamePakRegion::Rom2);
 }
 
 #[test]
@@ -231,6 +291,38 @@ fn assert_arm_waitcnt_write_enabling_prefetch_banks_immediate_rom_fetch_credit_i
     assert_eq!(read_waitcnt(&machine), WAITCNT_PREFETCH_ENABLED_VALUE);
 }
 
+fn assert_arm_waitcnt_write_enabling_prefetch_accelerates_only_immediate_control_transfer_fetch_in_region(region: WaitcntTestGamePakRegion) {
+    let disabled_cycle_counts = execute_instruction_cycle_counts::<4>(build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region(
+        WAITCNT_DISABLE_VALUE,
+        WAITCNT_DISABLE_VALUE,
+        region,
+    ));
+    let enabled_cycle_counts = execute_instruction_cycle_counts::<4>(build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region(
+        WAITCNT_DISABLE_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        region,
+    ));
+    let machine = execute_machine_instructions(
+        build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region(WAITCNT_DISABLE_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region),
+        2,
+    );
+    let expected_disabled_branch_fetch_cycle_count = expected_arm_sequential_fetch_cycle_count(WAITCNT_DISABLE_VALUE, region);
+    let expected_enabled_branch_fetch_cycle_count = execute_instruction_cycle_counts::<4>(build_arm_waitcnt_prefetch_write_test_machine_for_region(
+        WAITCNT_DISABLE_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        region,
+    ))[2];
+
+    assert_eq!(enabled_cycle_counts[0], disabled_cycle_counts[0]);
+    assert_eq!(enabled_cycle_counts[1], disabled_cycle_counts[1]);
+    assert_eq!(
+        disabled_cycle_counts[2] - enabled_cycle_counts[2],
+        expected_disabled_branch_fetch_cycle_count - expected_enabled_branch_fetch_cycle_count
+    );
+    assert!(enabled_cycle_counts[2] < disabled_cycle_counts[2]);
+    assert_eq!(read_waitcnt(&machine), WAITCNT_PREFETCH_ENABLED_VALUE);
+}
+
 fn assert_thumb_waitcnt_write_enabling_prefetch_banks_immediate_rom_fetch_credit_in_region(region: WaitcntTestGamePakRegion) {
     let disabled_cycle_counts = execute_instruction_cycle_counts::<4>(build_thumb_waitcnt_prefetch_write_test_machine_for_region(
         WAITCNT_DISABLE_VALUE,
@@ -256,6 +348,38 @@ fn assert_thumb_waitcnt_write_enabling_prefetch_banks_immediate_rom_fetch_credit
     assert_eq!(enabled_cycle_counts[3], expected_disabled_fetch_cycle_count);
     assert!(enabled_cycle_counts[2] < disabled_cycle_counts[2]);
     assert!(enabled_cycle_counts[2..].iter().sum::<u32>() < disabled_cycle_counts[2..].iter().sum::<u32>());
+    assert_eq!(read_waitcnt(&machine), WAITCNT_PREFETCH_ENABLED_VALUE);
+}
+
+fn assert_thumb_waitcnt_write_enabling_prefetch_accelerates_only_immediate_control_transfer_fetch_in_region(region: WaitcntTestGamePakRegion) {
+    let disabled_cycle_counts = execute_instruction_cycle_counts::<4>(build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region(
+        WAITCNT_DISABLE_VALUE,
+        WAITCNT_DISABLE_VALUE,
+        region,
+    ));
+    let enabled_cycle_counts = execute_instruction_cycle_counts::<4>(build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region(
+        WAITCNT_DISABLE_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        region,
+    ));
+    let machine = execute_machine_instructions(
+        build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region(WAITCNT_DISABLE_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region),
+        2,
+    );
+    let expected_disabled_branch_fetch_cycle_count = expected_thumb_sequential_fetch_cycle_count(WAITCNT_DISABLE_VALUE, region);
+    let expected_enabled_branch_fetch_cycle_count = execute_instruction_cycle_counts::<4>(build_thumb_waitcnt_prefetch_write_test_machine_for_region(
+        WAITCNT_DISABLE_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        region,
+    ))[2];
+
+    assert_eq!(enabled_cycle_counts[0], disabled_cycle_counts[0]);
+    assert_eq!(enabled_cycle_counts[1], disabled_cycle_counts[1]);
+    assert_eq!(
+        disabled_cycle_counts[2] - enabled_cycle_counts[2],
+        expected_disabled_branch_fetch_cycle_count - expected_enabled_branch_fetch_cycle_count
+    );
+    assert!(enabled_cycle_counts[2] < disabled_cycle_counts[2]);
     assert_eq!(read_waitcnt(&machine), WAITCNT_PREFETCH_ENABLED_VALUE);
 }
 
@@ -285,6 +409,38 @@ fn assert_arm_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credit_
     assert_eq!(read_waitcnt(&machine), WAITCNT_DISABLE_VALUE);
 }
 
+fn assert_arm_waitcnt_write_disabling_prefetch_prevents_immediate_control_transfer_fetch_acceleration_in_region(region: WaitcntTestGamePakRegion) {
+    let disable_cycle_counts = execute_instruction_cycle_counts::<4>(build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_DISABLE_VALUE,
+        region,
+    ));
+    let enabled_cycle_counts = execute_instruction_cycle_counts::<4>(build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        region,
+    ));
+    let machine = execute_machine_instructions(
+        build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region(WAITCNT_PREFETCH_ENABLED_VALUE, WAITCNT_DISABLE_VALUE, region),
+        2,
+    );
+    let expected_disable_branch_fetch_cycle_count = expected_arm_sequential_fetch_cycle_count(WAITCNT_DISABLE_VALUE, region);
+    let expected_enabled_branch_fetch_cycle_count = execute_instruction_cycle_counts::<4>(build_arm_waitcnt_prefetch_write_test_machine_for_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        region,
+    ))[2];
+
+    assert_eq!(disable_cycle_counts[0], enabled_cycle_counts[0]);
+    assert_eq!(disable_cycle_counts[1], enabled_cycle_counts[1]);
+    assert_eq!(
+        disable_cycle_counts[2] - enabled_cycle_counts[2],
+        expected_disable_branch_fetch_cycle_count - expected_enabled_branch_fetch_cycle_count
+    );
+    assert!(disable_cycle_counts[2] > enabled_cycle_counts[2]);
+    assert_eq!(read_waitcnt(&machine), WAITCNT_DISABLE_VALUE);
+}
+
 fn assert_thumb_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credit_in_region(region: WaitcntTestGamePakRegion) {
     let disable_cycle_counts = execute_instruction_cycle_counts::<4>(build_thumb_waitcnt_prefetch_write_test_machine_for_region(
         WAITCNT_PREFETCH_ENABLED_VALUE,
@@ -308,6 +464,38 @@ fn assert_thumb_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credi
     assert_eq!(disable_cycle_counts[3], expected_disable_fetch_cycle_count);
     assert!(disable_cycle_counts[2] > enabled_cycle_counts[2]);
     assert!(disable_cycle_counts[3] > enabled_cycle_counts[3]);
+    assert_eq!(read_waitcnt(&machine), WAITCNT_DISABLE_VALUE);
+}
+
+fn assert_thumb_waitcnt_write_disabling_prefetch_prevents_immediate_control_transfer_fetch_acceleration_in_region(region: WaitcntTestGamePakRegion) {
+    let disable_cycle_counts = execute_instruction_cycle_counts::<4>(build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_DISABLE_VALUE,
+        region,
+    ));
+    let enabled_cycle_counts = execute_instruction_cycle_counts::<4>(build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        region,
+    ));
+    let machine = execute_machine_instructions(
+        build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region(WAITCNT_PREFETCH_ENABLED_VALUE, WAITCNT_DISABLE_VALUE, region),
+        2,
+    );
+    let expected_disable_branch_fetch_cycle_count = expected_thumb_sequential_fetch_cycle_count(WAITCNT_DISABLE_VALUE, region);
+    let expected_enabled_branch_fetch_cycle_count = execute_instruction_cycle_counts::<4>(build_thumb_waitcnt_prefetch_write_test_machine_for_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        region,
+    ))[2];
+
+    assert_eq!(disable_cycle_counts[0], enabled_cycle_counts[0]);
+    assert_eq!(disable_cycle_counts[1], enabled_cycle_counts[1]);
+    assert_eq!(
+        disable_cycle_counts[2] - enabled_cycle_counts[2],
+        expected_disable_branch_fetch_cycle_count - expected_enabled_branch_fetch_cycle_count
+    );
+    assert!(disable_cycle_counts[2] > enabled_cycle_counts[2]);
     assert_eq!(read_waitcnt(&machine), WAITCNT_DISABLE_VALUE);
 }
 

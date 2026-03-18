@@ -1,0 +1,37 @@
+Session: 2026-03-17 22:15:41
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete GBA timing task from the current `WAITCNT` / Game Pak prefetch seam.
+- Extend execution-level `WAITCNT` transition coverage to immediate control-transfer timing so branch/refill behavior cannot silently regress after CPU-authored `WAITCNT` writes.
+
+Why this task was chosen:
+- The recent session logs stayed inside the `WAITCNT` / Game Pak prefetch seam in `emulation-gba-machine`.
+- Straight-line enable/disable coverage already existed, but the next obvious gap was the immediate branch/control-transfer case called out by the prior execution-session handoff.
+- This stays inside the current GBA machine timing/test boundary, adds guardrails for future cartridge timing work, and does not require inventing architecture outside the dependency rules.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/waitcnt_test_machines.rs`.
+  - Added an ARM `WAITCNT` control-transfer test machine builder for ROM0 / ROM1 / ROM2 so ARM branch timing can be exercised through the same post-write transition seam that already existed for Thumb.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ARM region-aware control-transfer builder through the existing execution-test support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Added ARM and Thumb tests for prefetch-enable transitions across ROM0 / ROM1 / ROM2 that prove the immediate post-write branch fetch accelerates by the same amount as the already-covered straight-line post-write fetch in the same region.
+  - Added ARM and Thumb tests for prefetch-disable transitions across ROM0 / ROM1 / ROM2 that prove the immediate post-write branch fetch loses that same region-specific credit before the control-transfer refill runs.
+  - Anchored the control-transfer expectations to the existing straight-line post-write fetch timing for each region after discovering that ARM slot behavior differs by region (for example, ROM1 does not bank the same immediate ARM branch credit as ROM0 / ROM2 in the already-enabled path).
+- Kept the prior uncommitted cleanup changes in `game_pak_prefetch_test_support.rs` and the new `game_pak_prefetch_test_support/` submodule files.
+  - I kept them because they are in the same seam, do not conflict with this task, and all targeted and workspace verification passed with them present.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine waitcnt_write_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- This session adds execution coverage only; it does not change `emulation-gba-machine` timing implementation.
+- The new control-transfer assertions intentionally compare against the straight-line post-write fetch in the same region instead of hardcoding one ARM-prefetch formula, because the current timing model exposes region-specific immediate-credit behavior after an already-enabled `WAITCNT` write.
+- No ADR was added because the work remains inside the existing GBA execution-test boundary and does not alter crate placement or dependency direction.
+
+Next likely task:
+- Extend the same `WAITCNT` / control-transfer seam to the slower prefetch-enabled ARM transition cases, since Thumb already has slower-waitstate control-transfer coverage and the new ARM builder now makes the missing ARM parity work small.
