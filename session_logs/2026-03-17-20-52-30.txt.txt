@@ -1,0 +1,39 @@
+Session: 2026-03-17 20:52:30
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage concrete GBA task from the current machine/audio replay seam.
+- Replace the remaining hard error for DMA writes to GBA system-control IO with a dedicated machine-owned path that reuses existing `POSTFLG/HALTCNT` behavior and keeps timed audio replay conservative.
+
+Why this task was chosen:
+- The two most recent session logs had already expanded replay-safe post-instruction DMA handling across detached memory, DMA-owned MMIO rewrites, serial-owned MMIO, input-owned MMIO, PPU-owned MMIO, and detached interrupt-control MMIO.
+- `README.md` and `docs/architecture/dependency-rules.md` keep this work inside deterministic GBA machine behavior under `emulation/gba/emulation-gba-machine`.
+- After the interrupt-control split, the main remaining detached machine-local gap was system-control IO at `0x04000300`. The machine already had explicit `POSTFLG/HALTCNT` handling for CPU writes, but DMA still failed with a hard error instead of using the same low-power semantics.
+- I kept timed audio replay conservative for this path because DMA-triggered halt/stop changes machine cadence directly, unlike the previously widened replay-safe subsets.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`.
+  - Added a dedicated DMA system-control store path for aligned writes to `POSTFLG/HALTCNT`.
+  - Reused the existing machine helper that applies visible `POSTFLG` state plus halt/stop low-power side effects.
+  - Preserved word-store split behavior by applying the lower system-control halfword through the helper and writing the upper follow-on halfword at `0x302` through the raw IO bank.
+  - Marked system-control DMA destinations as replay-unsafe instead of widening timed audio replay through low-power state changes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_service.rs`.
+  - Threaded the machine low-power state into DMA destination handling so DMA writes can enter halt/stop immediately.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`.
+  - Added coverage proving a DMA halfword write to `POSTFLG/HALTCNT` is reported as replay-unsafe, preserves visible `POSTFLG`, and places the machine into `Stop`.
+  - Added coverage proving the stopped machine suppresses further local stepping after that DMA write.
+  - Added coverage proving a DMA word write to `0x04000300` is replay-unsafe, enters `Halt`, and still preserves the upper follow-on halfword at `0x04000302`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_runtime_dma_service_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Residual notes:
+- `WAITCNT` DMA writes still remain replay-unsafe and unchanged because they feed memory timing directly.
+- The new system-control DMA path intentionally stays conservative for timed replay; halt/stop side effects are a machine cadence change, not a pure MMIO state update.
+- I did not add an ADR because this work reuses existing machine-local system-control semantics rather than introducing a new architecture decision.
+
+Next likely task:
+- The obvious replay-safe DMA subset work is close to exhausted. The next useful unblocker is likely either a dedicated `WAITCNT`-timing refinement if that seam must stay in focus, or a move to the next GBA machine/timing behavior gap outside timed-audio replay rather than continuing to widen this gate indiscriminately.
