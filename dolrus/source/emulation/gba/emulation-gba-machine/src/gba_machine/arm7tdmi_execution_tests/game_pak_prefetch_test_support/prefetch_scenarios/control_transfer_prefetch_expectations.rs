@@ -443,6 +443,63 @@ pub(in super::super::super) fn arm_rom0_to_rom1_special_load_multiple_program_co
     )
 }
 
+pub(in super::super::super) fn arm_rom1_to_rom2_load_multiple_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> BlockTransferProgramCounterControlTransferPrefetchExpectation<'static> {
+    block_transfer_program_counter_control_transfer_prefetch_expectation(
+        ArmExecutionMode::Arm,
+        ARM_ROM1_TO_ROM2_BLOCK_TRANSFER_INSTRUCTION_ADDRESS,
+        ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        ArmExecutionMode::Arm,
+        ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS,
+        GAME_PAK_PREFETCH_ROM2_TARGET_INSTRUCTION_ADDRESS,
+        ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        ARM_GAME_PAK_ROM2_TARGET_CYCLE_COUNT,
+        ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
+pub(in super::super::super) fn arm_rom1_to_rom2_empty_load_multiple_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> BlockTransferProgramCounterControlTransferPrefetchExpectation<'static> {
+    block_transfer_program_counter_control_transfer_prefetch_expectation(
+        ArmExecutionMode::Arm,
+        ARM_ROM1_TO_ROM2_BLOCK_TRANSFER_INSTRUCTION_ADDRESS,
+        ARM_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        ArmExecutionMode::Arm,
+        ARM_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS,
+        GAME_PAK_PREFETCH_ROM2_TARGET_INSTRUCTION_ADDRESS,
+        ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        ARM_GAME_PAK_ROM2_TARGET_CYCLE_COUNT,
+        ARM_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
+pub(in super::super::super) fn arm_rom1_to_rom2_special_load_multiple_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> BlockTransferProgramCounterControlTransferPrefetchExpectation<'static> {
+    block_transfer_program_counter_control_transfer_prefetch_expectation(
+        ArmExecutionMode::Arm,
+        ARM_ROM1_TO_ROM2_BLOCK_TRANSFER_INSTRUCTION_ADDRESS,
+        ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        ArmExecutionMode::Thumb,
+        ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS,
+        GAME_PAK_PREFETCH_ROM2_TARGET_INSTRUCTION_ADDRESS,
+        ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        THUMB_GAME_PAK_ROM2_TARGET_CYCLE_COUNT,
+        ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
 pub(in super::super::super) fn thumb_pop_program_counter_control_transfer_prefetch_expectation(
     baseline_control_transfer_cycles: u32,
     prefetched_control_transfer_cycles: u32,
@@ -496,6 +553,44 @@ pub(in super::super::super) fn thumb_rom0_to_rom1_empty_load_multiple_program_co
         GAME_PAK_PREFETCH_ROM1_TARGET_INSTRUCTION_ADDRESS,
         THUMB_POP_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
         THUMB_GAME_PAK_ROM1_TARGET_CYCLE_COUNT,
+        THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
+pub(in super::super::super) fn thumb_rom1_to_rom2_pop_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> BlockTransferProgramCounterControlTransferPrefetchExpectation<'static> {
+    block_transfer_program_counter_control_transfer_prefetch_expectation(
+        ArmExecutionMode::Thumb,
+        THUMB_ROM1_TO_ROM2_BLOCK_TRANSFER_INSTRUCTION_ADDRESS,
+        THUMB_POP_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        ArmExecutionMode::Thumb,
+        THUMB_POP_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS,
+        GAME_PAK_PREFETCH_ROM2_TARGET_INSTRUCTION_ADDRESS,
+        THUMB_POP_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        THUMB_GAME_PAK_ROM2_TARGET_CYCLE_COUNT,
+        THUMB_POP_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
+pub(in super::super::super) fn thumb_rom1_to_rom2_empty_load_multiple_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> BlockTransferProgramCounterControlTransferPrefetchExpectation<'static> {
+    block_transfer_program_counter_control_transfer_prefetch_expectation(
+        ArmExecutionMode::Thumb,
+        THUMB_ROM1_TO_ROM2_BLOCK_TRANSFER_INSTRUCTION_ADDRESS,
+        THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        ArmExecutionMode::Thumb,
+        THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS,
+        GAME_PAK_PREFETCH_ROM2_TARGET_INSTRUCTION_ADDRESS,
+        THUMB_POP_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        THUMB_GAME_PAK_ROM2_TARGET_CYCLE_COUNT,
         THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
     )
 }

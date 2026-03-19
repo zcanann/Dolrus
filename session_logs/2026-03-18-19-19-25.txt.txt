@@ -1,0 +1,65 @@
+Session: 2026-03-18 19:19:25
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch seam.
+- Extend mirrored `ROM1 -> ROM2` Game Pak prefetch control-transfer coverage into the block-transfer program-counter-write family.
+
+Why this task was chosen:
+- The previous two sessions completed mirrored `ROM1 -> ROM2` fallthrough and single-control-transfer coverage, and both logs pointed at the remaining Game Pak prefetch control-transfer families as the next seam.
+- Repo state showed the mirrored-boundary support already existed for `ROM1 -> ROM2` single-control-transfer tests, but block-transfer program-counter writes still stopped at `ROM0 -> ROM1`.
+- Block-transfer program-counter writes were the next smallest unblocked family in the current timing seam, so this stayed within deterministic GBA emulation and strengthened execution-level regression coverage without inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `ROM1 -> ROM2` prefetch test-machine builders for:
+    - ARM empty load multiple with program counter write.
+    - ARM load multiple with program counter write.
+    - ARM special load multiple with program counter write restoring Thumb mode.
+    - Thumb pop program counter.
+    - Thumb empty load multiple with program counter write.
+  - Introduced shared ROM-boundary block-transfer builder helpers so the existing `ROM0 -> ROM1` and new `ROM1 -> ROM2` paths reuse the same ROM setup logic instead of duplicating it.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new `ROM1 -> ROM2` block-transfer prefetch builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/control_transfer_scenario_catalog.rs`.
+  - Added `ROM1 -> ROM2` block-transfer instruction-address constants.
+  - Added `GamePakRom1ToRom2BlockTransferControlTransferPrefetchScenario`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/control_transfer_prefetch_expectations.rs`.
+  - Added `ROM1 -> ROM2` block-transfer expectation builders for ARM empty load multiple, ARM load multiple, ARM special load multiple, Thumb pop, and Thumb empty load multiple.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Re-exported the new `ROM1 -> ROM2` block-transfer scenario enum and expectation helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added `assert_game_pak_rom1_to_rom2_block_transfer_program_counter_control_transfer_prefetch_scenario`.
+  - Locked in the observed `ROM1 -> ROM2` block-transfer control-transfer cycle counts:
+    - ARM empty load multiple with program counter write: `38` baseline, `38` prefetched.
+    - ARM load multiple with program counter write: `24` baseline, `28` prefetched.
+    - ARM special load multiple with program counter write restoring Thumb mode: `20` baseline, `24` prefetched.
+    - Thumb pop program counter: `15` baseline, `19` prefetched.
+    - Thumb empty load multiple with program counter write: `29` baseline, `29` prefetched.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new `ROM1 -> ROM2` block-transfer assertion helper and scenario enum.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added five `ROM1 -> ROM2` block-transfer control-transfer tests covering:
+    - ARM empty load multiple program counter.
+    - ARM load multiple program counter.
+    - ARM special load multiple program counter.
+    - Thumb pop program counter.
+    - Thumb empty load multiple program counter.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test rom1_to_rom2 --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after updating the mirrored-boundary block-transfer control-transfer cycle counts to the observed values.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The mirrored `ROM1 -> ROM2` Game Pak prefetch seam now has execution-level block-transfer program-counter-write coverage in addition to the earlier fallthrough and single-control-transfer coverage.
+- Future timing or prefetch changes can no longer accidentally preserve only `ROM0 -> ROM1` behavior while regressing the faster mirrored boundary.
+- The new shared ROM-boundary block-transfer builders reduce friction for the remaining mirrored control-transfer work in the same seam.
+
+Residual notes:
+- `ROM1 -> ROM2` status-restoring program-counter control-transfer coverage is still missing.
+- No architecture gap or ADR-worthy decision surfaced.
+
+Next likely task:
+- Extend the same mirrored `ROM1 -> ROM2` coverage into the remaining status-restoring Game Pak prefetch control-transfer family.

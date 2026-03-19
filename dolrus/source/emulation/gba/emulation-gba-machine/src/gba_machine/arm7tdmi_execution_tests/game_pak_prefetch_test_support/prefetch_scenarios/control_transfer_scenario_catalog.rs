@@ -79,7 +79,9 @@ pub(super) const ARM_GAME_PAK_ROM1_TARGET_CYCLE_COUNT: u32 = 10;
 pub(super) const THUMB_GAME_PAK_ROM1_TARGET_CYCLE_COUNT: u32 = 5;
 pub(super) const THUMB_ROM1_TO_ROM2_BRANCH_WITH_LINK_BRANCH_PREFIX_LINK_REGISTER_VALUE: u32 = 0x0C00_0000;
 pub(super) const THUMB_ROM1_TO_ROM2_BRANCH_WITH_LINK_BRANCH_SUFFIX_LINK_REGISTER_VALUE: u32 = 0x0C00_0001;
+pub(super) const ARM_ROM1_TO_ROM2_BLOCK_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0BFF_FFF8;
 pub(super) const ARM_ROM1_TO_ROM2_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0BFF_FFF8;
+pub(super) const THUMB_ROM1_TO_ROM2_BLOCK_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0BFF_FFFC;
 pub(super) const THUMB_ROM1_TO_ROM2_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0BFF_FFFC;
 pub(super) const GAME_PAK_PREFETCH_ROM2_TARGET_INSTRUCTION_ADDRESS: u32 = 0x0C00_0020;
 pub(super) const ARM_GAME_PAK_ROM2_TARGET_CYCLE_COUNT: u32 = 4;
@@ -274,6 +276,15 @@ pub(in super::super::super) enum GamePakBlockTransferControlTransferPrefetchScen
 
 #[derive(Clone, Copy)]
 pub(in super::super::super) enum GamePakRom0ToRom1BlockTransferControlTransferPrefetchScenario {
+    ArmEmptyLoadMultipleProgramCounter,
+    ArmLoadMultipleProgramCounter,
+    ArmSpecialLoadMultipleProgramCounter,
+    ThumbPopProgramCounter,
+    ThumbEmptyLoadMultipleProgramCounter,
+}
+
+#[derive(Clone, Copy)]
+pub(in super::super::super) enum GamePakRom1ToRom2BlockTransferControlTransferPrefetchScenario {
     ArmEmptyLoadMultipleProgramCounter,
     ArmLoadMultipleProgramCounter,
     ArmSpecialLoadMultipleProgramCounter,
