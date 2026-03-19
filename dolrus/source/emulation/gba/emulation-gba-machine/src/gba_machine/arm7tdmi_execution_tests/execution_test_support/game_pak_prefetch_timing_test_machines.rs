@@ -229,6 +229,20 @@ pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_empty_store_multiple_p
     )
 }
 
+pub(in super::super) fn build_thumb_game_pak_rom1_to_rom2_empty_store_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_thumb_game_pak_rom_boundary_block_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
+        0x0000,
+        &[0x2303, 0x2404, 0x2505, 0x2606],
+        &[0xC000, 0x2202],
+        &[],
+        0,
+        0,
+        &[],
+    )
+}
+
 pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_thumb_game_pak_rom_boundary_block_transfer_prefetch_test_machine(
         waitcnt,
@@ -353,6 +367,26 @@ pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_store_multiple_prefetc
     )
 }
 
+pub(in super::super) fn build_thumb_game_pak_rom1_to_rom2_store_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let register_count = 7;
+    let clamped_register_count = usize::from(register_count.min(7));
+
+    build_thumb_game_pak_rom_boundary_block_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
+        0x0000,
+        &[0x2202, 0x2303, 0x2404, 0x2505],
+        &[
+            u16::from(0xC000u16 | u16::from(thumb_block_transfer_register_mask(register_count))),
+            0x2101,
+        ],
+        &[],
+        0,
+        1,
+        &BLOCK_TRANSFER_TEST_WORDS[..clamped_register_count],
+    )
+}
+
 fn build_thumb_game_pak_rom0_to_rom1_block_transfer_prefetch_test_machine(
     waitcnt: u16,
     source_setup_offset: usize,
@@ -418,6 +452,19 @@ fn build_thumb_game_pak_rom_boundary_block_transfer_prefetch_test_machine(
 pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_rom0_to_rom1_block_transfer_prefetch_test_machine(
         waitcnt,
+        &[0xE3A0_2002, 0xE3A0_3003, 0xE3A0_4004],
+        0xE8A0_0000,
+        &[0xE3A0_1001],
+        None,
+        &[],
+        &[],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_empty_store_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom_boundary_block_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
         &[0xE3A0_2002, 0xE3A0_3003, 0xE3A0_4004],
         0xE8A0_0000,
         &[0xE3A0_1001],
@@ -819,6 +866,22 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_
     )
 }
 
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_store_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let register_count = 7;
+    let clamped_register_count = usize::from(register_count.min(8));
+
+    build_arm_game_pak_rom_boundary_block_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        &[0xE3A0_2002, 0xE3A0_3003, 0xE3A0_4004, 0xE3A0_5005],
+        0xE8A0_0000u32 | u32::from(arm_block_transfer_register_mask(register_count)),
+        &[0xE3A0_1001],
+        None,
+        &[],
+        &BLOCK_TRANSFER_TEST_WORDS[..clamped_register_count],
+    )
+}
+
 fn build_arm_game_pak_rom_boundary_status_restoring_data_processing_program_counter_prefetch_test_machine(
     waitcnt: u16,
     instruction_address: u32,
@@ -882,6 +945,22 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_t
     )
 }
 
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_load_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let register_count = 7;
+    let clamped_register_count = usize::from(register_count.min(7));
+
+    build_arm_game_pak_rom_boundary_block_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        &[0xE3A0_9009, 0xE3A0_A00A, 0xE3A0_B00B, 0xE3A0_C00C],
+        0xE8B0_0000u32 | u32::from(arm_block_transfer_register_mask(register_count.min(7))),
+        &[0xE3A0_8008],
+        None,
+        &BLOCK_TRANSFER_TEST_WORDS[..clamped_register_count],
+        &[],
+    )
+}
+
 pub(in super::super) fn build_arm_game_pak_multiply_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_game_pak_prefetch_test_machine_with_rom_setup(
         waitcnt,
@@ -930,6 +1009,18 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_literal_load_test_machin
     build_arm_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
         waitcnt,
         GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_FINAL_SOURCE_INSTRUCTION_ADDRESS,
+        &[0xE3A0_2002, 0xE3A0_3003, 0x1234_5678],
+        0x01FF_FFFC,
+        &[0xE59F_1004],
+        &[],
+        &[],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_literal_load_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
         &[0xE3A0_2002, 0xE3A0_3003, 0x1234_5678],
         0x01FF_FFFC,
         &[0xE59F_1004],
@@ -1012,6 +1103,18 @@ pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_literal_load_test_mach
     )
 }
 
+pub(in super::super) fn build_thumb_game_pak_rom1_to_rom2_literal_load_test_machine(waitcnt: u16) -> GbaMachine {
+    build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
+        &[0x2202, 0x2303, 0x2404, 0x2505],
+        &[0x4902],
+        &[(0x0008, 0xCAFE_BABE)],
+        &[],
+        &[],
+    )
+}
+
 pub(in super::super) fn build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     let data_address = 0x0300_0100;
     build_game_pak_prefetch_test_machine_with_rom_setup(
@@ -1035,6 +1138,26 @@ pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_load_multiple_prefetch
 
     build_thumb_game_pak_rom0_to_rom1_block_transfer_prefetch_test_machine(
         waitcnt,
+        0x0000,
+        &[0x46C0, 0x46C0, 0x46C0, 0x46C0],
+        &[
+            u16::from(0xC800u16 | u16::from(thumb_block_transfer_register_mask(register_count))),
+            0x46C0,
+        ],
+        &BLOCK_TRANSFER_TEST_WORDS[..clamped_register_count],
+        0,
+        0,
+        &[],
+    )
+}
+
+pub(in super::super) fn build_thumb_game_pak_rom1_to_rom2_load_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let register_count = 7;
+    let clamped_register_count = usize::from(register_count.min(7));
+
+    build_thumb_game_pak_rom_boundary_block_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
         0x0000,
         &[0x46C0, 0x46C0, 0x46C0, 0x46C0],
         &[

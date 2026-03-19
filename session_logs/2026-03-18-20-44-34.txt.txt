@@ -1,0 +1,59 @@
+Session: 2026-03-18 20:44:34
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch seam.
+- Close the remaining mirrored `ROM1 -> ROM2` non-control-transfer prefetch gaps without crossing current architecture boundaries.
+
+Why this task was chosen:
+- The recent session logs showed the active workstream is still the ARM7TDMI Game Pak prefetch timing suite inside `emulation-gba-machine`.
+- Repo state showed that `ROM1 -> ROM2` mirrored coverage already existed for fallthrough, control-transfer, condition-failed, and exception cases, but there was still an asymmetry for literal-load barriers and non-control block-transfer cases.
+- This was a smaller enabling task than introducing new subsystems because it completed an existing timing seam in the current GBA machine-level verification surface.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added mirrored `ROM1 -> ROM2` machine builders for ARM and Thumb literal-load barrier cases.
+  - Added mirrored `ROM1 -> ROM2` machine builders for ARM and Thumb empty store-multiple, store-multiple, and load-multiple prefetch cases.
+- Updated re-export surfaces in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_literal_load_assertions.rs`.
+  - Added mirrored `ROM1 -> ROM2` ARM and Thumb literal-load barrier assertion entrypoints.
+  - Recorded the observed mirrored barrier profiles:
+    - ARM literal-load barrier: baseline `[21, 4, 4]`, prefetched `[21, 4, 4]`.
+    - Thumb literal-load barrier: baseline `[16, 5, 2, 2, 2]`, prefetched `[16, 5, 2, 2, 2]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions.rs`.
+  - Added mirrored `ROM1 -> ROM2` assertion entrypoints for ARM and Thumb empty store-multiple, store-multiple, and load-multiple cases.
+  - Recorded the observed mirrored block-transfer profiles:
+    - ARM empty store-multiple: baseline `[26, 10, 4, 4, 4]`, prefetched `[26, 1, 1, 1, 1]`.
+    - ARM store-multiple: baseline `[17, 10, 4, 4, 4, 4]`, prefetched `[21, 1, 4, 4, 4, 4]`.
+    - ARM load-multiple: baseline `[18, 10, 4, 4, 4, 4]`, prefetched `[20, 1, 4, 4, 4, 4]`.
+    - Thumb empty store-multiple: baseline `[21, 5, 2, 2, 2, 2]`, prefetched `[21, 1, 1, 1, 1, 1]`.
+    - Thumb store-multiple: baseline `[12, 5, 2, 2, 2, 2]`, prefetched `[12, 1, 1, 1, 2, 2]`.
+    - Thumb load-multiple: baseline `[13, 5, 2, 2, 2, 2]`, prefetched `[13, 1, 1, 1, 1, 2]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added mirrored `ROM1 -> ROM2` top-level tests for:
+    - ARM empty store-multiple, store-multiple, and load-multiple credit carry.
+    - Thumb empty store-multiple, store-multiple, and load-multiple credit carry.
+    - ARM literal-load barrier.
+    - Thumb literal-load barrier.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test rom1_to_rom2 --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after correcting the mirrored literal-load barrier profiles.
+- `cargo test rom1_into_rom2 --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after correcting the mirrored non-control block-transfer profiles.
+- `cargo test rom1_to_rom2_literal --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The `ROM1 -> ROM2` Game Pak prefetch seam now has mirrored coverage for the remaining non-control-transfer cases instead of only covering the slower `ROM0 -> ROM1` boundary.
+- Future timing changes around literal-load barriers and buffered/non-buffered block transfers at the faster waitstate seam will now regress visibly in the machine-level suite.
+- The work stayed inside `emulation/gba/*` and matched the current milestone and dependency rules.
+
+Residual notes:
+- No ADR-worthy architecture gap surfaced.
+- Several mirrored `ROM1 -> ROM2` prefetched profiles differ materially from the `ROM0 -> ROM1` numbers; the final values were taken from observed machine behavior rather than copied from the earlier boundary.
+
+Next likely task:
+- Inspect the remaining mirrored `ROM1 -> ROM2` internal-wait seams, especially ARM non-control-transfer cases such as register-shift or multiply waits, to close any last asymmetries in the prefetch timing suite.
