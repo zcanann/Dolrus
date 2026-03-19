@@ -1,0 +1,46 @@
+Session: 2026-03-18 21:49:21
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active ARM7TDMI Game Pak prefetch seam.
+- Add machine-level coverage for extending an already-seeded non-ROM Game Pak prefetch queue.
+
+Why this task was chosen:
+- The two most recent session logs kept the active workstream on the GBA ARM7TDMI Game Pak prefetch seam inside `emulation-gba-machine`.
+- The current execution-layer fallthrough suite covered single non-ROM loads and non-ROM stores, but it did not yet pin what happens when a second non-ROM load arrives while fetch credit from the first load is still live.
+- `instruction_cycle_counter.rs` already had timing-core coverage for extending existing prefetch credit, so adding execution-level mirrors for that queue-extension behavior was the next smallest concrete task that closed a real regression gap without changing architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_prefetch_queue_extension_test_machine`.
+  - Added `build_thumb_game_pak_prefetch_queue_extension_test_machine`.
+  - Both builders execute a second non-ROM load after an initial prefetch-seeding load, followed by enough fallthrough instructions to prove the queue keeps extending instead of only draining the original credit.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_non_rom_fallthrough_assertions.rs`.
+  - Added ARM and Thumb assertion helpers for the queue-extension scenario.
+  - Pinned the observed cycle counts for those execution-level cases:
+    - ARM baseline `[13, 4, 11, 4, 4, 4]`, prefetched `[11, 1, 8, 1, 1, 1]`.
+    - Thumb baseline `[11, 2, 9, 2, 2, 2, 2, 2]`, prefetched `[9, 1, 8, 1, 1, 1, 1, 1]`.
+  - Captured the corresponding register outcomes, including the second load destination registers and final program counter values after the extended queue drains.
+- Updated the relevant re-export surfaces in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/fallthrough_tests.rs`.
+  - Added `game_pak_prefetch_can_extend_an_existing_arm_prefetch_queue_after_a_second_non_rom_load`.
+  - Added `game_pak_prefetch_can_extend_an_existing_thumb_prefetch_queue_after_a_second_non_rom_load`.
+
+Verification:
+- `cargo test game_pak_prefetch_tests::fallthrough_tests:: --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: failed on the first passes while capturing the actual second-load cycle counts and while correcting a Thumb final opcode that accidentally encoded `cmp r0, #8` instead of `movs r0, #8`; passed after updating the expectations and the ROM builder.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The machine-level prefetch suite now verifies that existing Game Pak fetch credit is extended correctly when a later non-ROM load overlaps the still-live queue, instead of only checking one-shot prefetch seeding.
+- Future regressions in how sequential Game Pak loads combine with live prefetch state will now fail at the execution layer before they become harder-to-explain timing drift elsewhere in GBA bring-up.
+
+Residual notes:
+- No architecture gap surfaced; the work stayed inside `emulation/gba/*` and matched the current active seam.
+- The new baseline results show the second non-ROM load is already cheaper than the first even with prefetch disabled because it arrives as a sequential Game Pak fetch; that behavior is now explicitly pinned instead of implicit.
+
+Next likely task:
+- Continue checking other timing-core-only prefetch behaviors that still lack machine-level mirrors, especially cases around stale prefetch state replacement or queue extension limits that are not yet exercised through full instruction execution.

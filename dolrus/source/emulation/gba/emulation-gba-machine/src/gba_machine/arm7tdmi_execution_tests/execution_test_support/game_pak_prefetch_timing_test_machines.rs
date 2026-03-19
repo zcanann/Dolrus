@@ -101,6 +101,34 @@ pub(in super::super) fn build_arm_game_pak_prefetch_test_machine(waitcnt: u16) -
     )
 }
 
+pub(in super::super) fn build_arm_game_pak_prefetch_queue_extension_test_machine(waitcnt: u16) -> GbaMachine {
+    let data_address = 0x0200_0300;
+    build_game_pak_prefetch_test_machine_with_rom_setup(
+        waitcnt,
+        GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS,
+        8,
+        GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
+        |rom_bytes| {
+            write_arm_rom_words(
+                rom_bytes,
+                0x0000,
+                &[
+                    0xE590_1000,
+                    0xE3A0_2002,
+                    0xE590_3000,
+                    0xE3A0_4004,
+                    0xE3A0_5005,
+                    0xE3A0_6006,
+                ],
+            );
+        },
+        skip_bios_load,
+        &[(data_address, 0x1234_5678)],
+        &[(0, data_address)],
+        no_register_file_setup,
+    )
+}
+
 pub(in super::super) fn build_arm_game_pak_store_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     let waitcnt_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET);
     build_game_pak_prefetch_test_machine_with_rom_setup(
@@ -127,6 +155,23 @@ pub(in super::super) fn build_thumb_game_pak_prefetch_test_machine(waitcnt: u16)
         GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
         |rom_bytes| {
             write_halfwords(rom_bytes, 0x0000, &[0x6801, 0x2202, 0x2303, 0x2404]);
+        },
+        skip_bios_load,
+        &[(data_address, 0xCAFE_BABE)],
+        &[(0, data_address)],
+        configure_thumb_execution_mode,
+    )
+}
+
+pub(in super::super) fn build_thumb_game_pak_prefetch_queue_extension_test_machine(waitcnt: u16) -> GbaMachine {
+    let data_address = 0x0200_0300;
+    build_game_pak_prefetch_test_machine_with_rom_setup(
+        waitcnt,
+        GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS,
+        4,
+        GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
+        |rom_bytes| {
+            write_halfwords(rom_bytes, 0x0000, &[0x6801, 0x2202, 0x6803, 0x2404, 0x2505, 0x2606, 0x2707, 0x2008]);
         },
         skip_bios_load,
         &[(data_address, 0xCAFE_BABE)],

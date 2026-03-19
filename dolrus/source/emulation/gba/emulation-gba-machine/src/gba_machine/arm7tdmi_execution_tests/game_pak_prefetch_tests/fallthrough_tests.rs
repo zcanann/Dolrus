@@ -1,12 +1,15 @@
 use super::super::execution_test_support::{
-    build_arm_game_pak_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_prefetch_test_machine, build_arm_game_pak_rom1_to_rom2_prefetch_test_machine,
-    build_arm_game_pak_store_prefetch_test_machine, build_thumb_game_pak_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine,
-    build_thumb_game_pak_rom1_to_rom2_prefetch_test_machine, build_thumb_game_pak_store_prefetch_test_machine,
+    build_arm_game_pak_prefetch_queue_extension_test_machine, build_arm_game_pak_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_prefetch_test_machine, build_arm_game_pak_store_prefetch_test_machine,
+    build_thumb_game_pak_prefetch_queue_extension_test_machine, build_thumb_game_pak_prefetch_test_machine,
+    build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine, build_thumb_game_pak_rom1_to_rom2_prefetch_test_machine,
+    build_thumb_game_pak_store_prefetch_test_machine,
 };
 use super::super::game_pak_prefetch_test_support::{
-    assert_arm_non_rom_fallthrough_prefetch_behavior, assert_arm_non_rom_store_fallthrough_prefetch_behavior,
-    assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior, assert_arm_rom1_to_rom2_fallthrough_prefetch_behavior,
-    assert_thumb_non_rom_fallthrough_prefetch_behavior, assert_thumb_non_rom_store_fallthrough_prefetch_behavior,
+    assert_arm_non_rom_fallthrough_prefetch_behavior, assert_arm_non_rom_prefetch_queue_extension_behavior,
+    assert_arm_non_rom_store_fallthrough_prefetch_behavior, assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior,
+    assert_arm_rom1_to_rom2_fallthrough_prefetch_behavior, assert_thumb_non_rom_fallthrough_prefetch_behavior,
+    assert_thumb_non_rom_prefetch_queue_extension_behavior, assert_thumb_non_rom_store_fallthrough_prefetch_behavior,
     assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior, assert_thumb_rom1_to_rom2_fallthrough_prefetch_behavior,
 };
 
@@ -16,8 +19,18 @@ fn game_pak_prefetch_can_cover_multiple_future_arm_fetches_after_a_non_rom_load(
 }
 
 #[test]
+fn game_pak_prefetch_can_extend_an_existing_arm_prefetch_queue_after_a_second_non_rom_load() {
+    assert_arm_non_rom_prefetch_queue_extension_behavior(build_arm_game_pak_prefetch_queue_extension_test_machine);
+}
+
+#[test]
 fn game_pak_prefetch_can_cover_multiple_future_thumb_fetches_after_a_non_rom_load() {
     assert_thumb_non_rom_fallthrough_prefetch_behavior(build_thumb_game_pak_prefetch_test_machine);
+}
+
+#[test]
+fn game_pak_prefetch_can_extend_an_existing_thumb_prefetch_queue_after_a_second_non_rom_load() {
+    assert_thumb_non_rom_prefetch_queue_extension_behavior(build_thumb_game_pak_prefetch_queue_extension_test_machine);
 }
 
 #[test]
