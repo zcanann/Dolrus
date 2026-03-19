@@ -18,6 +18,7 @@ pub(in super::super::super) struct ArmProgramCounterLoadPrefetchScenario {
 pub(in super::super::super) enum ArmProgramCounterLoadPrefetchRegion {
     NonRom,
     Rom0ToRom1,
+    Rom1ToRom2,
 }
 
 #[derive(Clone, Copy)]

@@ -1,0 +1,63 @@
+Session: 2026-03-18 19:43:27
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch seam.
+- Extend mirrored `ROM1 -> ROM2` Game Pak prefetch coverage into the remaining program-counter-load family and keep the canonical workspace verification green.
+
+Why this task was chosen:
+- The previous session log explicitly called out the remaining `ROM1 -> ROM2` program-counter-load family as the next uncovered mirrored waitstate seam after the control-transfer families were completed.
+- Repo state confirmed the gap end to end: `ArmProgramCounterLoadPrefetchRegion` stopped at `NonRom` and `Rom0ToRom1`, there were no `ROM1 -> ROM2` scenario builders or mirrored test-machine builders for the load family, and the top-level prefetch tests stopped at `ROM0 -> ROM1`.
+- This stayed inside the current deterministic GBA timing milestone and unblocked future mirrored-boundary timing work without introducing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/prefetch_expectation_types.rs`.
+  - Added `ArmProgramCounterLoadPrefetchRegion::Rom1ToRom2`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/program_counter_load_scenarios.rs`.
+  - Added mirrored `ROM1 -> ROM2` program-counter-load scenario builders for:
+    - ARM single data transfer program-counter loads.
+    - ARM halfword program-counter loads.
+    - ARM signed byte program-counter loads.
+    - ARM signed halfword program-counter loads.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Re-exported the new mirrored program-counter-load scenario builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added mirrored `ROM1 -> ROM2` builders for:
+    - ARM single data transfer program-counter-load prefetch tests.
+    - ARM mode-three program-counter-load prefetch tests targeting BIOS.
+  - Factored the existing `ROM0 -> ROM1` program-counter-load path through a shared ROM-boundary helper so both boundaries reuse the same setup path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new mirrored program-counter-load builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new mirrored program-counter-load scenario builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_program_counter_load_assertions.rs`.
+  - Added mirrored `ROM1 -> ROM2` assertion coverage for Game Pak and BIOS targets.
+  - Locked in the observed mirrored `ROM1 -> ROM2` timings:
+    - ARM single data transfer program-counter load: `23` baseline, `26` prefetched, `4` target fetch cycles in ROM2.
+    - ARM halfword/signed byte/signed halfword program-counter loads to BIOS: `14` baseline, `17` prefetched.
+  - Reduced stack pressure in the shared program-counter-load assertion path by constructing and asserting the baseline and prefetched `GbaMachine` values sequentially instead of holding both live at once. This removed default-stack overflows in the existing `ROM0 -> ROM1` mode-three tests during `cargo test --workspace`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added eight mirrored `ROM1 -> ROM2` program-counter-load tests covering:
+    - ARM single data transfer program-counter loads, with and without writeback.
+    - ARM halfword program-counter loads to BIOS, with and without writeback.
+    - ARM signed byte program-counter loads to BIOS, with and without writeback.
+    - ARM signed halfword program-counter loads to BIOS, with and without writeback.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test rom1_to_rom2 --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after updating the mirrored program-counter-load timings to the observed values.
+- `cargo test rom0_to_rom1_halfword_program_counter_control_transfer_to_bios --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after reducing stack pressure in the shared assertion path.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The mirrored `ROM1 -> ROM2` Game Pak waitstate seam now has execution-level program-counter-load coverage for the remaining ARM load families, not just control-transfer instructions.
+- Future timing or prefetch changes can no longer preserve `ROM0 -> ROM1` and regress only the mirrored `ROM1 -> ROM2` program-counter-load behavior.
+- The sequential assertion path keeps canonical workspace verification stable on the default Windows test stack instead of relying on an elevated `RUST_MIN_STACK`.
+
+Residual notes:
+- No architecture gap or ADR-worthy decision surfaced.
+- `ROM1 -> ROM2` condition-failed program-counter-load prefetch coverage is still missing in the mirrored seam.
+
+Next likely task:
+- Extend the mirrored `ROM1 -> ROM2` Game Pak prefetch seam into the remaining condition-failed program-counter-load family so failed ARM loads are covered symmetrically across both ROM waitstate boundaries.

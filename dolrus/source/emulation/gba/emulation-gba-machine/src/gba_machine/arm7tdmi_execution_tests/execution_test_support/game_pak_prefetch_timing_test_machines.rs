@@ -520,11 +520,28 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_program_counter_load_pre
     writeback: bool,
     waitcnt: u16,
 ) -> GbaMachine {
-    build_arm_game_pak_rom0_to_rom1_program_counter_load_test_machine(
+    build_arm_game_pak_rom_boundary_program_counter_load_test_machine(
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
         opcode,
         writeback,
         waitcnt,
         0x0A00_0020,
+        Some(GamePakPrefetchTargetOpcode::Arm(0xE3A0_3003)),
+        None,
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_program_counter_load_prefetch_test_machine(
+    opcode: u32,
+    writeback: bool,
+    waitcnt: u16,
+) -> GbaMachine {
+    build_arm_game_pak_rom_boundary_program_counter_load_test_machine(
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        opcode,
+        writeback,
+        waitcnt,
+        0x0C00_0020,
         Some(GamePakPrefetchTargetOpcode::Arm(0xE3A0_3003)),
         None,
     )
@@ -535,10 +552,35 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_mode_three_program_count
     writeback: bool,
     waitcnt: u16,
 ) -> GbaMachine {
-    build_arm_game_pak_rom0_to_rom1_program_counter_load_test_machine(opcode, writeback, waitcnt, 0x0000_0020, None, Some(0xE3A0_3003))
+    build_arm_game_pak_rom_boundary_program_counter_load_test_machine(
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        opcode,
+        writeback,
+        waitcnt,
+        0x0000_0020,
+        None,
+        Some(0xE3A0_3003),
+    )
 }
 
-fn build_arm_game_pak_rom0_to_rom1_program_counter_load_test_machine(
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_mode_three_program_counter_load_prefetch_test_machine(
+    opcode: u32,
+    writeback: bool,
+    waitcnt: u16,
+) -> GbaMachine {
+    build_arm_game_pak_rom_boundary_program_counter_load_test_machine(
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        opcode,
+        writeback,
+        waitcnt,
+        0x0000_0020,
+        None,
+        Some(0xE3A0_3003),
+    )
+}
+
+fn build_arm_game_pak_rom_boundary_program_counter_load_test_machine(
+    instruction_address: u32,
     opcode: u32,
     writeback: bool,
     waitcnt: u16,
@@ -553,7 +595,7 @@ fn build_arm_game_pak_rom0_to_rom1_program_counter_load_test_machine(
 
     build_game_pak_prefetch_test_machine_with_rom_setup(
         waitcnt,
-        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        instruction_address,
         8,
         GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
         |rom_bytes| {

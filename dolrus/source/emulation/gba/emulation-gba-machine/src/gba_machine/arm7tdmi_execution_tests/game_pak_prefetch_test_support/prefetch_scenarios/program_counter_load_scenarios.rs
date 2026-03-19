@@ -131,6 +131,66 @@ pub(in super::super::super) fn arm_rom0_to_rom1_signed_halfword_program_counter_
     )
 }
 
+pub(in super::super::super) fn arm_rom1_to_rom2_single_data_transfer_program_counter_load_prefetch_scenario(
+    writeback: ArmProgramCounterLoadWriteback
+) -> ArmProgramCounterLoadPrefetchScenario {
+    arm_program_counter_load_prefetch_scenario(
+        ArmProgramCounterLoadPrefetchRegion::Rom1ToRom2,
+        ArmProgramCounterLoadPrefetchTarget::GamePak,
+        arm_program_counter_load_opcode(
+            ARM_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_OPCODE_BITS,
+            ARM_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS,
+            writeback,
+        ),
+        writeback,
+    )
+}
+
+pub(in super::super::super) fn arm_rom1_to_rom2_halfword_program_counter_load_prefetch_scenario(
+    writeback: ArmProgramCounterLoadWriteback
+) -> ArmProgramCounterLoadPrefetchScenario {
+    arm_program_counter_load_prefetch_scenario(
+        ArmProgramCounterLoadPrefetchRegion::Rom1ToRom2,
+        ArmProgramCounterLoadPrefetchTarget::Bios,
+        arm_program_counter_load_opcode(
+            ARM_HALFWORD_PROGRAM_COUNTER_LOAD_OPCODE_BITS,
+            ARM_HALFWORD_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS,
+            writeback,
+        ),
+        writeback,
+    )
+}
+
+pub(in super::super::super) fn arm_rom1_to_rom2_signed_byte_program_counter_load_prefetch_scenario(
+    writeback: ArmProgramCounterLoadWriteback
+) -> ArmProgramCounterLoadPrefetchScenario {
+    arm_program_counter_load_prefetch_scenario(
+        ArmProgramCounterLoadPrefetchRegion::Rom1ToRom2,
+        ArmProgramCounterLoadPrefetchTarget::Bios,
+        arm_program_counter_load_opcode(
+            ARM_SIGNED_BYTE_PROGRAM_COUNTER_LOAD_OPCODE_BITS,
+            ARM_SIGNED_BYTE_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS,
+            writeback,
+        ),
+        writeback,
+    )
+}
+
+pub(in super::super::super) fn arm_rom1_to_rom2_signed_halfword_program_counter_load_prefetch_scenario(
+    writeback: ArmProgramCounterLoadWriteback
+) -> ArmProgramCounterLoadPrefetchScenario {
+    arm_program_counter_load_prefetch_scenario(
+        ArmProgramCounterLoadPrefetchRegion::Rom1ToRom2,
+        ArmProgramCounterLoadPrefetchTarget::Bios,
+        arm_program_counter_load_opcode(
+            ARM_SIGNED_HALFWORD_PROGRAM_COUNTER_LOAD_OPCODE_BITS,
+            ARM_SIGNED_HALFWORD_PROGRAM_COUNTER_LOAD_WRITEBACK_OPCODE_BITS,
+            writeback,
+        ),
+        writeback,
+    )
+}
+
 fn arm_program_counter_load_prefetch_scenario(
     region: ArmProgramCounterLoadPrefetchRegion,
     target: ArmProgramCounterLoadPrefetchTarget,
