@@ -1,0 +1,50 @@
+Session: 2026-03-18 21:14:48
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active ARM7TDMI Game Pak prefetch seam.
+- Add the missing Thumb-side internal-wait prefetch coverage, including the mirrored `ROM1 -> ROM2` seam called out by the prior session.
+
+Why this task was chosen:
+- The recent session logs showed the active workstream is still the ARM7TDMI Game Pak prefetch timing suite inside `emulation-gba-machine`.
+- The most recent EXECUTION session explicitly suggested checking whether Thumb-side mirrored internal-wait coverage at `ROM1 -> ROM2` was still missing.
+- Repo state confirmed the internal-wait seam only covered ARM register-shift and multiply waits, while other Thumb Game Pak prefetch seams already had non-boundary and mirrored boundary coverage.
+- Extending this seam stayed within `emulation/gba/*`, matched the current milestone focus, and unblocked future Thumb-side timing changes by turning the missing seam into regression-tested behavior.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added Thumb Game Pak prefetch test-machine builders for register-shift and multiply internal waits.
+  - Added Thumb boundary builders for both `ROM0 -> ROM1` and `ROM1 -> ROM2` internal-wait cases.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new Thumb internal-wait machine builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_internal_wait_assertions.rs`.
+  - Added Thumb assertion entrypoints for non-boundary, `ROM0 -> ROM1`, and `ROM1 -> ROM2` register-shift and multiply waits.
+  - Recorded the observed Thumb timing profiles:
+    - Non-boundary register shift: baseline `[5, 2]`, prefetched `[4, 1]`.
+    - Non-boundary multiply: baseline `[8, 2, 2]`, prefetched `[6, 1, 1]`.
+    - `ROM0 -> ROM1` register shift: baseline `[5, 5]`, prefetched `[7, 1]`.
+    - `ROM0 -> ROM1` multiply: baseline `[8, 5, 5]`, prefetched `[7, 1, 5]`.
+    - `ROM1 -> ROM2` register shift: baseline `[6, 2]`, prefetched `[7, 1]`.
+    - `ROM1 -> ROM2` multiply: baseline `[9, 2, 2]`, prefetched `[9, 1, 1]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new Thumb internal-wait assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/internal_wait_tests.rs`.
+  - Added six top-level Thumb prefetch tests covering register-shift and multiply waits for non-boundary, `ROM0 -> ROM1`, and `ROM1 -> ROM2` execution.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test internal_wait_tests --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: failed on the first two passes while capturing the actual Thumb timing profiles; passed after updating the expected values.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- Thumb Game Pak prefetch timing now has parity with the ARM internal-wait seam instead of leaving Thumb register-shift and multiply waits untested.
+- The mirrored `ROM1 -> ROM2` Thumb boundary is now regression-tested, which closes the specific seam the prior session identified.
+- Future timing work in the Thumb interpreter or prefetch accounting can now change these paths safely because the non-boundary and both boundary profiles are pinned in the machine-level suite.
+
+Residual notes:
+- No architecture gap surfaced while adding the Thumb internal-wait coverage.
+- The work stayed inside the current machine-level timing seam and did not require an ADR.
+
+Next likely task:
+- Inspect whether Thumb-side internal-wait coverage should also be expressed through a more compact helper surface, or continue the current prefetch seam by filling any remaining Thumb/ARM boundary asymmetries beyond register-shift and multiply waits.

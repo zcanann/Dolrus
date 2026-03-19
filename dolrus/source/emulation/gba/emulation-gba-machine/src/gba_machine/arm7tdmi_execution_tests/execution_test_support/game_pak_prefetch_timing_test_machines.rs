@@ -115,6 +115,38 @@ pub(in super::super) fn build_thumb_game_pak_prefetch_test_machine(waitcnt: u16)
     )
 }
 
+pub(in super::super) fn build_thumb_game_pak_register_shift_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_game_pak_prefetch_test_machine_with_rom_setup(
+        waitcnt,
+        GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS,
+        4,
+        GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
+        |rom_bytes| {
+            write_halfwords(rom_bytes, 0x0000, &[0x4091, 0x2202]);
+        },
+        skip_bios_load,
+        &[],
+        &[(1, 3), (2, 1)],
+        configure_thumb_execution_mode,
+    )
+}
+
+pub(in super::super) fn build_thumb_game_pak_multiply_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_game_pak_prefetch_test_machine_with_rom_setup(
+        waitcnt,
+        GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS,
+        4,
+        GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
+        |rom_bytes| {
+            write_halfwords(rom_bytes, 0x0000, &[0x4351, 0x2303, 0x2404]);
+        },
+        skip_bios_load,
+        &[],
+        &[(1, 0x1234_5678), (2, 2)],
+        configure_thumb_execution_mode,
+    )
+}
+
 pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
         waitcnt,
@@ -136,6 +168,54 @@ pub(in super::super) fn build_thumb_game_pak_rom1_to_rom2_prefetch_test_machine(
         &[],
         &[(GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE)],
         &[(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)],
+    )
+}
+
+pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_register_shift_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
+        waitcnt,
+        0x09FF_FFFE,
+        &[0x2303],
+        &[0x2202, 0x4091],
+        &[],
+        &[],
+        &[(1, 3), (2, 1)],
+    )
+}
+
+pub(in super::super) fn build_thumb_game_pak_rom1_to_rom2_register_shift_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
+        waitcnt,
+        0x0BFF_FFFE,
+        &[0x2303],
+        &[0x2202, 0x4091],
+        &[],
+        &[],
+        &[(1, 3), (2, 1)],
+    )
+}
+
+pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_multiply_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
+        waitcnt,
+        0x09FF_FFFE,
+        &[0x2404, 0x2505],
+        &[0x2303, 0x4351],
+        &[],
+        &[],
+        &[(1, 0x1234_5678), (2, 2)],
+    )
+}
+
+pub(in super::super) fn build_thumb_game_pak_rom1_to_rom2_multiply_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
+        waitcnt,
+        0x0BFF_FFFE,
+        &[0x2404, 0x2505],
+        &[0x2303, 0x4351],
+        &[],
+        &[],
+        &[(1, 0x1234_5678), (2, 2)],
     )
 }
 

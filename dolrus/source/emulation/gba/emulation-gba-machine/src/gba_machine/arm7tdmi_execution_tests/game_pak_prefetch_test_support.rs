@@ -54,7 +54,9 @@ pub(super) use prefetch_exception_assertions::{
 pub(super) use prefetch_internal_wait_assertions::{
     assert_arm_multiply_prefetch_behavior, assert_arm_register_shift_prefetch_behavior, assert_arm_rom0_to_rom1_multiply_prefetch_behavior,
     assert_arm_rom0_to_rom1_register_shift_prefetch_behavior, assert_arm_rom1_to_rom2_multiply_prefetch_behavior,
-    assert_arm_rom1_to_rom2_register_shift_prefetch_behavior,
+    assert_arm_rom1_to_rom2_register_shift_prefetch_behavior, assert_thumb_multiply_prefetch_behavior, assert_thumb_register_shift_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_multiply_prefetch_behavior, assert_thumb_rom0_to_rom1_register_shift_prefetch_behavior,
+    assert_thumb_rom1_to_rom2_multiply_prefetch_behavior, assert_thumb_rom1_to_rom2_register_shift_prefetch_behavior,
 };
 pub(super) use prefetch_literal_load_assertions::{
     assert_arm_literal_load_prefetch_penalty_behavior, assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior,
