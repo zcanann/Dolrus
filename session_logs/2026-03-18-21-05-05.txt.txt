@@ -1,0 +1,44 @@
+Session: 2026-03-18 21:05:05
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active ARM7TDMI Game Pak prefetch seam.
+- Close the remaining mirrored `ROM1 -> ROM2` ARM internal-wait prefetch gaps for register-shift and multiply waits.
+
+Why this task was chosen:
+- The recent session logs showed the active workstream is still the ARM7TDMI Game Pak prefetch timing suite inside `emulation-gba-machine`.
+- The previous EXECUTION session explicitly called out remaining mirrored `ROM1 -> ROM2` internal-wait asymmetries, while the later cleanup session only reorganized the test surface.
+- This was the smallest implementation-and-test task that still advanced current GBA timing coverage without inventing new architecture or leaving the machine-level prefetch seam inconsistent across waitstate boundaries.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added mirrored `ROM1 -> ROM2` machine builders for ARM register-shift and multiply internal-wait scenarios.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new `ROM1 -> ROM2` internal-wait machine builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_internal_wait_assertions.rs`.
+  - Added mirrored `ROM1 -> ROM2` assertion entrypoints for ARM register-shift and multiply internal-wait coverage.
+  - Recorded the observed mirrored timing profiles:
+    - ARM register-shift: baseline `[11, 4]`, prefetched `[12, 2]`.
+    - ARM multiply: baseline `[14, 4, 4]`, prefetched `[14, 1, 2]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new internal-wait assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/internal_wait_tests.rs`.
+  - Added top-level mirrored `ROM1 -> ROM2` tests for ARM register-shift and multiply waits.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test rom1_to_rom2_ --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: failed on the first pass, which exposed the observed prefetched profiles for the two new internal-wait cases; passed after correcting the expected values.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The mirrored `ROM1 -> ROM2` Game Pak prefetch seam now covers ARM internal waits instead of only the slower `ROM0 -> ROM1` boundary.
+- Future timing changes around internal waits at the faster waitstate seam will now regress visibly in the machine-level suite.
+- The change stayed inside `emulation/gba/*`, matched the current milestone focus, and did not require any ADR-worthy architecture decision.
+
+Residual notes:
+- The workspace already contained the prior cleanup session's uncommitted `game_pak_prefetch_tests` split and its session log when this session started; this session kept those changes intact.
+- No new architecture gap surfaced while adding the mirrored internal-wait coverage.
+
+Next likely task:
+- Inspect whether the remaining Game Pak prefetch seam still lacks Thumb-side internal-wait mirrored coverage at `ROM1 -> ROM2`, and add it if stable machine builders can be expressed without inventing new abstractions.

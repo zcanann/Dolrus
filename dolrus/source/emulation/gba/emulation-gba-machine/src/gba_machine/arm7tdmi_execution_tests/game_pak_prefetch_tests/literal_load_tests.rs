@@ -1,0 +1,40 @@
+use super::super::execution_test_support::{
+    build_arm_game_pak_literal_load_test_machine, build_arm_game_pak_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_literal_load_test_machine,
+    build_arm_game_pak_rom1_to_rom2_literal_load_test_machine, build_thumb_game_pak_literal_load_test_machine, build_thumb_game_pak_prefetch_test_machine,
+    build_thumb_game_pak_rom0_to_rom1_literal_load_test_machine, build_thumb_game_pak_rom1_to_rom2_literal_load_test_machine,
+};
+use super::super::game_pak_prefetch_test_support::{
+    assert_arm_literal_load_prefetch_penalty_behavior, assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior,
+    assert_arm_rom1_to_rom2_literal_load_prefetch_barrier_behavior, assert_thumb_literal_load_prefetch_penalty_behavior,
+    assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_thumb_rom1_to_rom2_literal_load_prefetch_barrier_behavior,
+};
+
+#[test]
+fn arm_game_pak_literal_loads_pay_the_rom_fetch_penalty_after_the_data_access() {
+    assert_arm_literal_load_prefetch_penalty_behavior(build_arm_game_pak_prefetch_test_machine, build_arm_game_pak_literal_load_test_machine);
+}
+
+#[test]
+fn thumb_game_pak_literal_loads_pay_the_rom_fetch_penalty_after_the_data_access() {
+    assert_thumb_literal_load_prefetch_penalty_behavior(build_thumb_game_pak_prefetch_test_machine, build_thumb_game_pak_literal_load_test_machine);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_a_rom0_to_rom1_literal_load_data_access() {
+    assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior(build_arm_game_pak_rom0_to_rom1_literal_load_test_machine);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_a_rom0_to_rom1_literal_load_data_access() {
+    assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior(build_thumb_game_pak_rom0_to_rom1_literal_load_test_machine);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_a_rom1_to_rom2_literal_load_data_access() {
+    assert_arm_rom1_to_rom2_literal_load_prefetch_barrier_behavior(build_arm_game_pak_rom1_to_rom2_literal_load_test_machine);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_a_rom1_to_rom2_literal_load_data_access() {
+    assert_thumb_rom1_to_rom2_literal_load_prefetch_barrier_behavior(build_thumb_game_pak_rom1_to_rom2_literal_load_test_machine);
+}

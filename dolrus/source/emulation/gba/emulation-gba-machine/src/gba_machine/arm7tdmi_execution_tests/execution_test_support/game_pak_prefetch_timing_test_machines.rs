@@ -989,6 +989,18 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_multiply_prefetch_test_m
     )
 }
 
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_multiply_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
+        &[0xE3A0_4004, 0xE3A0_5005],
+        0x01FF_FFFC,
+        &[0xE001_0392],
+        &[],
+        &[(2, 2), (3, 0x1234_5678)],
+    )
+}
+
 pub(in super::super) fn build_arm_game_pak_literal_load_test_machine(waitcnt: u16) -> GbaMachine {
     build_game_pak_prefetch_test_machine_with_rom_setup(
         waitcnt,
@@ -1049,6 +1061,18 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_register_shift_prefetch_
     build_arm_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
         waitcnt,
         GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_FINAL_SOURCE_INSTRUCTION_ADDRESS,
+        &[0xE3A0_3003],
+        0x01FF_FFFC,
+        &[0xE1A0_1210],
+        &[],
+        &[(0, 3), (2, 1)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_register_shift_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
         &[0xE3A0_3003],
         0x01FF_FFFC,
         &[0xE1A0_1210],

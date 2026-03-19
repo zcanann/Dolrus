@@ -1,0 +1,46 @@
+Session: 2026-03-18 20:56:58
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage cleanup task from the active GBA prefetch timing workstream without crossing architecture boundaries.
+- Split the monolithic ARM7TDMI Game Pak prefetch test module into concern-specific files so future timing work lands in focused test surfaces.
+
+Why this task was chosen:
+- The recent session logs showed the active workstream is still the ARM7TDMI Game Pak prefetch timing suite inside `emulation-gba-machine`.
+- Repo state showed `game_pak_prefetch_tests.rs` had grown into a single large test file covering unrelated concerns: fallthrough credit, block transfers, literal-load barriers, condition-failed control flow, and internal waits.
+- This fit the CODE CLEANUP RUNBOOK directly: it improves folder responsibility boundaries in the current touched area without inventing new architecture or moving code across crate boundaries.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Reduced the file to module declarations only.
+  - Kept `lib.rs` and other top-level module surfaces free of implementations.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/fallthrough_tests.rs`.
+  - Moved the non-ROM and ROM-boundary fallthrough prefetch tests into a dedicated file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/block_transfer_tests.rs`.
+  - Moved buffered/non-buffered block-transfer and IWRAM load-multiple prefetch tests into a dedicated file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/literal_load_tests.rs`.
+  - Moved literal-load penalty and boundary-barrier tests into a dedicated file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_program_counter_write_tests.rs`.
+  - Moved ARM condition-failed program-counter write and status-restoring data-processing prefetch tests into a dedicated file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_program_counter_load_tests.rs`.
+  - Moved ARM condition-failed program-counter load and status-restoring load prefetch tests into a dedicated file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_thumb_branch_tests.rs`.
+  - Moved Thumb condition-failed branch prefetch tests into a dedicated file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/internal_wait_tests.rs`.
+  - Moved register-shift and multiply prefetch tests into a dedicated file.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The active Game Pak prefetch seam is now organized by hardware behavior instead of one growing catch-all file.
+- Future cleanup or timing work can land in smaller modules that match the existing assertion/test-support concepts, which lowers the risk of unrelated regressions during continued GBA porting.
+- The change stayed inside `emulation/gba/*`, preserved the current milestone focus, and did not require any ADR-worthy architecture decision.
+
+Residual notes:
+- `execution_test_support.rs` and `game_pak_prefetch_test_support.rs` remain broad re-export surfaces for this seam, but this session stopped after one coherent unit of cleanup.
+
+Next likely task:
+- Continue the same cleanup seam by splitting or tightening the large `execution_test_support.rs` and/or `game_pak_prefetch_test_support.rs` re-export surfaces so test dependencies become more explicit and localized.

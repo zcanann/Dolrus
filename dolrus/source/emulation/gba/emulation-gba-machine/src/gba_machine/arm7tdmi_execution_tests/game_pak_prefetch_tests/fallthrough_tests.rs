@@ -1,0 +1,40 @@
+use super::super::execution_test_support::{
+    build_arm_game_pak_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_prefetch_test_machine, build_arm_game_pak_rom1_to_rom2_prefetch_test_machine,
+    build_thumb_game_pak_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine,
+    build_thumb_game_pak_rom1_to_rom2_prefetch_test_machine,
+};
+use super::super::game_pak_prefetch_test_support::{
+    assert_arm_non_rom_fallthrough_prefetch_behavior, assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior,
+    assert_arm_rom1_to_rom2_fallthrough_prefetch_behavior, assert_thumb_non_rom_fallthrough_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior, assert_thumb_rom1_to_rom2_fallthrough_prefetch_behavior,
+};
+
+#[test]
+fn game_pak_prefetch_can_cover_multiple_future_arm_fetches_after_a_non_rom_load() {
+    assert_arm_non_rom_fallthrough_prefetch_behavior(build_arm_game_pak_prefetch_test_machine);
+}
+
+#[test]
+fn game_pak_prefetch_can_cover_multiple_future_thumb_fetches_after_a_non_rom_load() {
+    assert_thumb_non_rom_fallthrough_prefetch_behavior(build_thumb_game_pak_prefetch_test_machine);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_carries_cross_region_fetch_credit_from_rom0_into_rom1() {
+    assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior(build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine);
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_cross_region_fetch_credit_from_rom0_into_rom1() {
+    assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior(build_arm_game_pak_rom0_to_rom1_prefetch_test_machine);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_carries_cross_region_fetch_credit_from_rom1_into_rom2() {
+    assert_thumb_rom1_to_rom2_fallthrough_prefetch_behavior(build_thumb_game_pak_rom1_to_rom2_prefetch_test_machine);
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_cross_region_fetch_credit_from_rom1_into_rom2() {
+    assert_arm_rom1_to_rom2_fallthrough_prefetch_behavior(build_arm_game_pak_rom1_to_rom2_prefetch_test_machine);
+}

@@ -1,0 +1,40 @@
+use super::super::execution_test_support::{
+    build_arm_game_pak_multiply_prefetch_test_machine, build_arm_game_pak_register_shift_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_multiply_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_register_shift_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_multiply_prefetch_test_machine, build_arm_game_pak_rom1_to_rom2_register_shift_prefetch_test_machine,
+};
+use super::super::game_pak_prefetch_test_support::{
+    assert_arm_multiply_prefetch_behavior, assert_arm_register_shift_prefetch_behavior, assert_arm_rom0_to_rom1_multiply_prefetch_behavior,
+    assert_arm_rom0_to_rom1_register_shift_prefetch_behavior, assert_arm_rom1_to_rom2_multiply_prefetch_behavior,
+    assert_arm_rom1_to_rom2_register_shift_prefetch_behavior,
+};
+
+#[test]
+fn game_pak_prefetch_reduces_both_the_current_and_following_arm_fetches_after_a_short_register_shift_wait() {
+    assert_arm_register_shift_prefetch_behavior(build_arm_game_pak_register_shift_prefetch_test_machine);
+}
+
+#[test]
+fn game_pak_prefetch_banks_a_short_register_shift_wait_into_the_first_rom1_fetch_at_the_rom0_boundary() {
+    assert_arm_rom0_to_rom1_register_shift_prefetch_behavior(build_arm_game_pak_rom0_to_rom1_register_shift_prefetch_test_machine);
+}
+
+#[test]
+fn game_pak_prefetch_can_partially_hide_the_second_future_arm_fetch_after_a_rom_multiply_wait() {
+    assert_arm_multiply_prefetch_behavior(build_arm_game_pak_multiply_prefetch_test_machine);
+}
+
+#[test]
+fn game_pak_prefetch_banks_a_rom_boundary_multiply_wait_into_the_first_rom1_fetch() {
+    assert_arm_rom0_to_rom1_multiply_prefetch_behavior(build_arm_game_pak_rom0_to_rom1_multiply_prefetch_test_machine);
+}
+
+#[test]
+fn game_pak_prefetch_banks_a_rom1_to_rom2_register_shift_wait_into_the_first_rom2_fetch() {
+    assert_arm_rom1_to_rom2_register_shift_prefetch_behavior(build_arm_game_pak_rom1_to_rom2_register_shift_prefetch_test_machine);
+}
+
+#[test]
+fn game_pak_prefetch_banks_a_rom1_to_rom2_multiply_wait_into_the_first_rom2_fetch() {
+    assert_arm_rom1_to_rom2_multiply_prefetch_behavior(build_arm_game_pak_rom1_to_rom2_multiply_prefetch_test_machine);
+}
