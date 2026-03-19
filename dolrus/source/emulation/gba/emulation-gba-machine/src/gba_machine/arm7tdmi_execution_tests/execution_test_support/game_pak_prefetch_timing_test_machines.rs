@@ -1,5 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
+use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
 
 use super::super::super::GbaMachine;
 use super::game_pak_test_machine_builder::{
@@ -24,6 +25,8 @@ const BLOCK_TRANSFER_TEST_WORDS: [u32; 8] = [
     0x7777_7777,
     0x8888_8888,
 ];
+
+const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 
 fn arm_block_transfer_register_mask(register_count: u8) -> u16 {
     let clamped_register_count = register_count.min(8);
@@ -98,6 +101,23 @@ pub(in super::super) fn build_arm_game_pak_prefetch_test_machine(waitcnt: u16) -
     )
 }
 
+pub(in super::super) fn build_arm_game_pak_store_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let waitcnt_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET);
+    build_game_pak_prefetch_test_machine_with_rom_setup(
+        waitcnt,
+        GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS,
+        8,
+        GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
+        |rom_bytes| {
+            write_arm_rom_words(rom_bytes, 0x0000, &[0xE580_1000, 0xE3A0_2002, 0xE3A0_3003]);
+        },
+        skip_bios_load,
+        &[],
+        &[(0, waitcnt_address), (1, u32::from(waitcnt))],
+        no_register_file_setup,
+    )
+}
+
 pub(in super::super) fn build_thumb_game_pak_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     let data_address = 0x0200_0300;
     build_game_pak_prefetch_test_machine_with_rom_setup(
@@ -111,6 +131,23 @@ pub(in super::super) fn build_thumb_game_pak_prefetch_test_machine(waitcnt: u16)
         skip_bios_load,
         &[(data_address, 0xCAFE_BABE)],
         &[(0, data_address)],
+        configure_thumb_execution_mode,
+    )
+}
+
+pub(in super::super) fn build_thumb_game_pak_store_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let waitcnt_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET);
+    build_game_pak_prefetch_test_machine_with_rom_setup(
+        waitcnt,
+        GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS,
+        4,
+        GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
+        |rom_bytes| {
+            write_halfwords(rom_bytes, 0x0000, &[0x8001, 0x2202, 0x2303, 0x2404]);
+        },
+        skip_bios_load,
+        &[],
+        &[(0, waitcnt_address), (1, u32::from(waitcnt))],
         configure_thumb_execution_mode,
     )
 }

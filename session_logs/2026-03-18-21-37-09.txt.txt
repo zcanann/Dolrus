@@ -1,0 +1,45 @@
+Session: 2026-03-18 21:37:09
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active ARM7TDMI Game Pak prefetch seam.
+- Add machine-level coverage for the newly pinned non-ROM store prefetch-seeding behavior.
+
+Why this task was chosen:
+- The two most recent session logs showed the active workstream is still the GBA ARM7TDMI Game Pak prefetch timing seam.
+- The prior sessions closed the remaining unit-level symmetry gaps for first-credit overlap seeding, including non-ROM stores, but the machine-level fallthrough suite still only covered non-ROM loads.
+- Adding execution-level ARM and Thumb non-ROM store cases was the next smallest concrete task that protected the seam where the machine actually consumes the timing logic, without introducing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_store_prefetch_test_machine`.
+  - Added `build_thumb_game_pak_store_prefetch_test_machine`.
+  - Built both source instructions as Game Pak stores that write the current `WAITCNT` value back to the real MMIO `WAITCNT` address, so the store is real while the baseline/prefetch mode stays stable across the step.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_non_rom_fallthrough_assertions.rs`.
+  - Added ARM and Thumb non-ROM store fallthrough assertion helpers.
+  - Pinned the observed machine-level timing for store-sourced first-credit prefetch seeding:
+    - ARM baseline ` [7, 4, 4]`, prefetched ` [6, 2, 4]`.
+    - Thumb baseline ` [5, 2, 2, 2]`, prefetched ` [4, 1, 2, 2]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/fallthrough_tests.rs`.
+  - Added `game_pak_prefetch_can_seed_the_first_future_arm_fetch_after_a_non_rom_store`.
+  - Added `game_pak_prefetch_can_seed_the_first_future_thumb_fetch_after_a_non_rom_store`.
+- Updated the relevant re-export surfaces in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`
+
+Verification:
+- `cargo test game_pak_prefetch_tests::fallthrough_tests:: --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: failed on the first pass because the new builders mistakenly used the raw `WAITCNT` offset as an absolute address, which targeted BIOS space; passed after correcting the builders to use the real `0x0400_0204` MMIO address and updating the expected cycle counts to the observed machine behavior.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The first-credit prefetch seam is now covered at the execution layer for both non-ROM load and non-ROM store sources, instead of relying on the timing unit alone for store behavior.
+- Future regressions in how Game Pak stores seed straight-line fallthrough fetch credit will now surface in the machine-level prefetch suite before leaking into broader bring-up work.
+
+Residual notes:
+- No architecture gap surfaced; the work stayed inside `emulation/gba/*` and matched the active Game Pak prefetch seam.
+- The observed machine-level store timings differ from the load path, which justified keeping these as separate execution cases instead of folding them into the existing non-ROM load assertions.
+
+Next likely task:
+- Continue closing the remaining small Game Pak prefetch execution gaps that are still only covered at the timing-unit layer, especially any first-credit or boundary-crossing cases that do not yet have explicit machine-level mirrors.

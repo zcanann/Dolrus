@@ -64,7 +64,8 @@ pub(super) use prefetch_literal_load_assertions::{
     assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_thumb_rom1_to_rom2_literal_load_prefetch_barrier_behavior,
 };
 pub(super) use prefetch_non_rom_fallthrough_assertions::{
-    assert_arm_non_rom_fallthrough_prefetch_behavior, assert_thumb_non_rom_fallthrough_prefetch_behavior,
+    assert_arm_non_rom_fallthrough_prefetch_behavior, assert_arm_non_rom_store_fallthrough_prefetch_behavior,
+    assert_thumb_non_rom_fallthrough_prefetch_behavior, assert_thumb_non_rom_store_fallthrough_prefetch_behavior,
 };
 pub(super) use prefetch_program_counter_load_assertions::assert_arm_program_counter_load_prefetch_scenario;
 pub(super) use prefetch_rom_boundary_fallthrough_assertions::{
