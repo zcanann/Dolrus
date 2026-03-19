@@ -1,0 +1,42 @@
+Session: 2026-03-18 17:53:45
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete cleanup task from repo state and the active GBA ARM7TDMI Game Pak prefetch timing seam.
+- Remove duplicated machine/bootstrap setup code from `game_pak_prefetch_timing_test_machines.rs`.
+
+Why this task was chosen:
+- The requested recent session logs had already converged on `game_pak_prefetch_timing_test_machines.rs` as the active seam for reducing drift in the ARM7TDMI Game Pak prefetch timing harness.
+- After the recent ARM and Thumb helper cleanups, the file still carried four near-identical bootstrap helpers split across ARM vs Thumb and non-boundary vs ROM0-to-ROM1 boundary scenarios.
+- Those helpers were not adding scenario clarity; they were mostly repeated machine creation, optional BIOS loading, cartridge loading, WAITCNT writes, execution-mode setup, and program-counter bootstrap.
+- Removing that duplicated setup was the smallest coherent controlled-burn step that reduced noise in the active GBA test-support seam without inventing new architecture or crossing crate boundaries.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added one shared private helper: `build_game_pak_prefetch_test_machine_with_rom_setup`.
+  - Added three tiny private setup helpers: `skip_bios_load`, `no_register_file_setup`, and `configure_thumb_execution_mode`.
+  - Removed the now-redundant specialized bootstrap helpers for:
+    - non-boundary ARM prefetch machines,
+    - non-boundary Thumb prefetch machines,
+    - ROM0-to-ROM1 Thumb prefetch machines,
+    - ROM0-to-ROM1 ARM prefetch machines.
+  - Repointed the normal ARM and Thumb prefetch builders to the shared helper.
+  - Repointed the ROM0-to-ROM1 non-control-transfer, control-transfer, block-transfer, program-counter-load, status-restoring, multiply, literal-load, register-shift, and IWRAM load-multiple builders to the shared helper.
+  - Replaced remaining local hardcoded base ROM sizing/bootstrap values in this seam with the shared `GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS` and `GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT` constants where applicable.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The active Game Pak prefetch timing file no longer carries four separate copies of the same setup path just to vary ARM vs Thumb state and boundary vs non-boundary bootstrap addresses.
+- Future prefetch timing additions in this seam can focus on ROM layout, data writes, and register differences instead of hand-maintaining repeated machine initialization code.
+- The cleanup stayed inside `emulation-gba-machine` execution-test support, which fits the dependency rules and supports future GBA porting work by reducing friction in the current timing harness.
+
+Residual notes:
+- This session changed only `emulation-gba-machine` ARM7TDMI execution test-support code. Emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced during this cleanup.
+
+Next likely task:
+- Apply the same controlled-burn scrutiny to `game_pak_control_transfer_test_machines.rs`, which still appears to carry repeated Game Pak machine/bootstrap setup patterns similar to the ones removed here.

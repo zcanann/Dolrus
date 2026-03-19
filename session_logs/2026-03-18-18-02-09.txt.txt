@@ -1,0 +1,44 @@
+Session: 2026-03-18 18:02:09
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active GBA ARM7TDMI Game Pak prefetch/control-transfer seam.
+- Consolidate duplicated Game Pak control-transfer test-machine bootstrap code in `game_pak_control_transfer_test_machines.rs`.
+
+Why this task was chosen:
+- The requested recent session logs had already converged on the ARM7TDMI Game Pak prefetch timing seam and had just removed repeated bootstrap code from `game_pak_prefetch_timing_test_machines.rs`.
+- After checking the timing implementation and its direct unit coverage, there was no obvious missing runtime behavior or architecture decision that cleanly fit a one-session unit without inventing new architecture.
+- The next smallest enabling task was the adjacent control-transfer harness file, which still duplicated machine creation, optional BIOS loading, queued memory writes, WAITCNT setup, execution-mode setup, and program-counter bootstrap across several builders.
+- Cleaning that duplication keeps work inside deterministic GBA emulation test support under `emulation-gba-machine`, fits the dependency rules, and reduces friction for future ARM7TDMI timing/control-transfer porting work.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Added one shared private helper: `build_game_pak_control_transfer_test_machine_with_rom_setup`.
+  - Added one shared queued-write helper type: `GamePakControlTransferMemoryWrites`.
+  - Added small private helpers for common setup paths:
+    - `skip_bios_load`
+    - `no_register_file_setup`
+    - `configure_thumb_execution_mode`
+  - Moved the ARM program-counter load builders onto the shared helper while preserving optional BIOS target setup, data writes, and register bootstrap.
+  - Moved the ARM status-restoring program-counter builders onto the shared helper while preserving CPSR/SPSR setup and optional prefetch-source bootstrap.
+  - Moved the ARM block-transfer program-counter builders onto the shared helper while preserving queued ROM-vs-memory writes and optional restored Thumb state.
+  - Moved the ARM and Thumb single control-transfer builders onto the shared helper while preserving prefetch-source layout and register bootstrap.
+  - Moved the Thumb pop-program-counter builder onto the shared helper while preserving queued instruction/data writes and Thumb-mode register setup.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The control-transfer harness now follows one bootstrap path instead of hand-maintaining several slightly different copies of the same machine setup sequence.
+- Future Game Pak control-transfer and timing cases in this seam can focus on opcode layout and scenario-specific state rather than repeating boilerplate machine wiring.
+- The refactor stayed inside `emulation-gba-machine` execution-test support, which matches the dependency guardrails and supports future GBA behavior porting without broadening scope.
+
+Residual notes:
+- Workspace state already included the uncommitted prior-session refactor in `game_pak_prefetch_timing_test_machines.rs` and its session log; I kept that work because it is in the same active seam and the workspace verified cleanly with it.
+- This session changed only GBA ARM7TDMI execution test-support code. Emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue normalizing the remaining Game Pak control-transfer/prefetch test-support helpers only where it clearly reduces duplication without obscuring scenario intent, or move back to runtime timing behavior only if a concrete ARM7TDMI prefetch mismatch is identified.
