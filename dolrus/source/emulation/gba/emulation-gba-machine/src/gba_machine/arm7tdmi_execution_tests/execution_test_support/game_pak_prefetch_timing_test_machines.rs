@@ -8,7 +8,8 @@ use super::game_pak_test_machine_builder::{
 use super::{
     ArmGamePakPrefetchControlTransferScenario, GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
     GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_FINAL_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
-    GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE,
+    GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+    GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE,
     GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT, GamePakPrefetchTargetOpcode,
     ThumbGamePakPrefetchControlTransferScenario, write_game_pak_prefetch_target_opcode, write_halfwords,
 };
@@ -117,6 +118,19 @@ pub(in super::super) fn build_thumb_game_pak_prefetch_test_machine(waitcnt: u16)
 pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
         waitcnt,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
+        &[0x2303, 0x2404, 0x2505],
+        &[0x6801, 0x2202],
+        &[],
+        &[(GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE)],
+        &[(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)],
+    )
+}
+
+pub(in super::super) fn build_thumb_game_pak_rom1_to_rom2_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
         &[0x2303, 0x2404, 0x2505],
         &[0x6801, 0x2202],
         &[],
@@ -129,6 +143,18 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_prefetch_test_machine(wa
     build_arm_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
         waitcnt,
         GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        &[0xE3A0_3003, 0xE3A0_4004, 0xE3A0_5005],
+        0x01FF_FFF8,
+        &[0xE590_1000, 0xE3A0_2002],
+        &[(GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE)],
+        &[(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
         &[0xE3A0_3003, 0xE3A0_4004, 0xE3A0_5005],
         0x01FF_FFF8,
         &[0xE590_1000, 0xE3A0_2002],
@@ -164,6 +190,7 @@ fn build_arm_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
 
 fn build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
     waitcnt: u16,
+    instruction_address: u32,
     source_setup_opcodes: &[u16],
     boundary_opcodes: &[u16],
     rom_word_writes: &[(usize, u32)],
@@ -172,7 +199,7 @@ fn build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
 ) -> GbaMachine {
     build_game_pak_prefetch_test_machine_with_rom_setup(
         waitcnt,
-        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
+        instruction_address,
         4,
         GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
         |rom_bytes| {
@@ -710,6 +737,7 @@ pub(in super::super) fn build_thumb_game_pak_literal_load_test_machine(waitcnt: 
 pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_literal_load_test_machine(waitcnt: u16) -> GbaMachine {
     build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
         waitcnt,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
         &[0x2202, 0x2303, 0x2404, 0x2505],
         &[0x4902],
         &[(0x0008, 0xCAFE_BABE)],

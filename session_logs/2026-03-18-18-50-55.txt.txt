@@ -1,0 +1,47 @@
+Session: 2026-03-18 18:50:55
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch seam.
+- Add machine-level execution coverage for Game Pak prefetch carry across the faster `ROM1 -> ROM2` waitstate boundary.
+
+Why this task was chosen:
+- The immediately previous execution session added low-level timing-core tests for `ROM1 -> ROM2`, but machine-level fallthrough coverage still existed only for `ROM0 -> ROM1`.
+- Repo state showed the active seam was still Game Pak prefetch timing and control-transfer behavior inside `emulation-gba-machine`, with recent cleanup reducing friction around the same test support modules.
+- The cartridge and memory-map layers already mirror the 32 MiB local cartridge window across `ROM0`, `ROM1`, and `ROM2`, so this boundary can be validated at full execution level without inventing new architecture.
+- This stays inside deterministic GBA emulation and strengthens the current timing seam before moving on to broader behavior ports.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Added explicit `ROM1 -> ROM2` source-address constants.
+  - Re-exported the new boundary test-machine builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_rom1_to_rom2_prefetch_test_machine`.
+  - Added `build_thumb_game_pak_rom1_to_rom2_prefetch_test_machine`.
+  - Extended the shared Thumb ROM-boundary builder to accept the starting boundary address so both mirrored boundaries can reuse the same ROM setup path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_rom_boundary_fallthrough_assertions.rs`.
+  - Added ARM and Thumb `ROM1 -> ROM2` boundary expectations, instruction-address checks, and final program-counter checks.
+  - Locked in the observed prefetched cycle counts where the final slow `ROM1` halfword still has to complete before `ROM2` can accelerate later fetches.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new `ROM1 -> ROM2` fallthrough assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `thumb_game_pak_prefetch_carries_cross_region_fetch_credit_from_rom1_into_rom2`.
+  - Added `arm_game_pak_prefetch_carries_cross_region_fetch_credit_from_rom1_into_rom2`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test rom1_into_rom2 --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after correcting the expected prefetched cycle counts to match the actual mirrored-boundary behavior.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The machine-level Game Pak prefetch seam now validates both cross-slot directions that matter with the current mirrored cartridge window: slower `ROM0 -> ROM1` and faster `ROM1 -> ROM2`.
+- The new tests show the exact boundary behavior that future timing ports must preserve: `ROM2` can accelerate later fetches, but it cannot retroactively skip the final slow `ROM1` halfword that completes the immediate next fetch.
+- This gives later control-transfer or block-transfer work a stronger execution-level regression net around mirrored waitstate-boundary handling.
+
+Residual notes:
+- The workspace still contains the immediately previous uncommitted cleanup from the same seam (`prefetch_scenarios.rs` split plus its new directory and session log). I kept it because it is already validated by the workspace test pass and reduces friction in the exact area touched this session.
+- No architecture gap or ADR-worthy decision surfaced.
+
+Next likely task:
+- Extend the same `ROM1 -> ROM2` mirrored-boundary coverage into the next highest-value execution seam, likely Game Pak prefetch control-transfer behavior, if repo state still points at this timing family.

@@ -1,0 +1,41 @@
+Session: 2026-03-18 18:38:33
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next cleanup task from repo state and the active ARM7TDMI Game Pak prefetch/control-transfer seam.
+- Split the monolithic Game Pak prefetch scenario catalog in `emulation-gba-machine` into focused modules without changing behavior.
+
+Why this task was chosen:
+- Recent session logs showed the active seam is still GBA ARM7TDMI Game Pak prefetch/control-transfer coverage, but the remaining friction had shifted from duplicated setup into oversized support files.
+- Repo state showed `prefetch_scenarios.rs` had grown into a 1100+ line catalog mixing scenario constants, expectation builders, and shared data types for multiple unrelated test categories.
+- This made future prefetch/control-transfer additions harder to place cleanly and worked against the cleanup runbook goal to split monolithic files while preserving the current architecture.
+- The work stays inside deterministic GBA emulation test support under `emulation-gba-machine`, which matches the dependency rules and unblocks further timing/reference work without inventing new architecture.
+
+What changed this session:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs` with a thin module entrypoint that only declares focused submodules and re-exports the existing test-facing API surface.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/prefetch_expectation_types.rs`.
+  - Moved shared program-counter-load, control-transfer, and exception expectation types out of the monolithic file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/program_counter_load_scenarios.rs`.
+  - Moved the ARM program-counter-load scenario builders and their opcode-selection helper logic into a focused file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/control_transfer_scenario_catalog.rs`.
+  - Moved Game Pak control-transfer scenario constants, region-specific scenario enums, and shared control-transfer values into a catalog file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/control_transfer_prefetch_expectations.rs`.
+  - Moved the control-transfer expectation builders and their internal helper functions out of the old monolithic catalog.
+- Preserved the existing caller surface by restoring the old re-exports through the new `prefetch_scenarios.rs` entrypoint after the first verification pass exposed missing exports.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The active Game Pak prefetch seam now has separate files for shared types, program-counter-load scenarios, control-transfer scenario data, and control-transfer expectation builders.
+- Future timing or reference ports in this seam can add coverage in the right file instead of extending a single 1100+ line catalog.
+- The outward API for the existing assertion modules stayed stable, so the cleanup reduced structural friction without broadening scope or changing emulator behavior.
+
+Residual notes:
+- This session changed only GBA ARM7TDMI execution-test support structure. Emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced.
+
+Next likely task:
+- Continue splitting the next oversized Game Pak prefetch support file in the same seam, with `game_pak_prefetch_timing_test_machines.rs` as the most obvious remaining cleanup target if new runtime timing work does not take priority first.
