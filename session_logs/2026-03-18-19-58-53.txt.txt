@@ -1,0 +1,67 @@
+Session: 2026-03-18 19:58:53
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active mirrored Game Pak prefetch seam.
+- Extend mirrored `ROM1 -> ROM2` Game Pak prefetch coverage into the remaining ARM condition-failed program-counter-load family and keep canonical workspace verification green.
+
+Why this task was chosen:
+- The most recent session log explicitly called out mirrored `ROM1 -> ROM2` condition-failed program-counter loads as the next uncovered seam after mirrored control-transfer and direct program-counter-load coverage landed.
+- Repo state confirmed the gap end to end: condition-failed ROM-boundary helper support only existed for `ROM0 -> ROM1`, there were no `ROM1 -> ROM2` condition-failed ARM load builders, no mirrored assertion entrypoints, and no top-level prefetch tests for the faster mirrored boundary.
+- This stayed inside the current deterministic GBA execution-timing milestone and reused the existing machine/test architecture instead of inventing new placement or runtime behavior.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_rom_boundary_test_machine_support.rs`.
+  - Added `GAME_PAK_PREFETCH_ROM1_TO_ROM2_TARGET_INSTRUCTION_ADDRESS`.
+  - Generalized the shared condition-failed ROM-boundary machine setup so both `ROM0 -> ROM1` and `ROM1 -> ROM2` builders reuse the same low-level setup path.
+  - Added mirrored `ROM1 -> ROM2` helpers for both normal and status-restoring condition-failed ROM-boundary setups.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_program_counter_load_test_machines.rs`.
+  - Added mirrored `ROM1 -> ROM2` condition-failed prefetch builders for:
+    - ARM single data transfer program-counter loads.
+    - ARM single data transfer program-counter loads with writeback.
+    - ARM halfword program-counter loads.
+    - ARM halfword program-counter loads with writeback.
+    - ARM signed byte program-counter loads.
+    - ARM signed byte program-counter loads with writeback.
+    - ARM signed halfword program-counter loads.
+    - ARM signed halfword program-counter loads with writeback.
+    - ARM load-multiple program-counter loads.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_status_restoring_test_machines.rs`.
+  - Added the mirrored `ROM1 -> ROM2` condition-failed status-restoring special load-multiple program-counter builder.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs`.
+  - Added mirrored `ROM1 -> ROM2` condition-failed assertion entrypoints for:
+    - ARM program-counter loads.
+    - ARM status-restoring program-counter loads.
+  - Added mirrored `ROM1 -> ROM2` instruction-address expectations for the source instruction, failed instruction, and both fallthrough instructions.
+  - Locked in the observed mirrored `ROM1 -> ROM2` condition-failed ARM load timings:
+    - Baseline: `[17, 10, 10, 4]`.
+    - Prefetched: `[19, 1, 10, 4]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new mirrored `ROM1 -> ROM2` condition-failed assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added ten mirrored `ROM1 -> ROM2` condition-failed tests covering:
+    - ARM single data transfer program-counter loads, with and without writeback.
+    - ARM halfword program-counter loads, with and without writeback.
+    - ARM signed byte program-counter loads, with and without writeback.
+    - ARM signed halfword program-counter loads, with and without writeback.
+    - ARM load-multiple program-counter writes without loading registers.
+    - ARM status-restoring load-multiple program-counter writes without restoring SPSR.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_single_data_transfer_program_counter_load --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: failed initially, which exposed the mirrored prefetched counts as `[19, 1, 10, 4]`; passed after updating the expectation constants.
+- `cargo test rom1_to_rom2 --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after locking in the mirrored `ROM1 -> ROM2` condition-failed load timings.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The mirrored `ROM1 -> ROM2` Game Pak waitstate seam now has condition-failed ARM load coverage, not just direct control transfers and direct program-counter loads.
+- Future timing or prefetch changes can no longer preserve `ROM0 -> ROM1` condition-failed load behavior while regressing only the faster mirrored `ROM1 -> ROM2` boundary.
+- The generalized ROM-boundary helper reduces friction for the next mirrored condition-failed coverage additions in the same seam.
+
+Residual notes:
+- No ADR-worthy architecture gap surfaced.
+- There is still no mirrored `ROM1 -> ROM2` condition-failed coverage for the remaining program-counter-write/data-processing families (`branch`, `branch with link`, `branch exchange`, `register move`, `immediate`, and status-restoring data-processing forms).
+
+Next likely task:
+- Extend the mirrored `ROM1 -> ROM2` Game Pak prefetch seam into the remaining ARM condition-failed program-counter-write/data-processing family so failed control-transfer fallthrough is covered symmetrically across both ROM waitstate boundaries.

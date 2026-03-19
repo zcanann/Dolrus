@@ -39,9 +39,19 @@ use super::execution_test_support::{
     build_arm_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_literal_load_test_machine,
     build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_multiply_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_register_shift_prefetch_test_machine,
-    build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine, build_arm_game_pak_rom1_to_rom2_prefetch_test_machine,
-    build_thumb_game_pak_condition_failed_branch_prefetch_test_machine, build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine,
-    build_thumb_game_pak_literal_load_test_machine, build_thumb_game_pak_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_halfword_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_halfword_load_program_counter_writeback_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_load_multiple_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_load_program_counter_writeback_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_signed_byte_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_signed_byte_load_program_counter_writeback_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_signed_halfword_load_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_signed_halfword_load_program_counter_writeback_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_special_load_multiple_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_prefetch_test_machine, build_thumb_game_pak_condition_failed_branch_prefetch_test_machine,
+    build_thumb_game_pak_iwram_load_multiple_prefetch_test_machine, build_thumb_game_pak_literal_load_test_machine, build_thumb_game_pak_prefetch_test_machine,
     build_thumb_game_pak_rom0_to_rom1_condition_failed_branch_prefetch_test_machine,
     build_thumb_game_pak_rom0_to_rom1_empty_store_multiple_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_literal_load_test_machine,
     build_thumb_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine,
@@ -60,7 +70,8 @@ use super::game_pak_prefetch_test_support::{
     assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_behavior, assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior,
     assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior, assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior,
     assert_arm_rom0_to_rom1_multiply_prefetch_behavior, assert_arm_rom0_to_rom1_register_shift_prefetch_behavior,
-    assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior, assert_arm_rom1_to_rom2_fallthrough_prefetch_behavior,
+    assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior, assert_arm_rom1_to_rom2_condition_failed_program_counter_load_prefetch_behavior,
+    assert_arm_rom1_to_rom2_condition_failed_status_restoring_program_counter_load_prefetch_behavior, assert_arm_rom1_to_rom2_fallthrough_prefetch_behavior,
     assert_thumb_condition_failed_branch_prefetch_behavior, assert_thumb_iwram_load_multiple_prefetch_behavior,
     assert_thumb_literal_load_prefetch_penalty_behavior, assert_thumb_non_rom_fallthrough_prefetch_behavior,
     assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior, assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_behavior,
@@ -351,6 +362,113 @@ fn arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condit
  {
     assert_arm_rom0_to_rom1_condition_failed_status_restoring_program_counter_load_prefetch_behavior(
         build_arm_game_pak_rom0_to_rom1_condition_failed_special_load_multiple_program_counter_prefetch_test_machine,
+        0x18D2_8008,
+        Some(RegisterExpectation { register_index: 3, value: 0 }),
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_single_data_transfer_program_counter_load() {
+    assert_arm_rom1_to_rom2_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_load_program_counter_prefetch_test_machine,
+        0x1592_F000,
+        None,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_single_data_transfer_program_counter_load_with_writeback_without_updating_the_base_register()
+ {
+    assert_arm_rom1_to_rom2_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_load_program_counter_writeback_prefetch_test_machine,
+        0x15B2_F004,
+        Some(RegisterExpectation {
+            register_index: 2,
+            value: 0x0300_0100,
+        }),
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_halfword_program_counter_load() {
+    assert_arm_rom1_to_rom2_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_halfword_load_program_counter_prefetch_test_machine,
+        0x11D2_F0B0,
+        None,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_halfword_program_counter_load_with_writeback_without_updating_the_base_register()
+ {
+    assert_arm_rom1_to_rom2_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_halfword_load_program_counter_writeback_prefetch_test_machine,
+        0x11F2_F0B4,
+        Some(RegisterExpectation {
+            register_index: 2,
+            value: 0x0300_0100,
+        }),
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_signed_byte_program_counter_load() {
+    assert_arm_rom1_to_rom2_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_signed_byte_load_program_counter_prefetch_test_machine,
+        0x11D2_F0D0,
+        None,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_signed_byte_program_counter_load_with_writeback_without_updating_the_base_register()
+ {
+    assert_arm_rom1_to_rom2_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_signed_byte_load_program_counter_writeback_prefetch_test_machine,
+        0x11F2_F0D4,
+        Some(RegisterExpectation {
+            register_index: 2,
+            value: 0x0300_0100,
+        }),
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_signed_halfword_program_counter_load() {
+    assert_arm_rom1_to_rom2_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_signed_halfword_load_program_counter_prefetch_test_machine,
+        0x11D2_F0F0,
+        None,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_signed_halfword_program_counter_load_with_writeback_without_updating_the_base_register()
+ {
+    assert_arm_rom1_to_rom2_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_signed_halfword_load_program_counter_writeback_prefetch_test_machine,
+        0x11F2_F0F4,
+        Some(RegisterExpectation {
+            register_index: 2,
+            value: 0x0300_0100,
+        }),
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_load_multiple_program_counter_write_without_loading_registers() {
+    assert_arm_rom1_to_rom2_condition_failed_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_load_multiple_program_counter_prefetch_test_machine,
+        0x18B2_8008,
+        Some(RegisterExpectation { register_index: 3, value: 0 }),
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_status_restoring_load_multiple_program_counter_write_without_restoring_spsr()
+ {
+    assert_arm_rom1_to_rom2_condition_failed_status_restoring_program_counter_load_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_special_load_multiple_program_counter_prefetch_test_machine,
         0x18D2_8008,
         Some(RegisterExpectation { register_index: 3, value: 0 }),
     );

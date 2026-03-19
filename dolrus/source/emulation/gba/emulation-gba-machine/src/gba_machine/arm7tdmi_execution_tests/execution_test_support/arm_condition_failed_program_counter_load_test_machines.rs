@@ -6,7 +6,8 @@ use super::{
     GAME_PAK_PREFETCH_SOURCE_DATA_VALUE, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
     GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
     arm_condition_failed_rom_boundary_test_machine_support::{
-        GAME_PAK_PREFETCH_ROM0_TO_ROM1_TARGET_INSTRUCTION_ADDRESS, build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_TARGET_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_ROM1_TO_ROM2_TARGET_INSTRUCTION_ADDRESS,
+        build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine, build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine,
     },
     build_test_cartridge_rom, write_waitcnt, write_word,
 };
@@ -305,6 +306,107 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_load_mu
             (
                 GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS + 4,
                 GAME_PAK_PREFETCH_ROM0_TO_ROM1_TARGET_INSTRUCTION_ADDRESS,
+            ),
+        ],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine(
+        waitcnt,
+        0x1592_F000,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[(
+            GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS,
+            GAME_PAK_PREFETCH_ROM1_TO_ROM2_TARGET_INSTRUCTION_ADDRESS,
+        )],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_load_program_counter_writeback_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine(
+        waitcnt,
+        0x15B2_F004,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[(
+            GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS + 4,
+            GAME_PAK_PREFETCH_ROM1_TO_ROM2_TARGET_INSTRUCTION_ADDRESS,
+        )],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_halfword_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine(
+        waitcnt,
+        0x11D2_F0B0,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[(GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS, 0x0000_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_halfword_load_program_counter_writeback_prefetch_test_machine(
+    waitcnt: u16
+) -> GbaMachine {
+    build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine(
+        waitcnt,
+        0x11F2_F0B4,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[(GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS + 4, 0x0000_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_signed_byte_load_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine(
+        waitcnt,
+        0x11D2_F0D0,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[(GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS, 0x0000_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_signed_byte_load_program_counter_writeback_prefetch_test_machine(
+    waitcnt: u16
+) -> GbaMachine {
+    build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine(
+        waitcnt,
+        0x11F2_F0D4,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[(GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS + 4, 0x0000_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_signed_halfword_load_program_counter_prefetch_test_machine(
+    waitcnt: u16
+) -> GbaMachine {
+    build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine(
+        waitcnt,
+        0x11D2_F0F0,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[(GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS, 0x0000_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_signed_halfword_load_program_counter_writeback_prefetch_test_machine(
+    waitcnt: u16
+) -> GbaMachine {
+    build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine(
+        waitcnt,
+        0x11F2_F0F4,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[(GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS + 4, 0x0000_0020)],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_load_multiple_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine(
+        waitcnt,
+        0x18B2_8008,
+        &[(2, GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS)],
+        &[
+            (GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS, 0xAAAA_0003),
+            (
+                GAME_PAK_PREFETCH_CONTROL_TRANSFER_DATA_ADDRESS + 4,
+                GAME_PAK_PREFETCH_ROM1_TO_ROM2_TARGET_INSTRUCTION_ADDRESS,
             ),
         ],
     )

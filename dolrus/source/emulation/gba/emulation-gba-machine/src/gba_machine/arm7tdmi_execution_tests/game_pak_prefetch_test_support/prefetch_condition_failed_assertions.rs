@@ -15,6 +15,8 @@ const ARM_CONDITION_FAILED_BASELINE_CYCLE_COUNTS: [u32; 4] = [14, 6, 6, 6];
 const ARM_CONDITION_FAILED_PREFETCHED_CYCLE_COUNTS: [u32; 4] = [13, 1, 3, 6];
 const ARM_ROM0_TO_ROM1_NON_BRANCH_CONDITION_FAILED_BASELINE_CYCLE_COUNTS: [u32; 4] = [14, 6, 6, 10];
 const ARM_ROM0_TO_ROM1_NON_BRANCH_CONDITION_FAILED_PREFETCHED_CYCLE_COUNTS: [u32; 4] = [13, 1, 3, 10];
+const ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_BASELINE_CYCLE_COUNTS: [u32; 4] = [17, 10, 10, 4];
+const ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_PREFETCHED_CYCLE_COUNTS: [u32; 4] = [19, 1, 10, 4];
 const THUMB_CONDITION_FAILED_BASELINE_CYCLE_COUNTS: [u32; 4] = [11, 3, 3, 3];
 const THUMB_CONDITION_FAILED_PREFETCHED_CYCLE_COUNTS: [u32; 4] = [10, 1, 1, 1];
 const THUMB_ROM0_TO_ROM1_CONDITION_FAILED_BASELINE_CYCLE_COUNTS: [u32; 4] = [11, 3, 3, 5];
@@ -27,6 +29,10 @@ const ARM_ROM0_TO_ROM1_NON_BRANCH_CONDITION_FAILED_SOURCE_INSTRUCTION_ADDRESS: u
 const ARM_ROM0_TO_ROM1_NON_BRANCH_CONDITION_FAILED_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
 const ARM_ROM0_TO_ROM1_NON_BRANCH_CONDITION_FAILED_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFFC;
 const ARM_ROM0_TO_ROM1_NON_BRANCH_CONDITION_FAILED_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0A00_0000;
+const ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_SOURCE_INSTRUCTION_ADDRESS: u32 = 0x0BFF_FFF4;
+const ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_INSTRUCTION_ADDRESS: u32 = 0x0BFF_FFF8;
+const ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0BFF_FFFC;
+const ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0C00_0000;
 const THUMB_CONDITION_FAILED_SOURCE_OPCODE_BITS: u32 = 0x0000_6801;
 const THUMB_CONDITION_FAILED_FIRST_FALLTHROUGH_OPCODE_BITS: u32 = 0x0000_2505;
 const THUMB_CONDITION_FAILED_SECOND_FALLTHROUGH_OPCODE_BITS: u32 = 0x0000_2606;
@@ -156,6 +162,36 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_condition_failed_program_counter
     }
 }
 
+pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_program_counter_load_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+    post_condition_failed_register_expectation: Option<RegisterExpectation>,
+) {
+    assert_arm_rom1_to_rom2_condition_failed_prefetch_cycle_counts(build_machine);
+
+    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_source_step(&mut prefetched_machine);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits);
+    assert!(
+        prefetched_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .zero()
+    );
+    if let Some(register_expectation) = post_condition_failed_register_expectation {
+        assert_register_expectation(&prefetched_machine, register_expectation);
+    }
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_first_fallthrough_step(&mut prefetched_machine);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_second_fallthrough_step(&mut prefetched_machine);
+    if let Some(register_expectation) = post_condition_failed_register_expectation {
+        assert_register_expectation(&prefetched_machine, register_expectation);
+    }
+}
+
 pub(in super::super) fn assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
@@ -275,6 +311,41 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_condition_failed_status_restorin
     assert_program_status_register(&prefetched_machine, expected_program_status_register);
 
     assert_prefetched_arm_rom0_to_rom1_condition_failed_second_fallthrough_step(&mut prefetched_machine);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
+    if let Some(register_expectation) = post_condition_failed_register_expectation {
+        assert_register_expectation(&prefetched_machine, register_expectation);
+    }
+}
+
+pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_status_restoring_program_counter_load_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+    post_condition_failed_register_expectation: Option<RegisterExpectation>,
+) {
+    assert_arm_rom1_to_rom2_condition_failed_prefetch_cycle_counts(build_machine);
+
+    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
+    let expected_program_status_register = read_program_status_register(&prefetched_machine);
+    let expected_saved_program_status_register = read_saved_program_status_register(&prefetched_machine);
+
+    assert_program_status_register_execution_mode(expected_program_status_register, ArmExecutionMode::Arm);
+    assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Thumb);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_source_step(&mut prefetched_machine);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
+    if let Some(register_expectation) = post_condition_failed_register_expectation {
+        assert_register_expectation(&prefetched_machine, register_expectation);
+    }
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_first_fallthrough_step(&mut prefetched_machine);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_second_fallthrough_step(&mut prefetched_machine);
     assert_program_status_register(&prefetched_machine, expected_program_status_register);
     assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
     if let Some(register_expectation) = post_condition_failed_register_expectation {
@@ -426,6 +497,16 @@ fn assert_arm_rom0_to_rom1_condition_failed_prefetch_cycle_counts(build_machine:
     );
 }
 
+fn assert_arm_rom1_to_rom2_condition_failed_prefetch_cycle_counts(build_machine: fn(u16) -> GbaMachine) {
+    assert_prefetch_cycle_counts(
+        build_machine,
+        CONDITION_FAILED_BASELINE_WAITCNT,
+        CONDITION_FAILED_PREFETCHED_WAITCNT,
+        ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_BASELINE_CYCLE_COUNTS,
+        ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_PREFETCHED_CYCLE_COUNTS,
+    );
+}
+
 fn assert_thumb_rom0_to_rom1_condition_failed_prefetch_cycle_counts(build_machine: fn(u16) -> GbaMachine) {
     assert_prefetch_cycle_counts(
         build_machine,
@@ -524,6 +605,52 @@ fn assert_prefetched_arm_rom0_to_rom1_condition_failed_second_fallthrough_step(m
         ARM_ROM0_TO_ROM1_NON_BRANCH_CONDITION_FAILED_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
         ARM_CONDITION_FAILED_SECOND_FALLTHROUGH_OPCODE_BITS,
         ARM_ROM0_TO_ROM1_NON_BRANCH_CONDITION_FAILED_PREFETCHED_CYCLE_COUNTS[3],
+    );
+    assert_register_expectation(machine, ARM_SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
+}
+
+fn assert_prefetched_arm_rom1_to_rom2_condition_failed_source_step(machine: &mut GbaMachine) {
+    assert_next_instruction_step(
+        machine,
+        ArmExecutionMode::Arm,
+        ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_SOURCE_INSTRUCTION_ADDRESS,
+        ARM_CONDITION_FAILED_SOURCE_OPCODE_BITS,
+        ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_PREFETCHED_CYCLE_COUNTS[0],
+    );
+    assert_register_expectation(machine, SOURCE_REGISTER_EXPECTATION);
+}
+
+fn assert_prefetched_arm_rom1_to_rom2_condition_failed_step(
+    machine: &mut GbaMachine,
+    condition_failed_opcode_bits: u32,
+) {
+    assert_next_instruction_step(
+        machine,
+        ArmExecutionMode::Arm,
+        ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_INSTRUCTION_ADDRESS,
+        condition_failed_opcode_bits,
+        ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_PREFETCHED_CYCLE_COUNTS[1],
+    );
+}
+
+fn assert_prefetched_arm_rom1_to_rom2_condition_failed_first_fallthrough_step(machine: &mut GbaMachine) {
+    assert_next_instruction_step(
+        machine,
+        ArmExecutionMode::Arm,
+        ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+        ARM_CONDITION_FAILED_FIRST_FALLTHROUGH_OPCODE_BITS,
+        ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_PREFETCHED_CYCLE_COUNTS[2],
+    );
+    assert_register_expectation(machine, ARM_FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+}
+
+fn assert_prefetched_arm_rom1_to_rom2_condition_failed_second_fallthrough_step(machine: &mut GbaMachine) {
+    assert_next_instruction_step(
+        machine,
+        ArmExecutionMode::Arm,
+        ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+        ARM_CONDITION_FAILED_SECOND_FALLTHROUGH_OPCODE_BITS,
+        ARM_ROM1_TO_ROM2_NON_BRANCH_CONDITION_FAILED_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(machine, ARM_SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
 }

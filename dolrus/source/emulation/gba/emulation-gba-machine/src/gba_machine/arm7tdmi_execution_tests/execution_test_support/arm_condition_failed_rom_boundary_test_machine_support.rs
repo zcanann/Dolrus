@@ -3,11 +3,12 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, A
 use super::super::super::GbaMachine;
 use super::{
     ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE, GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
-    GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE,
-    build_test_cartridge_rom, write_waitcnt, write_word,
+    GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+    GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE, build_test_cartridge_rom, write_waitcnt, write_word,
 };
 
 pub(super) const GAME_PAK_PREFETCH_ROM0_TO_ROM1_TARGET_INSTRUCTION_ADDRESS: u32 = 0x0A00_0020;
+pub(super) const GAME_PAK_PREFETCH_ROM1_TO_ROM2_TARGET_INSTRUCTION_ADDRESS: u32 = 0x0C00_0020;
 
 pub(super) fn build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine(
     waitcnt: u16,
@@ -15,8 +16,69 @@ pub(super) fn build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine(
     register_writes: &[(usize, u32)],
     data_writes: &[(u32, u32)],
 ) -> GbaMachine {
-    let mut machine = build_arm_condition_failed_rom0_to_rom1_prefetch_machine(opcode, data_writes);
-    let instruction_address = GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS - 4;
+    build_arm_condition_failed_rom_boundary_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        opcode,
+        register_writes,
+        data_writes,
+    )
+}
+
+pub(super) fn build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine(
+    waitcnt: u16,
+    opcode: u32,
+    register_writes: &[(usize, u32)],
+    data_writes: &[(u32, u32)],
+) -> GbaMachine {
+    build_arm_condition_failed_rom_boundary_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        opcode,
+        register_writes,
+        data_writes,
+    )
+}
+
+pub(super) fn build_arm_condition_failed_status_restoring_rom0_to_rom1_prefetch_test_machine(
+    waitcnt: u16,
+    opcode: u32,
+    register_writes: &[(usize, u32)],
+    data_writes: &[(u32, u32)],
+) -> GbaMachine {
+    build_arm_condition_failed_status_restoring_rom_boundary_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        opcode,
+        register_writes,
+        data_writes,
+    )
+}
+
+pub(super) fn build_arm_condition_failed_status_restoring_rom1_to_rom2_prefetch_test_machine(
+    waitcnt: u16,
+    opcode: u32,
+    register_writes: &[(usize, u32)],
+    data_writes: &[(u32, u32)],
+) -> GbaMachine {
+    build_arm_condition_failed_status_restoring_rom_boundary_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        opcode,
+        register_writes,
+        data_writes,
+    )
+}
+
+fn build_arm_condition_failed_rom_boundary_prefetch_test_machine(
+    waitcnt: u16,
+    boundary_instruction_address: u32,
+    opcode: u32,
+    register_writes: &[(usize, u32)],
+    data_writes: &[(u32, u32)],
+) -> GbaMachine {
+    let mut machine = build_arm_condition_failed_rom_boundary_prefetch_machine(opcode, data_writes);
+    let instruction_address = boundary_instruction_address - 4;
     write_waitcnt(&mut machine, waitcnt);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
@@ -34,14 +96,15 @@ pub(super) fn build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine(
     machine
 }
 
-pub(super) fn build_arm_condition_failed_status_restoring_rom0_to_rom1_prefetch_test_machine(
+fn build_arm_condition_failed_status_restoring_rom_boundary_prefetch_test_machine(
     waitcnt: u16,
+    boundary_instruction_address: u32,
     opcode: u32,
     register_writes: &[(usize, u32)],
     data_writes: &[(u32, u32)],
 ) -> GbaMachine {
-    let mut machine = build_arm_condition_failed_rom0_to_rom1_prefetch_machine(opcode, data_writes);
-    let instruction_address = GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS - 4;
+    let mut machine = build_arm_condition_failed_rom_boundary_prefetch_machine(opcode, data_writes);
+    let instruction_address = boundary_instruction_address - 4;
     write_waitcnt(&mut machine, waitcnt);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
@@ -69,7 +132,7 @@ pub(super) fn build_arm_condition_failed_status_restoring_rom0_to_rom1_prefetch_
     machine
 }
 
-fn build_arm_condition_failed_rom0_to_rom1_prefetch_machine(
+fn build_arm_condition_failed_rom_boundary_prefetch_machine(
     opcode: u32,
     data_writes: &[(u32, u32)],
 ) -> GbaMachine {
