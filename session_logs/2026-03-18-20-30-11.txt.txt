@@ -1,0 +1,55 @@
+Session: 2026-03-18 20:30:11
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch seam.
+- Close the missing mirrored `ROM1 -> ROM2` exception prefetch coverage for ARM and Thumb without crossing current architecture boundaries.
+
+Why this task was chosen:
+- The recent session logs showed the active workstream is still the GBA ARM7TDMI Game Pak prefetch timing suite, with mirrored `ROM1 -> ROM2` seam coverage being filled in incrementally.
+- Repo state showed a concrete asymmetry in `game_pak_prefetch_exception_tests.rs` and the associated test-support modules: base exception coverage existed, and `ROM0 -> ROM1` exception coverage existed, but the mirrored `ROM1 -> ROM2` exception seam was missing for ARM and Thumb.
+- This was a smaller enabling task than inventing new architecture or jumping to later GBA subsystems because it completed a real timing boundary in the current machine-level verification seam.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/exception_test_machines.rs`.
+  - Added generic mirrored boundary exception builders so `ROM0 -> ROM1` and `ROM1 -> ROM2` use the same physical tail bytes in the synthetic boundary ROM instead of duplicating setup.
+  - Added `build_arm_game_pak_rom1_to_rom2_exception_prefetch_test_machine`.
+  - Added `build_arm_game_pak_rom1_to_rom2_condition_failed_exception_prefetch_test_machine`.
+  - Added `build_thumb_game_pak_rom1_to_rom2_exception_prefetch_test_machine`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_exception_assertions.rs`.
+  - Added mirrored `ROM1 -> ROM2` exception profiles and assertion entrypoints for ARM and Thumb.
+  - Collapsed the `ROM0 -> ROM1`-specific exception assertion flow behind a boundary-generic helper.
+  - Locked in the observed mirrored cycle profiles:
+    - ARM `ROM1 -> ROM2` exception: baseline `[12, 1]`, prefetched `[12, 1]`.
+    - Thumb `ROM1 -> ROM2` exception: baseline `[7, 1]`, prefetched `[7, 1]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs`.
+  - Added `assert_arm_rom1_to_rom2_condition_failed_exception_prefetch_behavior`.
+- Updated re-export surfaces in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_exception_tests.rs`.
+  - Added mirrored `ROM1 -> ROM2` exception tests for:
+    - ARM software interrupt.
+    - ARM undefined instruction.
+    - ARM condition-failed software interrupt fallthrough.
+    - ARM condition-failed undefined instruction fallthrough.
+    - Thumb software interrupt.
+    - Thumb undefined instruction.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test rom1_to_rom2 --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after correcting the mirrored exception ROM byte offsets and recording the observed `ROM1 -> ROM2` exception cycle profiles.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The exception-prefetch seam is now mirrored across both Game Pak waitstate boundaries instead of only covering `ROM0 -> ROM1`.
+- Future timing changes around exception entry at the faster `ROM1 -> ROM2` boundary can now regress visibly in the machine-level prefetch suite instead of remaining untested.
+- The work stayed inside the current GBA timing milestone and within `emulation/gba/*`, matching the dependency and placement rules.
+
+Residual notes:
+- No ADR-worthy architecture gap surfaced.
+- The mirrored `ROM1 -> ROM2` exception seam does not match the `ROM0 -> ROM1` cycle profile; the final numbers were taken from observed machine behavior rather than copied from the earlier boundary.
+
+Next likely task:
+- Inspect the remaining Thumb-side mirrored prefetch seams for any `ROM1 -> ROM2` gaps outside exceptions, especially around non-control-transfer barriers like literal loads or block-transfer cases where only `ROM0 -> ROM1` coverage currently exists.

@@ -294,6 +294,13 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_condition_failed_exception_prefe
     assert_arm_condition_failed_exception_prefetch_behavior_for_profile(build_machine, condition_failed_opcode_bits, ARM_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE);
 }
 
+pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_exception_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+) {
+    assert_arm_condition_failed_exception_prefetch_behavior_for_profile(build_machine, condition_failed_opcode_bits, ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE);
+}
+
 fn assert_arm_condition_failed_program_counter_write_prefetch_behavior_for_profile(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,

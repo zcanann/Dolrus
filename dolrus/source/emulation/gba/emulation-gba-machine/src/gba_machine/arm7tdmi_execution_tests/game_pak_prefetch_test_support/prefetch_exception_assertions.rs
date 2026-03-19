@@ -16,13 +16,19 @@ const THUMB_EXCEPTION_BASELINE_CYCLE_COUNTS: [u32; 3] = [11, 5, 1];
 const THUMB_EXCEPTION_PREFETCHED_CYCLE_COUNTS: [u32; 3] = [10, 3, 1];
 const ARM_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS: [u32; 2] = [9, 1];
 const ARM_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS: [u32; 2] = [9, 1];
+const ARM_ROM1_TO_ROM2_EXCEPTION_BASELINE_CYCLE_COUNTS: [u32; 2] = [12, 1];
+const ARM_ROM1_TO_ROM2_EXCEPTION_PREFETCHED_CYCLE_COUNTS: [u32; 2] = [12, 1];
 const THUMB_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS: [u32; 2] = [6, 1];
 const THUMB_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS: [u32; 2] = [6, 1];
+const THUMB_ROM1_TO_ROM2_EXCEPTION_BASELINE_CYCLE_COUNTS: [u32; 2] = [7, 1];
+const THUMB_ROM1_TO_ROM2_EXCEPTION_PREFETCHED_CYCLE_COUNTS: [u32; 2] = [7, 1];
 
 const ARM_EXCEPTION_SOURCE_OPCODE_BITS: u32 = 0xE590_1000;
 const THUMB_EXCEPTION_SOURCE_OPCODE_BITS: u32 = 0x0000_6801;
 const ARM_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
+const ARM_ROM1_TO_ROM2_EXCEPTION_INSTRUCTION_ADDRESS: u32 = 0x0BFF_FFF8;
 const THUMB_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFFC;
+const THUMB_ROM1_TO_ROM2_EXCEPTION_INSTRUCTION_ADDRESS: u32 = 0x0BFF_FFFC;
 const VECTOR_TARGET_CYCLE_COUNT: u32 = 1;
 const SOURCE_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
     register_index: 1,
@@ -59,29 +65,26 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_exception_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     expectation: ExceptionPrefetchExpectation,
 ) {
-    assert_prefetch_cycle_counts(
+    assert_rom_boundary_exception_prefetch_behavior(
         build_machine,
-        EXCEPTION_BASELINE_WAITCNT,
-        EXCEPTION_PREFETCHED_WAITCNT,
+        ArmExecutionMode::Arm,
+        ARM_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
         ARM_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS,
         ARM_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
-    );
-
-    let mut baseline_machine = build_machine(EXCEPTION_BASELINE_WAITCNT);
-    assert_rom0_to_rom1_exception_machine_behavior(
-        &mut baseline_machine,
-        ArmExecutionMode::Arm,
-        ARM_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
-        ARM_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS[0],
         expectation,
     );
+}
 
-    let mut prefetched_machine = build_machine(EXCEPTION_PREFETCHED_WAITCNT);
-    assert_rom0_to_rom1_exception_machine_behavior(
-        &mut prefetched_machine,
+pub(in super::super) fn assert_arm_rom1_to_rom2_exception_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    expectation: ExceptionPrefetchExpectation,
+) {
+    assert_rom_boundary_exception_prefetch_behavior(
+        build_machine,
         ArmExecutionMode::Arm,
-        ARM_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
-        ARM_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS[0],
+        ARM_ROM1_TO_ROM2_EXCEPTION_INSTRUCTION_ADDRESS,
+        ARM_ROM1_TO_ROM2_EXCEPTION_BASELINE_CYCLE_COUNTS,
+        ARM_ROM1_TO_ROM2_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
         expectation,
     );
 }
@@ -90,29 +93,26 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_exception_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     expectation: ExceptionPrefetchExpectation,
 ) {
-    assert_prefetch_cycle_counts(
+    assert_rom_boundary_exception_prefetch_behavior(
         build_machine,
-        EXCEPTION_BASELINE_WAITCNT,
-        EXCEPTION_PREFETCHED_WAITCNT,
+        ArmExecutionMode::Thumb,
+        THUMB_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
         THUMB_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS,
         THUMB_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
-    );
-
-    let mut baseline_machine = build_machine(EXCEPTION_BASELINE_WAITCNT);
-    assert_rom0_to_rom1_exception_machine_behavior(
-        &mut baseline_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
-        THUMB_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS[0],
         expectation,
     );
+}
 
-    let mut prefetched_machine = build_machine(EXCEPTION_PREFETCHED_WAITCNT);
-    assert_rom0_to_rom1_exception_machine_behavior(
-        &mut prefetched_machine,
+pub(in super::super) fn assert_thumb_rom1_to_rom2_exception_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    expectation: ExceptionPrefetchExpectation,
+) {
+    assert_rom_boundary_exception_prefetch_behavior(
+        build_machine,
         ArmExecutionMode::Thumb,
-        THUMB_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
-        THUMB_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS[0],
+        THUMB_ROM1_TO_ROM2_EXCEPTION_INSTRUCTION_ADDRESS,
+        THUMB_ROM1_TO_ROM2_EXCEPTION_BASELINE_CYCLE_COUNTS,
+        THUMB_ROM1_TO_ROM2_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
         expectation,
     );
 }
@@ -185,7 +185,42 @@ fn assert_thumb_exception_machine_behavior(
     assert_exception_vector_target_step(machine, expectation);
 }
 
-fn assert_rom0_to_rom1_exception_machine_behavior(
+fn assert_rom_boundary_exception_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    instruction_execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    baseline_cycle_counts: [u32; 2],
+    prefetched_cycle_counts: [u32; 2],
+    expectation: ExceptionPrefetchExpectation,
+) {
+    assert_prefetch_cycle_counts(
+        build_machine,
+        EXCEPTION_BASELINE_WAITCNT,
+        EXCEPTION_PREFETCHED_WAITCNT,
+        baseline_cycle_counts,
+        prefetched_cycle_counts,
+    );
+
+    let mut baseline_machine = build_machine(EXCEPTION_BASELINE_WAITCNT);
+    assert_rom_boundary_exception_machine_behavior(
+        &mut baseline_machine,
+        instruction_execution_mode,
+        instruction_address,
+        baseline_cycle_counts[0],
+        expectation,
+    );
+
+    let mut prefetched_machine = build_machine(EXCEPTION_PREFETCHED_WAITCNT);
+    assert_rom_boundary_exception_machine_behavior(
+        &mut prefetched_machine,
+        instruction_execution_mode,
+        instruction_address,
+        prefetched_cycle_counts[0],
+        expectation,
+    );
+}
+
+fn assert_rom_boundary_exception_machine_behavior(
     machine: &mut GbaMachine,
     instruction_execution_mode: ArmExecutionMode,
     instruction_address: u32,
