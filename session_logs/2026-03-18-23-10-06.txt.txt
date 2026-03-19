@@ -1,0 +1,41 @@
+Session: 2026-03-18 23:10:06
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active ARM7TDMI Game Pak prefetch seam.
+- Tighten the literal-load Game Pak prefetch helpers so they assert the internal queue state directly instead of leaving the post-access barrier behavior implied by cycle counts and register results.
+
+Why this task was chosen:
+- The most recent session logs kept the current milestone focus on ARM7TDMI Game Pak prefetch behavior inside `emulation/gba/*`.
+- The previous session explicitly called out remaining helper surfaces outside fallthrough coverage, especially literal-load, internal-wait, block-transfer, and control-transfer helpers.
+- `prefetch_literal_load_assertions.rs` was the smallest coherent remaining helper surface that still relied on timing-only coverage across both non-ROM and ROM-boundary paths.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_literal_load_assertions.rs`.
+  - Imported the shared `assert_game_pak_prefetch_state` helper added by the current fallthrough-tightening work.
+  - Added direct Game Pak prefetch-state assertions after every checked step in:
+    - ARM non-ROM load vs literal-load penalty coverage.
+    - Thumb non-ROM load vs literal-load penalty coverage.
+    - ARM ROM0->ROM1 literal-load barrier coverage.
+    - Thumb ROM0->ROM1 literal-load barrier coverage.
+    - ARM ROM1->ROM2 literal-load barrier coverage.
+    - Thumb ROM1->ROM2 literal-load barrier coverage.
+  - Verified through the targeted literal-load suite that every checked step in these helpers leaves `arm7tdmi_game_pak_prefetch_state` empty, which makes the barrier behavior explicit instead of inferred.
+
+Verification:
+- `cargo test literal_load --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- Literal-load prefetch behavior now proves the queue is actually cleared at each observed step rather than merely paying the expected cycle penalty.
+- This closes another direct-state assertion gap in the active ARM7TDMI Game Pak prefetch seam without adding new architecture or widening scope beyond the current milestone.
+
+Residual notes:
+- The workspace already contained compatible fallthrough-state tightening changes from the immediately previous session; they were kept in place and validated via the required verification flow instead of being modified or reverted.
+- The work stayed inside `emulation/gba/*` and matched the dependency and placement rules.
+- No ADR was needed because this session only strengthened assertions in an existing test seam.
+
+Next likely task:
+- Continue through the remaining Game Pak prefetch helper surfaces, with `prefetch_internal_wait_assertions.rs` or `prefetch_block_transfer_assertions.rs` as the next likely places where internal queue transitions are still implied instead of asserted directly.

@@ -1,0 +1,55 @@
+Session: 2026-03-18 23:02:40
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active ARM7TDMI Game Pak prefetch seam.
+- Tighten the remaining non-condition-failed fallthrough and seeded-queue extension helpers so they assert exact internal Game Pak prefetch queue transitions instead of leaving them implied by timing.
+
+Why this task was chosen:
+- The two most recent session logs kept the current milestone focus on ARM7TDMI Game Pak prefetch behavior inside `emulation/gba/*`.
+- Those logs had already tightened `WAITCNT` write coverage and condition-failed fallthrough coverage, and explicitly pointed at the remaining non-condition-failed fallthrough and seeded-queue helpers as the next likely gap.
+- This was the smallest high-leverage test-only change that improved confidence in the active GBA execution seam without introducing new architecture or crossing dependency boundaries.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_assertion_support.rs`.
+  - Added a shared `assert_game_pak_prefetch_state` helper so the remaining prefetch helpers can assert queue state directly instead of open-coding `assert_eq!`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_non_rom_fallthrough_assertions.rs`.
+  - Added explicit expected `GbaMachineArm7tdmiGamePakPrefetchState` checkpoints for:
+    - ARM non-ROM load fallthrough.
+    - ARM non-ROM queue-extension after a second load.
+    - ARM non-ROM store fallthrough.
+    - Thumb non-ROM load fallthrough.
+    - Thumb non-ROM queue-extension after a second load.
+    - Thumb non-ROM store fallthrough.
+    - Thumb stale-prefetch replacement progression.
+    - Thumb prefetch-capacity saturation progression.
+  - Applied those state assertions after each relevant instruction step, including cases that intentionally retain queued credit after the final asserted instruction.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_rom_boundary_fallthrough_assertions.rs`.
+  - Added explicit prefetch-state checkpoints for:
+    - ARM ROM0->ROM1 fallthrough.
+    - ARM ROM0->ROM1 seeded queue extension.
+    - Thumb ROM0->ROM1 fallthrough.
+    - Thumb ROM0->ROM1 seeded queue extension.
+    - ARM ROM1->ROM2 fallthrough.
+    - ARM ROM1->ROM2 seeded queue extension.
+    - Thumb ROM1->ROM2 fallthrough.
+    - Thumb ROM1->ROM2 seeded queue extension.
+  - Corrected the exact retained-credit counts for the ROM0->ROM1 ARM carry case and the non-ROM ARM queue-extension path by calibrating the assertions against the emulator’s real behavior and rerunning the targeted suite until the states matched precisely.
+
+Verification:
+- `cargo test fallthrough_tests --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The remaining straight-line Game Pak prefetch helpers now validate the internal queue contents directly rather than relying only on cycle counts and final register state.
+- The suite now distinguishes between cases that drain prefetch credit, preserve partial credit, or extend the queue to a larger retained balance after slow non-ROM work.
+- This closes the remaining obvious test gap called out by the previous session and makes future ARM7TDMI prefetch regressions easier to localize to a specific queue transition.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and matched the dependency and placement rules.
+- No ADR was needed because this session only strengthened assertions in an existing test seam.
+
+Next likely task:
+- Continue through the remaining Game Pak prefetch helper surfaces outside fallthrough coverage, especially any control-transfer, literal-load, internal-wait, or block-transfer helpers that still leave intermediate queue transitions implied instead of asserted directly.

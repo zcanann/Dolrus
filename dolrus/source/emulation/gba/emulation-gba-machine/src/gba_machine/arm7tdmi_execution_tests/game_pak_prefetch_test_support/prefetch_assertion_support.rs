@@ -1,6 +1,7 @@
 use emulation_arm_core::{ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister};
 
 use super::super::super::GbaMachine;
+use super::super::super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use super::super::execution_test_support::execute_instruction_cycle_counts;
 use super::prefetch_scenarios::RegisterExpectation;
 
@@ -108,4 +109,11 @@ pub(in super::super) fn assert_register_expectations(
     for register_expectation in register_expectations {
         assert_register_expectation(machine, *register_expectation);
     }
+}
+
+pub(in super::super) fn assert_game_pak_prefetch_state(
+    machine: &GbaMachine,
+    expected_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+) {
+    assert_eq!(machine.arm7tdmi_game_pak_prefetch_state, expected_prefetch_state);
 }

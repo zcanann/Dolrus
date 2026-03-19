@@ -2,7 +2,9 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::super::GbaMachine;
 use super::super::super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
-use super::prefetch_assertion_support::{assert_next_instruction_step, assert_prefetch_cycle_counts, assert_register_expectation};
+use super::prefetch_assertion_support::{
+    assert_game_pak_prefetch_state, assert_next_instruction_step, assert_prefetch_cycle_counts, assert_register_expectation,
+};
 use super::prefetch_scenarios::RegisterExpectation;
 
 const BASELINE_WAITCNT: u16 = 0x0414;
@@ -24,6 +26,73 @@ const THUMB_STALE_PREFETCH_STATE_BASELINE_CYCLE_COUNTS: [u32; 4] = [9, 2, 2, 2];
 const THUMB_STALE_PREFETCH_STATE_PREFETCHED_CYCLE_COUNTS: [u32; 4] = [9, 1, 1, 1];
 const THUMB_PREFETCH_CAPACITY_BASELINE_CYCLE_COUNTS: [u32; 10] = [9, 2, 2, 2, 2, 2, 2, 2, 2, 2];
 const THUMB_PREFETCH_CAPACITY_PREFETCHED_CYCLE_COUNTS: [u32; 10] = [8, 1, 1, 1, 1, 1, 1, 1, 1, 2];
+
+const ARM_NON_ROM_FALLTHROUGH_POST_SOURCE_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 6));
+const ARM_NON_ROM_FALLTHROUGH_POST_FIRST_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0008, 4));
+const ARM_NON_ROM_FALLTHROUGH_POST_SECOND_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000C, 2));
+const ARM_NON_ROM_QUEUE_EXTENSION_POST_SOURCE_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 6));
+const ARM_NON_ROM_QUEUE_EXTENSION_POST_FIRST_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0008, 4));
+const ARM_NON_ROM_QUEUE_EXTENSION_POST_SECOND_LOAD_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000C, 8));
+const ARM_NON_ROM_QUEUE_EXTENSION_POST_THIRD_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0010, 6));
+const ARM_NON_ROM_QUEUE_EXTENSION_POST_FOURTH_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0014, 4));
+const ARM_NON_ROM_QUEUE_EXTENSION_POST_FIFTH_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0018, 2));
+const ARM_NON_ROM_STORE_FALLTHROUGH_POST_SOURCE_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 1));
+const THUMB_NON_ROM_FALLTHROUGH_POST_SOURCE_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0002, 6));
+const THUMB_NON_ROM_FALLTHROUGH_POST_FIRST_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 5));
+const THUMB_NON_ROM_FALLTHROUGH_POST_SECOND_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0006, 4));
+const THUMB_NON_ROM_FALLTHROUGH_POST_THIRD_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0008, 3));
+const THUMB_NON_ROM_QUEUE_EXTENSION_POST_SOURCE_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0002, 6));
+const THUMB_NON_ROM_QUEUE_EXTENSION_POST_FIRST_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 5));
+const THUMB_NON_ROM_QUEUE_EXTENSION_POST_SECOND_LOAD_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0006, 8));
+const THUMB_NON_ROM_QUEUE_EXTENSION_POST_THIRD_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0008, 7));
+const THUMB_NON_ROM_QUEUE_EXTENSION_POST_FOURTH_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000A, 6));
+const THUMB_NON_ROM_QUEUE_EXTENSION_POST_FIFTH_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000C, 5));
+const THUMB_NON_ROM_QUEUE_EXTENSION_POST_SIXTH_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000E, 4));
+const THUMB_NON_ROM_QUEUE_EXTENSION_POST_SEVENTH_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0010, 3));
+const THUMB_NON_ROM_STORE_FALLTHROUGH_POST_SOURCE_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0002, 1));
+const THUMB_STALE_PREFETCH_STATE_POST_FIRST_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0006, 5));
+const THUMB_STALE_PREFETCH_STATE_POST_SECOND_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0008, 4));
+const THUMB_STALE_PREFETCH_STATE_POST_THIRD_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000A, 3));
+const THUMB_PREFETCH_CAPACITY_POST_FIRST_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0006, 7));
+const THUMB_PREFETCH_CAPACITY_POST_SECOND_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0008, 6));
+const THUMB_PREFETCH_CAPACITY_POST_THIRD_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000A, 5));
+const THUMB_PREFETCH_CAPACITY_POST_FOURTH_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000C, 4));
+const THUMB_PREFETCH_CAPACITY_POST_FIFTH_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000E, 3));
+const THUMB_PREFETCH_CAPACITY_POST_SIXTH_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0010, 2));
+const THUMB_PREFETCH_CAPACITY_POST_SEVENTH_FALLTHROUGH_PREFETCH_STATE: Option<GbaMachineArm7tdmiGamePakPrefetchState> =
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0012, 1));
 
 const ARM_SOURCE_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
 const ARM_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
@@ -147,6 +216,7 @@ pub(in super::super) fn assert_arm_non_rom_fallthrough_prefetch_behavior(build_m
         ARM_NON_ROM_FALLTHROUGH_PREFETCHED_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&prefetched_machine, ARM_SOURCE_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, ARM_NON_ROM_FALLTHROUGH_POST_SOURCE_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -156,6 +226,7 @@ pub(in super::super) fn assert_arm_non_rom_fallthrough_prefetch_behavior(build_m
         ARM_NON_ROM_FALLTHROUGH_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, ARM_NON_ROM_FALLTHROUGH_POST_FIRST_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -166,6 +237,7 @@ pub(in super::super) fn assert_arm_non_rom_fallthrough_prefetch_behavior(build_m
     );
     assert_register_expectation(&prefetched_machine, SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, ARM_NON_ROM_FALLTHROUGH_POST_SECOND_FALLTHROUGH_PREFETCH_STATE);
 }
 
 pub(in super::super) fn assert_thumb_non_rom_fallthrough_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -187,6 +259,7 @@ pub(in super::super) fn assert_thumb_non_rom_fallthrough_prefetch_behavior(build
         THUMB_NON_ROM_FALLTHROUGH_PREFETCHED_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&prefetched_machine, THUMB_SOURCE_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_FALLTHROUGH_POST_SOURCE_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -196,6 +269,7 @@ pub(in super::super) fn assert_thumb_non_rom_fallthrough_prefetch_behavior(build
         THUMB_NON_ROM_FALLTHROUGH_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_FALLTHROUGH_POST_FIRST_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -205,6 +279,7 @@ pub(in super::super) fn assert_thumb_non_rom_fallthrough_prefetch_behavior(build
         THUMB_NON_ROM_FALLTHROUGH_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_FALLTHROUGH_POST_SECOND_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -215,6 +290,7 @@ pub(in super::super) fn assert_thumb_non_rom_fallthrough_prefetch_behavior(build
     );
     assert_register_expectation(&prefetched_machine, THUMB_THIRD_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, THUMB_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_FALLTHROUGH_POST_THIRD_FALLTHROUGH_PREFETCH_STATE);
 }
 
 pub(in super::super) fn assert_arm_non_rom_prefetch_queue_extension_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -236,6 +312,7 @@ pub(in super::super) fn assert_arm_non_rom_prefetch_queue_extension_behavior(bui
         ARM_NON_ROM_QUEUE_EXTENSION_PREFETCHED_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&prefetched_machine, ARM_SOURCE_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, ARM_NON_ROM_QUEUE_EXTENSION_POST_SOURCE_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -245,6 +322,7 @@ pub(in super::super) fn assert_arm_non_rom_prefetch_queue_extension_behavior(bui
         ARM_NON_ROM_QUEUE_EXTENSION_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, ARM_NON_ROM_QUEUE_EXTENSION_POST_FIRST_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -254,6 +332,7 @@ pub(in super::super) fn assert_arm_non_rom_prefetch_queue_extension_behavior(bui
         ARM_NON_ROM_QUEUE_EXTENSION_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, ARM_SECOND_LOAD_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, ARM_NON_ROM_QUEUE_EXTENSION_POST_SECOND_LOAD_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -263,6 +342,7 @@ pub(in super::super) fn assert_arm_non_rom_prefetch_queue_extension_behavior(bui
         ARM_NON_ROM_QUEUE_EXTENSION_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, ARM_THIRD_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, ARM_NON_ROM_QUEUE_EXTENSION_POST_THIRD_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -272,6 +352,7 @@ pub(in super::super) fn assert_arm_non_rom_prefetch_queue_extension_behavior(bui
         ARM_NON_ROM_QUEUE_EXTENSION_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, ARM_FOURTH_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, ARM_NON_ROM_QUEUE_EXTENSION_POST_FOURTH_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -282,6 +363,7 @@ pub(in super::super) fn assert_arm_non_rom_prefetch_queue_extension_behavior(bui
     );
     assert_register_expectation(&prefetched_machine, ARM_FIFTH_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_QUEUE_EXTENSION_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, ARM_NON_ROM_QUEUE_EXTENSION_POST_FIFTH_FALLTHROUGH_PREFETCH_STATE);
 }
 
 pub(in super::super) fn assert_thumb_non_rom_prefetch_queue_extension_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -303,6 +385,7 @@ pub(in super::super) fn assert_thumb_non_rom_prefetch_queue_extension_behavior(b
         THUMB_NON_ROM_QUEUE_EXTENSION_PREFETCHED_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&prefetched_machine, THUMB_SOURCE_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_QUEUE_EXTENSION_POST_SOURCE_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -312,6 +395,7 @@ pub(in super::super) fn assert_thumb_non_rom_prefetch_queue_extension_behavior(b
         THUMB_NON_ROM_QUEUE_EXTENSION_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_QUEUE_EXTENSION_POST_FIRST_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -321,6 +405,7 @@ pub(in super::super) fn assert_thumb_non_rom_prefetch_queue_extension_behavior(b
         THUMB_NON_ROM_QUEUE_EXTENSION_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, THUMB_SECOND_LOAD_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_QUEUE_EXTENSION_POST_SECOND_LOAD_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -330,6 +415,7 @@ pub(in super::super) fn assert_thumb_non_rom_prefetch_queue_extension_behavior(b
         THUMB_NON_ROM_QUEUE_EXTENSION_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, THUMB_THIRD_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_QUEUE_EXTENSION_POST_THIRD_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -339,6 +425,7 @@ pub(in super::super) fn assert_thumb_non_rom_prefetch_queue_extension_behavior(b
         THUMB_NON_ROM_QUEUE_EXTENSION_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, THUMB_FOURTH_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_QUEUE_EXTENSION_POST_FOURTH_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -348,6 +435,7 @@ pub(in super::super) fn assert_thumb_non_rom_prefetch_queue_extension_behavior(b
         THUMB_NON_ROM_QUEUE_EXTENSION_PREFETCHED_CYCLE_COUNTS[5],
     );
     assert_register_expectation(&prefetched_machine, THUMB_FIFTH_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_QUEUE_EXTENSION_POST_FIFTH_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -357,6 +445,7 @@ pub(in super::super) fn assert_thumb_non_rom_prefetch_queue_extension_behavior(b
         THUMB_NON_ROM_QUEUE_EXTENSION_PREFETCHED_CYCLE_COUNTS[6],
     );
     assert_register_expectation(&prefetched_machine, THUMB_SIXTH_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_QUEUE_EXTENSION_POST_SIXTH_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -367,6 +456,7 @@ pub(in super::super) fn assert_thumb_non_rom_prefetch_queue_extension_behavior(b
     );
     assert_register_expectation(&prefetched_machine, THUMB_SEVENTH_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, THUMB_QUEUE_EXTENSION_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_QUEUE_EXTENSION_POST_SEVENTH_FALLTHROUGH_PREFETCH_STATE);
 }
 
 pub(in super::super) fn assert_arm_non_rom_store_fallthrough_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -387,6 +477,7 @@ pub(in super::super) fn assert_arm_non_rom_store_fallthrough_prefetch_behavior(b
         ARM_STORE_SOURCE_OPCODE_BITS,
         ARM_NON_ROM_STORE_FALLTHROUGH_PREFETCHED_CYCLE_COUNTS[0],
     );
+    assert_game_pak_prefetch_state(&prefetched_machine, ARM_NON_ROM_STORE_FALLTHROUGH_POST_SOURCE_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -396,6 +487,7 @@ pub(in super::super) fn assert_arm_non_rom_store_fallthrough_prefetch_behavior(b
         ARM_NON_ROM_STORE_FALLTHROUGH_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -406,6 +498,7 @@ pub(in super::super) fn assert_arm_non_rom_store_fallthrough_prefetch_behavior(b
     );
     assert_register_expectation(&prefetched_machine, SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_non_rom_store_fallthrough_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -426,6 +519,7 @@ pub(in super::super) fn assert_thumb_non_rom_store_fallthrough_prefetch_behavior
         THUMB_STORE_SOURCE_OPCODE_BITS,
         THUMB_NON_ROM_STORE_FALLTHROUGH_PREFETCHED_CYCLE_COUNTS[0],
     );
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_NON_ROM_STORE_FALLTHROUGH_POST_SOURCE_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -435,6 +529,7 @@ pub(in super::super) fn assert_thumb_non_rom_store_fallthrough_prefetch_behavior
         THUMB_NON_ROM_STORE_FALLTHROUGH_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -444,6 +539,7 @@ pub(in super::super) fn assert_thumb_non_rom_store_fallthrough_prefetch_behavior
         THUMB_NON_ROM_STORE_FALLTHROUGH_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -454,6 +550,7 @@ pub(in super::super) fn assert_thumb_non_rom_store_fallthrough_prefetch_behavior
     );
     assert_register_expectation(&prefetched_machine, THUMB_THIRD_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, THUMB_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_stale_prefetch_state_replacement_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -475,10 +572,7 @@ pub(in super::super) fn assert_thumb_stale_prefetch_state_replacement_behavior(b
         THUMB_STALE_PREFETCH_STATE_PREFETCHED_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&prefetched_machine, THUMB_SOURCE_REGISTER_EXPECTATION);
-    assert_eq!(
-        prefetched_machine.arm7tdmi_game_pak_prefetch_state,
-        Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 6))
-    );
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 6)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -488,6 +582,7 @@ pub(in super::super) fn assert_thumb_stale_prefetch_state_replacement_behavior(b
         THUMB_STALE_PREFETCH_STATE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_STALE_PREFETCH_STATE_POST_FIRST_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -497,6 +592,7 @@ pub(in super::super) fn assert_thumb_stale_prefetch_state_replacement_behavior(b
         THUMB_STALE_PREFETCH_STATE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_STALE_PREFETCH_STATE_POST_SECOND_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -507,6 +603,7 @@ pub(in super::super) fn assert_thumb_stale_prefetch_state_replacement_behavior(b
     );
     assert_register_expectation(&prefetched_machine, THUMB_THIRD_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, THUMB_STALE_PREFETCH_STATE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_STALE_PREFETCH_STATE_POST_THIRD_FALLTHROUGH_PREFETCH_STATE);
 }
 
 pub(in super::super) fn assert_thumb_prefetch_queue_capacity_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -528,10 +625,7 @@ pub(in super::super) fn assert_thumb_prefetch_queue_capacity_behavior(build_mach
         THUMB_PREFETCH_CAPACITY_PREFETCHED_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&prefetched_machine, THUMB_SOURCE_REGISTER_EXPECTATION);
-    assert_eq!(
-        prefetched_machine.arm7tdmi_game_pak_prefetch_state,
-        Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 8))
-    );
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 8)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -541,6 +635,7 @@ pub(in super::super) fn assert_thumb_prefetch_queue_capacity_behavior(build_mach
         THUMB_PREFETCH_CAPACITY_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_PREFETCH_CAPACITY_POST_FIRST_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -550,6 +645,7 @@ pub(in super::super) fn assert_thumb_prefetch_queue_capacity_behavior(build_mach
         THUMB_PREFETCH_CAPACITY_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_PREFETCH_CAPACITY_POST_SECOND_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -559,6 +655,7 @@ pub(in super::super) fn assert_thumb_prefetch_queue_capacity_behavior(build_mach
         THUMB_PREFETCH_CAPACITY_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, THUMB_THIRD_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_PREFETCH_CAPACITY_POST_THIRD_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -568,6 +665,7 @@ pub(in super::super) fn assert_thumb_prefetch_queue_capacity_behavior(build_mach
         THUMB_PREFETCH_CAPACITY_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, THUMB_FOURTH_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_PREFETCH_CAPACITY_POST_FOURTH_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -577,6 +675,7 @@ pub(in super::super) fn assert_thumb_prefetch_queue_capacity_behavior(build_mach
         THUMB_PREFETCH_CAPACITY_PREFETCHED_CYCLE_COUNTS[5],
     );
     assert_register_expectation(&prefetched_machine, THUMB_FIFTH_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_PREFETCH_CAPACITY_POST_FIFTH_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -586,6 +685,7 @@ pub(in super::super) fn assert_thumb_prefetch_queue_capacity_behavior(build_mach
         THUMB_PREFETCH_CAPACITY_PREFETCHED_CYCLE_COUNTS[6],
     );
     assert_register_expectation(&prefetched_machine, THUMB_SIXTH_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_PREFETCH_CAPACITY_POST_SIXTH_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -595,6 +695,7 @@ pub(in super::super) fn assert_thumb_prefetch_queue_capacity_behavior(build_mach
         THUMB_PREFETCH_CAPACITY_PREFETCHED_CYCLE_COUNTS[7],
     );
     assert_register_expectation(&prefetched_machine, THUMB_SEVENTH_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, THUMB_PREFETCH_CAPACITY_POST_SEVENTH_FALLTHROUGH_PREFETCH_STATE);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -604,6 +705,7 @@ pub(in super::super) fn assert_thumb_prefetch_queue_capacity_behavior(build_mach
         THUMB_PREFETCH_CAPACITY_PREFETCHED_CYCLE_COUNTS[8],
     );
     assert_register_expectation(&prefetched_machine, THUMB_PREFETCH_CAPACITY_EIGHTH_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -614,4 +716,5 @@ pub(in super::super) fn assert_thumb_prefetch_queue_capacity_behavior(build_mach
     );
     assert_register_expectation(&prefetched_machine, THUMB_PREFETCH_CAPACITY_NINTH_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, THUMB_PREFETCH_CAPACITY_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }

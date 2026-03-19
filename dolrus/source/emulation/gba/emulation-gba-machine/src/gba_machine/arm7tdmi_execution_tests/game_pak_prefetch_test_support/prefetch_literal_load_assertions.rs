@@ -1,7 +1,9 @@
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::super::GbaMachine;
-use super::prefetch_assertion_support::{assert_next_instruction_step, assert_prefetch_cycle_counts, assert_register_expectation};
+use super::prefetch_assertion_support::{
+    assert_game_pak_prefetch_state, assert_next_instruction_step, assert_prefetch_cycle_counts, assert_register_expectation,
+};
 use super::prefetch_scenarios::RegisterExpectation;
 
 const BASELINE_WAITCNT: u16 = 0x0414;
@@ -132,6 +134,7 @@ pub(in super::super) fn assert_arm_literal_load_prefetch_penalty_behavior(
         ARM_NON_ROM_LOAD_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&non_rom_machine, ARM_NON_ROM_LOAD_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&non_rom_machine, None);
 
     assert_next_instruction_step(
         &mut non_rom_machine,
@@ -142,6 +145,7 @@ pub(in super::super) fn assert_arm_literal_load_prefetch_penalty_behavior(
     );
     assert_register_expectation(&non_rom_machine, FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&non_rom_machine, ARM_NON_BOUNDARY_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&non_rom_machine, None);
 
     let mut literal_load_machine = build_literal_load_machine(BASELINE_WAITCNT);
 
@@ -153,6 +157,7 @@ pub(in super::super) fn assert_arm_literal_load_prefetch_penalty_behavior(
         ARM_LITERAL_LOAD_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&literal_load_machine, ARM_NON_BOUNDARY_LITERAL_LOAD_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&literal_load_machine, None);
 
     assert_next_instruction_step(
         &mut literal_load_machine,
@@ -163,6 +168,7 @@ pub(in super::super) fn assert_arm_literal_load_prefetch_penalty_behavior(
     );
     assert_register_expectation(&literal_load_machine, FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&literal_load_machine, ARM_NON_BOUNDARY_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&literal_load_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_literal_load_prefetch_penalty_behavior(
@@ -179,6 +185,7 @@ pub(in super::super) fn assert_thumb_literal_load_prefetch_penalty_behavior(
         THUMB_NON_ROM_LOAD_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&non_rom_machine, THUMB_NON_ROM_LOAD_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&non_rom_machine, None);
 
     assert_next_instruction_step(
         &mut non_rom_machine,
@@ -189,6 +196,7 @@ pub(in super::super) fn assert_thumb_literal_load_prefetch_penalty_behavior(
     );
     assert_register_expectation(&non_rom_machine, FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&non_rom_machine, THUMB_NON_BOUNDARY_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&non_rom_machine, None);
 
     let mut literal_load_machine = build_literal_load_machine(BASELINE_WAITCNT);
 
@@ -200,6 +208,7 @@ pub(in super::super) fn assert_thumb_literal_load_prefetch_penalty_behavior(
         THUMB_LITERAL_LOAD_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&literal_load_machine, THUMB_NON_BOUNDARY_LITERAL_LOAD_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&literal_load_machine, None);
 
     assert_next_instruction_step(
         &mut literal_load_machine,
@@ -210,6 +219,7 @@ pub(in super::super) fn assert_thumb_literal_load_prefetch_penalty_behavior(
     );
     assert_register_expectation(&literal_load_machine, FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&literal_load_machine, THUMB_NON_BOUNDARY_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&literal_load_machine, None);
 }
 
 pub(in super::super) fn assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -231,6 +241,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_be
         ARM_ROM0_TO_ROM1_LITERAL_LOAD_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&prefetched_machine, ARM_LITERAL_LOAD_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -240,6 +251,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_be
         ARM_ROM0_TO_ROM1_LITERAL_LOAD_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, ARM_FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -250,6 +262,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_literal_load_prefetch_barrier_be
     );
     assert_register_expectation(&prefetched_machine, ARM_SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -271,6 +284,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_
         THUMB_ROM0_TO_ROM1_LITERAL_LOAD_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&prefetched_machine, THUMB_LITERAL_LOAD_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -280,6 +294,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_
         THUMB_ROM0_TO_ROM1_LITERAL_LOAD_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, THUMB_FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -289,6 +304,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_
         THUMB_ROM0_TO_ROM1_LITERAL_LOAD_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, THUMB_SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -298,6 +314,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_
         THUMB_ROM0_TO_ROM1_LITERAL_LOAD_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, THUMB_THIRD_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -308,6 +325,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_literal_load_prefetch_barrier_
     );
     assert_register_expectation(&prefetched_machine, THUMB_FOURTH_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, THUMB_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_arm_rom1_to_rom2_literal_load_prefetch_barrier_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -329,6 +347,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_literal_load_prefetch_barrier_be
         ARM_ROM1_TO_ROM2_LITERAL_LOAD_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&prefetched_machine, ARM_LITERAL_LOAD_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -338,6 +357,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_literal_load_prefetch_barrier_be
         ARM_ROM1_TO_ROM2_LITERAL_LOAD_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, ARM_FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -348,6 +368,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_literal_load_prefetch_barrier_be
     );
     assert_register_expectation(&prefetched_machine, ARM_SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_ROM1_TO_ROM2_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_rom1_to_rom2_literal_load_prefetch_barrier_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -369,6 +390,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_literal_load_prefetch_barrier_
         THUMB_ROM1_TO_ROM2_LITERAL_LOAD_CYCLE_COUNTS[0],
     );
     assert_register_expectation(&prefetched_machine, THUMB_LITERAL_LOAD_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -378,6 +400,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_literal_load_prefetch_barrier_
         THUMB_ROM1_TO_ROM2_LITERAL_LOAD_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, THUMB_FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -387,6 +410,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_literal_load_prefetch_barrier_
         THUMB_ROM1_TO_ROM2_LITERAL_LOAD_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, THUMB_SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -396,6 +420,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_literal_load_prefetch_barrier_
         THUMB_ROM1_TO_ROM2_LITERAL_LOAD_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, THUMB_THIRD_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -406,4 +431,5 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_literal_load_prefetch_barrier_
     );
     assert_register_expectation(&prefetched_machine, THUMB_FOURTH_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, THUMB_ROM1_TO_ROM2_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
