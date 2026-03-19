@@ -2,6 +2,10 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::GbaMachine;
 
+fn assert_prefetch_state_cleared(machine: &GbaMachine) {
+    assert_eq!(machine.arm7tdmi_game_pak_prefetch_state, None);
+}
+
 pub(super) fn assert_arm_program_counter_load_control_transfer_refill(
     mut machine: GbaMachine,
     opcode_bits: u32,
@@ -24,6 +28,7 @@ pub(super) fn assert_arm_program_counter_load_control_transfer_refill(
             .unwrap(),
         target_instruction_address + 8
     );
+    assert_prefetch_state_cleared(&machine);
 
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -74,6 +79,7 @@ pub(super) fn assert_block_transfer_program_counter_control_transfer_refill(
         expected_post_control_transfer_program_counter
     );
     assert_register_expectations(&machine, post_control_transfer_register_expectations);
+    assert_prefetch_state_cleared(&machine);
 
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -115,6 +121,7 @@ pub(super) fn assert_arm_status_restoring_program_counter_control_transfer_refil
             .unwrap(),
         target_instruction_address + 4
     );
+    assert_prefetch_state_cleared(&machine);
 
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -364,6 +371,7 @@ pub(super) fn assert_arm_single_control_transfer_refill(
     if let Some(link_register_value) = expected_link_register_value {
         assert_eq!(machine.arm7tdmi_register_file().read_register(14).unwrap(), link_register_value);
     }
+    assert_prefetch_state_cleared(&machine);
 
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -432,6 +440,7 @@ pub(super) fn assert_thumb_single_control_transfer_refill(
     if let Some(link_register_value) = expected_link_register_value {
         assert_eq!(machine.arm7tdmi_register_file().read_register(14).unwrap(), link_register_value);
     }
+    assert_prefetch_state_cleared(&machine);
 
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -494,6 +503,7 @@ pub(super) fn assert_thumb_branch_with_link_control_transfer_refill(
             .unwrap(),
         expected_post_control_transfer_program_counter
     );
+    assert_prefetch_state_cleared(&machine);
 
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 

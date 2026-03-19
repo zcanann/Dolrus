@@ -2,6 +2,10 @@ use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_I
 
 use super::super::GbaMachine;
 
+fn assert_prefetch_state_cleared(machine: &GbaMachine) {
+    assert_eq!(machine.arm7tdmi_game_pak_prefetch_state, None);
+}
+
 pub(super) fn assert_arm_condition_failed_exception_fallthrough(
     mut machine: GbaMachine,
     opcode_bits: u32,
@@ -155,6 +159,7 @@ pub(super) fn assert_arm_exception_entry_refill(
             .unwrap(),
         expected_post_exception_program_counter
     );
+    assert_prefetch_state_cleared(&machine);
 
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -245,6 +250,7 @@ pub(super) fn assert_thumb_exception_entry_refill(
             .unwrap(),
         expected_post_exception_program_counter
     );
+    assert_prefetch_state_cleared(&machine);
 
     let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 

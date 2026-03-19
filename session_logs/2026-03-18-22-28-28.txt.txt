@@ -1,0 +1,44 @@
+Session: 2026-03-18 22:28:28
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active ARM7TDMI Game Pak prefetch seam.
+- Tighten the execution-layer Game Pak prefetch control-transfer and exception assertions so they verify the prefetch queue is actually flushed at transfer boundaries, not only that cycle counts and target execution match.
+
+Why this task was chosen:
+- The README milestone and GBA porting order still keep work centered on deterministic core emulation and verification inside `emulation/gba/*`.
+- The two most recent session logs closed the remaining timing-only seeded ROM-boundary fallthrough cases and explicitly suggested continuing through seams that were still only partially asserted at the execution layer.
+- Shared control-transfer and exception helpers already proved visible timing, but they did not directly assert that Game Pak prefetch state was cleared after transfer/refill boundaries. Tightening that invariant in one place raised confidence across a large existing test surface without inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_test_assertions.rs`.
+  - Added a small shared helper to assert `arm7tdmi_game_pak_prefetch_state == None`.
+  - Applied that assertion immediately after the control-transfer/refill step in:
+    - ARM program-counter load refill assertions.
+    - Block-transfer program-counter refill assertions.
+    - ARM status-restoring program-counter refill assertions.
+    - ARM single control-transfer refill assertions.
+    - Thumb single control-transfer refill assertions.
+    - Thumb branch-with-link refill assertions.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/exception_test_assertions.rs`.
+  - Added the same shared cleared-prefetch assertion helper.
+  - Applied it immediately after ARM and Thumb exception entry/refill assertions.
+
+Verification:
+- `cargo test game_pak_prefetch_control_transfer_tests --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test game_pak_prefetch_exception_tests --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The execution suite now asserts the internal invariant that Game Pak prefetch credit is flushed when execution crosses a control-transfer or exception refill boundary.
+- Because the invariant lives in shared assertion helpers, the change hardens a broad existing matrix of ARM/Thumb, ROM-boundary, block-transfer, status-restoring, and exception scenarios with minimal new surface area.
+- This reduces the remaining gap between observed cycle behavior and direct state validation in the active ARM7TDMI Game Pak prefetch seam.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and matched the dependency and placement rules.
+- No new architecture decision surfaced; this session only tightened existing execution assertions.
+
+Next likely task:
+- Continue the same execution seam by checking whether any remaining Game Pak prefetch tests around WAITCNT writes or condition-failed/control-transfer fallthrough still rely only on cycle traces without explicit internal prefetch-state assertions where state transitions matter.
