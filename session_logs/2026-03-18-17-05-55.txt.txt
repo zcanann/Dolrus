@@ -1,0 +1,34 @@
+Session: 2026-03-18 17:05:55
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete cleanup task from repo state and the active GBA ARM7TDMI Game Pak prefetch timing seam.
+- Consolidate the remaining duplicated ROM0-to-ROM1 ARM block-transfer program-counter builders in `game_pak_prefetch_timing_test_machines.rs`.
+
+Why this task was chosen:
+- The two most recent session logs had already unified the neighboring ARM Game Pak program-counter load builders and pointed next at the ROM0-to-ROM1 load-multiple helpers in the same file.
+- Repo state showed `build_arm_game_pak_rom0_to_rom1_load_multiple_program_counter_prefetch_test_machine` and `build_arm_game_pak_rom0_to_rom1_special_load_multiple_program_counter_prefetch_test_machine` still duplicating the same machine setup, differing only in opcode, loaded data, target opcode mode, and whether SPSR-backed Thumb restore state was required.
+- Unifying those builders was the smallest cleanup that reduced drift in the active ARM7TDMI Game Pak timing harness without moving code across crates or inventing new architecture.
+
+What was changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Replaced the duplicated ROM0-to-ROM1 ARM load-multiple-with-program-counter builders with one shared private helper: `build_arm_game_pak_rom0_to_rom1_block_transfer_program_counter_prefetch_test_machine`.
+  - Switched both public builders to delegate to that helper while keeping their existing signatures unchanged.
+  - Centralized the shared ROM target-opcode wiring, boundary opcode placement, loaded-word setup, base-register initialization, and optional supervisor/SPSR Thumb-restore setup.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The ROM0-to-ROM1 ARM prefetch timing harness now has one implementation path for block-transfer program-counter loads instead of separate normal and special-load copies.
+- Future timing edits in this seam can adjust boundary opcode placement, target-opcode behavior, loaded words, or restore-state setup in one location without risking drift between the two control-transfer variants.
+- This stays inside deterministic GBA execution-test support, matching the dependency guardrails and continuing the current ARM7TDMI cleanup work in the documented GBA bring-up order.
+
+Residual notes:
+- This session changed only `emulation-gba-machine` ARM7TDMI execution test-support code. Emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue reducing one-off ROM0-to-ROM1 ARM block-transfer setup in `game_pak_prefetch_timing_test_machines.rs`, likely around the nearby empty/store/load-multiple helpers if repo state still supports staying in this seam.

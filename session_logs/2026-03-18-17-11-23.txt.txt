@@ -1,0 +1,35 @@
+Session: 2026-03-18 17:11:23
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active GBA ARM7TDMI Game Pak prefetch timing seam.
+- Consolidate the remaining ARM ROM0-to-ROM1 block-transfer prefetch machine setup duplication in `game_pak_prefetch_timing_test_machines.rs`.
+
+Why this task was chosen:
+- The repo state still contained the uncommitted prior-session refactor and matching session log for the nearby ARM block-transfer program-counter builders, so the active seam was clearly the ROM0-to-ROM1 Game Pak prefetch timing harness.
+- After inspecting the updated file, the next duplicated setup was the non-control-transfer ARM block-transfer group: empty store-multiple, empty load-multiple, store-multiple, and load-multiple.
+- Unifying those builders was the smallest enabling step that reduced drift in the current ARM7TDMI timing harness without changing crate placement, crossing dependency boundaries, or inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Kept the carried-forward uncommitted block-transfer program-counter helper from the previous session because it matched the existing session log and remained valid after verification.
+  - Added local `write_machine_words` and `write_arm_rom_words` helpers so the block-transfer builders stop repeating word-by-word setup logic.
+  - Replaced the duplicated ARM ROM0-to-ROM1 empty/store/load-multiple builders with one shared private helper: `build_arm_game_pak_rom0_to_rom1_block_transfer_prefetch_test_machine`.
+  - Switched the four public builders to delegate to that helper while preserving their existing signatures and behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The ARM ROM-boundary block-transfer timing harness now has one implementation path for the shared ROM setup, fallthrough opcode wiring, memory/register preload, and register-file initialization logic.
+- Future timing edits in this seam can change shared block-transfer setup once instead of updating four hand-rolled builders and risking behavior drift across empty/store/load variants.
+- The work stayed inside deterministic GBA execution-test support, which fits the dependency rules and continues the documented GBA bring-up work without crossing layers.
+
+Residual notes:
+- This session changed only `emulation-gba-machine` ARM7TDMI execution test-support code. Emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue normalizing `game_pak_prefetch_timing_test_machines.rs`, likely by reducing the remaining Thumb ROM0-to-ROM1 block-transfer builder duplication or the nearby repeated ARM/Thumb ROM word setup if repo state still supports staying in this seam.
