@@ -1,0 +1,36 @@
+Session: 2026-03-18 21:23:09
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active ARM7TDMI Game Pak prefetch seam.
+- Add the missing ARM-side slower-boundary prefetch-overlap coverage in the timing core.
+
+Why this task was chosen:
+- The two most recent session logs showed the active workstream is still Game Pak prefetch timing coverage for the GBA ARM7TDMI path.
+- The machine-level suite now covers mirrored internal-wait seams, which made the remaining unit-level `ROM0 -> ROM1` ARM overlap asymmetry the next smallest meaningful gap.
+- `instruction_cycle_counter.rs` already had Thumb-only slower-boundary overlap tests and both ARM/Thumb faster `ROM1 -> ROM2` tests, so adding the missing ARM `ROM0 -> ROM1` cases improved symmetry without inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Added `limits_arm_prefetch_queue_expansion_when_overlap_crosses_into_a_slower_game_pak_waitstate_region`.
+  - Added `extends_existing_arm_prefetch_credit_using_the_waitstate_of_the_next_boundary_crossing_halfword`.
+  - Pinned the observed ARM slower-boundary overlap behavior:
+    - Non-prefetched `ROM0 -> ROM1` overlap: total cycles `11`, resulting prefetch state `next_instruction_address = 0x09FF_FFFC`, `prefetched_halfword_count = 3`.
+    - Existing ARM prefetch queue extended across `ROM0 -> ROM1`: total cycles `10`, resulting prefetch state `next_instruction_address = 0x09FF_FFFC`, `prefetched_halfword_count = 4`.
+
+Verification:
+- `cargo test arm7tdmi_timing::instruction_cycle_counter::tests:: --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The timing core now has explicit ARM coverage for the slower `ROM0 -> ROM1` prefetch-overlap boundary instead of relying on Thumb-only unit coverage plus higher-level machine tests.
+- Future changes to prefetch queue accounting at the slower boundary will now regress visibly before they leak into broader machine-level behavior.
+
+Residual notes:
+- No architecture gap surfaced while adding the new timing-core coverage.
+- A temporary mistaken expectation edit to an existing control-transfer refill test was corrected before final verification; the final tree only adds the two new ARM boundary tests.
+
+Next likely task:
+- Mirror the remaining small timing-core asymmetries around first-credit overlap sources, especially the missing Thumb internal-wait and ARM non-ROM store prefetch seeding cases, if the goal remains to finish the Game Pak prefetch seam before moving on.
