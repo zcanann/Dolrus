@@ -1,0 +1,38 @@
+Session: 2026-03-18 17:47:17
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active GBA ARM7TDMI Game Pak prefetch timing seam.
+- Consolidate the remaining shared non-boundary ARM and Thumb Game Pak prefetch machine setup in `game_pak_prefetch_timing_test_machines.rs`.
+
+Why this task was chosen:
+- The two requested recent session logs had already converged on `game_pak_prefetch_timing_test_machines.rs` as the active seam, first removing duplicated Thumb ROM0-to-ROM1 setup and then removing duplicated ARM ROM0-to-ROM1 setup.
+- After those boundary-focused refactors, the same file still had repeated non-boundary bootstrap code for ordinary ARM and Thumb prefetch timing builders, including machine creation, cartridge ROM loading, optional data writes, WAITCNT setup, execution-mode initialization, and program-counter bootstrap.
+- Extracting that remaining shared non-boundary setup was the smallest coherent enabling step that stayed inside deterministic GBA execution-test support in `emulation-gba-machine`, matched the dependency rules, and reduced future drift in the active timing harness without inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added one shared private helper: `build_arm_game_pak_prefetch_test_machine_with_rom_setup`.
+  - Added one shared private helper: `build_thumb_game_pak_prefetch_test_machine_with_rom_setup`.
+  - Moved the ordinary ARM Game Pak prefetch builder onto the new ARM helper while preserving its ROM contents, source data write, and PC bootstrap.
+  - Moved the ordinary Thumb Game Pak prefetch builder onto the new Thumb helper while preserving Thumb-mode CPSR setup, source data write, and PC bootstrap.
+  - Moved the non-boundary ARM multiply, literal-load, register-shift, and IWRAM load-multiple builders onto the new ARM helper.
+  - Moved the non-boundary Thumb literal-load and IWRAM load-multiple builders onto the new Thumb helper.
+  - Reused `write_arm_rom_words` in the Thumb literal-load builder for the embedded literal word so the ROM setup now follows the shared helper path cleanly.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The non-boundary and ROM-boundary Game Pak prefetch timing builders now both follow shared setup paths instead of duplicating machine/bootstrap wiring in several isolated helpers.
+- Future timing additions in this seam can focus on the scenario-specific ROM/data/register differences instead of hand-maintaining repeated ARM and Thumb setup code.
+- The work stayed inside `emulation-gba-machine` test-support code, which fits the dependency rules and continues the current GBA bring-up/testing seam without widening scope.
+
+Residual notes:
+- This session changed only `emulation-gba-machine` ARM7TDMI execution test-support code. Emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue normalizing `game_pak_prefetch_timing_test_machines.rs`, likely by extracting any remaining shared setup between the non-boundary and ROM-boundary helper families only if it can be done without obscuring the test scenarios.
