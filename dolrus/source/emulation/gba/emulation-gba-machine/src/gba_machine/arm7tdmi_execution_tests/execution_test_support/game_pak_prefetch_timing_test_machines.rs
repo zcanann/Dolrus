@@ -340,6 +340,20 @@ pub(in super::super) fn build_thumb_game_pak_rom1_to_rom2_prefetch_test_machine(
     )
 }
 
+pub(in super::super) fn build_thumb_game_pak_rom1_to_rom2_seeded_prefetch_queue_extension_test_machine(waitcnt: u16) -> GbaMachine {
+    let machine = build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
+        &[0x2303, 0x2404, 0x2505, 0x2606],
+        &[0x6801, 0x2202],
+        &[],
+        &[(GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE)],
+        &[(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)],
+    );
+
+    seed_thumb_game_pak_prefetch_state(machine, GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS, 3)
+}
+
 pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_register_shift_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_thumb_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
         waitcnt,
@@ -424,6 +438,20 @@ pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_prefetch_test_machine(wa
         &[(GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE)],
         &[(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)],
     )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_seeded_prefetch_queue_extension_test_machine(waitcnt: u16) -> GbaMachine {
+    let machine = build_arm_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        &[0xE3A0_3003, 0xE3A0_4004, 0xE3A0_5005],
+        0x01FF_FFF8,
+        &[0xE590_1000, 0xE3A0_2002],
+        &[(GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE)],
+        &[(0, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS)],
+    );
+
+    seed_arm_game_pak_prefetch_state(machine, GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS, 4)
 }
 
 fn build_arm_game_pak_rom0_to_rom1_non_control_transfer_prefetch_test_machine(

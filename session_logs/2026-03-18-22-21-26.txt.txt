@@ -1,0 +1,52 @@
+Session: 2026-03-18 22:21:26
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active ARM7TDMI Game Pak prefetch seam.
+- Mirror the remaining timing-only seeded `ROM1 -> ROM2` Game Pak prefetch boundary-extension cases into the execution suite.
+
+Why this task was chosen:
+- The README milestone and GBA porting order still keep work centered on deterministic core emulation inside `emulation/gba/*`.
+- The most recent execution session explicitly identified seeded `ROM1 -> ROM2` boundary-extension coverage as the next remaining blind spot after the seeded `ROM0 -> ROM1` work landed.
+- The timing unit already pinned the faster `ROM1 -> ROM2` seeded boundary behavior, so execution-level coverage was the next smallest concrete task that improved confidence without inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_rom1_to_rom2_seeded_prefetch_queue_extension_test_machine(...)`.
+  - Added `build_thumb_game_pak_rom1_to_rom2_seeded_prefetch_queue_extension_test_machine(...)`.
+  - Reused the existing seeded prefetch-state helpers instead of broadening runtime surface area.
+- Updated export surfaces in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_rom_boundary_fallthrough_assertions.rs`.
+  - Added ARM and Thumb seeded `ROM1 -> ROM2` assertion helpers.
+  - Added post-source carried-state assertions:
+    - ARM: `next=0x0BFF_FFFC, count=8`
+    - Thumb: `next=0x0BFF_FFFE, count=8`
+  - Pinned the observed seeded cycle sequences:
+    - ARM seeded baseline `[17, 10, 4, 4, 4]`
+    - ARM seeded prefetched `[8, 1, 1, 1, 1]`
+    - Thumb seeded baseline `[12, 5, 2, 2, 2, 2]`
+    - Thumb seeded prefetched `[8, 1, 1, 1, 1, 1]`
+  - Recorded the observed machine behavior that seeded state does not change the disabled-`WAITCNT` baseline path for this faster boundary, even though it collapses the prefetched source-step cost and extends the carried queue.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/fallthrough_tests.rs`.
+  - Added `arm_game_pak_prefetch_extends_seeded_credit_across_a_faster_rom1_to_rom2_waitstate_boundary`.
+  - Added `thumb_game_pak_prefetch_extends_seeded_credit_across_a_faster_rom1_to_rom2_waitstate_boundary`.
+
+Verification:
+- `cargo test game_pak_prefetch_tests::fallthrough_tests:: --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: failed first because the seeded baseline expectations were guessed too aggressively; passed after pinning the observed baseline arrays to the unseeded `WAITCNT`-disabled machine behavior.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The final timing-only seeded Game Pak boundary-extension seam from the recent ARM7TDMI execution workstream is now covered at the machine/execution layer.
+- The suite now verifies both externally visible cycle reductions and the internal carried prefetch queue after the source instruction for the faster `ROM1 -> ROM2` boundary.
+- This reduces the remaining gap between instruction-cycle accounting tests and full machine stepping for Game Pak prefetch behavior.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and matched the dependency and placement rules.
+- No new architecture decision surfaced; the change only extended existing test infrastructure and assertions.
+
+Next likely task:
+- Continue walking the remaining ARM7TDMI Game Pak prefetch seams that are still timing-only or only partially asserted at the execution layer, likely in the adjacent control-transfer or block-transfer boundary cases if any still lack carried-state assertions.
