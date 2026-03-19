@@ -1,0 +1,35 @@
+Session: 2026-03-18 18:16:52
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch/control-transfer seam.
+- Add focused timing-core coverage for Game Pak prefetch expansion across the faster `ROM1 -> ROM2` waitstate boundary.
+
+Why this task was chosen:
+- The two most recent session logs showed the active seam was still ARM7TDMI Game Pak prefetch/control-transfer timing, but the immediate work had been test-support deduplication rather than new behavior coverage.
+- Repo state showed broad prefetch execution coverage for straight-line, control-transfer, exception, and `ROM0 -> ROM1` boundary cases, plus WAITCNT coverage across all three Game Pak regions.
+- The remaining gap in the timing core was that low-level prefetch-queue expansion tests only exercised the slower `ROM0 -> ROM1` boundary, not the later `ROM1 -> ROM2` boundary where the next sequential halfwords can become cheaper.
+- Adding focused timing-core tests in `emulation-gba-machine` stays inside deterministic GBA emulation, matches the dependency rules, and gives future porting work stronger guardrails without inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Added `extends_existing_arm_prefetch_credit_across_a_faster_rom1_to_rom2_waitstate_boundary`.
+  - Added `extends_existing_thumb_prefetch_credit_across_a_faster_rom1_to_rom2_waitstate_boundary`.
+  - Both tests validate that an already-buffered prefetch queue can expand through the `ROM1 -> ROM2` boundary to full capacity when overlap continues into the faster waitstate region.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The ARM7TDMI timing core now has direct regression coverage for both execution modes when prefetch overlap crosses into the third Game Pak waitstate region.
+- This closes a boundary-specific gap that was not covered by the existing `ROM0 -> ROM1` tests, even though WAITCNT region tests already exercised all three slots independently.
+- Future Game Pak timing work can rely on the timing core staying generic across later waitstate boundaries instead of only the first boundary seam.
+
+Residual notes:
+- This session changed only unit tests in `emulation-gba-machine`; emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced.
+
+Next likely task:
+- Extend higher-level Game Pak prefetch execution coverage beyond the hardcoded `ROM0 -> ROM1` scenarios only if a concrete `ROM1 -> ROM2` machine-level seam needs validation, otherwise return to the next missing ARM7TDMI timing behavior port from mGBA reference work.
