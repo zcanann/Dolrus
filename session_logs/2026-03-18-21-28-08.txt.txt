@@ -1,0 +1,36 @@
+Session: 2026-03-18 21:28:08
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active ARM7TDMI Game Pak prefetch seam.
+- Add the remaining mirrored timing-core coverage for first-credit Game Pak prefetch seeding.
+
+Why this task was chosen:
+- The two most recent session logs showed the active workstream is still the GBA ARM7TDMI Game Pak prefetch timing seam inside `emulation-gba-machine`.
+- The last session explicitly called out the remaining first-credit asymmetries: Thumb internal-wait seeding and ARM non-ROM store seeding.
+- Repo state confirmed `instruction_cycle_counter.rs` already covered the opposite halves of those cases, so adding the missing mirrors was the next smallest concrete task that improved regression coverage without introducing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Added `extends_internal_wait_cycles_to_cover_the_first_thumb_prefetched_halfword`.
+  - Added `extends_non_rom_store_cycles_to_cover_the_first_arm_prefetched_halfword`.
+  - Pinned the observed timing-core behavior for the missing mirrored first-credit overlap cases:
+    - Thumb internal wait seeding: total cycles `4`, resulting prefetch state `next_instruction_address = 0x0800_0002`, `prefetched_halfword_count = 1`.
+    - ARM non-ROM store seeding: total cycles `9`, resulting prefetch state `next_instruction_address = 0x0800_0004`, `prefetched_halfword_count = 1`.
+
+Verification:
+- `cargo test arm7tdmi_timing::instruction_cycle_counter::tests:: --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: failed on the first pass while capturing the actual totals for the two new tests; passed after updating the expectations.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The timing core now covers both sides of the first-credit prefetch seeding seam instead of only ARM internal waits and Thumb non-ROM stores.
+- Future changes to overlap accounting for the first prefetched halfword will now regress at the unit layer before surfacing in broader machine-level prefetch behavior.
+
+Residual notes:
+- No architecture gap surfaced while adding the mirrored timing-core cases.
+- The work stayed inside `emulation/gba/*` and matched the active prefetch-timing seam.
+
+Next likely task:
+- Continue checking the remaining small symmetry gaps in the Game Pak prefetch timing core or the adjacent machine-level prefetch suites, especially any missing mirrored cases around first-credit overlap sources beyond these two tests.
