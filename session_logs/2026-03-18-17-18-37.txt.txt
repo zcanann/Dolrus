@@ -1,0 +1,35 @@
+Session: 2026-03-18 17:18:37
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active GBA ARM7TDMI Game Pak prefetch timing seam.
+- Consolidate the remaining Thumb ROM0-to-ROM1 block-transfer prefetch machine setup duplication in `game_pak_prefetch_timing_test_machines.rs`.
+
+Why this task was chosen:
+- Repo state was clean and the two most recent session logs had already converged on the same file, progressively removing duplicated ARM ROM0-to-ROM1 prefetch builder setup.
+- The remaining nearby Thumb ROM0-to-ROM1 empty store/load, pop-with-program-counter, store-multiple, and load-multiple builders were still hand-rolling the same machine creation, boundary ROM wiring, Thumb CPSR initialization, data-base register setup, and program-counter placement.
+- Unifying those builders was the smallest enabling step that reduced drift in the active ARM7TDMI timing harness without crossing crate boundaries, changing architecture placement, or inventing new behavior.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Removed the one-off `write_block_transfer_test_words` helper and reused the existing generic machine word writer.
+  - Added one shared private helper: `build_thumb_game_pak_rom0_to_rom1_block_transfer_prefetch_test_machine`.
+  - Switched the public Thumb ROM0-to-ROM1 empty store/load, pop program-counter, store-multiple, and load-multiple builders to delegate to that helper while preserving their existing signatures and behavior.
+  - Centralized the shared Thumb ROM setup offset handling, boundary opcode placement, optional loaded-word setup, base-register selection (`r0` vs `sp`), sequential register preload, Thumb execution-mode initialization, and boundary program-counter initialization.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The Thumb ROM0-to-ROM1 block-transfer prefetch timing harness now has a single implementation path for the repeated setup logic instead of five hand-maintained variants.
+- Future timing edits in this seam can change shared Thumb block-transfer prefetch setup once instead of updating multiple builders and risking behavior drift between empty, load, store, and pop cases.
+- The work stayed inside deterministic GBA execution-test support in `emulation-gba-machine`, which matches the dependency rules and continues the documented GBA bring-up work without adding new architecture.
+
+Residual notes:
+- This session changed only `emulation-gba-machine` ARM7TDMI execution test-support code. Emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue reducing duplicated setup in `game_pak_prefetch_timing_test_machines.rs`, likely around the remaining non-block-transfer Thumb/ARM ROM0-to-ROM1 prefetch builders or shared Thumb state initialization if the repo state still supports staying in this seam.
