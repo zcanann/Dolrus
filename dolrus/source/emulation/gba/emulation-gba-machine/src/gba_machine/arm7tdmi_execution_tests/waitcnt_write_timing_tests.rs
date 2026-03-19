@@ -1,5 +1,7 @@
+use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_io::{GbaGamePakWaitstateSlot, GbaWaitstateControl};
 
+use super::super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use super::execution_test_support::{
     WaitcntTestGamePakRegion, build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region, build_arm_waitcnt_prefetch_write_test_machine_for_region,
     build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region, build_thumb_waitcnt_prefetch_write_test_machine_for_region,
@@ -272,7 +274,7 @@ fn assert_arm_waitcnt_write_preserves_banked_straight_line_fetch_credit_in_regio
     assert_eq!(fast_cycle_counts[4], expected_fast_partial_fetch_cycle_count);
     assert_eq!(slow_cycle_counts[5..], [expected_slow_sequential_fetch_cycle_count; 3]);
     assert_eq!(fast_cycle_counts[5..], [expected_fast_sequential_fetch_cycle_count; 3]);
-    assert_eq!(read_waitcnt(&machine), slow_waitcnt);
+    assert_post_waitcnt_write_machine_state(&machine, fast_waitcnt, slow_waitcnt, region, ArmExecutionMode::Arm);
 }
 
 fn assert_thumb_waitcnt_write_preserves_banked_straight_line_fetch_credit_in_region(
@@ -300,7 +302,7 @@ fn assert_thumb_waitcnt_write_preserves_banked_straight_line_fetch_credit_in_reg
     );
     assert_eq!(slow_cycle_counts[2..], [1, 1, 1, 1, 1, 1]);
     assert_eq!(fast_cycle_counts[2..], [1, 1, 1, 1, 1, 1]);
-    assert_eq!(read_waitcnt(&machine), slow_waitcnt);
+    assert_post_waitcnt_write_machine_state(&machine, fast_waitcnt, slow_waitcnt, region, ArmExecutionMode::Thumb);
 }
 
 fn assert_arm_waitcnt_write_slows_control_transfer_fetches_in_region(
@@ -340,7 +342,7 @@ fn assert_arm_waitcnt_write_slows_control_transfer_fetches_in_region(
         fast_control_transfer_cycle_counts[2..],
         expected_arm_post_waitcnt_write_control_transfer_cycle_counts(fast_waitcnt, fast_waitcnt, region)
     );
-    assert_eq!(read_waitcnt(&machine), slow_waitcnt);
+    assert_post_waitcnt_write_machine_state(&machine, fast_waitcnt, slow_waitcnt, region, ArmExecutionMode::Arm);
 }
 
 fn assert_thumb_waitcnt_write_slows_control_transfer_fetches_in_region(
@@ -380,7 +382,7 @@ fn assert_thumb_waitcnt_write_slows_control_transfer_fetches_in_region(
         fast_control_transfer_cycle_counts[2..],
         expected_thumb_post_waitcnt_write_control_transfer_cycle_counts(fast_waitcnt, fast_waitcnt, region)
     );
-    assert_eq!(read_waitcnt(&machine), slow_waitcnt);
+    assert_post_waitcnt_write_machine_state(&machine, fast_waitcnt, slow_waitcnt, region, ArmExecutionMode::Thumb);
 }
 
 fn assert_arm_waitcnt_write_enabling_prefetch_banks_immediate_rom_fetch_credit_in_region(region: WaitcntTestGamePakRegion) {
@@ -416,7 +418,7 @@ fn assert_arm_waitcnt_write_enabling_prefetch_banks_immediate_rom_fetch_credit_i
         enabled_cycle_counts[2..],
         expected_arm_post_waitcnt_write_straight_line_fetch_cycle_counts(WAITCNT_DISABLE_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region)
     );
-    assert_eq!(read_waitcnt(&machine), WAITCNT_PREFETCH_ENABLED_VALUE);
+    assert_post_waitcnt_write_machine_state(&machine, WAITCNT_DISABLE_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region, ArmExecutionMode::Arm);
 }
 
 fn assert_arm_waitcnt_write_enabling_prefetch_accelerates_only_immediate_control_transfer_fetch_in_region(region: WaitcntTestGamePakRegion) {
@@ -452,7 +454,7 @@ fn assert_arm_waitcnt_write_enabling_prefetch_accelerates_only_immediate_control
         enabled_cycle_counts[2..],
         expected_arm_post_waitcnt_write_control_transfer_cycle_counts(WAITCNT_DISABLE_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region)
     );
-    assert_eq!(read_waitcnt(&machine), WAITCNT_PREFETCH_ENABLED_VALUE);
+    assert_post_waitcnt_write_machine_state(&machine, WAITCNT_DISABLE_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region, ArmExecutionMode::Arm);
 }
 
 fn assert_thumb_waitcnt_write_enabling_prefetch_banks_immediate_rom_fetch_credit_in_region(region: WaitcntTestGamePakRegion) {
@@ -488,7 +490,7 @@ fn assert_thumb_waitcnt_write_enabling_prefetch_banks_immediate_rom_fetch_credit
         enabled_cycle_counts[2..],
         expected_thumb_post_waitcnt_write_straight_line_fetch_cycle_counts(WAITCNT_DISABLE_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region)
     );
-    assert_eq!(read_waitcnt(&machine), WAITCNT_PREFETCH_ENABLED_VALUE);
+    assert_post_waitcnt_write_machine_state(&machine, WAITCNT_DISABLE_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region, ArmExecutionMode::Thumb);
 }
 
 fn assert_thumb_waitcnt_write_enabling_prefetch_accelerates_only_immediate_control_transfer_fetch_in_region(region: WaitcntTestGamePakRegion) {
@@ -524,7 +526,7 @@ fn assert_thumb_waitcnt_write_enabling_prefetch_accelerates_only_immediate_contr
         enabled_cycle_counts[2..],
         expected_thumb_post_waitcnt_write_control_transfer_cycle_counts(WAITCNT_DISABLE_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region)
     );
-    assert_eq!(read_waitcnt(&machine), WAITCNT_PREFETCH_ENABLED_VALUE);
+    assert_post_waitcnt_write_machine_state(&machine, WAITCNT_DISABLE_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region, ArmExecutionMode::Thumb);
 }
 
 fn assert_arm_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credit_in_region(region: WaitcntTestGamePakRegion) {
@@ -560,7 +562,7 @@ fn assert_arm_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credit_
         enabled_cycle_counts[2..],
         expected_arm_post_waitcnt_write_straight_line_fetch_cycle_counts(WAITCNT_PREFETCH_ENABLED_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region,)
     );
-    assert_eq!(read_waitcnt(&machine), WAITCNT_DISABLE_VALUE);
+    assert_post_waitcnt_write_machine_state(&machine, WAITCNT_PREFETCH_ENABLED_VALUE, WAITCNT_DISABLE_VALUE, region, ArmExecutionMode::Arm);
 }
 
 fn assert_arm_waitcnt_write_disabling_prefetch_prevents_immediate_control_transfer_fetch_acceleration_in_region(region: WaitcntTestGamePakRegion) {
@@ -596,7 +598,7 @@ fn assert_arm_waitcnt_write_disabling_prefetch_prevents_immediate_control_transf
         enabled_cycle_counts[2..],
         expected_arm_post_waitcnt_write_control_transfer_cycle_counts(WAITCNT_PREFETCH_ENABLED_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region,)
     );
-    assert_eq!(read_waitcnt(&machine), WAITCNT_DISABLE_VALUE);
+    assert_post_waitcnt_write_machine_state(&machine, WAITCNT_PREFETCH_ENABLED_VALUE, WAITCNT_DISABLE_VALUE, region, ArmExecutionMode::Arm);
 }
 
 fn assert_thumb_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credit_in_region(region: WaitcntTestGamePakRegion) {
@@ -632,7 +634,7 @@ fn assert_thumb_waitcnt_write_disabling_prefetch_discards_banked_rom_fetch_credi
         enabled_cycle_counts[2..],
         expected_thumb_post_waitcnt_write_straight_line_fetch_cycle_counts(WAITCNT_PREFETCH_ENABLED_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region,)
     );
-    assert_eq!(read_waitcnt(&machine), WAITCNT_DISABLE_VALUE);
+    assert_post_waitcnt_write_machine_state(&machine, WAITCNT_PREFETCH_ENABLED_VALUE, WAITCNT_DISABLE_VALUE, region, ArmExecutionMode::Thumb);
 }
 
 fn assert_thumb_waitcnt_write_disabling_prefetch_prevents_immediate_control_transfer_fetch_acceleration_in_region(region: WaitcntTestGamePakRegion) {
@@ -668,7 +670,7 @@ fn assert_thumb_waitcnt_write_disabling_prefetch_prevents_immediate_control_tran
         enabled_cycle_counts[2..],
         expected_thumb_post_waitcnt_write_control_transfer_cycle_counts(WAITCNT_PREFETCH_ENABLED_VALUE, WAITCNT_PREFETCH_ENABLED_VALUE, region,)
     );
-    assert_eq!(read_waitcnt(&machine), WAITCNT_DISABLE_VALUE);
+    assert_post_waitcnt_write_machine_state(&machine, WAITCNT_PREFETCH_ENABLED_VALUE, WAITCNT_DISABLE_VALUE, region, ArmExecutionMode::Thumb);
 }
 
 fn expected_arm_sequential_fetch_cycle_count(
@@ -861,6 +863,51 @@ fn expected_prefetched_halfword_count_from_overlap(
     existing_prefetched_halfword_count
         .saturating_add(additional_prefetched_halfword_count)
         .min(8)
+}
+
+fn assert_post_waitcnt_write_machine_state(
+    machine: &super::super::GbaMachine,
+    initial_waitcnt: u16,
+    written_waitcnt: u16,
+    region: WaitcntTestGamePakRegion,
+    execution_mode: ArmExecutionMode,
+) {
+    assert_eq!(read_waitcnt(machine), written_waitcnt);
+    assert_eq!(
+        machine.arm7tdmi_game_pak_prefetch_state,
+        expected_post_waitcnt_write_prefetch_state(initial_waitcnt, written_waitcnt, region, execution_mode,)
+    );
+}
+
+fn expected_post_waitcnt_write_prefetch_state(
+    initial_waitcnt: u16,
+    written_waitcnt: u16,
+    region: WaitcntTestGamePakRegion,
+    execution_mode: ArmExecutionMode,
+) -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
+    let write_instruction_fetch_halfword_count = match execution_mode {
+        ArmExecutionMode::Arm => 2,
+        ArmExecutionMode::Thumb => 1,
+    };
+    let prefetched_halfword_count =
+        expected_post_waitcnt_write_prefetched_halfword_count(initial_waitcnt, written_waitcnt, region, write_instruction_fetch_halfword_count);
+
+    if prefetched_halfword_count == 0 {
+        return None;
+    }
+
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(
+        waitcnt_test_region_source_instruction_address(region).wrapping_add(execution_mode.instruction_width_bytes().wrapping_mul(2)),
+        prefetched_halfword_count,
+    ))
+}
+
+fn waitcnt_test_region_source_instruction_address(region: WaitcntTestGamePakRegion) -> u32 {
+    match region {
+        WaitcntTestGamePakRegion::Rom0 => 0x0800_0000,
+        WaitcntTestGamePakRegion::Rom1 => 0x0A00_0000,
+        WaitcntTestGamePakRegion::Rom2 => 0x0C00_0000,
+    }
 }
 
 fn expected_arm_control_transfer_refill_cycle_count(

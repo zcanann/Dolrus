@@ -1,6 +1,7 @@
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
 
 use super::super::super::GbaMachine;
+use super::super::super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use super::prefetch_assertion_support::{
     assert_missing_saved_program_status_register, assert_next_instruction_step, assert_prefetch_cycle_counts, assert_program_status_register,
     assert_program_status_register_execution_mode, assert_program_status_register_privilege_mode, assert_register_expectation, assert_register_expectations,
@@ -35,6 +36,9 @@ struct ArmConditionFailedProfile {
     instruction_address: u32,
     first_fallthrough_instruction_address: u32,
     second_fallthrough_instruction_address: u32,
+    post_source_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    post_condition_failed_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    post_first_fallthrough_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
 }
 
 #[derive(Clone, Copy)]
@@ -45,6 +49,9 @@ struct ThumbConditionFailedProfile {
     instruction_address: u32,
     first_fallthrough_instruction_address: u32,
     second_fallthrough_instruction_address: u32,
+    post_source_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    post_condition_failed_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    post_first_fallthrough_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
 }
 
 const ARM_CONDITION_FAILED_PROFILE: ArmConditionFailedProfile = ArmConditionFailedProfile {
@@ -54,6 +61,9 @@ const ARM_CONDITION_FAILED_PROFILE: ArmConditionFailedProfile = ArmConditionFail
     instruction_address: 0x0800_0004,
     first_fallthrough_instruction_address: 0x0800_0008,
     second_fallthrough_instruction_address: 0x0800_000C,
+    post_source_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 3)),
+    post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0008, 1)),
+    post_first_fallthrough_prefetch_state: None,
 };
 
 const ARM_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE: ArmConditionFailedProfile = ArmConditionFailedProfile {
@@ -63,6 +73,9 @@ const ARM_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE: ArmConditionFailedProfile = Arm
     instruction_address: 0x09FF_FFF8,
     first_fallthrough_instruction_address: 0x09FF_FFFC,
     second_fallthrough_instruction_address: 0x0A00_0000,
+    post_source_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFF8, 3)),
+    post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 1)),
+    post_first_fallthrough_prefetch_state: None,
 };
 
 const ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE: ArmConditionFailedProfile = ArmConditionFailedProfile {
@@ -72,6 +85,9 @@ const ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE: ArmConditionFailedProfile = Arm
     instruction_address: 0x0BFF_FFF8,
     first_fallthrough_instruction_address: 0x0BFF_FFFC,
     second_fallthrough_instruction_address: 0x0C00_0000,
+    post_source_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFF8, 2)),
+    post_condition_failed_prefetch_state: None,
+    post_first_fallthrough_prefetch_state: None,
 };
 
 const THUMB_CONDITION_FAILED_PROFILE: ThumbConditionFailedProfile = ThumbConditionFailedProfile {
@@ -81,6 +97,9 @@ const THUMB_CONDITION_FAILED_PROFILE: ThumbConditionFailedProfile = ThumbConditi
     instruction_address: 0x0800_0002,
     first_fallthrough_instruction_address: 0x0800_0004,
     second_fallthrough_instruction_address: 0x0800_0006,
+    post_source_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0002, 3)),
+    post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 2)),
+    post_first_fallthrough_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0006, 1)),
 };
 
 const THUMB_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE: ThumbConditionFailedProfile = ThumbConditionFailedProfile {
@@ -90,6 +109,9 @@ const THUMB_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE: ThumbConditionFailedProfile =
     instruction_address: 0x09FF_FFFC,
     first_fallthrough_instruction_address: 0x09FF_FFFE,
     second_fallthrough_instruction_address: 0x0A00_0000,
+    post_source_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 3)),
+    post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFE, 2)),
+    post_first_fallthrough_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 1)),
 };
 
 const THUMB_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE: ThumbConditionFailedProfile = ThumbConditionFailedProfile {
@@ -99,6 +121,9 @@ const THUMB_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE: ThumbConditionFailedProfile =
     instruction_address: 0x0BFF_FFFC,
     first_fallthrough_instruction_address: 0x0BFF_FFFE,
     second_fallthrough_instruction_address: 0x0C00_0000,
+    post_source_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFC, 2)),
+    post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFE, 1)),
+    post_first_fallthrough_prefetch_state: None,
 };
 
 pub(in super::super) fn assert_arm_condition_failed_program_counter_write_prefetch_behavior(
@@ -501,6 +526,7 @@ fn assert_prefetched_arm_condition_failed_source_step(
         profile.prefetched_cycle_counts[0],
     );
     assert_register_expectation(machine, SOURCE_REGISTER_EXPECTATION);
+    assert_prefetch_state(machine, profile.post_source_prefetch_state);
 }
 
 fn assert_prefetched_arm_condition_failed_step(
@@ -515,6 +541,7 @@ fn assert_prefetched_arm_condition_failed_step(
         condition_failed_opcode_bits,
         profile.prefetched_cycle_counts[1],
     );
+    assert_prefetch_state(machine, profile.post_condition_failed_prefetch_state);
 }
 
 fn assert_prefetched_arm_condition_failed_first_fallthrough_step(
@@ -529,6 +556,7 @@ fn assert_prefetched_arm_condition_failed_first_fallthrough_step(
         profile.prefetched_cycle_counts[2],
     );
     assert_register_expectation(machine, ARM_FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_prefetch_state(machine, profile.post_first_fallthrough_prefetch_state);
 }
 
 fn assert_prefetched_arm_condition_failed_second_fallthrough_step(
@@ -543,6 +571,7 @@ fn assert_prefetched_arm_condition_failed_second_fallthrough_step(
         profile.prefetched_cycle_counts[3],
     );
     assert_register_expectation(machine, ARM_SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_prefetch_state(machine, None);
 }
 
 fn assert_prefetched_thumb_condition_failed_source_step(
@@ -557,6 +586,7 @@ fn assert_prefetched_thumb_condition_failed_source_step(
         profile.prefetched_cycle_counts[0],
     );
     assert_register_expectation(machine, SOURCE_REGISTER_EXPECTATION);
+    assert_prefetch_state(machine, profile.post_source_prefetch_state);
 }
 
 fn assert_prefetched_thumb_condition_failed_step(
@@ -571,6 +601,7 @@ fn assert_prefetched_thumb_condition_failed_step(
         condition_failed_opcode_bits,
         profile.prefetched_cycle_counts[1],
     );
+    assert_prefetch_state(machine, profile.post_condition_failed_prefetch_state);
 }
 
 fn assert_prefetched_thumb_condition_failed_first_fallthrough_step(
@@ -585,6 +616,7 @@ fn assert_prefetched_thumb_condition_failed_first_fallthrough_step(
         profile.prefetched_cycle_counts[2],
     );
     assert_register_expectation(machine, THUMB_FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_prefetch_state(machine, profile.post_first_fallthrough_prefetch_state);
 }
 
 fn assert_prefetched_thumb_condition_failed_second_fallthrough_step(
@@ -599,6 +631,7 @@ fn assert_prefetched_thumb_condition_failed_second_fallthrough_step(
         profile.prefetched_cycle_counts[3],
     );
     assert_register_expectation(machine, THUMB_SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
+    assert_prefetch_state(machine, None);
 }
 
 fn assert_condition_failed_zero_flag_still_set(machine: &GbaMachine) {
@@ -617,4 +650,11 @@ fn assert_optional_register_expectation(
     if let Some(register_expectation) = register_expectation {
         assert_register_expectation(machine, register_expectation);
     }
+}
+
+fn assert_prefetch_state(
+    machine: &GbaMachine,
+    expected_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+) {
+    assert_eq!(machine.arm7tdmi_game_pak_prefetch_state, expected_prefetch_state);
 }

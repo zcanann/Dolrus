@@ -1,0 +1,44 @@
+Session: 2026-03-18 22:34:56
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage cleanup task from the active ARM7TDMI Game Pak prefetch seam.
+- Tighten the `WAITCNT` write execution tests so they assert post-write Game Pak prefetch queue state directly instead of relying only on cycle traces and final `WAITCNT` values.
+
+Why this task was chosen:
+- The recent session logs kept the current milestone focus on ARM7TDMI Game Pak prefetch behavior inside `emulation/gba/*`.
+- Those logs explicitly called out `WAITCNT` writes as a likely remaining seam where execution tests still leaned on cycle traces without enough direct internal-state validation.
+- This was the next smallest cleanup that improved confidence in existing GBA timing behavior without inventing new architecture or leaving the emulation layer.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Added direct post-write Game Pak prefetch-state assertions shared across the existing ARM/Thumb helper paths.
+  - Added a small helper that derives the expected post-write prefetch state from:
+    - initial `WAITCNT`
+    - written `WAITCNT`
+    - Game Pak region (`ROM0`, `ROM1`, `ROM2`)
+    - execution mode (`ARM` or `Thumb`)
+  - Wired those assertions into all existing `WAITCNT` helper flows covering:
+    - enabling prefetch
+    - disabling prefetch
+    - slowing an already-enabled waitstate
+    - straight-line fetch cases
+    - immediate control-transfer cases
+
+Verification:
+- `cargo test waitcnt_write_timing_tests --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The `WAITCNT` write seam now validates the internal prefetch queue outcome after the write step, not only the visible downstream cycle counts.
+- Existing ARM/Thumb and ROM0/ROM1/ROM2 coverage now proves whether the write discarded, preserved, or re-seeded queued Game Pak fetch credit as intended.
+- This reduces the gap between timing-only expectations and execution-level state validation in a heavily reused GBA prefetch test surface.
+
+Residual notes:
+- The change stayed inside `emulation/gba/*` and matched the dependency and placement rules.
+- No ADR was needed because this session only tightened existing test invariants in an already active subsystem.
+
+Next likely task:
+- Continue through the remaining Game Pak prefetch execution seams and check whether the condition-failed fallthrough cases still have any internal prefetch-state transitions that are only implied by cycle traces instead of asserted directly.

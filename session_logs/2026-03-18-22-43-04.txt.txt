@@ -1,0 +1,47 @@
+Session: 2026-03-18 22:43:04
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active ARM7TDMI Game Pak prefetch seam.
+- Tighten the condition-failed Game Pak prefetch execution helpers so they assert the internal prefetch queue transitions directly instead of inferring them only from cycle traces.
+
+Why this task was chosen:
+- The recent session logs kept the active milestone work centered on ARM7TDMI Game Pak prefetch behavior inside `emulation/gba/*`.
+- Those logs had already tightened control-transfer, exception, and `WAITCNT` write coverage, and explicitly called out condition-failed fallthrough cases as the likely remaining seam still leaning on timing-only expectations.
+- The shared condition-failed prefetch helper surface already covered the large ARM/Thumb and ROM-boundary matrix, so tightening it was the smallest high-leverage change that improved confidence across many existing tests without adding new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs`.
+  - Imported `GbaMachineArm7tdmiGamePakPrefetchState` into the shared condition-failed prefetch assertion surface.
+  - Expanded the ARM and Thumb condition-failed profiles to include the exact expected Game Pak prefetch queue state after:
+    - the prefetched source instruction,
+    - the condition-failed instruction itself,
+    - the first fallthrough instruction.
+  - Added a small shared helper that asserts the current machine prefetch queue matches the exact expected state.
+  - Applied those assertions across all existing condition-failed helper flows, covering:
+    - ARM program-counter write fallthrough,
+    - ARM program-counter load fallthrough,
+    - ARM status-restoring data-processing and load fallthrough,
+    - ARM condition-failed exception fallthrough,
+    - Thumb condition-failed branch fallthrough,
+    - ROM0->ROM1 and ROM1->ROM2 boundary variants for the above shared ARM/Thumb flows.
+- Left the pre-existing `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs` worktree change in place and validated it via the required verification flow instead of modifying or discarding it.
+
+Verification:
+- `cargo test condition_failed --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The condition-failed prefetch suite now proves not only that cycle counts match mGBA-style behavior, but also that the Game Pak queue keeps, advances, or drains the exact expected halfword credit at each step.
+- Because the assertions live in shared helpers, one change tightened a broad matrix of already-existing ARM, Thumb, and ROM-boundary condition-failed execution tests.
+- This closes another gap between visible timing behavior and direct execution-state validation in the active ARM7TDMI Game Pak prefetch seam.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and matched the dependency and placement rules.
+- No ADR was needed because this session only strengthened test invariants in an existing execution seam.
+- The workspace already contained an uncommitted `WAITCNT` test tightening change from the immediately prior session; it remained compatible with this session and passed full workspace verification.
+
+Next likely task:
+- Continue through the remaining Game Pak prefetch helpers and check whether any non-condition-failed fallthrough or seeded-queue extension assertions still leave internal prefetch-state transitions implied by timing rather than asserted directly.
