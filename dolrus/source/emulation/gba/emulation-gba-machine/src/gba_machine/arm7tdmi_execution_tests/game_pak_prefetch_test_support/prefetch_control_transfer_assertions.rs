@@ -13,6 +13,8 @@ use super::super::execution_test_support::{
     build_arm_game_pak_rom1_to_rom2_control_transfer_prefetch_test_machine, build_arm_game_pak_rom1_to_rom2_empty_load_multiple_prefetch_test_machine,
     build_arm_game_pak_rom1_to_rom2_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_rom1_to_rom2_special_load_multiple_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_status_restoring_immediate_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_status_restoring_register_move_program_counter_prefetch_test_machine,
     build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_status_restoring_immediate_program_counter_prefetch_test_machine,
     build_arm_game_pak_status_restoring_register_move_program_counter_prefetch_test_machine, build_thumb_game_pak_control_transfer_prefetch_test_machine,
@@ -35,10 +37,10 @@ use super::prefetch_scenarios::{
     GamePakBlockTransferControlTransferPrefetchScenario, GamePakRom0ToRom1BlockTransferControlTransferPrefetchScenario,
     GamePakRom0ToRom1SingleControlTransferPrefetchScenario, GamePakRom0ToRom1StatusRestoringControlTransferPrefetchScenario,
     GamePakRom1ToRom2BlockTransferControlTransferPrefetchScenario, GamePakRom1ToRom2SingleControlTransferPrefetchScenario,
-    GamePakSingleControlTransferPrefetchScenario, GamePakStatusRestoringControlTransferPrefetchScenario, RegisterExpectation,
-    RomBoundarySingleControlTransferPrefetchExpectation, SingleControlTransferPrefetchExpectation,
-    StatusRestoringProgramCounterControlTransferPrefetchExpectation, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_BRANCH_PREFETCH_SCENARIO,
-    THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
+    GamePakRom1ToRom2StatusRestoringControlTransferPrefetchScenario, GamePakSingleControlTransferPrefetchScenario,
+    GamePakStatusRestoringControlTransferPrefetchScenario, RegisterExpectation, RomBoundarySingleControlTransferPrefetchExpectation,
+    SingleControlTransferPrefetchExpectation, StatusRestoringProgramCounterControlTransferPrefetchExpectation, THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO,
+    THUMB_BRANCH_PREFETCH_SCENARIO, THUMB_BRANCH_WITH_LINK_PREFETCH_SCENARIO, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
     THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_ROM0_TO_ROM1_BRANCH_PREFETCH_SCENARIO,
     THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_PREFETCH_SCENARIO, THUMB_ROM0_TO_ROM1_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO,
     THUMB_ROM1_TO_ROM2_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_ROM1_TO_ROM2_BRANCH_PREFETCH_SCENARIO,
@@ -60,6 +62,8 @@ use super::prefetch_scenarios::{
     arm_rom1_to_rom2_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_rom1_to_rom2_register_move_program_counter_control_transfer_prefetch_expectation,
     arm_rom1_to_rom2_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
+    arm_rom1_to_rom2_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation,
+    arm_rom1_to_rom2_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation,
     arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation,
     arm_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation, thumb_branch_control_transfer_prefetch_expectation,
@@ -86,6 +90,7 @@ const ROM1_TO_ROM2_PREFETCHED_WAITCNT: u16 = 0x4414;
 
 const PREFETCH_SOURCE_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
 const ARM_ROM0_TO_ROM1_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
+const ARM_ROM1_TO_ROM2_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0BFF_FFF8;
 const ARM_STATUS_RESTORING_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
 const THUMB_BRANCH_WITH_LINK_PREFIX_INSTRUCTION_ADDRESS: u32 = 0x0800_0002;
 const THUMB_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS: u32 = 0x0800_0004;
@@ -402,19 +407,46 @@ pub(in super::super) fn assert_game_pak_rom0_to_rom1_status_restoring_program_co
 ) {
     match scenario {
         GamePakRom0ToRom1StatusRestoringControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter => {
-            assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_prefetch_behavior(
+            assert_rom_boundary_status_restoring_program_counter_control_transfer_prefetch_behavior(
                 build_arm_game_pak_rom0_to_rom1_status_restoring_register_move_program_counter_prefetch_test_machine,
+                ARM_ROM0_TO_ROM1_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
                 ROM0_TO_ROM1_BASELINE_WAITCNT,
                 ROM0_TO_ROM1_PREFETCHED_WAITCNT,
                 arm_rom0_to_rom1_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation(16, 16),
             )
         }
         GamePakRom0ToRom1StatusRestoringControlTransferPrefetchScenario::ArmImmediateProgramCounter => {
-            assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_prefetch_behavior(
+            assert_rom_boundary_status_restoring_program_counter_control_transfer_prefetch_behavior(
                 build_arm_game_pak_rom0_to_rom1_status_restoring_immediate_program_counter_prefetch_test_machine,
+                ARM_ROM0_TO_ROM1_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
                 ROM0_TO_ROM1_BASELINE_WAITCNT,
                 ROM0_TO_ROM1_PREFETCHED_WAITCNT,
                 arm_rom0_to_rom1_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation(8, 8),
+            )
+        }
+    }
+}
+
+pub(in super::super) fn assert_game_pak_rom1_to_rom2_status_restoring_program_counter_control_transfer_prefetch_scenario(
+    scenario: GamePakRom1ToRom2StatusRestoringControlTransferPrefetchScenario
+) {
+    match scenario {
+        GamePakRom1ToRom2StatusRestoringControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter => {
+            assert_rom_boundary_status_restoring_program_counter_control_transfer_prefetch_behavior(
+                build_arm_game_pak_rom1_to_rom2_status_restoring_register_move_program_counter_prefetch_test_machine,
+                ARM_ROM1_TO_ROM2_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
+                ROM1_TO_ROM2_BASELINE_WAITCNT,
+                ROM1_TO_ROM2_PREFETCHED_WAITCNT,
+                arm_rom1_to_rom2_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation(17, 17),
+            )
+        }
+        GamePakRom1ToRom2StatusRestoringControlTransferPrefetchScenario::ArmImmediateProgramCounter => {
+            assert_rom_boundary_status_restoring_program_counter_control_transfer_prefetch_behavior(
+                build_arm_game_pak_rom1_to_rom2_status_restoring_immediate_program_counter_prefetch_test_machine,
+                ARM_ROM1_TO_ROM2_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
+                ROM1_TO_ROM2_BASELINE_WAITCNT,
+                ROM1_TO_ROM2_PREFETCHED_WAITCNT,
+                arm_rom1_to_rom2_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation(12, 12),
             )
         }
     }
@@ -471,8 +503,9 @@ pub(in super::super) fn assert_rom0_to_rom1_single_control_transfer_prefetch_beh
     assert_rom0_to_rom1_single_control_transfer_machine_behavior(&mut prefetched_machine, expectation.prefetched_control_transfer_cycles, expectation);
 }
 
-fn assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_prefetch_behavior(
+fn assert_rom_boundary_status_restoring_program_counter_control_transfer_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
+    control_transfer_instruction_address: u32,
     baseline_waitcnt: u16,
     prefetched_waitcnt: u16,
     expectation: StatusRestoringProgramCounterControlTransferPrefetchExpectation,
@@ -480,13 +513,15 @@ fn assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_prefetc
     let mut baseline_machine = build_machine(baseline_waitcnt);
     let mut prefetched_machine = build_machine(prefetched_waitcnt);
 
-    assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_machine_behavior(
+    assert_rom_boundary_status_restoring_program_counter_control_transfer_machine_behavior(
         &mut baseline_machine,
+        control_transfer_instruction_address,
         expectation.baseline_control_transfer_cycles,
         expectation,
     );
-    assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_machine_behavior(
+    assert_rom_boundary_status_restoring_program_counter_control_transfer_machine_behavior(
         &mut prefetched_machine,
+        control_transfer_instruction_address,
         expectation.prefetched_control_transfer_cycles,
         expectation,
     );
@@ -742,8 +777,9 @@ fn assert_rom0_to_rom1_single_control_transfer_machine_behavior(
     );
 }
 
-fn assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_machine_behavior(
+fn assert_rom_boundary_status_restoring_program_counter_control_transfer_machine_behavior(
     machine: &mut GbaMachine,
+    control_transfer_instruction_address: u32,
     control_transfer_cycle_count: u32,
     expectation: StatusRestoringProgramCounterControlTransferPrefetchExpectation,
 ) {
@@ -753,7 +789,7 @@ fn assert_rom0_to_rom1_status_restoring_program_counter_control_transfer_machine
     assert_next_instruction_step(
         machine,
         ArmExecutionMode::Arm,
-        ARM_ROM0_TO_ROM1_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
+        control_transfer_instruction_address,
         expectation.control_transfer_opcode_bits,
         control_transfer_cycle_count,
     );

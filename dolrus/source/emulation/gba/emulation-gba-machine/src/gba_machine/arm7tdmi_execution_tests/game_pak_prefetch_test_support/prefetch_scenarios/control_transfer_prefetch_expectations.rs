@@ -640,6 +640,36 @@ pub(in super::super::super) fn arm_rom0_to_rom1_status_restoring_immediate_progr
     )
 }
 
+pub(in super::super::super) fn arm_rom1_to_rom2_status_restoring_register_move_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> StatusRestoringProgramCounterControlTransferPrefetchExpectation {
+    status_restoring_program_counter_control_transfer_prefetch_expectation(
+        ARM_STATUS_RESTORING_REGISTER_MOVE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        GAME_PAK_PREFETCH_ROM2_TARGET_INSTRUCTION_ADDRESS,
+        STATUS_RESTORING_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        THUMB_GAME_PAK_ROM2_TARGET_CYCLE_COUNT,
+        STATUS_RESTORING_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
+pub(in super::super::super) fn arm_rom1_to_rom2_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> StatusRestoringProgramCounterControlTransferPrefetchExpectation {
+    status_restoring_program_counter_control_transfer_prefetch_expectation(
+        ARM_STATUS_RESTORING_IMMEDIATE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        0x0000_0000,
+        STATUS_RESTORING_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        1,
+        STATUS_RESTORING_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
 pub(in super::super::super) fn arm_status_restoring_immediate_program_counter_control_transfer_prefetch_expectation(
     baseline_control_transfer_cycles: u32,
     prefetched_control_transfer_cycles: u32,

@@ -620,8 +620,9 @@ fn build_arm_game_pak_rom_boundary_control_transfer_prefetch_test_machine(
 }
 
 pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_status_restoring_register_move_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
-    build_arm_game_pak_rom0_to_rom1_status_restoring_data_processing_program_counter_prefetch_test_machine(
+    build_arm_game_pak_rom_boundary_status_restoring_data_processing_program_counter_prefetch_test_machine(
         waitcnt,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
         0xE1B0_F002,
         &[(2, 0x0A00_0021)],
         Some(GamePakPrefetchTargetOpcode::Thumb(0x2505)),
@@ -630,7 +631,36 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_status_restoring_registe
 }
 
 pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_status_restoring_immediate_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
-    build_arm_game_pak_rom0_to_rom1_status_restoring_data_processing_program_counter_prefetch_test_machine(waitcnt, 0xE3B0_F001, &[], None, Some(0x2505))
+    build_arm_game_pak_rom_boundary_status_restoring_data_processing_program_counter_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        0xE3B0_F001,
+        &[],
+        None,
+        Some(0x2505),
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_status_restoring_register_move_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom_boundary_status_restoring_data_processing_program_counter_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        0xE1B0_F002,
+        &[(2, 0x0C00_0021)],
+        Some(GamePakPrefetchTargetOpcode::Thumb(0x2505)),
+        None,
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_status_restoring_immediate_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom_boundary_status_restoring_data_processing_program_counter_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        0xE3B0_F001,
+        &[],
+        None,
+        Some(0x2505),
+    )
 }
 
 pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_load_multiple_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
@@ -747,8 +777,9 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_
     )
 }
 
-fn build_arm_game_pak_rom0_to_rom1_status_restoring_data_processing_program_counter_prefetch_test_machine(
+fn build_arm_game_pak_rom_boundary_status_restoring_data_processing_program_counter_prefetch_test_machine(
     waitcnt: u16,
+    instruction_address: u32,
     opcode: u32,
     register_writes: &[(usize, u32)],
     game_pak_target_opcode: Option<GamePakPrefetchTargetOpcode>,
@@ -756,7 +787,7 @@ fn build_arm_game_pak_rom0_to_rom1_status_restoring_data_processing_program_coun
 ) -> GbaMachine {
     build_game_pak_prefetch_test_machine_with_rom_setup(
         waitcnt,
-        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        instruction_address,
         8,
         GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
         |rom_bytes| {

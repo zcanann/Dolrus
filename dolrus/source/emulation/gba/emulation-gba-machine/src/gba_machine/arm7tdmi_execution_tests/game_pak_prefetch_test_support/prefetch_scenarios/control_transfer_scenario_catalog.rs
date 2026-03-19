@@ -303,3 +303,9 @@ pub(in super::super::super) enum GamePakRom0ToRom1StatusRestoringControlTransfer
     ArmRegisterMoveProgramCounter,
     ArmImmediateProgramCounter,
 }
+
+#[derive(Clone, Copy)]
+pub(in super::super::super) enum GamePakRom1ToRom2StatusRestoringControlTransferPrefetchScenario {
+    ArmRegisterMoveProgramCounter,
+    ArmImmediateProgramCounter,
+}

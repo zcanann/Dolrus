@@ -1,0 +1,58 @@
+Session: 2026-03-18 19:28:16
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch seam.
+- Extend mirrored `ROM1 -> ROM2` Game Pak prefetch control-transfer coverage into the remaining status-restoring program-counter-write family.
+
+Why this task was chosen:
+- The previous two sessions explicitly called out the remaining `ROM1 -> ROM2` status-restoring control-transfer family as the next gap after mirrored single-control-transfer and block-transfer coverage.
+- Repo state confirmed the mirrored status-restoring seam was missing end to end: no `ROM1 -> ROM2` builders, no scenario enum, no expectation helpers, no assertion entrypoint, and no top-level tests.
+- This was the smallest unblocked continuation inside deterministic GBA execution timing work and completed the remaining mirrored control-transfer family without inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `ROM1 -> ROM2` prefetch builders for:
+    - ARM status-restoring register-move program-counter writes.
+    - ARM status-restoring immediate program-counter writes.
+  - Factored the existing `ROM0 -> ROM1` status-restoring boundary builder through a shared ROM-boundary helper so both mirrored cases reuse the same setup path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new `ROM1 -> ROM2` status-restoring prefetch builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/control_transfer_scenario_catalog.rs`.
+  - Added `GamePakRom1ToRom2StatusRestoringControlTransferPrefetchScenario`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/control_transfer_prefetch_expectations.rs`.
+  - Added `ROM1 -> ROM2` status-restoring expectation builders for:
+    - ARM register-move program-counter writes restoring Thumb mode.
+    - ARM immediate program-counter writes restoring Thumb mode.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Re-exported the new `ROM1 -> ROM2` status-restoring enum and expectation helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added `assert_game_pak_rom1_to_rom2_status_restoring_program_counter_control_transfer_prefetch_scenario`.
+  - Generalized the ROM-boundary status-restoring assertion path so both `ROM0 -> ROM1` and `ROM1 -> ROM2` wrappers share the same instruction-address-aware helper.
+  - Locked in the observed `ROM1 -> ROM2` status-restoring control-transfer cycle counts:
+    - ARM status-restoring register-move program counter: `17` baseline, `17` prefetched.
+    - ARM status-restoring immediate program counter: `12` baseline, `12` prefetched.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new `ROM1 -> ROM2` status-restoring assertion helper and scenario enum.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added two `ROM1 -> ROM2` status-restoring control-transfer tests covering:
+    - ARM status-restoring register-move program counter.
+    - ARM status-restoring immediate program counter.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test rom1_to_rom2 --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after updating the mirrored status-restoring cycle counts to the observed values.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The mirrored `ROM1 -> ROM2` Game Pak waitstate seam now has full control-transfer-family coverage across the currently active execution-level prefetch tests: single-control-transfer, block-transfer program-counter writes, and status-restoring program-counter writes.
+- Future ARM7TDMI timing or prefetch changes can no longer regress the faster mirrored boundary only for CPSR-restoring control transfers while leaving the slower boundary intact.
+- The shared ROM-boundary builder and assertion helpers reduce friction for the next mirrored prefetch gaps in the same test seam.
+
+Residual notes:
+- No `ROM1 -> ROM2` program-counter-load prefetch coverage exists yet for the ARM load families (`single data transfer`, `halfword`, `signed byte`, `signed halfword`).
+- No architecture gap or ADR-worthy decision surfaced.
+
+Next likely task:
+- Extend the mirrored `ROM1 -> ROM2` Game Pak prefetch seam into the remaining program-counter-load family so the faster boundary is covered beyond control-transfer instructions.
