@@ -1,0 +1,61 @@
+Session: 2026-03-18 20:05:45
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch seam.
+- Extend mirrored `ROM1 -> ROM2` Game Pak prefetch coverage into the remaining condition-failed ARM program-counter-write/data-processing family and keep canonical workspace verification green.
+
+Why this task was chosen:
+- The most recent session log explicitly called out the remaining mirrored `ROM1 -> ROM2` condition-failed program-counter-write/data-processing family as the next uncovered seam after the mirrored condition-failed program-counter-load family landed.
+- Repo state confirmed the gap end to end: mirrored `ROM1 -> ROM2` builders were missing for condition-failed branch-family and data-processing program-counter writes, there were no mirrored assertion entrypoints for those families, and the top-level prefetch tests stopped before the mirrored PC-write/status-restoring data-processing cases.
+- This stayed inside the current deterministic GBA timing milestone and reused the existing ARM7TDMI prefetch test architecture instead of introducing new placement or runtime concepts.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_branch_test_machines.rs`.
+  - Added mirrored `ROM1 -> ROM2` condition-failed prefetch builders for:
+    - ARM branch.
+    - ARM branch with link.
+    - ARM branch exchange.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_program_counter_write_test_machines.rs`.
+  - Added mirrored `ROM1 -> ROM2` condition-failed prefetch builders for:
+    - ARM register-move program-counter writes.
+    - ARM immediate program-counter writes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_status_restoring_test_machines.rs`.
+  - Added mirrored `ROM1 -> ROM2` condition-failed status-restoring program-counter-write builders for:
+    - ARM register-move program-counter writes.
+    - ARM immediate program-counter writes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs`.
+  - Added mirrored `ROM1 -> ROM2` assertion entrypoints for:
+    - ARM condition-failed program-counter writes.
+    - ARM condition-failed status-restoring program-counter data-processing writes.
+  - Reused the existing mirrored `ROM1 -> ROM2` condition-failed step addresses and cycle-count expectations. No additional timing split was needed for the remaining PC-write/data-processing family.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new mirrored `ROM1 -> ROM2` assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added seven mirrored `ROM1 -> ROM2` condition-failed tests covering:
+    - ARM branch.
+    - ARM branch with link.
+    - ARM branch exchange.
+    - ARM register-move program-counter writes.
+    - ARM immediate program-counter writes.
+    - ARM status-restoring register-move program-counter writes.
+    - ARM status-restoring immediate program-counter writes.
+  - Added a mirrored preserved-register expectation for the `ROM1 -> ROM2` branch-exchange source register target value (`0x0C00_0021`).
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test rom1_to_rom2 --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed, including the new mirrored condition-failed PC-write/data-processing tests.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The mirrored `ROM1 -> ROM2` Game Pak waitstate seam now has symmetric condition-failed ARM coverage across both program-counter-load and program-counter-write/data-processing families.
+- Future timing or prefetch changes can no longer preserve `ROM0 -> ROM1` condition-failed control-flow fallthrough while regressing only the faster mirrored `ROM1 -> ROM2` boundary.
+- The remaining mirrored condition-failed gap in this area is now narrowed away from ARM PC-write families and toward other families only if repo state later exposes them.
+
+Residual notes:
+- No ADR-worthy architecture gap surfaced.
+- The mirrored `ROM1 -> ROM2` condition-failed ARM branch-family and data-processing tests matched the existing mirrored non-branch cycle expectations, so no new timing constants were required.
+
+Next likely task:
+- Inspect the adjacent GBA prefetch and ARM7TDMI timing seams for the next smallest uncovered mirrored boundary case rather than continuing this now-closed condition-failed ARM PC-write/data-processing family.

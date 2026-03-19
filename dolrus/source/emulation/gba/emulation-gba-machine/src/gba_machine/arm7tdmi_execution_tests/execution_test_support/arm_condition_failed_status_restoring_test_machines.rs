@@ -127,6 +127,23 @@ pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_special
     )
 }
 
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_status_restoring_register_move_program_counter_prefetch_test_machine(
+    waitcnt: u16
+) -> GbaMachine {
+    build_arm_condition_failed_status_restoring_rom1_to_rom2_prefetch_test_machine(
+        waitcnt,
+        0x11B0_F002,
+        &[(2, GAME_PAK_PREFETCH_ROM1_TO_ROM2_TARGET_INSTRUCTION_ADDRESS + 1)],
+        &[],
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_status_restoring_immediate_program_counter_prefetch_test_machine(
+    waitcnt: u16
+) -> GbaMachine {
+    build_arm_condition_failed_status_restoring_rom1_to_rom2_prefetch_test_machine(waitcnt, 0x13B0_F021, &[], &[])
+}
+
 fn build_arm_game_pak_condition_failed_status_restoring_data_processing_program_counter_test_machine(
     waitcnt: u16,
     prefetch_source_opcode: Option<u32>,

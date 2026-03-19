@@ -192,6 +192,32 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_program_counter
     }
 }
 
+pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_program_counter_write_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+    preserved_register_expectations: &[RegisterExpectation],
+) {
+    assert_arm_rom1_to_rom2_condition_failed_prefetch_cycle_counts(build_machine);
+
+    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
+    let expected_program_status_register = read_program_status_register(&prefetched_machine);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_source_step(&mut prefetched_machine);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_register_expectations(&prefetched_machine, preserved_register_expectations);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_first_fallthrough_step(&mut prefetched_machine);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_register_expectations(&prefetched_machine, preserved_register_expectations);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_second_fallthrough_step(&mut prefetched_machine);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_register_expectations(&prefetched_machine, preserved_register_expectations);
+}
+
 pub(in super::super) fn assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
@@ -244,6 +270,34 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_condition_failed_status_restorin
     assert_program_status_register(&prefetched_machine, expected_program_status_register);
 
     assert_prefetched_arm_rom0_to_rom1_condition_failed_second_fallthrough_step(&mut prefetched_machine);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
+}
+
+pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+) {
+    assert_arm_rom1_to_rom2_condition_failed_prefetch_cycle_counts(build_machine);
+
+    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
+    let expected_program_status_register = read_program_status_register(&prefetched_machine);
+    let expected_saved_program_status_register = read_saved_program_status_register(&prefetched_machine);
+
+    assert_program_status_register_execution_mode(expected_program_status_register, ArmExecutionMode::Arm);
+    assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Thumb);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_source_step(&mut prefetched_machine);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_first_fallthrough_step(&mut prefetched_machine);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+
+    assert_prefetched_arm_rom1_to_rom2_condition_failed_second_fallthrough_step(&mut prefetched_machine);
     assert_program_status_register(&prefetched_machine, expected_program_status_register);
     assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
 }
