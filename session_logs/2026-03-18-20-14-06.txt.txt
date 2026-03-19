@@ -1,0 +1,48 @@
+Session: 2026-03-18 20:14:06
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the active GBA ARM7TDMI Game Pak prefetch seam for unnecessary code that was starting to get in the way after the last mirrored `ROM1 -> ROM2` additions.
+- Remove redundant condition-failed assertion scaffolding while preserving the current prefetch coverage and keeping canonical workspace verification green.
+
+Why this task was chosen:
+- The recent session logs showed the current workstream is still the ARM7TDMI Game Pak prefetch seam, specifically mirrored condition-failed coverage across `ROM0 -> ROM1` and `ROM1 -> ROM2`.
+- Repo state showed that `prefetch_condition_failed_assertions.rs` had become the highest-friction hotspot: every new mirrored condition-failed case had been adding another copy of the same step ladder and cycle-count plumbing for only address/timing differences.
+- This was a good controlled-burn target because it removed unnecessary test-support code without inventing new architecture, stayed entirely inside the current GBA timing milestone, and reduced the cost of extending future prefetch coverage.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs`.
+  - Replaced the duplicated ARM condition-failed address/timing constants with shared `ArmConditionFailedProfile` and `ThumbConditionFailedProfile` structs.
+  - Added explicit profile constants for:
+    - Baseline ARM condition-failed fallthrough.
+    - Mirrored `ROM0 -> ROM1` ARM condition-failed fallthrough.
+    - Mirrored `ROM1 -> ROM2` ARM condition-failed fallthrough.
+    - Baseline Thumb condition-failed fallthrough.
+    - Mirrored `ROM0 -> ROM1` Thumb condition-failed fallthrough.
+  - Collapsed the repeated per-boundary assertion bodies into generic profile-driven helpers for:
+    - Program-counter writes.
+    - Program-counter loads.
+    - Status-restoring data-processing program-counter writes.
+    - Status-restoring program-counter loads.
+    - Exceptions.
+    - Thumb condition-failed branches.
+  - Removed the duplicated per-boundary source-step, condition-failed-step, fallthrough-step, and cycle-count helper ladders that had been repeating the same control flow with only address/cycle changes.
+  - Kept the existing test-facing function names unchanged so the surrounding test modules and support re-exports did not need additional churn.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test rom1_to_rom2 --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The active GBA prefetch seam now expresses condition-failed timing differences as compact data profiles instead of proliferating copied assertion code.
+- Future mirrored boundary coverage can reuse the same helpers instead of expanding the assertion surface again, which lowers maintenance cost and makes the next porting/verification additions faster.
+- This cleanup removed unnecessary test-support code without weakening coverage or moving behavior across layer boundaries.
+
+Residual notes:
+- No ADR-worthy architecture gap surfaced.
+- The cleanup was intentionally limited to the assertion side of the seam; the builder side still has a wide helper surface and may become the next controlled-burn target if mirrored coverage continues to expand there.
+
+Next likely task:
+- Inspect the condition-failed builder helpers in `execution_test_support/` for the same kind of mirrored wrapper sprawl and remove the next smallest chunk of redundant scaffolding without reducing test coverage.

@@ -2,9 +2,10 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::super::GbaMachine;
 use super::{
-    GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT, GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS,
-    GAME_PAK_PREFETCH_SOURCE_DATA_VALUE, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
-    THUMB_GAME_PAK_PREFETCH_SOURCE_OPCODE, build_test_cartridge_rom, write_halfwords, write_waitcnt, write_word,
+    GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT, GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
+    GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE,
+    GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT, THUMB_GAME_PAK_PREFETCH_SOURCE_OPCODE, build_test_cartridge_rom,
+    write_halfwords, write_waitcnt, write_word,
 };
 
 pub(in super::super) fn build_thumb_game_pak_condition_failed_branch_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
@@ -16,8 +17,19 @@ pub(in super::super) fn build_thumb_game_pak_condition_failed_branch_direct_test
 }
 
 pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_condition_failed_branch_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_thumb_game_pak_condition_failed_boundary_branch_test_machine(waitcnt, GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS)
+}
+
+pub(in super::super) fn build_thumb_game_pak_rom1_to_rom2_condition_failed_branch_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_thumb_game_pak_condition_failed_boundary_branch_test_machine(waitcnt, GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS)
+}
+
+fn build_thumb_game_pak_condition_failed_boundary_branch_test_machine(
+    waitcnt: u16,
+    boundary_source_instruction_address: u32,
+) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
-    let instruction_address = GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS - 2;
+    let instruction_address = boundary_source_instruction_address - 2;
     let mut rom_bytes = build_test_cartridge_rom(GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT);
     write_halfwords(&mut rom_bytes, 0x0000, &[0x2606]);
     write_halfwords(&mut rom_bytes, 0x01FF_FFFA, &[THUMB_GAME_PAK_PREFETCH_SOURCE_OPCODE, 0xD10D, 0x2505]);

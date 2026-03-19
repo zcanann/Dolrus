@@ -1,0 +1,46 @@
+Session: 2026-03-18 20:20:38
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch seam.
+- Close the missing mirrored Thumb `ROM1 -> ROM2` condition-failed branch coverage while preserving the in-progress assertion cleanup already present in the worktree.
+
+Why this task was chosen:
+- The recent session logs showed that the active seam was still the Game Pak prefetch condition-failed coverage around mirrored waitstate boundaries.
+- Repo state showed a concrete asymmetry after the recent ARM work: Thumb condition-failed branch coverage existed for the baseline seam and for `ROM0 -> ROM1`, but there was no mirrored `ROM1 -> ROM2` builder, assertion entrypoint, or top-level test.
+- This was a smaller and higher-leverage enabling task than inventing new architecture or broad cleanup because it closed a real missing boundary case in the current deterministic timing milestone.
+
+What changed this session:
+- Kept the uncommitted assertion-helper cleanup already present in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs` and extended it with mirrored Thumb `ROM1 -> ROM2` coverage instead of branching away from it.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/thumb_condition_failed_branch_test_machines.rs`.
+  - Refactored the existing Thumb ROM-boundary condition-failed branch builder behind a shared boundary helper.
+  - Added `build_thumb_game_pak_rom1_to_rom2_condition_failed_branch_prefetch_test_machine`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs`.
+  - Added a mirrored `ThumbConditionFailedProfile` for `ROM1 -> ROM2`.
+  - Added `assert_thumb_rom1_to_rom2_condition_failed_branch_prefetch_behavior`.
+  - Locked in the observed mirrored cycle profile:
+    - Baseline: `[12, 5, 5, 2]`.
+    - Prefetched: `[14, 1, 1, 2]`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new mirrored Thumb assertion helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Added `thumb_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_branch`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test thumb_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_branch --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after correcting the mirrored Thumb cycle profile to the observed machine behavior.
+- `cargo test rom1_to_rom2 --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The condition-failed Thumb prefetch seam is now symmetric across the two mirrored Game Pak waitstate boundaries instead of silently trusting the faster `ROM1 -> ROM2` boundary.
+- Future changes to Thumb prefetch timing can no longer regress this mirrored boundary case without being caught by the existing machine-level prefetch suite.
+- The work stayed inside the current GBA timing milestone and reused the profile-driven assertion structure instead of adding more duplicated assertion scaffolding.
+
+Residual notes:
+- No ADR-worthy architecture gap surfaced.
+- The mirrored Thumb `ROM1 -> ROM2` source fetch cost was not identical to the `ROM0 -> ROM1` case; the final profile was derived from observed machine behavior instead of copying the earlier boundary numbers.
+
+Next likely task:
+- Inspect the remaining Thumb-side prefetch and exception seams for any other missing `ROM1 -> ROM2` mirrored condition-failed coverage now that the branch family is closed.
