@@ -1,8 +1,9 @@
 use super::super::execution_test_support::{
     build_arm_game_pak_prefetch_queue_extension_test_machine, build_arm_game_pak_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_prefetch_test_machine,
     build_arm_game_pak_rom1_to_rom2_prefetch_test_machine, build_arm_game_pak_store_prefetch_test_machine,
-    build_thumb_game_pak_prefetch_queue_extension_test_machine, build_thumb_game_pak_prefetch_test_machine,
-    build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine, build_thumb_game_pak_rom1_to_rom2_prefetch_test_machine,
+    build_thumb_game_pak_prefetch_capacity_saturation_test_machine, build_thumb_game_pak_prefetch_queue_extension_test_machine,
+    build_thumb_game_pak_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_prefetch_test_machine,
+    build_thumb_game_pak_rom1_to_rom2_prefetch_test_machine, build_thumb_game_pak_stale_prefetch_state_test_machine,
     build_thumb_game_pak_store_prefetch_test_machine,
 };
 use super::super::game_pak_prefetch_test_support::{
@@ -10,7 +11,8 @@ use super::super::game_pak_prefetch_test_support::{
     assert_arm_non_rom_store_fallthrough_prefetch_behavior, assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior,
     assert_arm_rom1_to_rom2_fallthrough_prefetch_behavior, assert_thumb_non_rom_fallthrough_prefetch_behavior,
     assert_thumb_non_rom_prefetch_queue_extension_behavior, assert_thumb_non_rom_store_fallthrough_prefetch_behavior,
-    assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior, assert_thumb_rom1_to_rom2_fallthrough_prefetch_behavior,
+    assert_thumb_prefetch_queue_capacity_behavior, assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior,
+    assert_thumb_rom1_to_rom2_fallthrough_prefetch_behavior, assert_thumb_stale_prefetch_state_replacement_behavior,
 };
 
 #[test]
@@ -41,6 +43,16 @@ fn game_pak_prefetch_can_seed_the_first_future_arm_fetch_after_a_non_rom_store()
 #[test]
 fn game_pak_prefetch_can_seed_the_first_future_thumb_fetch_after_a_non_rom_store() {
     assert_thumb_non_rom_store_fallthrough_prefetch_behavior(build_thumb_game_pak_store_prefetch_test_machine);
+}
+
+#[test]
+fn game_pak_prefetch_replaces_stale_thumb_prefetch_credit_before_banking_new_overlap() {
+    assert_thumb_stale_prefetch_state_replacement_behavior(build_thumb_game_pak_stale_prefetch_state_test_machine);
+}
+
+#[test]
+fn game_pak_prefetch_does_not_extend_a_thumb_prefetch_queue_past_hardware_capacity() {
+    assert_thumb_prefetch_queue_capacity_behavior(build_thumb_game_pak_prefetch_capacity_saturation_test_machine);
 }
 
 #[test]

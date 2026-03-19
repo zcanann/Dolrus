@@ -1,0 +1,51 @@
+Session: 2026-03-18 21:58:57
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from the active ARM7TDMI Game Pak prefetch seam.
+- Add machine-level coverage for seeded prefetch-state edge cases that were still only pinned in the timing unit.
+
+Why this task was chosen:
+- The recent session logs kept the active workstream on the GBA ARM7TDMI Game Pak prefetch seam inside `emulation-gba-machine`.
+- The timing core already pinned two seeded-state edge cases that the execution suite still did not mirror: replacing stale prefetched credit and saturating an already-near-full queue at hardware capacity.
+- These were the next smallest concrete gaps after the recent non-ROM load/store and queue-extension work because they exercise the same seam without introducing new architecture or leaving the current milestone.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added a small seeded-state helper for Thumb prefetch tests.
+  - Added `build_thumb_game_pak_stale_prefetch_state_test_machine`.
+  - Added `build_thumb_game_pak_prefetch_capacity_saturation_test_machine`.
+  - Both builders start execution at `0x0800_0002` with manually seeded Game Pak prefetch state and sequential-fetch context so the execution suite can exercise timing-core-only edge cases through full instruction stepping.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_non_rom_fallthrough_assertions.rs`.
+  - Added Thumb assertion helpers for stale-state replacement and queue-capacity saturation.
+  - Pinned the observed machine-level cycle counts:
+    - Stale-state replacement baseline `[9, 2, 2, 2]`, prefetched `[9, 1, 1, 1]`.
+    - Capacity saturation baseline `[9, 2, 2, 2, 2, 2, 2, 2, 2, 2]`, prefetched `[8, 1, 1, 1, 1, 1, 1, 1, 1, 2]`.
+  - Added direct assertions for the internal prefetch state after the seeded source step:
+    - stale state replaced with `next=0x0800_0004, count=6`
+    - saturated queue capped at `next=0x0800_0004, count=8`
+- Updated re-export surfaces in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/fallthrough_tests.rs`.
+  - Added `game_pak_prefetch_replaces_stale_thumb_prefetch_credit_before_banking_new_overlap`.
+  - Added `game_pak_prefetch_does_not_extend_a_thumb_prefetch_queue_past_hardware_capacity`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/game_pak_prefetch.rs`.
+  - Widened the internal constructor visibility from `pub(super)` to `pub(crate)` so crate-local execution tests can seed and compare `GbaMachineArm7tdmiGamePakPrefetchState` directly without changing public API shape.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test game_pak_prefetch_tests::fallthrough_tests:: --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: failed first on a bad timing-module import path and constructor visibility that was too narrow for crate-local execution tests; passed after correcting the import and widening the constructor to `pub(crate)`.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The machine-level prefetch suite now covers seeded-state edge cases instead of only paths that grow credit from scratch during the immediately preceding instruction.
+- Future regressions in stale-credit replacement or queue-cap enforcement will now fail at the execution layer where ARM7TDMI stepping actually consumes and carries the prefetch state.
+
+Residual notes:
+- No architecture gap surfaced; the work stayed inside `emulation/gba/*` and matched the current GBA bring-up seam.
+- The new stale-state execution case intentionally inspects the internal prefetch state after the source step because the externally visible timing alone matches the ordinary enabled-prefetch path; the state assertion is what makes the regression surface explicit.
+
+Next likely task:
+- Continue mirroring remaining timing-core-only Game Pak prefetch edges through execution, especially any seeded-state or boundary-sensitive cases that still rely solely on `instruction_cycle_counter.rs` coverage.

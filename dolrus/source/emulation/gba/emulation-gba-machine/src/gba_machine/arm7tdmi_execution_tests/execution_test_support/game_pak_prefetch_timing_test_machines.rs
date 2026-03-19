@@ -14,6 +14,7 @@ use super::{
     GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT, GamePakPrefetchTargetOpcode,
     ThumbGamePakPrefetchControlTransferScenario, write_game_pak_prefetch_target_opcode, write_halfwords,
 };
+use crate::gba_machine::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 
 const BLOCK_TRANSFER_TEST_WORDS: [u32; 8] = [
     0x1111_1111,
@@ -53,6 +54,17 @@ fn write_arm_rom_words(
         let byte_offset = start_offset + (word_index * 4);
         rom_bytes[byte_offset..byte_offset + 4].copy_from_slice(&word.to_le_bytes());
     }
+}
+
+fn seed_thumb_game_pak_prefetch_state(
+    mut machine: GbaMachine,
+    next_instruction_address: u32,
+    prefetched_halfword_count: u8,
+) -> GbaMachine {
+    machine.arm7tdmi_game_pak_prefetch_state = Some(GbaMachineArm7tdmiGamePakPrefetchState::new(next_instruction_address, prefetched_halfword_count));
+    machine.arm7tdmi_next_instruction_fetch_is_sequential = true;
+
+    machine
 }
 
 fn build_game_pak_prefetch_test_machine_with_rom_setup<ConfigureRom, ConfigureBios, ConfigureRegisterFile>(
@@ -195,6 +207,50 @@ pub(in super::super) fn build_thumb_game_pak_store_prefetch_test_machine(waitcnt
         &[(0, waitcnt_address), (1, u32::from(waitcnt))],
         configure_thumb_execution_mode,
     )
+}
+
+pub(in super::super) fn build_thumb_game_pak_stale_prefetch_state_test_machine(waitcnt: u16) -> GbaMachine {
+    let data_address = 0x0200_0300;
+    let machine = build_game_pak_prefetch_test_machine_with_rom_setup(
+        waitcnt,
+        0x0800_0002,
+        4,
+        GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
+        |rom_bytes| {
+            write_halfwords(rom_bytes, 0x0000, &[0x46C0, 0x6801, 0x2202, 0x2303, 0x2404]);
+        },
+        skip_bios_load,
+        &[(data_address, 0xCAFE_BABE)],
+        &[(0, data_address)],
+        configure_thumb_execution_mode,
+    );
+
+    seed_thumb_game_pak_prefetch_state(machine, 0x0800_0006, 4)
+}
+
+pub(in super::super) fn build_thumb_game_pak_prefetch_capacity_saturation_test_machine(waitcnt: u16) -> GbaMachine {
+    let data_address = 0x0200_0300;
+    let machine = build_game_pak_prefetch_test_machine_with_rom_setup(
+        waitcnt,
+        0x0800_0002,
+        4,
+        GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
+        |rom_bytes| {
+            write_halfwords(
+                rom_bytes,
+                0x0000,
+                &[
+                    0x46C0, 0x6801, 0x2202, 0x2303, 0x2404, 0x2505, 0x2606, 0x2707, 0x2008, 0x2109, 0x220A,
+                ],
+            );
+        },
+        skip_bios_load,
+        &[(data_address, 0xCAFE_BABE)],
+        &[(0, data_address)],
+        configure_thumb_execution_mode,
+    );
+
+    seed_thumb_game_pak_prefetch_state(machine, 0x0800_0002, 7)
 }
 
 pub(in super::super) fn build_thumb_game_pak_register_shift_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
