@@ -1,0 +1,39 @@
+Session: 2026-03-18 17:42:19
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active GBA ARM7TDMI Game Pak prefetch timing seam.
+- Consolidate the remaining shared ARM ROM0-to-ROM1 prefetch machine setup in `game_pak_prefetch_timing_test_machines.rs`.
+
+Why this task was chosen:
+- The repo was clean, and the two most recent session logs had already converged on `game_pak_prefetch_timing_test_machines.rs` as the active seam for reducing drift in the ARM7TDMI Game Pak prefetch timing harness.
+- After the recent Thumb ROM-boundary refactors, the remaining ARM ROM0-to-ROM1 builders still duplicated machine creation, optional BIOS loading, data writes, WAITCNT setup, and ARM register-file bootstrap across non-control-transfer, block-transfer, control-transfer, program-counter-load, and status-restoring helpers.
+- Unifying that ARM setup was the smallest coherent enabling step that kept work inside deterministic GBA execution-test support in `emulation-gba-machine`, matched the dependency rules, and reduced friction for future timing ports/tests without inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added one shared private helper: `build_arm_game_pak_rom0_to_rom1_prefetch_test_machine_with_rom_setup`.
+  - Moved the existing ARM ROM0-to-ROM1 non-control-transfer builder onto that helper while preserving its variable program-counter bootstrap address support.
+  - Reworked the ARM ROM0-to-ROM1 block-transfer builder to normalize loaded-word and register initialization into shared write lists and delegate to the new helper.
+  - Reworked the ARM ROM0-to-ROM1 program-counter-load builder to delegate cartridge setup, optional BIOS target setup, data writes, and register bootstrap through the new helper.
+  - Reworked the ARM ROM0-to-ROM1 control-transfer builder to delegate its remaining shared machine setup through the new helper.
+  - Reworked the ARM ROM0-to-ROM1 block-transfer program-counter builder and status-restoring data-processing program-counter builder to delegate shared setup through the new helper while preserving their ARM privilege/CPSR/SPSR initialization ordering.
+  - Removed the now-unused local `write_machine_words` helper after the ARM builders stopped open-coding machine-memory writes through that path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The remaining ARM ROM0-to-ROM1 boundary prefetch builders now share one common machine/bootstrap path instead of repeating cartridge/BIOS/data/register initialization across several helper families.
+- Future ARM ROM-boundary timing additions can plug new ROM patterns into one helper instead of hand-maintaining multiple setup variants and risking drift between control-transfer, program-counter, block-transfer, and status-restoring scenarios.
+- The work stayed within `emulation-gba-machine` test-support code, which fits the dependency rules and continues the active GBA bring-up/testing seam without widening architectural scope.
+
+Residual notes:
+- This session changed only `emulation-gba-machine` ARM7TDMI execution test-support code. Emulator runtime behavior did not change.
+- The helper preserves the original ARM setup ordering by applying special register-file state first, then scenario-specific register writes, then the final ARM PC bootstrap.
+- No architecture gap or ADR-worthy decision surfaced during this work.
+
+Next likely task:
+- Continue normalizing `game_pak_prefetch_timing_test_machines.rs`, likely by extracting any remaining shared non-boundary ARM/Thumb Game Pak prefetch setup if repo state still supports staying in this timing harness seam.
