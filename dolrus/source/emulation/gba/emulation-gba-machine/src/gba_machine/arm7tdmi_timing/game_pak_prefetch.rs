@@ -7,7 +7,7 @@ pub(crate) struct GbaMachineArm7tdmiGamePakPrefetchState {
 }
 
 impl GbaMachineArm7tdmiGamePakPrefetchState {
-    pub(crate) const fn new(
+    pub(super) const fn new(
         next_instruction_address: u32,
         prefetched_halfword_count: u8,
     ) -> Self {
@@ -15,6 +15,14 @@ impl GbaMachineArm7tdmiGamePakPrefetchState {
             next_instruction_address,
             prefetched_halfword_count,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn new_for_test(
+        next_instruction_address: u32,
+        prefetched_halfword_count: u8,
+    ) -> Self {
+        Self::new(next_instruction_address, prefetched_halfword_count)
     }
 
     pub(super) const fn consume_prefetched_halfwords(

@@ -1,0 +1,56 @@
+Session: 2026-03-18 22:13:38
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active ARM7TDMI Game Pak prefetch seam.
+- Add execution-level coverage for the remaining seeded `ROM0 -> ROM1` prefetch-boundary cases that were still only pinned in `instruction_cycle_counter.rs`.
+
+Why this task was chosen:
+- The recent execution sessions stayed focused on mirroring timing-only ARM7TDMI Game Pak prefetch behavior into machine-level tests.
+- The timing unit still had seeded boundary cases for existing prefetch credit crossing the slower `ROM0 -> ROM1` waitstate boundary, but the execution suite only covered unseeded boundary overlap and seeded non-boundary cases.
+- Mirroring that seam was the next smallest concrete task that tightened regression coverage without inventing new architecture or moving outside `emulation/gba/*`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `seed_arm_game_pak_prefetch_state(...)` alongside the existing Thumb helper.
+  - Added `build_arm_game_pak_rom0_to_rom1_seeded_prefetch_queue_extension_test_machine(...)`.
+  - Added `build_thumb_game_pak_rom0_to_rom1_seeded_prefetch_queue_extension_test_machine(...)`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_rom_boundary_fallthrough_assertions.rs`.
+  - Added ARM and Thumb assertion helpers for seeded `ROM0 -> ROM1` queue-extension behavior.
+  - Added explicit post-source-step assertions for the carried prefetch state:
+    - ARM: `next=0x09FF_FFFC, count=4`
+    - Thumb: `next=0x09FF_FFFE, count=4`
+  - Pinned the observed cycle sequences:
+    - ARM seeded baseline `[11, 4, 10, 10, 10]`
+    - ARM seeded prefetched `[10, 1, 1, 10, 10]`
+    - Thumb seeded baseline `[9, 2, 5, 5, 5, 5]`
+    - Thumb seeded prefetched `[10, 1, 1, 1, 1, 5]`
+  - Recorded the machine behavior that already-banked seeded credit still accelerates the current fetch even when the `WAITCNT` prefetch bit is clear.
+- Updated export surfaces in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/fallthrough_tests.rs`.
+  - Added `arm_game_pak_prefetch_extends_seeded_credit_across_a_slower_rom0_to_rom1_waitstate_boundary`.
+  - Added `thumb_game_pak_prefetch_extends_seeded_credit_across_a_slower_rom0_to_rom1_waitstate_boundary`.
+
+Related carried workspace changes kept and verified:
+- Preserved the prior uncommitted prefetch cleanup that narrowed `GbaMachineArm7tdmiGamePakPrefetchState::new` back to `pub(super)` and kept test-only construction behind `new_for_test(...)`.
+- Preserved the previously written but still-untracked session log `session_logs/2026-03-18-22-03-56.txt.txt`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test game_pak_prefetch_tests::fallthrough_tests:: --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: failed first because the seeded boundary builders wrote ROM1 opcodes past the mirrored ROM buffer, then failed again because seeded disabled-`WAITCNT` baselines still consumed already-banked current-fetch credit; passed after correcting the mirrored ROM layout and pinning the observed seeded-baseline cycle counts.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- Seeded `ROM0 -> ROM1` prefetch-boundary behavior is now covered at the execution layer instead of only inside timing-unit tests.
+- The execution suite now verifies both the externally visible cycle reductions and the internal carried prefetch state for the slower boundary-crossing seam.
+- This reduces the remaining blind spot between timing-core logic and full ARM7TDMI stepping for Game Pak prefetch bring-up.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and matched the dependency and placement rules.
+- The faster seeded `ROM1 -> ROM2` boundary-extension timing cases still remain timing-only.
+
+Next likely task:
+- Mirror the remaining seeded `ROM1 -> ROM2` prefetch-boundary extension cases through the execution suite, again asserting both the cycle traces and the carried queue state after the source instruction.

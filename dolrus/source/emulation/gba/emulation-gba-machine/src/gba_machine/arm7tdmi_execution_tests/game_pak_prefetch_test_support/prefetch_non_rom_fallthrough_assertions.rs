@@ -477,7 +477,7 @@ pub(in super::super) fn assert_thumb_stale_prefetch_state_replacement_behavior(b
     assert_register_expectation(&prefetched_machine, THUMB_SOURCE_REGISTER_EXPECTATION);
     assert_eq!(
         prefetched_machine.arm7tdmi_game_pak_prefetch_state,
-        Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0004, 6))
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 6))
     );
 
     assert_next_instruction_step(
@@ -530,7 +530,7 @@ pub(in super::super) fn assert_thumb_prefetch_queue_capacity_behavior(build_mach
     assert_register_expectation(&prefetched_machine, THUMB_SOURCE_REGISTER_EXPECTATION);
     assert_eq!(
         prefetched_machine.arm7tdmi_game_pak_prefetch_state,
-        Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0004, 8))
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 8))
     );
 
     assert_next_instruction_step(

@@ -1,0 +1,41 @@
+Session: 2026-03-18 22:03:56
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the active GBA ARM7TDMI Game Pak prefetch seam for unnecessary code that broadened internals or got in the way of the current architecture.
+- Remove the newly-broadened runtime visibility on the prefetch-state constructor while preserving the seeded-state execution coverage added in the prior sessions.
+
+Why this task was chosen:
+- The two most recent session logs kept the active workstream on seeded Game Pak prefetch execution coverage inside `emulation-gba-machine`.
+- The latest session widened `GbaMachineArm7tdmiGamePakPrefetchState::new` from timing-module visibility to `pub(crate)` only so execution tests could seed internal state directly.
+- That broader constructor visibility was unnecessary in non-test builds and made an internal timing type easier to instantiate across the crate than the current architecture needs.
+- Burning that visibility back out was the smallest high-leverage cleanup in the touched area that reduced surface area without inventing new architecture or removing useful coverage.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/game_pak_prefetch.rs`.
+  - Restored `GbaMachineArm7tdmiGamePakPrefetchState::new` to `pub(super)`.
+  - Added `#[cfg(test)] pub(crate) const fn new_for_test(...)` so seeded-state construction remains available only to tests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Switched the seeded Thumb prefetch helper to use `new_for_test(...)` instead of the normal constructor.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_non_rom_fallthrough_assertions.rs`.
+  - Switched the seeded-state equality assertions to use `new_for_test(...)`.
+
+What was removed:
+- Non-test crate-wide constructor visibility for `GbaMachineArm7tdmiGamePakPrefetchState`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test game_pak_prefetch_tests::fallthrough_tests:: --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The seeded-state execution tests still exist, but the runtime build no longer exposes a broader constructor solely because of test setup needs.
+- This keeps the timing seam narrower and makes it clearer that direct prefetch-state construction is test scaffolding, not a general machine integration contract.
+
+Residual notes:
+- No architecture gap surfaced; the change stayed inside `emulation/gba/*` and aligned with the placement rules.
+- The type itself remains crate-visible because the machine stores it directly, but construction is now restricted again outside of test builds.
+
+Next likely task:
+- Continue controlled-burn review in the active ARM7TDMI prefetch seam for other test-driven visibility or helper surface that no longer needs to exist in non-test builds.

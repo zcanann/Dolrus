@@ -71,8 +71,9 @@ pub(super) use prefetch_non_rom_fallthrough_assertions::{
 };
 pub(super) use prefetch_program_counter_load_assertions::assert_arm_program_counter_load_prefetch_scenario;
 pub(super) use prefetch_rom_boundary_fallthrough_assertions::{
-    assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior, assert_arm_rom1_to_rom2_fallthrough_prefetch_behavior,
-    assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior, assert_thumb_rom1_to_rom2_fallthrough_prefetch_behavior,
+    assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior, assert_arm_rom0_to_rom1_seeded_prefetch_queue_extension_behavior,
+    assert_arm_rom1_to_rom2_fallthrough_prefetch_behavior, assert_thumb_rom0_to_rom1_fallthrough_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_seeded_prefetch_queue_extension_behavior, assert_thumb_rom1_to_rom2_fallthrough_prefetch_behavior,
 };
 pub(super) use prefetch_scenarios::{
     ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO, ArmProgramCounterLoadWriteback,
