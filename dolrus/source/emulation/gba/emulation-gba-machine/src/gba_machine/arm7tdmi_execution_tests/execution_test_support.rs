@@ -10,6 +10,7 @@ mod arm_condition_failed_status_restoring_test_machines;
 mod exception_test_machines;
 mod game_pak_control_transfer_test_machines;
 mod game_pak_prefetch_timing_test_machines;
+mod game_pak_test_machine_builder;
 mod thumb_condition_failed_branch_test_machines;
 mod waitcnt_test_machines;
 

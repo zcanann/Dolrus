@@ -1,13 +1,16 @@
 use common_errors::DolrusError;
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
+use emulation_arm_core::{ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
 
 use super::super::super::GbaMachine;
+use super::game_pak_test_machine_builder::{
+    build_game_pak_test_machine_with_rom_setup, configure_thumb_execution_mode, no_register_file_setup, skip_bios_load,
+};
 use super::{
     ArmGamePakPrefetchControlTransferScenario, GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
     GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_FINAL_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
     GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_ADDRESS, GAME_PAK_PREFETCH_SOURCE_DATA_VALUE,
-    GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT, GBA_BIOS_BYTE_COUNT, GamePakPrefetchTargetOpcode,
-    ThumbGamePakPrefetchControlTransferScenario, build_test_cartridge_rom, write_game_pak_prefetch_target_opcode, write_halfwords, write_waitcnt, write_word,
+    GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT, GamePakPrefetchTargetOpcode,
+    ThumbGamePakPrefetchControlTransferScenario, write_game_pak_prefetch_target_opcode, write_halfwords,
 };
 
 const BLOCK_TRANSFER_TEST_WORDS: [u32; 8] = [
@@ -48,20 +51,6 @@ fn write_arm_rom_words(
     }
 }
 
-fn skip_bios_load(_: &mut [u8]) -> bool {
-    false
-}
-
-fn no_register_file_setup(_: &mut ArmRegisterFile) -> Result<(), DolrusError> {
-    Ok(())
-}
-
-fn configure_thumb_execution_mode(register_file: &mut ArmRegisterFile) -> Result<(), DolrusError> {
-    let mut program_status_register = register_file.program_status_register();
-    program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
-    register_file.apply_cpsr(program_status_register)
-}
-
 fn build_game_pak_prefetch_test_machine_with_rom_setup<ConfigureRom, ConfigureBios, ConfigureRegisterFile>(
     waitcnt: u16,
     instruction_address: u32,
@@ -78,29 +67,17 @@ where
     ConfigureBios: FnOnce(&mut [u8]) -> bool,
     ConfigureRegisterFile: FnOnce(&mut ArmRegisterFile) -> Result<(), DolrusError>,
 {
-    let mut machine = GbaMachine::new().unwrap();
-    let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
-    if configure_bios(&mut bios_bytes) {
-        machine.load_bios_bytes(&bios_bytes).unwrap();
-    }
-    let mut rom_bytes = build_test_cartridge_rom(rom_byte_count);
-    configure_rom(&mut rom_bytes);
-    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
-    for (write_address, write_value) in data_writes {
-        write_word(&mut machine, *write_address, *write_value);
-    }
-    write_waitcnt(&mut machine, waitcnt);
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| {
-            configure_register_file(register_file)?;
-            for (register_index, value) in register_writes {
-                register_file.write_register(*register_index, *value)?;
-            }
-            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + program_counter_prefetch_offset)
-        })
-        .unwrap();
-
-    machine
+    build_game_pak_test_machine_with_rom_setup(
+        waitcnt,
+        instruction_address,
+        program_counter_prefetch_offset,
+        rom_byte_count,
+        |rom_bytes, _memory_writes| configure_rom(rom_bytes),
+        configure_bios,
+        data_writes,
+        register_writes,
+        configure_register_file,
+    )
 }
 
 pub(in super::super) fn build_arm_game_pak_prefetch_test_machine(waitcnt: u16) -> GbaMachine {

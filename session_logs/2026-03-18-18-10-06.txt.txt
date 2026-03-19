@@ -1,0 +1,45 @@
+Session: 2026-03-18 18:10:06
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch/control-transfer seam.
+- Extract the duplicated Game Pak test-machine bootstrap helpers shared by `game_pak_control_transfer_test_machines.rs` and `game_pak_prefetch_timing_test_machines.rs`.
+
+Why this task was chosen:
+- The two most recent session logs had already normalized duplicated setup inside each of the active Game Pak test-support files, but both files still carried their own copies of the same BIOS/ROM/register bootstrap logic and Thumb-mode setup helpers.
+- No concrete runtime mismatch was evident in the active seam, so the next smallest enabling task was to remove the remaining cross-file duplication that would otherwise keep future prefetch/control-transfer work drifting.
+- This stays inside deterministic GBA execution-test support under `emulation-gba-machine`, which fits the dependency rules and supports the current GBA bring-up path without inventing new architecture.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_test_machine_builder.rs`.
+  - Added shared Game Pak test-machine bootstrap logic in `build_game_pak_test_machine_with_rom_setup`.
+  - Added shared queued write plumbing in `GamePakTestMachineMemoryWrites`, including ROM-vs-machine routing for queued halfword and word writes.
+  - Added shared helper setup functions:
+    - `skip_bios_load`
+    - `no_register_file_setup`
+    - `configure_thumb_execution_mode`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Registered the new helper module.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Removed the local duplicate queued-write type and machine bootstrap implementation.
+  - Replaced them with a thin file-local wrapper over the shared helper so existing scenario builders keep their current call shape.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Removed the local duplicate BIOS/ROM/register bootstrap implementation and Thumb setup helpers.
+  - Replaced them with a thin file-local wrapper over the shared helper so the many existing prefetch builders stay readable.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The active Game Pak prefetch/control-transfer seam now has one shared machine bootstrap path instead of two independent copies that can drift.
+- Future porting work in this seam can keep scenario-specific setup local while reusing the shared machine creation and queued write behavior.
+- The extraction stayed within `emulation-gba-machine` execution-test support and did not broaden scope beyond the active GBA timing/control-transfer seam.
+
+Residual notes:
+- This session changed only ARM7TDMI GBA execution-test support code. Emulator runtime behavior did not change.
+- No architecture gap or ADR-worthy decision surfaced.
+
+Next likely task:
+- Continue normalizing the remaining active Game Pak execution-test support only where duplication still obscures scenario intent, or return to runtime timing behavior once a concrete ARM7TDMI prefetch mismatch is identified.
