@@ -1,7 +1,8 @@
 use super::game_pak_prefetch_test_support::{
     ArmProgramCounterLoadWriteback, GamePakBlockTransferControlTransferPrefetchScenario, GamePakRom0ToRom1BlockTransferControlTransferPrefetchScenario,
     GamePakRom0ToRom1SingleControlTransferPrefetchScenario, GamePakRom0ToRom1StatusRestoringControlTransferPrefetchScenario,
-    GamePakSingleControlTransferPrefetchScenario, GamePakStatusRestoringControlTransferPrefetchScenario, arm_halfword_program_counter_load_prefetch_scenario,
+    GamePakRom1ToRom2SingleControlTransferPrefetchScenario, GamePakSingleControlTransferPrefetchScenario,
+    GamePakStatusRestoringControlTransferPrefetchScenario, arm_halfword_program_counter_load_prefetch_scenario,
     arm_rom0_to_rom1_halfword_program_counter_load_prefetch_scenario, arm_rom0_to_rom1_signed_byte_program_counter_load_prefetch_scenario,
     arm_rom0_to_rom1_signed_halfword_program_counter_load_prefetch_scenario, arm_rom0_to_rom1_single_data_transfer_program_counter_load_prefetch_scenario,
     arm_signed_byte_program_counter_load_prefetch_scenario, arm_signed_halfword_program_counter_load_prefetch_scenario,
@@ -10,7 +11,9 @@ use super::game_pak_prefetch_test_support::{
     assert_game_pak_rom0_to_rom1_block_transfer_program_counter_control_transfer_prefetch_scenario,
     assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario,
     assert_game_pak_rom0_to_rom1_status_restoring_program_counter_control_transfer_prefetch_scenario,
-    assert_game_pak_rom0_to_rom1_thumb_branch_with_link_control_transfer_prefetch_scenario, assert_game_pak_single_control_transfer_prefetch_scenario,
+    assert_game_pak_rom0_to_rom1_thumb_branch_with_link_control_transfer_prefetch_scenario,
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario,
+    assert_game_pak_rom1_to_rom2_thumb_branch_with_link_control_transfer_prefetch_scenario, assert_game_pak_single_control_transfer_prefetch_scenario,
     assert_game_pak_status_restoring_program_counter_control_transfer_prefetch_scenario,
     assert_game_pak_thumb_branch_with_link_control_transfer_prefetch_scenario,
 };
@@ -193,6 +196,11 @@ fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_immediate_con
 }
 
 #[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_branch_immediate_control_transfer() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ArmBranch);
+}
+
+#[test]
 fn arm_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transfer() {
     assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ArmBranchWithLink);
 }
@@ -200,6 +208,11 @@ fn arm_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transfer
 #[test]
 fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_with_link_control_transfer() {
     assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmBranchWithLink);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_branch_with_link_control_transfer() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ArmBranchWithLink);
 }
 
 #[test]
@@ -215,6 +228,13 @@ fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_register_move_progra
 }
 
 #[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_register_move_program_counter_control_transfer() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(
+        GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter,
+    );
+}
+
+#[test]
 fn arm_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfer_when_switching_to_thumb_mode() {
     assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ArmBranchExchangeToThumb);
 }
@@ -222,6 +242,11 @@ fn arm_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfer_
 #[test]
 fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_exchange_control_transfer_when_switching_to_thumb_mode() {
     assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmBranchExchangeToThumb);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_branch_exchange_control_transfer_when_switching_to_thumb_mode() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ArmBranchExchangeToThumb);
 }
 
 #[test]
@@ -235,6 +260,11 @@ fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_unconditional_bran
 }
 
 #[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_unconditional_branch_control_transfer() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ThumbBranch);
+}
+
+#[test]
 fn thumb_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transfer() {
     assert_game_pak_thumb_branch_with_link_control_transfer_prefetch_scenario();
 }
@@ -242,6 +272,11 @@ fn thumb_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transf
 #[test]
 fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_with_link_control_transfer() {
     assert_game_pak_rom0_to_rom1_thumb_branch_with_link_control_transfer_prefetch_scenario();
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_branch_with_link_control_transfer() {
+    assert_game_pak_rom1_to_rom2_thumb_branch_with_link_control_transfer_prefetch_scenario();
 }
 
 #[test]
@@ -253,6 +288,13 @@ fn thumb_game_pak_prefetch_does_not_carry_across_high_register_move_program_coun
 fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_high_register_move_program_counter_control_transfer() {
     assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(
         GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ThumbHighRegisterMoveProgramCounter,
+    );
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_high_register_move_program_counter_control_transfer() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(
+        GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ThumbHighRegisterMoveProgramCounter,
     );
 }
 
@@ -285,4 +327,9 @@ fn thumb_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfe
 #[test]
 fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_exchange_control_transfer_when_switching_to_arm_mode() {
     assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ThumbBranchExchangeToArm);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_branch_exchange_control_transfer_when_switching_to_arm_mode() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ThumbBranchExchangeToArm);
 }

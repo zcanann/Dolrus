@@ -241,6 +241,29 @@ pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_control_transfer_prefe
     waitcnt: u16,
     scenario: ThumbGamePakPrefetchControlTransferScenario<'_>,
 ) -> GbaMachine {
+    build_thumb_game_pak_rom_boundary_control_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
+        scenario,
+    )
+}
+
+pub(in super::super) fn build_thumb_game_pak_rom1_to_rom2_control_transfer_prefetch_test_machine(
+    waitcnt: u16,
+    scenario: ThumbGamePakPrefetchControlTransferScenario<'_>,
+) -> GbaMachine {
+    build_thumb_game_pak_rom_boundary_control_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
+        scenario,
+    )
+}
+
+fn build_thumb_game_pak_rom_boundary_control_transfer_prefetch_test_machine(
+    waitcnt: u16,
+    instruction_address: u32,
+    scenario: ThumbGamePakPrefetchControlTransferScenario<'_>,
+) -> GbaMachine {
     let ThumbGamePakPrefetchControlTransferScenario {
         control_transfer_opcodes,
         target_opcode,
@@ -249,7 +272,7 @@ pub(in super::super) fn build_thumb_game_pak_rom0_to_rom1_control_transfer_prefe
 
     build_game_pak_prefetch_test_machine_with_rom_setup(
         waitcnt,
-        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
+        instruction_address,
         4,
         GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
         |rom_bytes| {
@@ -450,9 +473,32 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_control_transfer_prefetc
     waitcnt: u16,
     scenario: ArmGamePakPrefetchControlTransferScenario<'_>,
 ) -> GbaMachine {
-    build_game_pak_prefetch_test_machine_with_rom_setup(
+    build_arm_game_pak_rom_boundary_control_transfer_prefetch_test_machine(
         waitcnt,
         GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        scenario,
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_control_transfer_prefetch_test_machine(
+    waitcnt: u16,
+    scenario: ArmGamePakPrefetchControlTransferScenario<'_>,
+) -> GbaMachine {
+    build_arm_game_pak_rom_boundary_control_transfer_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        scenario,
+    )
+}
+
+fn build_arm_game_pak_rom_boundary_control_transfer_prefetch_test_machine(
+    waitcnt: u16,
+    instruction_address: u32,
+    scenario: ArmGamePakPrefetchControlTransferScenario<'_>,
+) -> GbaMachine {
+    build_game_pak_prefetch_test_machine_with_rom_setup(
+        waitcnt,
+        instruction_address,
         8,
         GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
         |rom_bytes| {

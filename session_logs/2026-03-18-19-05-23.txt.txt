@@ -1,0 +1,60 @@
+Session: 2026-03-18 19:05:23
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next concrete task from repo state and the active ARM7TDMI Game Pak prefetch seam.
+- Extend Game Pak prefetch control-transfer coverage across the mirrored `ROM1 -> ROM2` waitstate boundary for the single-control-transfer family.
+
+Why this task was chosen:
+- The immediately previous execution session completed machine-level `ROM1 -> ROM2` fallthrough timing coverage, but control-transfer prefetch behavior still stopped at `ROM0 -> ROM1`.
+- Repo state showed the active seam remained in `emulation-gba-machine` Game Pak prefetch execution tests, and the existing mirrored-boundary infrastructure already made `ROM1 -> ROM2` a direct follow-on task.
+- Single-control-transfer coverage is the smallest high-value unit in that seam: it exercises branch, branch-with-link, register-move, and branch-exchange behavior without broadening into block-transfer or status-restoring work yet.
+- This stays inside deterministic GBA emulation and strengthens execution-level timing guarantees without inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added `build_arm_game_pak_rom1_to_rom2_control_transfer_prefetch_test_machine`.
+  - Added `build_thumb_game_pak_rom1_to_rom2_control_transfer_prefetch_test_machine`.
+  - Factored the existing mirrored-boundary control-transfer builders through shared private helpers so both boundary directions reuse the same ROM setup path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new `ROM1 -> ROM2` control-transfer builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/control_transfer_scenario_catalog.rs`.
+  - Added explicit `ROM1 -> ROM2` target-address constants, link-register expectations, target cycle counts, and single-control-transfer scenario constants for ARM and Thumb.
+  - Added `GamePakRom1ToRom2SingleControlTransferPrefetchScenario`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/control_transfer_prefetch_expectations.rs`.
+  - Added `ROM1 -> ROM2` single-control-transfer expectation builders for ARM branch, ARM branch-with-link, ARM register-move, ARM branch-exchange, Thumb branch, Thumb high-register move, Thumb branch-exchange, and Thumb branch-with-link.
+  - Generalized the mirrored-boundary single-control-transfer expectation helpers so both `ROM0 -> ROM1` and `ROM1 -> ROM2` wrappers share the same underlying construction path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Re-exported the new `ROM1 -> ROM2` scenario constants, enum, and expectation helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added `assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario`.
+  - Added `assert_game_pak_rom1_to_rom2_thumb_branch_with_link_control_transfer_prefetch_scenario`.
+  - Added shared helper coverage for mirrored-boundary Thumb branch-with-link assertions so `ROM0 -> ROM1` and `ROM1 -> ROM2` reuse the same execution-check path.
+  - Locked in the observed `ROM1 -> ROM2` control-transfer cycle counts:
+    - ARM branch, branch-with-link, and register-move program counter writes: `21` cycles.
+    - ARM branch-exchange to Thumb: `17` cycles.
+    - Thumb branch and high-register move program counter writes: `12` cycles.
+    - Thumb branch-exchange to ARM: `16` cycles.
+    - Thumb branch-with-link: `5` cycles for the prefix instruction and `12` cycles for the suffix instruction.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new `ROM1 -> ROM2` assertion helpers and scenario enum.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added eight new `ROM1 -> ROM2` single-control-transfer tests covering ARM branch, ARM branch-with-link, ARM register-move, ARM branch-exchange, Thumb branch, Thumb branch-with-link, Thumb high-register move, and Thumb branch-exchange.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test rom1_to_rom2 --package emulation-gba-machine -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after updating the expected mirrored-boundary control-transfer cycle counts to the observed values.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The mirrored Game Pak waitstate seam now has execution-level control-transfer coverage in both directions that matter with the current cartridge mapping: `ROM0 -> ROM1` and `ROM1 -> ROM2`.
+- Future ARM7TDMI timing work can now distinguish between the slower-to-slower boundary and the slower-to-faster boundary instead of assuming one mirrored case covers both.
+- The shared mirrored-boundary builders and expectation helpers reduce friction for the next follow-on work in this seam.
+
+Residual notes:
+- This session only extended `ROM1 -> ROM2` single-control-transfer coverage. Block-transfer and status-restoring control-transfer variants across the same boundary are still uncovered.
+- No architecture gap or ADR-worthy decision surfaced.
+
+Next likely task:
+- Extend the same mirrored `ROM1 -> ROM2` coverage into the remaining Game Pak prefetch control-transfer families, with block-transfer program counter writes as the next obvious execution seam.

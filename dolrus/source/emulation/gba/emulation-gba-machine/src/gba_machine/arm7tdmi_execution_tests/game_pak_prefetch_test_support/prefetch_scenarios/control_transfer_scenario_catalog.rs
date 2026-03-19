@@ -9,6 +9,8 @@ const ARM_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES: &[(usize, u32)] = &[(2,
 const ARM_BRANCH_EXCHANGE_TO_THUMB_REGISTER_WRITES: &[(usize, u32)] = &[(3, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1)];
 const ARM_ROM0_TO_ROM1_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES: &[(usize, u32)] = &[(2, GAME_PAK_PREFETCH_ROM1_TARGET_INSTRUCTION_ADDRESS)];
 const ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_THUMB_REGISTER_WRITES: &[(usize, u32)] = &[(3, GAME_PAK_PREFETCH_ROM1_TARGET_INSTRUCTION_ADDRESS + 1)];
+const ARM_ROM1_TO_ROM2_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES: &[(usize, u32)] = &[(2, GAME_PAK_PREFETCH_ROM2_TARGET_INSTRUCTION_ADDRESS)];
+const ARM_ROM1_TO_ROM2_BRANCH_EXCHANGE_TO_THUMB_REGISTER_WRITES: &[(usize, u32)] = &[(3, GAME_PAK_PREFETCH_ROM2_TARGET_INSTRUCTION_ADDRESS + 1)];
 const THUMB_BRANCH_CONTROL_TRANSFER_OPCODES: &[u16] = &[0xE00D];
 const THUMB_BRANCH_WITH_LINK_CONTROL_TRANSFER_OPCODES: &[u16] = &[0xF000, 0xF80D];
 const THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_CONTROL_TRANSFER_OPCODES: &[u16] = &[0x46C7];
@@ -19,6 +21,8 @@ const THUMB_ROM0_TO_ROM1_BRANCH_CONTROL_TRANSFER_OPCODES: &[u16] = &[0xE010];
 const THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_CONTROL_TRANSFER_OPCODES: &[u16] = &[0xF000, 0xF810];
 const THUMB_ROM0_TO_ROM1_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES: &[(usize, u32)] = &[(8, GAME_PAK_PREFETCH_ROM1_TARGET_INSTRUCTION_ADDRESS + 1)];
 const THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_REGISTER_WRITES: &[(usize, u32)] = &[(3, GAME_PAK_PREFETCH_ROM1_TARGET_INSTRUCTION_ADDRESS)];
+const THUMB_ROM1_TO_ROM2_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES: &[(usize, u32)] = &[(8, GAME_PAK_PREFETCH_ROM2_TARGET_INSTRUCTION_ADDRESS + 1)];
+const THUMB_ROM1_TO_ROM2_BRANCH_EXCHANGE_TO_ARM_REGISTER_WRITES: &[(usize, u32)] = &[(3, GAME_PAK_PREFETCH_ROM2_TARGET_INSTRUCTION_ADDRESS)];
 
 pub(super) const ARM_SINGLE_CONTROL_TRANSFER_SOURCE_OPCODE_BITS: u32 = 0xE590_1000;
 pub(super) const THUMB_SINGLE_CONTROL_TRANSFER_SOURCE_OPCODE_BITS: u32 = 0x0000_6801;
@@ -65,6 +69,7 @@ pub(super) const THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_BRANCH_PREFIX_LINK_REGISTER
 pub(super) const THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_BRANCH_SUFFIX_LINK_REGISTER_VALUE: u32 = 0x0A00_0001;
 pub(super) const ARM_BRANCH_WITH_LINK_LINK_REGISTER_VALUE: u32 = 0x0800_0008;
 pub(super) const ARM_ROM0_TO_ROM1_BRANCH_WITH_LINK_LINK_REGISTER_VALUE: u32 = 0x09FF_FFFC;
+pub(super) const ARM_ROM1_TO_ROM2_BRANCH_WITH_LINK_LINK_REGISTER_VALUE: u32 = 0x0BFF_FFFC;
 pub(super) const ARM_ROM0_TO_ROM1_BLOCK_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
 pub(super) const ARM_ROM0_TO_ROM1_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
 pub(super) const THUMB_ROM0_TO_ROM1_BLOCK_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFFC;
@@ -72,6 +77,13 @@ pub(super) const THUMB_ROM0_TO_ROM1_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS:
 pub(super) const GAME_PAK_PREFETCH_ROM1_TARGET_INSTRUCTION_ADDRESS: u32 = 0x0A00_0020;
 pub(super) const ARM_GAME_PAK_ROM1_TARGET_CYCLE_COUNT: u32 = 10;
 pub(super) const THUMB_GAME_PAK_ROM1_TARGET_CYCLE_COUNT: u32 = 5;
+pub(super) const THUMB_ROM1_TO_ROM2_BRANCH_WITH_LINK_BRANCH_PREFIX_LINK_REGISTER_VALUE: u32 = 0x0C00_0000;
+pub(super) const THUMB_ROM1_TO_ROM2_BRANCH_WITH_LINK_BRANCH_SUFFIX_LINK_REGISTER_VALUE: u32 = 0x0C00_0001;
+pub(super) const ARM_ROM1_TO_ROM2_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0BFF_FFF8;
+pub(super) const THUMB_ROM1_TO_ROM2_SINGLE_CONTROL_TRANSFER_INSTRUCTION_ADDRESS: u32 = 0x0BFF_FFFC;
+pub(super) const GAME_PAK_PREFETCH_ROM2_TARGET_INSTRUCTION_ADDRESS: u32 = 0x0C00_0020;
+pub(super) const ARM_GAME_PAK_ROM2_TARGET_CYCLE_COUNT: u32 = 4;
+pub(super) const THUMB_GAME_PAK_ROM2_TARGET_CYCLE_COUNT: u32 = 2;
 
 pub(in super::super::super) const ARM_BRANCH_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> =
     ArmGamePakPrefetchControlTransferScenario {
@@ -120,6 +132,30 @@ pub(in super::super::super) const ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_THUMB_PREF
         control_transfer_opcode: 0xE12F_FF13,
         target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2505),
         register_writes: ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_THUMB_REGISTER_WRITES,
+    };
+pub(in super::super::super) const ARM_ROM1_TO_ROM2_BRANCH_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> =
+    ArmGamePakPrefetchControlTransferScenario {
+        control_transfer_opcode: 0xEA00_0008,
+        target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_4004),
+        register_writes: EMPTY_REGISTER_WRITES,
+    };
+pub(in super::super::super) const ARM_ROM1_TO_ROM2_BRANCH_WITH_LINK_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> =
+    ArmGamePakPrefetchControlTransferScenario {
+        control_transfer_opcode: 0xEB00_0008,
+        target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_5005),
+        register_writes: EMPTY_REGISTER_WRITES,
+    };
+pub(in super::super::super) const ARM_ROM1_TO_ROM2_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> =
+    ArmGamePakPrefetchControlTransferScenario {
+        control_transfer_opcode: 0xE1A0_F002,
+        target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_6006),
+        register_writes: ARM_ROM1_TO_ROM2_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES,
+    };
+pub(in super::super::super) const ARM_ROM1_TO_ROM2_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO: ArmGamePakPrefetchControlTransferScenario<'static> =
+    ArmGamePakPrefetchControlTransferScenario {
+        control_transfer_opcode: 0xE12F_FF13,
+        target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2505),
+        register_writes: ARM_ROM1_TO_ROM2_BRANCH_EXCHANGE_TO_THUMB_REGISTER_WRITES,
     };
 pub(in super::super::super) const THUMB_BRANCH_PREFETCH_SCENARIO: ThumbGamePakPrefetchControlTransferScenario<'static> =
     ThumbGamePakPrefetchControlTransferScenario {
@@ -170,6 +206,31 @@ pub(in super::super::super) const THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_PREF
         target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_4004),
         register_writes: THUMB_ROM0_TO_ROM1_BRANCH_EXCHANGE_TO_ARM_REGISTER_WRITES,
     };
+pub(in super::super::super) const THUMB_ROM1_TO_ROM2_BRANCH_PREFETCH_SCENARIO: ThumbGamePakPrefetchControlTransferScenario<'static> =
+    ThumbGamePakPrefetchControlTransferScenario {
+        control_transfer_opcodes: THUMB_ROM0_TO_ROM1_BRANCH_CONTROL_TRANSFER_OPCODES,
+        target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2505),
+        register_writes: EMPTY_REGISTER_WRITES,
+    };
+pub(in super::super::super) const THUMB_ROM1_TO_ROM2_BRANCH_WITH_LINK_PREFETCH_SCENARIO: ThumbGamePakPrefetchControlTransferScenario<'static> =
+    ThumbGamePakPrefetchControlTransferScenario {
+        control_transfer_opcodes: THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_CONTROL_TRANSFER_OPCODES,
+        target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2606),
+        register_writes: EMPTY_REGISTER_WRITES,
+    };
+pub(in super::super::super) const THUMB_ROM1_TO_ROM2_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO: ThumbGamePakPrefetchControlTransferScenario<
+    'static,
+> = ThumbGamePakPrefetchControlTransferScenario {
+    control_transfer_opcodes: THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_CONTROL_TRANSFER_OPCODES,
+    target_opcode: GamePakPrefetchTargetOpcode::Thumb(0x2606),
+    register_writes: THUMB_ROM1_TO_ROM2_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_REGISTER_WRITES,
+};
+pub(in super::super::super) const THUMB_ROM1_TO_ROM2_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO: ThumbGamePakPrefetchControlTransferScenario<'static> =
+    ThumbGamePakPrefetchControlTransferScenario {
+        control_transfer_opcodes: THUMB_BRANCH_EXCHANGE_TO_ARM_CONTROL_TRANSFER_OPCODES,
+        target_opcode: GamePakPrefetchTargetOpcode::Arm(0xE3A0_4004),
+        register_writes: THUMB_ROM1_TO_ROM2_BRANCH_EXCHANGE_TO_ARM_REGISTER_WRITES,
+    };
 
 #[derive(Clone, Copy)]
 pub(in super::super::super) enum GamePakSingleControlTransferPrefetchScenario {
@@ -184,6 +245,17 @@ pub(in super::super::super) enum GamePakSingleControlTransferPrefetchScenario {
 
 #[derive(Clone, Copy)]
 pub(in super::super::super) enum GamePakRom0ToRom1SingleControlTransferPrefetchScenario {
+    ArmBranch,
+    ArmBranchWithLink,
+    ArmRegisterMoveProgramCounter,
+    ArmBranchExchangeToThumb,
+    ThumbBranch,
+    ThumbHighRegisterMoveProgramCounter,
+    ThumbBranchExchangeToArm,
+}
+
+#[derive(Clone, Copy)]
+pub(in super::super::super) enum GamePakRom1ToRom2SingleControlTransferPrefetchScenario {
     ArmBranch,
     ArmBranchWithLink,
     ArmRegisterMoveProgramCounter,
