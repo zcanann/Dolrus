@@ -82,9 +82,11 @@ pub(super) use game_pak_prefetch_timing_test_machines::{
 };
 pub(super) use thumb_condition_failed_branch_test_machines::*;
 pub(super) use waitcnt_test_machines::{
-    WaitcntTestGamePakRegion, build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region, build_arm_waitcnt_prefetch_write_test_machine_for_region,
-    build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region, build_thumb_waitcnt_prefetch_write_test_machine_for_region,
-    execute_machine_instructions, read_waitcnt,
+    WaitcntTestGamePakRegion, build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region,
+    build_arm_waitcnt_prefetch_high_byte_control_transfer_test_machine_for_region, build_arm_waitcnt_prefetch_high_byte_write_test_machine_for_region,
+    build_arm_waitcnt_prefetch_write_test_machine_for_region, build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region,
+    build_thumb_waitcnt_prefetch_high_byte_control_transfer_test_machine_for_region, build_thumb_waitcnt_prefetch_high_byte_write_test_machine_for_region,
+    build_thumb_waitcnt_prefetch_write_test_machine_for_region, execute_machine_instructions, read_waitcnt,
 };
 
 const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
