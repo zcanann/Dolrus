@@ -1,0 +1,37 @@
+Session: 2026-03-19 19:49:23
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active Game Pak prefetch condition-failed seam.
+- Tighten the Thumb ROM-boundary condition-failed branch prefetch assertions so they prove the seeded post-source queue state directly.
+
+Why this task was chosen:
+- The README still points current work at GBA bring-up and test-hardening inside the existing milestone rather than new architecture work.
+- The two most recent session logs had already tightened the adjacent ARM ROM-boundary condition-failed exception and program-counter-write seams and explicitly called out the Thumb ROM-boundary condition-failed seam as the next likely gap.
+- Repo state confirmed `prefetch_thumb_condition_failed_assertions.rs` still routed the ROM0 -> ROM1 and ROM1 -> ROM2 variants through the generic profile helper, so the boundary queue state was only reached indirectly by executing the source instruction.
+- Tightening that seam was the next smallest enabling task because it improves regression detection in the active GBA prefetch area without crossing the placement guardrails in `dependency-rules.md`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions.rs`.
+  - Routed the ROM0 -> ROM1 and ROM1 -> ROM2 Thumb condition-failed branch assertions through a dedicated ROM-boundary helper instead of the generic profile path.
+  - Added a Thumb ROM-boundary seeded-state helper that:
+    - seeds the post-source Game Pak prefetch queue state directly,
+    - restores the source register value that the source instruction would have produced,
+    - restores the sequential next-fetch flag, and
+    - places the Thumb program counter at the same post-source pipeline position the real source step would have produced.
+  - Added a Thumb ROM-boundary source-state assertion flow that proves the seeded source register and prefetched queue state before the condition-failed branch executes.
+  - Kept the existing condition-failed zero-flag and fallthrough assertions intact after the new seeded boundary setup.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test condition_failed_thumb_branch --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The Thumb ROM-boundary condition-failed branch seam now proves the same directly seeded post-source queue state that the adjacent ARM ROM-boundary condition-failed seams already verify.
+- Regressions in the prefetched boundary state consumed by condition-failed Thumb branch fallthroughs will now fail at the seam itself instead of only surfacing later as indirect timing mismatches.
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules, so no ADR was needed.
+
+Next likely task:
+- Re-scan the active Game Pak prefetch assertion helpers for any remaining ROM-boundary variants that still depend on generic post-source execution instead of direct seeded-state checks, and if that scan comes back clean move to the next uncovered GBA prefetch seam nearby.

@@ -1,4 +1,4 @@
-use emulation_arm_core::ArmExecutionMode;
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::super::GbaMachine;
 use super::super::super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
@@ -81,7 +81,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_condition_failed_branch_prefet
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
 ) {
-    assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(
+    assert_thumb_rom_boundary_condition_failed_branch_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         THUMB_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
@@ -92,7 +92,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_condition_failed_branch_prefet
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
 ) {
-    assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(
+    assert_thumb_rom_boundary_condition_failed_branch_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         THUMB_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
@@ -109,6 +109,24 @@ fn assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(
     let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
 
     assert_prefetched_thumb_condition_failed_source_step(&mut prefetched_machine, profile);
+
+    assert_prefetched_thumb_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
+    assert_condition_failed_zero_flag_still_set(&prefetched_machine);
+
+    assert_prefetched_thumb_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
+    assert_prefetched_thumb_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
+}
+
+fn assert_thumb_rom_boundary_condition_failed_branch_prefetch_behavior_for_profile(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+    profile: ThumbConditionFailedProfile,
+) {
+    assert_thumb_condition_failed_prefetch_cycle_counts(build_machine, profile);
+
+    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
+    seed_prefetched_thumb_condition_failed_machine_after_source_step(&mut prefetched_machine, profile);
+    assert_seeded_prefetched_thumb_condition_failed_source_state(&prefetched_machine, profile);
 
     assert_prefetched_thumb_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
     assert_condition_failed_zero_flag_still_set(&prefetched_machine);
@@ -141,6 +159,35 @@ fn assert_prefetched_thumb_condition_failed_source_step(
         THUMB_CONDITION_FAILED_SOURCE_OPCODE_BITS,
         profile.prefetched_cycle_counts[0],
     );
+    assert_register_expectation(machine, SOURCE_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(machine, profile.post_source_prefetch_state);
+}
+
+fn seed_prefetched_thumb_condition_failed_machine_after_source_step(
+    machine: &mut GbaMachine,
+    profile: ThumbConditionFailedProfile,
+) {
+    machine.arm7tdmi_game_pak_prefetch_state = profile.post_source_prefetch_state;
+    machine.arm7tdmi_next_instruction_fetch_is_sequential = true;
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(SOURCE_REGISTER_EXPECTATION.register_index, SOURCE_REGISTER_EXPECTATION.value)?;
+            register_file.write_register(
+                ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+                profile.instruction_address.wrapping_add(
+                    ArmExecutionMode::Thumb
+                        .instruction_width_bytes()
+                        .wrapping_mul(2),
+                ),
+            )
+        })
+        .unwrap();
+}
+
+fn assert_seeded_prefetched_thumb_condition_failed_source_state(
+    machine: &GbaMachine,
+    profile: ThumbConditionFailedProfile,
+) {
     assert_register_expectation(machine, SOURCE_REGISTER_EXPECTATION);
     assert_game_pak_prefetch_state(machine, profile.post_source_prefetch_state);
 }
