@@ -1,0 +1,36 @@
+Session: 2026-03-19 20:53:09
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next cleanup task from the active GBA Game Pak prefetch regression support surface.
+- Replace repeated non-ROM fallthrough assertion tails with a shared helper seam in `prefetch_non_rom_fallthrough_assertions.rs`.
+
+Why this task was chosen:
+- The README, dependency rules, and GBA porting order still keep current work inside `emulation/gba/*` deterministic execution/timing validation rather than new architecture.
+- The two most recent session logs both focused on reducing duplication in Game Pak prefetch test support and explicitly suggested checking the non-ROM/IWRAM helpers for the next compact extraction seam.
+- Repo inspection showed `prefetch_non_rom_fallthrough_assertions.rs` still had repeated follow-up `assert_next_instruction_step` / register / prefetch-state tails across ARM fallthrough, Thumb fallthrough, queue-extension, store-fallthrough, stale-state, and capacity cases.
+- Extracting that duplication was the next smallest enabling cleanup because it reduces maintenance cost in the active regression surface without changing emulator behavior or crossing placement boundaries.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_non_rom_fallthrough_assertions.rs`.
+  - Added `NonRomFallthroughStepExpectation` plus `assert_non_rom_fallthrough_steps` to share repeated fallthrough-step assertions.
+  - Added compact extra-register expectation slices for final program-counter checks in the affected non-ROM scenarios.
+  - Moved the repeated fallthrough tails in ARM non-ROM fallthrough assertions onto the shared helper.
+  - Moved the repeated fallthrough tails in Thumb non-ROM fallthrough assertions onto the shared helper.
+  - Moved the repeated fallthrough tails in ARM/Thumb non-ROM queue-extension assertions onto the shared helper.
+  - Moved the repeated fallthrough tails in ARM/Thumb non-ROM store-fallthrough assertions onto the shared helper.
+  - Moved the repeated fallthrough tails in Thumb stale-prefetch-state replacement assertions onto the shared helper.
+  - Moved the repeated fallthrough tails in Thumb prefetch-capacity assertions onto the shared helper.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The non-ROM prefetch regression helpers now use one shared fallthrough-step seam instead of repeating long step-by-step tails across several scenario families.
+- Future tightening of cycle counts, register expectations, or post-step prefetch-state assertions in this file can land in one pattern with lower risk of partial edits between ARM and Thumb cases.
+- The change stayed inside GBA machine test support and followed the dependency/placement guardrails, so no ADR was needed.
+
+Next likely task:
+- Check whether the remaining Game Pak prefetch support files can split shared step-expectation types into smaller focused support modules without reducing failure readability, or stop if that would over-abstract beyond the current docs.
