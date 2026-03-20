@@ -183,8 +183,6 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior(bu
     );
     assert_register_expectation(&prefetched_machine, ARM_SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
     assert_game_pak_prefetch_state(&prefetched_machine, None);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -194,8 +192,6 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_fallthrough_prefetch_behavior(bu
         ARM_ROM0_TO_ROM1_FALLTHROUGH_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, ARM_THIRD_FALLTHROUGH_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
     assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(

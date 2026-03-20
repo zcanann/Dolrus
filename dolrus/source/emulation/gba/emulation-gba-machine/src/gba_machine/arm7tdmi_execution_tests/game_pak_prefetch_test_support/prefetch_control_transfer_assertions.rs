@@ -818,16 +818,11 @@ fn assert_status_restoring_program_counter_control_transfer_machine_behavior(
         expectation.control_transfer_opcode_bits,
         control_transfer_cycle_count,
     );
-    assert_program_status_register(machine, expected_program_status_register);
-    assert_program_counter(machine, expected_post_control_transfer_program_counter);
-    assert_game_pak_prefetch_state(machine, None);
-    assert_target_step(
+    assert_completed_status_restoring_program_counter_control_transfer_machine_behavior(
         machine,
-        expected_program_status_register.execution_mode(),
-        expectation.target_instruction_address,
-        expectation.target_opcode_bits,
-        expectation.target_cycle_count,
-        expectation.target_register_expectation,
+        expected_program_status_register,
+        expected_post_control_transfer_program_counter,
+        expectation,
     );
 }
 
@@ -847,22 +842,11 @@ fn assert_rom_boundary_single_control_transfer_machine_behavior(
         expectation.control_transfer_opcode_bits,
         control_transfer_cycle_count,
     );
-    assert_program_counter(machine, expected_post_control_transfer_program_counter);
-    assert_game_pak_prefetch_state(machine, None);
-    if let Some(execution_mode) = expectation.post_control_transfer_execution_mode {
-        assert_eq!(
-            machine
-                .arm7tdmi_register_file()
-                .program_status_register()
-                .execution_mode(),
-            execution_mode
-        );
-    }
-    if let Some(register_expectation) = expectation.post_control_transfer_register_expectation {
-        assert_register_expectation(machine, register_expectation);
-    }
-    assert_target_step(
+    assert_completed_single_control_transfer_machine_behavior(
         machine,
+        expected_post_control_transfer_program_counter,
+        expectation.post_control_transfer_execution_mode,
+        expectation.post_control_transfer_register_expectation,
         expectation.target_execution_mode,
         expectation.target_instruction_address,
         expectation.target_opcode_bits,
@@ -988,16 +972,11 @@ fn assert_rom_boundary_status_restoring_program_counter_control_transfer_machine
         expectation.control_transfer_opcode_bits,
         control_transfer_cycle_count,
     );
-    assert_program_status_register(machine, expected_program_status_register);
-    assert_program_counter(machine, expected_post_control_transfer_program_counter);
-    assert_game_pak_prefetch_state(machine, None);
-    assert_target_step(
+    assert_completed_status_restoring_program_counter_control_transfer_machine_behavior(
         machine,
-        expected_program_status_register.execution_mode(),
-        expectation.target_instruction_address,
-        expectation.target_opcode_bits,
-        expectation.target_cycle_count,
-        expectation.target_register_expectation,
+        expected_program_status_register,
+        expected_post_control_transfer_program_counter,
+        expectation,
     );
 }
 
@@ -1017,32 +996,7 @@ fn assert_rom_boundary_block_transfer_program_counter_control_transfer_machine_b
         expectation.opcode_bits,
         control_transfer_cycle_count,
     );
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .execution_mode(),
-        expectation.post_control_transfer_execution_mode
-    );
-    assert_program_counter(machine, expected_post_control_transfer_program_counter);
-    for (register_index, register_value) in expectation.post_control_transfer_register_expectations {
-        assert_register_expectation(
-            machine,
-            RegisterExpectation {
-                register_index: *register_index,
-                value: *register_value,
-            },
-        );
-    }
-    assert_game_pak_prefetch_state(machine, None);
-    assert_target_step(
-        machine,
-        expectation.post_control_transfer_execution_mode,
-        expectation.target_instruction_address,
-        expectation.target_opcode_bits,
-        expectation.target_cycle_count,
-        expectation.target_register_expectation,
-    );
+    assert_completed_block_transfer_program_counter_control_transfer_machine_behavior(machine, expected_post_control_transfer_program_counter, expectation);
 }
 
 fn assert_single_control_transfer_machine_behavior(
@@ -1069,22 +1023,11 @@ fn assert_single_control_transfer_machine_behavior(
         expectation.control_transfer_opcode_bits,
         control_transfer_cycle_count,
     );
-    assert_program_counter(machine, expected_post_control_transfer_program_counter);
-    assert_game_pak_prefetch_state(machine, None);
-    if let Some(execution_mode) = expectation.post_control_transfer_execution_mode {
-        assert_eq!(
-            machine
-                .arm7tdmi_register_file()
-                .program_status_register()
-                .execution_mode(),
-            execution_mode
-        );
-    }
-    if let Some(register_expectation) = expectation.post_control_transfer_register_expectation {
-        assert_register_expectation(machine, register_expectation);
-    }
-    assert_target_step(
+    assert_completed_single_control_transfer_machine_behavior(
         machine,
+        expected_post_control_transfer_program_counter,
+        expectation.post_control_transfer_execution_mode,
+        expectation.post_control_transfer_register_expectation,
         expectation.target_execution_mode,
         expectation.target_instruction_address,
         expectation.target_opcode_bits,
@@ -1120,16 +1063,7 @@ fn assert_thumb_branch_with_link_control_transfer_machine_behavior(
         branch_suffix_cycle_count,
         expectation.branch_suffix_link_register_value,
     );
-    assert_program_counter(machine, expected_post_control_transfer_program_counter);
-    assert_game_pak_prefetch_state(machine, None);
-    assert_target_step(
-        machine,
-        ArmExecutionMode::Thumb,
-        expectation.target_instruction_address,
-        expectation.target_opcode_bits,
-        expectation.target_cycle_count,
-        expectation.target_register_expectation,
-    );
+    assert_completed_thumb_branch_with_link_control_transfer_machine_behavior(machine, expected_post_control_transfer_program_counter, expectation);
 }
 
 fn assert_rom_boundary_thumb_branch_with_link_control_transfer_machine_behavior(
@@ -1157,6 +1091,89 @@ fn assert_rom_boundary_thumb_branch_with_link_control_transfer_machine_behavior(
         branch_suffix_cycle_count,
         expectation.branch_suffix_link_register_value,
     );
+    assert_completed_thumb_branch_with_link_control_transfer_machine_behavior(machine, expected_post_control_transfer_program_counter, expectation);
+}
+
+fn assert_completed_status_restoring_program_counter_control_transfer_machine_behavior(
+    machine: &mut GbaMachine,
+    expected_program_status_register: ArmProgramStatusRegister,
+    expected_post_control_transfer_program_counter: u32,
+    expectation: StatusRestoringProgramCounterControlTransferPrefetchExpectation,
+) {
+    assert_program_status_register(machine, expected_program_status_register);
+    assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    assert_game_pak_prefetch_state(machine, None);
+    assert_target_step(
+        machine,
+        expected_program_status_register.execution_mode(),
+        expectation.target_instruction_address,
+        expectation.target_opcode_bits,
+        expectation.target_cycle_count,
+        expectation.target_register_expectation,
+    );
+}
+
+fn assert_completed_single_control_transfer_machine_behavior(
+    machine: &mut GbaMachine,
+    expected_post_control_transfer_program_counter: u32,
+    post_control_transfer_execution_mode: Option<ArmExecutionMode>,
+    post_control_transfer_register_expectation: Option<RegisterExpectation>,
+    target_execution_mode: ArmExecutionMode,
+    target_instruction_address: u32,
+    target_opcode_bits: u32,
+    target_cycle_count: u32,
+    target_register_expectation: RegisterExpectation,
+) {
+    assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    assert_game_pak_prefetch_state(machine, None);
+    if let Some(execution_mode) = post_control_transfer_execution_mode {
+        assert_execution_mode(machine, execution_mode);
+    }
+    if let Some(register_expectation) = post_control_transfer_register_expectation {
+        assert_register_expectation(machine, register_expectation);
+    }
+    assert_target_step(
+        machine,
+        target_execution_mode,
+        target_instruction_address,
+        target_opcode_bits,
+        target_cycle_count,
+        target_register_expectation,
+    );
+}
+
+fn assert_completed_block_transfer_program_counter_control_transfer_machine_behavior(
+    machine: &mut GbaMachine,
+    expected_post_control_transfer_program_counter: u32,
+    expectation: BlockTransferProgramCounterControlTransferPrefetchExpectation<'_>,
+) {
+    assert_execution_mode(machine, expectation.post_control_transfer_execution_mode);
+    assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    for (register_index, register_value) in expectation.post_control_transfer_register_expectations {
+        assert_register_expectation(
+            machine,
+            RegisterExpectation {
+                register_index: *register_index,
+                value: *register_value,
+            },
+        );
+    }
+    assert_game_pak_prefetch_state(machine, None);
+    assert_target_step(
+        machine,
+        expectation.post_control_transfer_execution_mode,
+        expectation.target_instruction_address,
+        expectation.target_opcode_bits,
+        expectation.target_cycle_count,
+        expectation.target_register_expectation,
+    );
+}
+
+fn assert_completed_thumb_branch_with_link_control_transfer_machine_behavior(
+    machine: &mut GbaMachine,
+    expected_post_control_transfer_program_counter: u32,
+    expectation: ThumbBranchWithLinkControlTransferPrefetchExpectation,
+) {
     assert_program_counter(machine, expected_post_control_transfer_program_counter);
     assert_game_pak_prefetch_state(machine, None);
     assert_target_step(
@@ -1236,5 +1253,18 @@ fn assert_program_counter(
             .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
             .unwrap(),
         expected_program_counter
+    );
+}
+
+fn assert_execution_mode(
+    machine: &GbaMachine,
+    expected_execution_mode: ArmExecutionMode,
+) {
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        expected_execution_mode
     );
 }

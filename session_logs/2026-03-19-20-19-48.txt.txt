@@ -1,0 +1,34 @@
+Session: 2026-03-19 20:19:48
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete task from the actively touched GBA prefetch test area.
+- Remove redundant control-transfer assertion code that was slowing down ongoing ROM-boundary and prefetch regression work.
+
+Why this task was chosen:
+- The README and GBA porting order still keep current work inside GBA bring-up, and the recent session logs showed repeated edits landing in the same prefetch control-transfer support file.
+- Repo state showed `prefetch_control_transfer_assertions.rs` had accumulated several nearly identical post-control-transfer assertion tails for normal and ROM-boundary paths across single-transfer, status-restoring, block-transfer, and Thumb branch-with-link helpers.
+- That duplication was actively getting in the way of the current regression-hardening sweep because each new tightening pass had to keep multiple copies in sync.
+- Removing the duplicate tails was the highest-leverage controlled-burn unit because it reduced maintenance drag in the hot path without widening scope or changing placement.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Replaced duplicated status-restoring completion assertions with `assert_completed_status_restoring_program_counter_control_transfer_machine_behavior`.
+  - Replaced duplicated single-control-transfer completion assertions with `assert_completed_single_control_transfer_machine_behavior`.
+  - Replaced duplicated block-transfer completion assertions with `assert_completed_block_transfer_program_counter_control_transfer_machine_behavior`.
+  - Replaced duplicated Thumb branch-with-link completion assertions with `assert_completed_thumb_branch_with_link_control_transfer_machine_behavior`.
+  - Added `assert_execution_mode` so execution-mode checks no longer need to be open-coded in multiple control-transfer helpers.
+  - Removed the duplicated post-refill assertion bodies from the normal and ROM-boundary helpers that now route through the shared completion helpers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- Future timing or seeded-state tightening in the control-transfer prefetch surface now has one completion seam per behavior class instead of parallel copies for ROM-boundary and non-boundary paths.
+- This keeps the active GBA prefetch regression support smaller and lowers the risk of partial edits where one path gets updated and its duplicate does not.
+- The work stayed inside `emulation/gba/*` test support and followed the dependency and placement guardrails, so no ADR was needed.
+
+Next likely task:
+- Continue the controlled-burn pass in the same test surface by checking whether the remaining seeded ROM-boundary prefetch helpers outside control-transfer still carry duplicate completion logic or stale setup paths that can be deleted before the next behavior-tightening change.

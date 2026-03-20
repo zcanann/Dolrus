@@ -1,0 +1,33 @@
+Session: 2026-03-19 20:23:49
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete GBA task from the current worktree state after the uncommitted control-transfer prefetch helper cleanup already present in the repo.
+- Remove stale duplicated ROM-boundary fallthrough assertions that were still adding noise in the active Game Pak prefetch regression support surface.
+
+Why this task was chosen:
+- The README, dependency rules, and GBA porting order still point current work toward GBA execution and timing validation inside `emulation/gba/*`, not new architecture work.
+- The repo already contained an uncommitted refactor in `prefetch_control_transfer_assertions.rs` and its matching `2026-03-19-20-19-48.txt.txt` session log; that work fit the current milestone and passed verification, so it was kept instead of discarded.
+- A scan of the remaining Game Pak prefetch helpers outside control-transfer showed `prefetch_program_counter_load_assertions.rs` already had the direct seeded ROM-boundary pre-step checks the previous session called for.
+- The remaining high-signal cleanup in the same touched area was `prefetch_rom_boundary_fallthrough_assertions.rs`, where the ARM ROM0->ROM1 fallthrough helper still repeated identical `assert_game_pak_prefetch_state(..., None)` checks three times in a row after two steps.
+- Removing those stale duplicates was the next smallest enabling unit because it reduces noise in the active regression surface without inventing new architecture or widening scope.
+
+What changed this session:
+- Kept the existing uncommitted control-transfer prefetch helper refactor in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs` because it matched the immediately prior session log and verified cleanly.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_rom_boundary_fallthrough_assertions.rs`.
+  - Removed two duplicated `assert_game_pak_prefetch_state(&prefetched_machine, None)` calls after the ARM ROM0->ROM1 second fallthrough step.
+  - Removed two duplicated `assert_game_pak_prefetch_state(&prefetched_machine, None)` calls after the ARM ROM0->ROM1 third fallthrough step.
+  - Left the actual behavior assertions unchanged so the helper still checks the intended post-step state once per seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The active ROM-boundary fallthrough regression helper now fails only on meaningful assertion seams instead of carrying copy-pasted no-op duplicates that obscure real intent.
+- The cleanup keeps the current prefetch-support surface easier to read while preserving the already-verified control-transfer refactor that was present in the worktree.
+- The work stayed inside `emulation/gba/*` test support and followed the dependency and placement guardrails, so no ADR was needed.
+
+Next likely task:
+- Continue the same prefetch-support pass by checking whether the remaining ROM-boundary fallthrough and block-transfer helpers can share more completion/assertion seams without weakening failure localization.
