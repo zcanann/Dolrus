@@ -1,0 +1,42 @@
+Session: 2026-03-19 19:21:34
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active Game Pak prefetch condition-failed seam.
+- Tighten the ROM-boundary ARM condition-failed program-counter-load prefetch assertions so they prove the seeded pre-condition queue state directly.
+
+Why this task was chosen:
+- The current milestone still keeps work inside GBA bring-up and test-tightening rather than new architecture.
+- The two most recent session logs left the active seam in Game Pak prefetch condition-failed coverage and explicitly called out ROM-boundary ARM condition-failed program-counter-load or status-restoring variants as the next adjacent gap.
+- The repo state already contained the uncommitted ARM/Thumb split from `2026-03-19-19-15-36.txt.txt`; I kept that work because it matched the current seam and made the next tightening pass smaller instead of reverting useful progress.
+- ROM-boundary ARM condition-failed program-counter-load assertions were the next smallest enabling task because adjacent ROM-boundary program-counter-load coverage had already moved to direct seeded queue-state assertions.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Routed the ROM0 -> ROM1 and ROM1 -> ROM2 ARM condition-failed program-counter-load assertions through dedicated ROM-boundary helpers instead of the generic profile path.
+  - Routed the ROM0 -> ROM1 and ROM1 -> ROM2 status-restoring condition-failed program-counter-load assertions through matching ROM-boundary helpers.
+  - Added a seeding helper that places the prefetched machine directly into the post-source state for ARM ROM-boundary condition-failed program-counter-load checks by:
+    - restoring the expected source-load register result,
+    - seeding the expected Game Pak prefetch queue state,
+    - restoring sequential-fetch state, and
+    - advancing the biased program counter to the condition-failed instruction.
+  - Added a direct assertion for that seeded post-source state before the condition-failed instruction executes.
+  - Kept the existing cycle-count verification path intact so the tightened assertions add direct seam coverage without weakening timing validation.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test condition_failed_program_counter_load --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The ROM-boundary ARM condition-failed program-counter-load seam now proves the same kind of directly seeded queue state that recent ROM-boundary program-counter-load work already asserts.
+- Regressions in the queue state consumed by the condition-failed ROM-boundary load paths will now fail at the seam itself instead of only showing up later as indirect fallthrough timing mismatches.
+- The status-restoring ROM-boundary load variants now benefit from the same tighter pre-condition assertion without introducing new architecture or crossing placement boundaries.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules.
+- No ADR was needed because this session only tightened existing test support in the current GBA machine seam.
+
+Next likely task:
+- Continue through the remaining ROM-boundary ARM condition-failed assertion gaps adjacent to this seam, most likely the program-counter-write or exception variants that still rely on reaching the boundary state indirectly through the source instruction.

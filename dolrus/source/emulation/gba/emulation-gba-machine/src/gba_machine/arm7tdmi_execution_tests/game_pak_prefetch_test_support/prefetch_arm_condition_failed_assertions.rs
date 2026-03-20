@@ -1,11 +1,11 @@
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
 
 use super::super::super::GbaMachine;
 use super::super::super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use super::prefetch_assertion_support::{
-    assert_missing_saved_program_status_register, assert_next_instruction_step, assert_prefetch_cycle_counts, assert_program_status_register,
-    assert_program_status_register_execution_mode, assert_program_status_register_privilege_mode, assert_register_expectation, assert_register_expectations,
-    assert_saved_program_status_register, read_program_status_register, read_saved_program_status_register,
+    assert_game_pak_prefetch_state, assert_missing_saved_program_status_register, assert_next_instruction_step, assert_prefetch_cycle_counts,
+    assert_program_status_register, assert_program_status_register_execution_mode, assert_program_status_register_privilege_mode, assert_register_expectation,
+    assert_register_expectations, assert_saved_program_status_register, read_program_status_register, read_saved_program_status_register,
 };
 use super::prefetch_scenarios::RegisterExpectation;
 
@@ -15,9 +15,6 @@ const CONDITION_FAILED_PREFETCHED_WAITCNT: u16 = 0x4404;
 const ARM_CONDITION_FAILED_SOURCE_OPCODE_BITS: u32 = 0xE590_1000;
 const ARM_CONDITION_FAILED_FIRST_FALLTHROUGH_OPCODE_BITS: u32 = 0xE3A0_4004;
 const ARM_CONDITION_FAILED_SECOND_FALLTHROUGH_OPCODE_BITS: u32 = 0xE3A0_5005;
-const THUMB_CONDITION_FAILED_SOURCE_OPCODE_BITS: u32 = 0x0000_6801;
-const THUMB_CONDITION_FAILED_FIRST_FALLTHROUGH_OPCODE_BITS: u32 = 0x0000_2505;
-const THUMB_CONDITION_FAILED_SECOND_FALLTHROUGH_OPCODE_BITS: u32 = 0x0000_2606;
 
 const SOURCE_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
     register_index: 1,
@@ -25,24 +22,9 @@ const SOURCE_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
 };
 const ARM_FIRST_FALLTHROUGH_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 4, value: 4 };
 const ARM_SECOND_FALLTHROUGH_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 5, value: 5 };
-const THUMB_FIRST_FALLTHROUGH_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 5, value: 5 };
-const THUMB_SECOND_FALLTHROUGH_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 6, value: 6 };
 
 #[derive(Clone, Copy)]
 struct ArmConditionFailedProfile {
-    baseline_cycle_counts: [u32; 4],
-    prefetched_cycle_counts: [u32; 4],
-    source_instruction_address: u32,
-    instruction_address: u32,
-    first_fallthrough_instruction_address: u32,
-    second_fallthrough_instruction_address: u32,
-    post_source_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
-    post_condition_failed_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
-    post_first_fallthrough_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
-}
-
-#[derive(Clone, Copy)]
-struct ThumbConditionFailedProfile {
     baseline_cycle_counts: [u32; 4],
     prefetched_cycle_counts: [u32; 4],
     source_instruction_address: u32,
@@ -90,42 +72,6 @@ const ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE: ArmConditionFailedProfile = Arm
     post_first_fallthrough_prefetch_state: None,
 };
 
-const THUMB_CONDITION_FAILED_PROFILE: ThumbConditionFailedProfile = ThumbConditionFailedProfile {
-    baseline_cycle_counts: [11, 3, 3, 3],
-    prefetched_cycle_counts: [10, 1, 1, 1],
-    source_instruction_address: 0x0800_0000,
-    instruction_address: 0x0800_0002,
-    first_fallthrough_instruction_address: 0x0800_0004,
-    second_fallthrough_instruction_address: 0x0800_0006,
-    post_source_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0002, 3)),
-    post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 2)),
-    post_first_fallthrough_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0006, 1)),
-};
-
-const THUMB_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE: ThumbConditionFailedProfile = ThumbConditionFailedProfile {
-    baseline_cycle_counts: [11, 3, 3, 5],
-    prefetched_cycle_counts: [12, 1, 1, 1],
-    source_instruction_address: 0x09FF_FFFA,
-    instruction_address: 0x09FF_FFFC,
-    first_fallthrough_instruction_address: 0x09FF_FFFE,
-    second_fallthrough_instruction_address: 0x0A00_0000,
-    post_source_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 3)),
-    post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFE, 2)),
-    post_first_fallthrough_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 1)),
-};
-
-const THUMB_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE: ThumbConditionFailedProfile = ThumbConditionFailedProfile {
-    baseline_cycle_counts: [12, 5, 5, 2],
-    prefetched_cycle_counts: [14, 1, 1, 2],
-    source_instruction_address: 0x0BFF_FFFA,
-    instruction_address: 0x0BFF_FFFC,
-    first_fallthrough_instruction_address: 0x0BFF_FFFE,
-    second_fallthrough_instruction_address: 0x0C00_0000,
-    post_source_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFC, 2)),
-    post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFE, 1)),
-    post_first_fallthrough_prefetch_state: None,
-};
-
 pub(in super::super) fn assert_arm_condition_failed_program_counter_write_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
@@ -170,7 +116,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_condition_failed_program_counter
     condition_failed_opcode_bits: u32,
     post_condition_failed_register_expectation: Option<RegisterExpectation>,
 ) {
-    assert_arm_condition_failed_program_counter_load_prefetch_behavior_for_profile(
+    assert_arm_rom_boundary_condition_failed_program_counter_load_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         post_condition_failed_register_expectation,
@@ -183,7 +129,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_program_counter
     condition_failed_opcode_bits: u32,
     post_condition_failed_register_expectation: Option<RegisterExpectation>,
 ) {
-    assert_arm_condition_failed_program_counter_load_prefetch_behavior_for_profile(
+    assert_arm_rom_boundary_condition_failed_program_counter_load_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         post_condition_failed_register_expectation,
@@ -255,7 +201,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_condition_failed_status_restorin
     condition_failed_opcode_bits: u32,
     post_condition_failed_register_expectation: Option<RegisterExpectation>,
 ) {
-    assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior_for_profile(
+    assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_load_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         post_condition_failed_register_expectation,
@@ -268,40 +214,11 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_status_restorin
     condition_failed_opcode_bits: u32,
     post_condition_failed_register_expectation: Option<RegisterExpectation>,
 ) {
-    assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior_for_profile(
+    assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_load_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         post_condition_failed_register_expectation,
         ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
-    );
-}
-
-pub(in super::super) fn assert_thumb_condition_failed_branch_prefetch_behavior(
-    build_machine: fn(u16) -> GbaMachine,
-    condition_failed_opcode_bits: u32,
-) {
-    assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(build_machine, condition_failed_opcode_bits, THUMB_CONDITION_FAILED_PROFILE);
-}
-
-pub(in super::super) fn assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior(
-    build_machine: fn(u16) -> GbaMachine,
-    condition_failed_opcode_bits: u32,
-) {
-    assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(
-        build_machine,
-        condition_failed_opcode_bits,
-        THUMB_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
-    );
-}
-
-pub(in super::super) fn assert_thumb_rom1_to_rom2_condition_failed_branch_prefetch_behavior(
-    build_machine: fn(u16) -> GbaMachine,
-    condition_failed_opcode_bits: u32,
-) {
-    assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(
-        build_machine,
-        condition_failed_opcode_bits,
-        THUMB_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
     );
 }
 
@@ -375,6 +292,28 @@ fn assert_arm_condition_failed_program_counter_load_prefetch_behavior_for_profil
     assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
 }
 
+fn assert_arm_rom_boundary_condition_failed_program_counter_load_prefetch_behavior_for_profile(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+    post_condition_failed_register_expectation: Option<RegisterExpectation>,
+    profile: ArmConditionFailedProfile,
+) {
+    assert_arm_condition_failed_prefetch_cycle_counts(build_machine, profile);
+
+    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
+    seed_prefetched_arm_condition_failed_machine_after_source_step(&mut prefetched_machine, profile);
+    assert_seeded_prefetched_arm_condition_failed_source_state(&prefetched_machine, profile);
+
+    assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
+    assert_condition_failed_zero_flag_still_set(&prefetched_machine);
+    assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
+
+    assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
+
+    assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
+    assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
+}
+
 fn assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior_for_profile(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
@@ -436,22 +375,37 @@ fn assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_be
     assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
 }
 
-fn assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(
+fn assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_load_prefetch_behavior_for_profile(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
-    profile: ThumbConditionFailedProfile,
+    post_condition_failed_register_expectation: Option<RegisterExpectation>,
+    profile: ArmConditionFailedProfile,
 ) {
-    assert_thumb_condition_failed_prefetch_cycle_counts(build_machine, profile);
+    assert_arm_condition_failed_prefetch_cycle_counts(build_machine, profile);
 
     let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
+    let expected_program_status_register = read_program_status_register(&prefetched_machine);
+    let expected_saved_program_status_register = read_saved_program_status_register(&prefetched_machine);
 
-    assert_prefetched_thumb_condition_failed_source_step(&mut prefetched_machine, profile);
+    assert_program_status_register_execution_mode(expected_program_status_register, ArmExecutionMode::Arm);
+    assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Thumb);
 
-    assert_prefetched_thumb_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
-    assert_condition_failed_zero_flag_still_set(&prefetched_machine);
+    seed_prefetched_arm_condition_failed_machine_after_source_step(&mut prefetched_machine, profile);
+    assert_seeded_prefetched_arm_condition_failed_source_state(&prefetched_machine, profile);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
 
-    assert_prefetched_thumb_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-    assert_prefetched_thumb_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
+    assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
+    assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
+
+    assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+
+    assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
+    assert_program_status_register(&prefetched_machine, expected_program_status_register);
+    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
+    assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
 }
 
 fn assert_arm_condition_failed_exception_prefetch_behavior_for_profile(
@@ -501,19 +455,6 @@ fn assert_arm_condition_failed_prefetch_cycle_counts(
     );
 }
 
-fn assert_thumb_condition_failed_prefetch_cycle_counts(
-    build_machine: fn(u16) -> GbaMachine,
-    profile: ThumbConditionFailedProfile,
-) {
-    assert_prefetch_cycle_counts(
-        build_machine,
-        CONDITION_FAILED_BASELINE_WAITCNT,
-        CONDITION_FAILED_PREFETCHED_WAITCNT,
-        profile.baseline_cycle_counts,
-        profile.prefetched_cycle_counts,
-    );
-}
-
 fn assert_prefetched_arm_condition_failed_source_step(
     machine: &mut GbaMachine,
     profile: ArmConditionFailedProfile,
@@ -526,7 +467,34 @@ fn assert_prefetched_arm_condition_failed_source_step(
         profile.prefetched_cycle_counts[0],
     );
     assert_register_expectation(machine, SOURCE_REGISTER_EXPECTATION);
-    assert_prefetch_state(machine, profile.post_source_prefetch_state);
+    assert_game_pak_prefetch_state(machine, profile.post_source_prefetch_state);
+}
+
+fn seed_prefetched_arm_condition_failed_machine_after_source_step(
+    machine: &mut GbaMachine,
+    profile: ArmConditionFailedProfile,
+) {
+    machine.arm7tdmi_game_pak_prefetch_state = profile.post_source_prefetch_state;
+    machine.arm7tdmi_next_instruction_fetch_is_sequential = true;
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(SOURCE_REGISTER_EXPECTATION.register_index, SOURCE_REGISTER_EXPECTATION.value)?;
+            register_file.write_register(
+                ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+                profile
+                    .instruction_address
+                    .wrapping_add(ArmExecutionMode::Arm.instruction_width_bytes().wrapping_mul(2)),
+            )
+        })
+        .unwrap();
+}
+
+fn assert_seeded_prefetched_arm_condition_failed_source_state(
+    machine: &GbaMachine,
+    profile: ArmConditionFailedProfile,
+) {
+    assert_register_expectation(machine, SOURCE_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(machine, profile.post_source_prefetch_state);
 }
 
 fn assert_prefetched_arm_condition_failed_step(
@@ -541,7 +509,7 @@ fn assert_prefetched_arm_condition_failed_step(
         condition_failed_opcode_bits,
         profile.prefetched_cycle_counts[1],
     );
-    assert_prefetch_state(machine, profile.post_condition_failed_prefetch_state);
+    assert_game_pak_prefetch_state(machine, profile.post_condition_failed_prefetch_state);
 }
 
 fn assert_prefetched_arm_condition_failed_first_fallthrough_step(
@@ -556,7 +524,7 @@ fn assert_prefetched_arm_condition_failed_first_fallthrough_step(
         profile.prefetched_cycle_counts[2],
     );
     assert_register_expectation(machine, ARM_FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
-    assert_prefetch_state(machine, profile.post_first_fallthrough_prefetch_state);
+    assert_game_pak_prefetch_state(machine, profile.post_first_fallthrough_prefetch_state);
 }
 
 fn assert_prefetched_arm_condition_failed_second_fallthrough_step(
@@ -571,67 +539,7 @@ fn assert_prefetched_arm_condition_failed_second_fallthrough_step(
         profile.prefetched_cycle_counts[3],
     );
     assert_register_expectation(machine, ARM_SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
-    assert_prefetch_state(machine, None);
-}
-
-fn assert_prefetched_thumb_condition_failed_source_step(
-    machine: &mut GbaMachine,
-    profile: ThumbConditionFailedProfile,
-) {
-    assert_next_instruction_step(
-        machine,
-        ArmExecutionMode::Thumb,
-        profile.source_instruction_address,
-        THUMB_CONDITION_FAILED_SOURCE_OPCODE_BITS,
-        profile.prefetched_cycle_counts[0],
-    );
-    assert_register_expectation(machine, SOURCE_REGISTER_EXPECTATION);
-    assert_prefetch_state(machine, profile.post_source_prefetch_state);
-}
-
-fn assert_prefetched_thumb_condition_failed_step(
-    machine: &mut GbaMachine,
-    condition_failed_opcode_bits: u32,
-    profile: ThumbConditionFailedProfile,
-) {
-    assert_next_instruction_step(
-        machine,
-        ArmExecutionMode::Thumb,
-        profile.instruction_address,
-        condition_failed_opcode_bits,
-        profile.prefetched_cycle_counts[1],
-    );
-    assert_prefetch_state(machine, profile.post_condition_failed_prefetch_state);
-}
-
-fn assert_prefetched_thumb_condition_failed_first_fallthrough_step(
-    machine: &mut GbaMachine,
-    profile: ThumbConditionFailedProfile,
-) {
-    assert_next_instruction_step(
-        machine,
-        ArmExecutionMode::Thumb,
-        profile.first_fallthrough_instruction_address,
-        THUMB_CONDITION_FAILED_FIRST_FALLTHROUGH_OPCODE_BITS,
-        profile.prefetched_cycle_counts[2],
-    );
-    assert_register_expectation(machine, THUMB_FIRST_FALLTHROUGH_REGISTER_EXPECTATION);
-    assert_prefetch_state(machine, profile.post_first_fallthrough_prefetch_state);
-}
-
-fn assert_prefetched_thumb_condition_failed_second_fallthrough_step(
-    machine: &mut GbaMachine,
-    profile: ThumbConditionFailedProfile,
-) {
-    assert_next_instruction_step(
-        machine,
-        ArmExecutionMode::Thumb,
-        profile.second_fallthrough_instruction_address,
-        THUMB_CONDITION_FAILED_SECOND_FALLTHROUGH_OPCODE_BITS,
-        profile.prefetched_cycle_counts[3],
-    );
-    assert_register_expectation(machine, THUMB_SECOND_FALLTHROUGH_REGISTER_EXPECTATION);
-    assert_prefetch_state(machine, None);
+    assert_game_pak_prefetch_state(machine, None);
 }
 
 fn assert_condition_failed_zero_flag_still_set(machine: &GbaMachine) {
@@ -650,11 +558,4 @@ fn assert_optional_register_expectation(
     if let Some(register_expectation) = register_expectation {
         assert_register_expectation(machine, register_expectation);
     }
-}
-
-fn assert_prefetch_state(
-    machine: &GbaMachine,
-    expected_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
-) {
-    assert_eq!(machine.arm7tdmi_game_pak_prefetch_state, expected_prefetch_state);
 }

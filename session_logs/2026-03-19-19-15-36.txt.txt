@@ -1,0 +1,40 @@
+Session: 2026-03-19 19:15:36
+
+Task:
+- Follow the CODE CLEANUP RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the highest-leverage next cleanup task from the active GBA Game Pak prefetch seam.
+- Split the condition-failed prefetch assertion support by execution family so the next condition-failed tightening pass is smaller and easier to reason about.
+
+Why this task was chosen:
+- The recent session logs left the active seam in the Game Pak prefetch assertion helpers and explicitly pointed to condition-failed paths as a likely next adjacent area.
+- `prefetch_condition_failed_assertions.rs` had grown into a mixed ARM-and-Thumb assertion file in the same recently touched area, which was starting to work against the CODE CLEANUP RUNBOOK goal of clearer responsibility boundaries.
+- Splitting that helper was the smallest cleanup unit that improved the next likely porting/test-tightening work without inventing new architecture or crossing layer boundaries.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Replaced the single `prefetch_condition_failed_assertions` module with separate ARM and Thumb condition-failed assertion modules.
+  - Re-exported the same public assertion entry points from the new modules so the surrounding tests did not need behavioral changes.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Moved all ARM condition-failed prefetch profiles and assertion flows here, including program-counter-write, program-counter-load, status-restoring, and exception paths.
+  - Reused the shared `assert_game_pak_prefetch_state` helper instead of keeping a module-local duplicate.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions.rs`.
+  - Moved the Thumb condition-failed branch prefetch profiles and assertion flow here.
+  - Reused the shared `assert_game_pak_prefetch_state` helper here as well.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_condition_failed_assertions.rs`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The active condition-failed seam is now split along execution-family boundaries instead of mixing ARM and Thumb behaviors in one large helper.
+- Future work on ROM-boundary ARM condition-failed prefetch assertions can now land in a file focused on that behavior instead of competing with Thumb-only branch logic.
+- The shared prefetch-state assertion utility is now reused consistently instead of duplicated locally.
+
+Residual notes:
+- The work stayed entirely inside `emulation/gba/*` and followed the dependency and placement rules.
+- No ADR was needed because this session only improved module boundaries inside existing test support.
+
+Next likely task:
+- Tighten the ROM-boundary ARM condition-failed prefetch assertions themselves, most likely the program-counter-load or status-restoring variants that remain adjacent to the recently tightened boundary control-transfer seams.
