@@ -1,0 +1,35 @@
+Session: 2026-03-19 18:43:28
+
+Task:
+- Follow the CONTROLLED BURN RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Inspect the active GBA Game Pak prefetch control-transfer seam for redundant helper scaffolding that is slowing the next round of ROM-boundary work.
+- Remove unnecessary ROM-boundary assertion helpers without changing behavior.
+
+Why this task was chosen:
+- The recent sessions kept landing in `emulation-gba-machine` Game Pak prefetch control-transfer assertions.
+- The next obvious functional seam is ROM-boundary status-restoring control transfers, but the current helper layer still had redundant ROM0-specific naming and duplicate Thumb branch-with-link wrappers that added noise to the active seam.
+- Removing that duplication is a controlled-burn task that reduces friction for the next porting/test-tightening slice without introducing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Deleted the dead `expected_rom_boundary_thumb_branch_with_link_post_prefix_prefetch_state` helper, which only returned `None`.
+  - Collapsed the ROM-boundary single-control-transfer helper into a generic `assert_rom_boundary_single_control_transfer_prefetch_behavior` function and rewired all ROM0->ROM1 and ROM1->ROM2 callers to use it.
+  - Collapsed the duplicated ROM-boundary Thumb branch-with-link wrappers into one generic `assert_rom_boundary_thumb_branch_with_link_control_transfer_prefetch_behavior` helper that takes the boundary instruction addresses explicitly.
+  - Kept the ROM-boundary prefetched Thumb BL queue-state expectation explicit as `None` at the call site instead of hiding it behind a dead helper.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The active ROM-boundary control-transfer seam is smaller and easier to reason about.
+- Future ROM-boundary assertion work no longer has to thread through ROM0-specific helper names when the behavior is already boundary-generic.
+- The removed helper layer was test-only scaffolding, so this cleanup reduces maintenance surface without affecting the emulator architecture layers.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules.
+- No ADR was needed because this session only removed redundant assertion scaffolding.
+
+Next likely task:
+- Continue with the remaining ROM-boundary status-restoring program-counter control-transfer assertion gap, now on top of the smaller generic boundary helper surface.

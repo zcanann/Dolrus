@@ -1,0 +1,42 @@
+Session: 2026-03-19 18:48:50
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active ARM7TDMI Game Pak prefetch control-transfer seam.
+- Tighten the remaining ROM-boundary status-restoring program-counter control-transfer assertions so they prove the seeded pre-transfer Game Pak prefetch queue state directly.
+
+Why this task was chosen:
+- The README milestone focus still keeps this work inside current GBA bring-up and test-tightening rather than introducing new architecture.
+- The two most recent session logs both pointed to the remaining ROM-boundary status-restoring program-counter transfer gap after the single-control-transfer seam had already been tightened.
+- This was the smallest coherent enabling task: it stayed entirely inside `emulation/gba/*`, strengthened an active correctness seam, and reduced ambiguity for the next round of prefetch timing work.
+
+What changed this session:
+- Kept the uncommitted prior helper cleanup in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs` and continued on top of it.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Reused the existing ROM-boundary prefetch-source-state calculation for status-restoring ARM control transfers.
+  - Seeded ROM-boundary prefetched status-restoring test machines with the expected pre-transfer Game Pak queue state and sequential-fetch flag before the control-transfer step.
+  - Added direct pre-step queue-state assertions to the ROM-boundary status-restoring control-transfer helper instead of only asserting post-transfer queue clearing.
+  - Renamed the ROM-boundary prefetch seeding helper to cover both single-control-transfer and status-restoring control-transfer paths.
+  - Recalibrated the prefetched ROM-boundary status-restoring control-transfer cycle expectations to the seeded queue observations:
+    - ROM0 -> ROM1 status-restoring register-move PC transfer now asserts `11` prefetched cycles.
+    - ROM0 -> ROM1 status-restoring immediate PC transfer now asserts `3` prefetched cycles.
+    - ROM1 -> ROM2 status-restoring register-move PC transfer now asserts `8` prefetched cycles.
+    - ROM1 -> ROM2 status-restoring immediate PC transfer now asserts `3` prefetched cycles.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test control_transfer --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: initially failed in four ROM-boundary status-restoring prefetch tests after the new pre-transfer queue assertion exposed stale prefetched timing expectations; passed after recalibrating those expectations.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The active ROM-boundary status-restoring seam now asserts the same directly seeded queue-state boundary that the other control-transfer seams already prove.
+- Future regressions in ROM-boundary status-restoring prefetch setup will fail at the pre-transfer seam rather than surfacing only as a later control-transfer timing mismatch.
+- The recalibrated prefetched cycle counts now reflect the seeded queue state that the assertions are explicitly proving.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules.
+- No ADR was needed because this session only tightened and recalibrated existing test assertions.
+
+Next likely task:
+- Continue through the remaining ROM-boundary Game Pak prefetch assertion gaps adjacent to this seam, most likely the block-transfer or program-counter-load paths that still rely on indirect timing-only coverage instead of direct seeded queue-state assertions.
