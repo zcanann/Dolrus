@@ -1,0 +1,42 @@
+Session: 2026-03-18 23:21:45
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active ARM7TDMI Game Pak prefetch seam.
+- Tighten the internal-wait prefetch helpers so they assert exact internal Game Pak prefetch queue states after each checked step instead of leaving those states implied by cycle counts and register results.
+
+Why this task was chosen:
+- The two most recent session logs kept the active milestone focus on ARM7TDMI Game Pak prefetch behavior inside `emulation/gba/*`.
+- The previous log explicitly called out `prefetch_internal_wait_assertions.rs` and `prefetch_block_transfer_assertions.rs` as the next likely helper surfaces still missing direct queue-state coverage.
+- `prefetch_internal_wait_assertions.rs` was the smaller coherent next seam because it covered a bounded set of register-shift and multiply cases without requiring broader control-transfer or block-transfer setup.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_internal_wait_assertions.rs`.
+  - Imported `GbaMachineArm7tdmiGamePakPrefetchState` and the shared `assert_game_pak_prefetch_state` helper.
+  - Added explicit expected prefetch queue-state constants for:
+    - ARM register-shift and multiply internal-wait cases in ROM0.
+    - Thumb register-shift and multiply internal-wait cases in ROM0.
+    - ARM and Thumb ROM0->ROM1 register-shift and multiply boundary cases.
+    - ARM and Thumb ROM1->ROM2 register-shift and multiply boundary cases.
+  - Added direct queue-state assertions after every checked instruction step in those helpers.
+  - Calibrated the Thumb multiply expectations against the emulator’s real behavior:
+    - Non-boundary Thumb multiply retains three prefetched halfwords after the source step, then two after the first fallthrough step, then one after the second fallthrough step.
+    - ROM1->ROM2 Thumb multiply follows the same retained-credit pattern at the ROM2 target addresses.
+
+Verification:
+- `cargo test internal_wait --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- Internal-wait prefetch coverage now proves the queue contents directly for the register-shift and multiply paths instead of inferring correctness only from timing.
+- The suite now captures that Thumb multiply prefetch credit persists across multiple fallthrough instructions in both ROM0 and ROM1->ROM2 scenarios, which would have been harder to localize from cycle-count-only failures.
+- This closes another remaining assertion gap in the active ARM7TDMI Game Pak prefetch seam without introducing new architecture or leaving `emulation/gba/*`.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules.
+- No ADR was needed because this session only strengthened assertions in an existing test seam.
+
+Next likely task:
+- Continue with the remaining direct-state assertion gap in `prefetch_block_transfer_assertions.rs`, or move to `prefetch_control_transfer_assertions.rs` if block-transfer queue retention turns out to depend on the same refill semantics.
