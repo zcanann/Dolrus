@@ -1,0 +1,63 @@
+Session: 2026-03-20 14:22:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active ARM/Thumb Game Pak prefetch control-transfer test seam.
+- Add the missing ARM mixed regression coverage for `condition-failed empty load-multiple -> BX` and `condition-failed empty special load-multiple -> BX`, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two recent session logs had just closed the remaining Thumb failed-branch program-counter-load follower gap, including the previously blocked empty Thumb load-multiple PC case.
+- Repo state showed the worktree already contained those uncommitted Thumb seam changes plus the prior session log, so the next coherent gap needed to stay adjacent and compatible rather than open a new subsystem.
+- In the ARM failed-block-transfer seam, `condition-failed LDM -> BX` and `condition-failed ^LDM -> BX` already had same-bank and ROM-boundary coverage, but the empty register-list variants were still missing.
+- Extending that existing assertion/builder path is a small architecture-safe test port inside `emulation-gba-machine` that removes another place where empty block-transfer behavior would otherwise be inferred from non-empty coverage.
+
+Worktree note:
+- The workspace was not clean at session start.
+- Existing uncommitted changes matched the immediately previous session log (`2026-03-20-14-15-04.txt.txt`) in the Thumb failed-branch program-counter-load seam, plus that session log file itself was still untracked.
+- I kept those changes and added this session's ARM failed-block-transfer coverage on top of them.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_block_transfer_control_transfer_test_machines.rs`.
+  - Added same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` builders for `condition-failed empty load-multiple -> BX`.
+  - Added the matching same-bank and boundary builders for `condition-failed empty special load-multiple -> BX`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/block_transfer_single_control_transfer_condition_failed_assertions.rs`.
+  - Added shared assertion scenarios for the empty and empty-special block-transfer followers.
+  - Reused the existing failed-block-transfer assertion path so the new cases check the same preserved register state, surviving Game Pak credit, execution-mode switch on `BX`, and post-transfer queue flush behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Re-exported the new empty block-transfer assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new helpers through the crate's top-level prefetch support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_block_transfer_control_transfer_tests.rs`.
+  - Added six focused regressions covering same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` for both `condition-failed empty load-multiple -> BX` and `condition-failed empty special load-multiple -> BX`.
+
+Measured behavior added this session:
+- Same-bank `ARM source load -> condition-failed empty load-multiple -> BX`:
+  - Cycle counts matched the populated `condition-failed LDM -> BX` path: baseline `[14, 6, 13, 3]`, prefetched `[13, 1, 10, 3]`.
+- Same-bank `ARM source load -> condition-failed empty special load-multiple -> BX`:
+  - Cycle counts also matched the populated special path: baseline `[14, 6, 13, 3]`, prefetched `[13, 1, 10, 3]`.
+- `ROM0 -> ROM1` empty and empty-special variants:
+  - Both measured baseline `[14, 6, 16, 5]` and prefetched `[13, 1, 13, 5]`.
+- `ROM1 -> ROM2` empty and empty-special variants:
+  - Both measured baseline `[17, 10, 17, 2]` and prefetched `[19, 1, 17, 2]`.
+- Across all six new regressions:
+  - The failed empty block-transfer preserves the zero flag, the seeded source pointer in `r0`, the loaded source value in `r1`, and the `BX` target in `r3`.
+  - The following `BX r3` still switches execution from ARM to Thumb, lands on the expected Thumb target instruction, and flushes the Game Pak prefetch queue before that Thumb target executes.
+  - The empty special variants preserve SPSR exactly across both the failed instruction and the subsequent `BX`, confirming the skipped `^` load-multiple does not restore status.
+  - There is no measured timing divergence between skipped empty and skipped populated block-transfer variants in this seam; the difference is behavioral coverage, not new timing.
+
+Why this helps:
+- The ARM failed-block-transfer follower seam no longer relies on populated register-list coverage as a proxy for empty-list behavior.
+- Empty and empty-special block-transfer handling now has direct mixed-control-transfer coverage in the same place where surviving Game Pak credit and queue flush behavior are asserted.
+- This keeps the active bring-up work inside the current `emulation-gba-machine` timing seam and reduces the remaining untested edge cases before moving to a different prefetch/control-transfer family.
+
+Verification:
+- `cargo test -p emulation-gba-machine condition_failed_block_transfer_control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing ARM Game Pak prefetch regression coverage inside `emulation-gba-machine`.
+
+Next likely task:
+- Continue trimming the remaining mixed Game Pak prefetch/control-transfer edge cases that still infer empty-list behavior from populated-list coverage, or move to the next smallest adjacent failed-control-transfer seam once the current block-transfer family is explicitly covered end to end.

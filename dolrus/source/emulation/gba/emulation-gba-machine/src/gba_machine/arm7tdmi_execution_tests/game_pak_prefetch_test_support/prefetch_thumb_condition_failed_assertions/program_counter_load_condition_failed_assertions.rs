@@ -14,9 +14,10 @@ use super::shared_thumb_condition_failed_assertion_support::{
 
 const CONDITION_FAILED_BRANCH_OPCODE_BITS: u32 = 0x0000_D10D;
 const POP_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0x0000_BD01;
+const EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0x0000_CA00;
 const TARGET_OPCODE_BITS: u32 = 0x0000_2105;
 
-const SAME_BANK_PRESERVED_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
+const POP_SAME_BANK_PRESERVED_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
     RegisterExpectation {
         register_index: 0,
         value: 0x0200_0300,
@@ -30,7 +31,7 @@ const SAME_BANK_PRESERVED_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
         value: 0x0300_0100,
     },
 ];
-const ROM0_TO_ROM1_PRESERVED_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
+const POP_ROM0_TO_ROM1_PRESERVED_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
     RegisterExpectation {
         register_index: 0,
         value: 0x0200_0300,
@@ -44,7 +45,7 @@ const ROM0_TO_ROM1_PRESERVED_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
         value: 0x0300_0100,
     },
 ];
-const ROM1_TO_ROM2_PRESERVED_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
+const POP_ROM1_TO_ROM2_PRESERVED_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
     RegisterExpectation {
         register_index: 0,
         value: 0x0200_0300,
@@ -72,6 +73,34 @@ const POST_POP_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
         value: 0x0300_0108,
     },
 ];
+const EMPTY_LOAD_MULTIPLE_PRESERVED_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
+    RegisterExpectation {
+        register_index: 0,
+        value: 0x0200_0300,
+    },
+    RegisterExpectation {
+        register_index: 1,
+        value: 0xCAFE_BABE,
+    },
+    RegisterExpectation {
+        register_index: 2,
+        value: 0x0300_0100,
+    },
+];
+const POST_EMPTY_LOAD_MULTIPLE_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
+    RegisterExpectation {
+        register_index: 0,
+        value: 0x0200_0300,
+    },
+    RegisterExpectation {
+        register_index: 1,
+        value: 0xCAFE_BABE,
+    },
+    RegisterExpectation {
+        register_index: 2,
+        value: 0x0300_0140,
+    },
+];
 const TARGET_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 1, value: 5 };
 
 struct ThumbConditionFailedProgramCounterLoadScenario {
@@ -80,8 +109,10 @@ struct ThumbConditionFailedProgramCounterLoadScenario {
     baseline_cycle_counts: [u32; 4],
     prefetched_cycle_counts: [u32; 4],
     program_counter_load_instruction_address: u32,
+    program_counter_load_opcode_bits: u32,
     target_instruction_address: u32,
     preserved_register_expectations: &'static [RegisterExpectation],
+    post_program_counter_load_register_expectations: &'static [RegisterExpectation],
 }
 
 pub(in super::super::super) fn assert_thumb_condition_failed_pop_program_counter_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -93,8 +124,10 @@ pub(in super::super::super) fn assert_thumb_condition_failed_pop_program_counter
             baseline_cycle_counts: [11, 3, 13, 3],
             prefetched_cycle_counts: [10, 1, 11, 3],
             program_counter_load_instruction_address: 0x0800_0004,
+            program_counter_load_opcode_bits: POP_PROGRAM_COUNTER_OPCODE_BITS,
             target_instruction_address: 0x0800_0020,
-            preserved_register_expectations: &SAME_BANK_PRESERVED_REGISTER_EXPECTATIONS,
+            preserved_register_expectations: &POP_SAME_BANK_PRESERVED_REGISTER_EXPECTATIONS,
+            post_program_counter_load_register_expectations: &POST_POP_REGISTER_EXPECTATIONS,
         },
     );
 }
@@ -108,8 +141,10 @@ pub(in super::super::super) fn assert_thumb_rom0_to_rom1_condition_failed_pop_pr
             baseline_cycle_counts: [11, 3, 16, 5],
             prefetched_cycle_counts: [12, 1, 18, 5],
             program_counter_load_instruction_address: 0x09FF_FFFE,
+            program_counter_load_opcode_bits: POP_PROGRAM_COUNTER_OPCODE_BITS,
             target_instruction_address: 0x0A00_0020,
-            preserved_register_expectations: &ROM0_TO_ROM1_PRESERVED_REGISTER_EXPECTATIONS,
+            preserved_register_expectations: &POP_ROM0_TO_ROM1_PRESERVED_REGISTER_EXPECTATIONS,
+            post_program_counter_load_register_expectations: &POST_POP_REGISTER_EXPECTATIONS,
         },
     );
 }
@@ -123,8 +158,65 @@ pub(in super::super::super) fn assert_thumb_rom1_to_rom2_condition_failed_pop_pr
             baseline_cycle_counts: [12, 5, 15, 2],
             prefetched_cycle_counts: [14, 1, 11, 2],
             program_counter_load_instruction_address: 0x0BFF_FFFE,
+            program_counter_load_opcode_bits: POP_PROGRAM_COUNTER_OPCODE_BITS,
             target_instruction_address: 0x0C00_0020,
-            preserved_register_expectations: &ROM1_TO_ROM2_PRESERVED_REGISTER_EXPECTATIONS,
+            preserved_register_expectations: &POP_ROM1_TO_ROM2_PRESERVED_REGISTER_EXPECTATIONS,
+            post_program_counter_load_register_expectations: &POST_POP_REGISTER_EXPECTATIONS,
+        },
+    );
+}
+
+pub(in super::super::super) fn assert_thumb_condition_failed_empty_load_multiple_program_counter_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
+    assert_thumb_condition_failed_program_counter_load_prefetch_behavior_for_scenario(
+        build_machine,
+        ThumbConditionFailedProgramCounterLoadScenario {
+            profile: THUMB_CONDITION_FAILED_PROFILE,
+            source_preparation: ThumbConditionFailedSourcePreparation::ExecuteSourceStep,
+            baseline_cycle_counts: [11, 3, 27, 3],
+            prefetched_cycle_counts: [10, 1, 25, 3],
+            program_counter_load_instruction_address: 0x0800_0004,
+            program_counter_load_opcode_bits: EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS,
+            target_instruction_address: 0x0800_0020,
+            preserved_register_expectations: &EMPTY_LOAD_MULTIPLE_PRESERVED_REGISTER_EXPECTATIONS,
+            post_program_counter_load_register_expectations: &POST_EMPTY_LOAD_MULTIPLE_REGISTER_EXPECTATIONS,
+        },
+    );
+}
+
+pub(in super::super::super) fn assert_thumb_rom0_to_rom1_condition_failed_empty_load_multiple_program_counter_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_thumb_condition_failed_program_counter_load_prefetch_behavior_for_scenario(
+        build_machine,
+        ThumbConditionFailedProgramCounterLoadScenario {
+            profile: THUMB_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
+            source_preparation: ThumbConditionFailedSourcePreparation::SeedAfterSourceStep,
+            baseline_cycle_counts: [11, 3, 30, 5],
+            prefetched_cycle_counts: [12, 1, 28, 5],
+            program_counter_load_instruction_address: 0x09FF_FFFE,
+            program_counter_load_opcode_bits: EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS,
+            target_instruction_address: 0x0A00_0020,
+            preserved_register_expectations: &EMPTY_LOAD_MULTIPLE_PRESERVED_REGISTER_EXPECTATIONS,
+            post_program_counter_load_register_expectations: &POST_EMPTY_LOAD_MULTIPLE_REGISTER_EXPECTATIONS,
+        },
+    );
+}
+
+pub(in super::super::super) fn assert_thumb_rom1_to_rom2_condition_failed_empty_load_multiple_program_counter_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_thumb_condition_failed_program_counter_load_prefetch_behavior_for_scenario(
+        build_machine,
+        ThumbConditionFailedProgramCounterLoadScenario {
+            profile: THUMB_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
+            source_preparation: ThumbConditionFailedSourcePreparation::SeedAfterSourceStep,
+            baseline_cycle_counts: [12, 5, 29, 2],
+            prefetched_cycle_counts: [14, 1, 25, 2],
+            program_counter_load_instruction_address: 0x0BFF_FFFE,
+            program_counter_load_opcode_bits: EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS,
+            target_instruction_address: 0x0C00_0020,
+            preserved_register_expectations: &EMPTY_LOAD_MULTIPLE_PRESERVED_REGISTER_EXPECTATIONS,
+            post_program_counter_load_register_expectations: &POST_EMPTY_LOAD_MULTIPLE_REGISTER_EXPECTATIONS,
         },
     );
 }
@@ -152,10 +244,10 @@ fn assert_thumb_condition_failed_program_counter_load_prefetch_behavior_for_scen
         &mut prefetched_machine,
         ArmExecutionMode::Thumb,
         scenario.program_counter_load_instruction_address,
-        POP_PROGRAM_COUNTER_OPCODE_BITS,
+        scenario.program_counter_load_opcode_bits,
         scenario.prefetched_cycle_counts[2],
     );
-    assert_register_expectations(&prefetched_machine, &POST_POP_REGISTER_EXPECTATIONS);
+    assert_register_expectations(&prefetched_machine, scenario.post_program_counter_load_register_expectations);
     assert_eq!(
         prefetched_machine
             .arm7tdmi_register_file()

@@ -13,7 +13,9 @@ use super::shared_arm_condition_failed_assertion_support::{
 };
 
 const CONDITION_FAILED_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS: u32 = 0x18B0_00FE;
+const CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS: u32 = 0x18B0_0000;
 const CONDITION_FAILED_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS: u32 = 0x18F0_00FE;
+const CONDITION_FAILED_EMPTY_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS: u32 = 0x18F0_0000;
 const BRANCH_EXCHANGE_OPCODE_BITS: u32 = 0xE12F_FF13;
 const TARGET_OPCODE_BITS: u32 = 0x0000_2505;
 
@@ -105,6 +107,40 @@ pub(in super::super::super) fn assert_arm_condition_failed_special_load_multiple
     );
 }
 
+pub(in super::super::super) fn assert_arm_condition_failed_empty_load_multiple_branch_exchange_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
+    assert_arm_condition_failed_block_transfer_branch_exchange_prefetch_behavior(
+        build_machine,
+        ArmConditionFailedBlockTransferBranchExchangeScenario {
+            profile: ARM_CONDITION_FAILED_PROFILE,
+            source_preparation: ArmConditionFailedSourcePreparation::ExecuteSourceStep,
+            condition_failed_opcode_bits: CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
+            baseline_cycle_counts: [14, 6, 13, 3],
+            prefetched_cycle_counts: [13, 1, 10, 3],
+            branch_exchange_instruction_address: 0x0800_0008,
+            target_instruction_address: 0x0800_0020,
+            preserved_register_expectations: &SAME_BANK_BRANCH_EXCHANGE_PRESERVED_REGISTER_EXPECTATIONS,
+        },
+        false,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_condition_failed_empty_special_load_multiple_branch_exchange_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
+    assert_arm_condition_failed_block_transfer_branch_exchange_prefetch_behavior(
+        build_machine,
+        ArmConditionFailedBlockTransferBranchExchangeScenario {
+            profile: ARM_CONDITION_FAILED_PROFILE,
+            source_preparation: ArmConditionFailedSourcePreparation::ExecuteSourceStep,
+            condition_failed_opcode_bits: CONDITION_FAILED_EMPTY_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
+            baseline_cycle_counts: [14, 6, 13, 3],
+            prefetched_cycle_counts: [13, 1, 10, 3],
+            branch_exchange_instruction_address: 0x0800_0008,
+            target_instruction_address: 0x0800_0020,
+            preserved_register_expectations: &SAME_BANK_BRANCH_EXCHANGE_PRESERVED_REGISTER_EXPECTATIONS,
+        },
+        true,
+    );
+}
+
 pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_load_multiple_branch_exchange_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
     assert_arm_condition_failed_block_transfer_branch_exchange_prefetch_behavior(
         build_machine,
@@ -141,6 +177,44 @@ pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_special_
     );
 }
 
+pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_empty_load_multiple_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_arm_condition_failed_block_transfer_branch_exchange_prefetch_behavior(
+        build_machine,
+        ArmConditionFailedBlockTransferBranchExchangeScenario {
+            profile: ARM_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
+            source_preparation: ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
+            condition_failed_opcode_bits: CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
+            baseline_cycle_counts: [14, 6, 16, 5],
+            prefetched_cycle_counts: [13, 1, 13, 5],
+            branch_exchange_instruction_address: 0x09FF_FFFC,
+            target_instruction_address: 0x0A00_0020,
+            preserved_register_expectations: &ROM0_TO_ROM1_BRANCH_EXCHANGE_PRESERVED_REGISTER_EXPECTATIONS,
+        },
+        false,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_empty_special_load_multiple_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_arm_condition_failed_block_transfer_branch_exchange_prefetch_behavior(
+        build_machine,
+        ArmConditionFailedBlockTransferBranchExchangeScenario {
+            profile: ARM_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
+            source_preparation: ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
+            condition_failed_opcode_bits: CONDITION_FAILED_EMPTY_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
+            baseline_cycle_counts: [14, 6, 16, 5],
+            prefetched_cycle_counts: [13, 1, 13, 5],
+            branch_exchange_instruction_address: 0x09FF_FFFC,
+            target_instruction_address: 0x0A00_0020,
+            preserved_register_expectations: &ROM0_TO_ROM1_BRANCH_EXCHANGE_PRESERVED_REGISTER_EXPECTATIONS,
+        },
+        true,
+    );
+}
+
 pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_load_multiple_branch_exchange_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
     assert_arm_condition_failed_block_transfer_branch_exchange_prefetch_behavior(
         build_machine,
@@ -167,6 +241,44 @@ pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_special_
             profile: ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
             source_preparation: ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
             condition_failed_opcode_bits: CONDITION_FAILED_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
+            baseline_cycle_counts: [17, 10, 17, 2],
+            prefetched_cycle_counts: [19, 1, 17, 2],
+            branch_exchange_instruction_address: 0x0BFF_FFFC,
+            target_instruction_address: 0x0C00_0020,
+            preserved_register_expectations: &ROM1_TO_ROM2_BRANCH_EXCHANGE_PRESERVED_REGISTER_EXPECTATIONS,
+        },
+        true,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_empty_load_multiple_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_arm_condition_failed_block_transfer_branch_exchange_prefetch_behavior(
+        build_machine,
+        ArmConditionFailedBlockTransferBranchExchangeScenario {
+            profile: ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
+            source_preparation: ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
+            condition_failed_opcode_bits: CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
+            baseline_cycle_counts: [17, 10, 17, 2],
+            prefetched_cycle_counts: [19, 1, 17, 2],
+            branch_exchange_instruction_address: 0x0BFF_FFFC,
+            target_instruction_address: 0x0C00_0020,
+            preserved_register_expectations: &ROM1_TO_ROM2_BRANCH_EXCHANGE_PRESERVED_REGISTER_EXPECTATIONS,
+        },
+        false,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_empty_special_load_multiple_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_arm_condition_failed_block_transfer_branch_exchange_prefetch_behavior(
+        build_machine,
+        ArmConditionFailedBlockTransferBranchExchangeScenario {
+            profile: ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
+            source_preparation: ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
+            condition_failed_opcode_bits: CONDITION_FAILED_EMPTY_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
             baseline_cycle_counts: [17, 10, 17, 2],
             prefetched_cycle_counts: [19, 1, 17, 2],
             branch_exchange_instruction_address: 0x0BFF_FFFC,

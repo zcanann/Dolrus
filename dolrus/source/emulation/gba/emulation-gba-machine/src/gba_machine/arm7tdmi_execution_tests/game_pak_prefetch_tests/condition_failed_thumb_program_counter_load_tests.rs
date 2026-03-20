@@ -1,10 +1,16 @@
 use super::super::execution_test_support::{
+    build_thumb_game_pak_condition_failed_empty_load_multiple_program_counter_prefetch_test_machine,
     build_thumb_game_pak_condition_failed_pop_program_counter_prefetch_test_machine,
+    build_thumb_game_pak_rom0_to_rom1_condition_failed_empty_load_multiple_program_counter_prefetch_test_machine,
     build_thumb_game_pak_rom0_to_rom1_condition_failed_pop_program_counter_prefetch_test_machine,
+    build_thumb_game_pak_rom1_to_rom2_condition_failed_empty_load_multiple_program_counter_prefetch_test_machine,
     build_thumb_game_pak_rom1_to_rom2_condition_failed_pop_program_counter_prefetch_test_machine,
 };
 use super::super::game_pak_prefetch_test_support::{
-    assert_thumb_condition_failed_pop_program_counter_prefetch_behavior, assert_thumb_rom0_to_rom1_condition_failed_pop_program_counter_prefetch_behavior,
+    assert_thumb_condition_failed_empty_load_multiple_program_counter_prefetch_behavior, assert_thumb_condition_failed_pop_program_counter_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_condition_failed_empty_load_multiple_program_counter_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_condition_failed_pop_program_counter_prefetch_behavior,
+    assert_thumb_rom1_to_rom2_condition_failed_empty_load_multiple_program_counter_prefetch_behavior,
     assert_thumb_rom1_to_rom2_condition_failed_pop_program_counter_prefetch_behavior,
 };
 
@@ -24,5 +30,26 @@ fn thumb_game_pak_prefetch_carries_rom0_to_rom1_credit_across_a_condition_failed
 fn thumb_game_pak_prefetch_carries_rom1_to_rom2_credit_across_a_condition_failed_branch_before_a_following_pop_program_counter_load() {
     assert_thumb_rom1_to_rom2_condition_failed_pop_program_counter_prefetch_behavior(
         build_thumb_game_pak_rom1_to_rom2_condition_failed_pop_program_counter_prefetch_test_machine,
+    );
+}
+
+#[test]
+fn thumb_game_pak_prefetch_survives_a_condition_failed_branch_before_a_following_empty_load_multiple_program_counter_load() {
+    assert_thumb_condition_failed_empty_load_multiple_program_counter_prefetch_behavior(
+        build_thumb_game_pak_condition_failed_empty_load_multiple_program_counter_prefetch_test_machine,
+    );
+}
+
+#[test]
+fn thumb_game_pak_prefetch_carries_rom0_to_rom1_credit_across_a_condition_failed_branch_before_a_following_empty_load_multiple_program_counter_load() {
+    assert_thumb_rom0_to_rom1_condition_failed_empty_load_multiple_program_counter_prefetch_behavior(
+        build_thumb_game_pak_rom0_to_rom1_condition_failed_empty_load_multiple_program_counter_prefetch_test_machine,
+    );
+}
+
+#[test]
+fn thumb_game_pak_prefetch_carries_rom1_to_rom2_credit_across_a_condition_failed_branch_before_a_following_empty_load_multiple_program_counter_load() {
+    assert_thumb_rom1_to_rom2_condition_failed_empty_load_multiple_program_counter_prefetch_behavior(
+        build_thumb_game_pak_rom1_to_rom2_condition_failed_empty_load_multiple_program_counter_prefetch_test_machine,
     );
 }

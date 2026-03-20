@@ -12,7 +12,9 @@ use super::{
 const SOURCE_DATA_ADDRESS: u32 = 0x0200_0300;
 const SOURCE_DATA_VALUE: u32 = 0xCAFE_BABE;
 const CONDITION_FAILED_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS: u32 = 0x18B0_00FE;
+const CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS: u32 = 0x18B0_0000;
 const CONDITION_FAILED_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS: u32 = 0x18F0_00FE;
+const CONDITION_FAILED_EMPTY_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS: u32 = 0x18F0_0000;
 const BRANCH_EXCHANGE_OPCODE_BITS: u32 = 0xE12F_FF13;
 const SAME_BANK_BRANCH_TARGET_ADDRESS: u32 = 0x0800_0021;
 const ROM0_TO_ROM1_BRANCH_TARGET_ADDRESS: u32 = 0x0A00_0021;
@@ -35,6 +37,28 @@ pub(in super::super) fn build_arm_game_pak_condition_failed_special_load_multipl
         GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
         GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS,
         CONDITION_FAILED_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
+        SAME_BANK_BRANCH_TARGET_ADDRESS,
+        configure_special_condition_failed_branch_exchange_register_file,
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_condition_failed_empty_load_multiple_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_block_transfer_branch_exchange_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
+        GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS,
+        CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
+        SAME_BANK_BRANCH_TARGET_ADDRESS,
+        no_additional_register_file_setup,
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_condition_failed_empty_special_load_multiple_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_block_transfer_branch_exchange_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
+        GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS,
+        CONDITION_FAILED_EMPTY_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
         SAME_BANK_BRANCH_TARGET_ADDRESS,
         configure_special_condition_failed_branch_exchange_register_file,
     )
@@ -64,6 +88,30 @@ pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_special
     )
 }
 
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_empty_load_multiple_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_block_transfer_branch_exchange_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS - 4,
+        CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
+        ROM0_TO_ROM1_BRANCH_TARGET_ADDRESS,
+        no_additional_register_file_setup,
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_empty_special_load_multiple_branch_exchange_prefetch_test_machine(
+    waitcnt: u16
+) -> GbaMachine {
+    build_arm_game_pak_condition_failed_block_transfer_branch_exchange_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS - 4,
+        CONDITION_FAILED_EMPTY_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
+        ROM0_TO_ROM1_BRANCH_TARGET_ADDRESS,
+        configure_special_condition_failed_branch_exchange_register_file,
+    )
+}
+
 pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_load_multiple_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_condition_failed_block_transfer_branch_exchange_test_machine(
         waitcnt,
@@ -83,6 +131,30 @@ pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_special
         GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
         GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS - 4,
         CONDITION_FAILED_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
+        ROM1_TO_ROM2_BRANCH_TARGET_ADDRESS,
+        configure_special_condition_failed_branch_exchange_register_file,
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_empty_load_multiple_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_condition_failed_block_transfer_branch_exchange_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS - 4,
+        CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
+        ROM1_TO_ROM2_BRANCH_TARGET_ADDRESS,
+        no_additional_register_file_setup,
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_empty_special_load_multiple_branch_exchange_prefetch_test_machine(
+    waitcnt: u16
+) -> GbaMachine {
+    build_arm_game_pak_condition_failed_block_transfer_branch_exchange_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS - 4,
+        CONDITION_FAILED_EMPTY_SPECIAL_LOAD_MULTIPLE_BRANCH_EXCHANGE_OPCODE_BITS,
         ROM1_TO_ROM2_BRANCH_TARGET_ADDRESS,
         configure_special_condition_failed_branch_exchange_register_file,
     )

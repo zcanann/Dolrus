@@ -16,7 +16,10 @@ pub(in super::super) use branch_with_link_condition_failed_assertions::{
     assert_thumb_rom1_to_rom2_condition_failed_branch_with_link_prefetch_behavior,
 };
 pub(in super::super) use program_counter_load_condition_failed_assertions::{
-    assert_thumb_condition_failed_pop_program_counter_prefetch_behavior, assert_thumb_rom0_to_rom1_condition_failed_pop_program_counter_prefetch_behavior,
+    assert_thumb_condition_failed_empty_load_multiple_program_counter_prefetch_behavior, assert_thumb_condition_failed_pop_program_counter_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_condition_failed_empty_load_multiple_program_counter_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_condition_failed_pop_program_counter_prefetch_behavior,
+    assert_thumb_rom1_to_rom2_condition_failed_empty_load_multiple_program_counter_prefetch_behavior,
     assert_thumb_rom1_to_rom2_condition_failed_pop_program_counter_prefetch_behavior,
 };
 pub(in super::super) use program_counter_write_condition_failed_assertions::{

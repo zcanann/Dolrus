@@ -1,0 +1,68 @@
+Session: 2026-03-20 14:15:04
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next concrete task from the active Thumb Game Pak prefetch/control-transfer seam.
+- Remove the remaining builder friction blocking `Thumb condition-failed branch -> empty load-multiple PC` coverage, then add the missing focused regressions and verify the Rust workspace.
+
+Why this task was chosen:
+- The two recent session logs had already closed the other Thumb failed-branch followers in the current Game Pak prefetch seam: direct fallthrough, `BX`, high-register `MOV pc`, `BL`, and `POP {r0, pc}`.
+- Repo state still had standalone Thumb empty load-multiple program-counter coverage, but no mixed regression for a failed conditional branch handing surviving Game Pak credit into that follower.
+- The only real blocker was local test support shape: the existing failed-branch source setup used `r0` for the source load, while the empty load-multiple builder also assumed `r0` as its base register.
+- The smallest architecture-safe cleanup was to split the follower builder so the failed-branch path can keep the source load in `r0` and give the empty load-multiple transfer its own base register, which directly unblocks the missing regression without inventing new architecture.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session only changed focused Thumb Game Pak prefetch test support and regressions inside the existing `emulation-gba-machine` crate boundary.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/thumb_condition_failed_program_counter_load_test_machines.rs`.
+  - Added dedicated builders for same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` `Thumb source load -> condition-failed branch -> empty load-multiple PC` sequences.
+  - Kept the source read on `r0` and moved the empty load-multiple base register to `r2`, removing the register collision that had blocked this follower.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions/program_counter_load_condition_failed_assertions.rs`.
+  - Refactored the file to share one scenario-driven assertion path for Thumb failed-branch program-counter-load followers.
+  - Retained the existing `POP {r0, pc}` assertions and added the new empty load-multiple follower assertions with explicit preserved and post-transfer register expectations.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions.rs`.
+  - Re-exported the new empty load-multiple assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new helpers through the crate’s top-level prefetch support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_thumb_program_counter_load_tests.rs`.
+  - Added three focused regressions for same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` `Thumb condition-failed branch -> empty load-multiple PC` behavior.
+
+Measured behavior added this session:
+- Same-bank `Thumb source load -> BNE (condition failed) -> empty load-multiple PC`:
+  - Source prefetch step remains 11 cycles with `WAITCNT = 0x0404` and 10 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 3 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The following empty load-multiple PC step takes 27 cycles without prefetched credit and 25 cycles with surviving prefetched credit.
+  - The target Thumb step takes 3 cycles after the queue flush.
+- `ROM0 -> ROM1` `Thumb source load -> BNE (condition failed) -> empty load-multiple PC`:
+  - Source prefetch step remains 11 cycles with `WAITCNT = 0x0404` and 12 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 3 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The boundary empty load-multiple PC step takes 30 cycles without prefetched credit and 28 cycles with surviving prefetched credit.
+  - The Thumb ROM1 target step takes 5 cycles after the queue flush.
+- `ROM1 -> ROM2` `Thumb source load -> BNE (condition failed) -> empty load-multiple PC`:
+  - Source prefetch step remains 12 cycles with `WAITCNT = 0x0404` and 14 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 5 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The boundary empty load-multiple PC step takes 29 cycles without prefetched credit and 25 cycles with surviving prefetched credit.
+  - The Thumb ROM2 target step takes 2 cycles after the queue flush.
+- Across all three layouts:
+  - The failed Thumb conditional branch preserves the zero flag, the seeded source pointer in `r0`, the loaded source value in `r1`, and the empty load-multiple base register in `r2` before the control transfer starts.
+  - The empty load-multiple PC transfer advances `r2` from `0x0300_0100` to `0x0300_0140`, keeps `r0` and `r1` intact, and flushes the Game Pak prefetch queue before the target Thumb instruction executes.
+  - This closes the last explicit Thumb failed-branch program-counter-load follower gap that recent logs had left open.
+
+Why this helps:
+- The active Thumb failed-branch seam no longer depends on standalone empty load-multiple program-counter coverage as a proxy.
+- The local builder cleanup makes the source-read setup and the follower transfer base register independent, which removes a concrete source of friction for future mixed Thumb control-transfer regressions.
+- The program-counter-load assertion path is now shared across both Thumb follower shapes in one file, which keeps the recent seam expansion from spreading more near-duplicate logic.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine condition_failed_thumb_program_counter_load_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only cleaned up local test support and extended existing `emulation-gba-machine` coverage inside the current crate boundary.
+
+Next likely task:
+- Move to the next uncovered Thumb or ARM mixed Game Pak prefetch/control-transfer seam that still relies on standalone coverage as a proxy, or continue trimming duplication in the recent condition-failed assertion support if another follower family starts to fork the same state checks.
