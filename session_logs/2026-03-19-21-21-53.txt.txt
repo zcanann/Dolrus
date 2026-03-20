@@ -1,0 +1,32 @@
+Session: 2026-03-19 21:21:53
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from the active Game Pak prefetch regression support surface.
+- Collapse the duplicated ROM-boundary versus non-ROM prefetched source-step setup in `prefetch_arm_condition_failed_assertions.rs`.
+
+Why this task was chosen:
+- The README objectives, dependency rules, and GBA porting order still keep the active work inside deterministic GBA execution validation under `emulation/gba/*`.
+- The two reviewed session logs continued the same Game Pak prefetch helper cleanup series and the most recent log pointed directly at the remaining ARM condition-failed ROM-boundary setup split.
+- Repo inspection showed five ARM condition-failed helper pairs still differed only in how they prepared the prefetched machine after the source step, which meant the same source-step setup logic had to be kept in sync across normal and ROM-boundary paths.
+- Extracting that seam was the next smallest enabling implementation task because it reduces maintenance churn in an actively changing regression surface without changing emulator behavior or inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Added `ArmConditionFailedSourcePreparation` to describe whether a scenario should execute the source step or start from the seeded post-source state.
+  - Repointed the public non-ROM and ROM-boundary ARM condition-failed entry points at the same shared profile helpers, passing only the source-preparation mode that differs between them.
+  - Removed the duplicate ROM-boundary helper variants for program-counter write/load, status-restoring program-counter data processing/load, and exception paths.
+  - Added `prepare_prefetched_arm_condition_failed_source_state` so every shared helper uses one setup seam for prefetched source-step state before running the scenario-specific assertions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- ARM condition-failed prefetch assertions now use one source-step preparation seam across normal and ROM-boundary scenarios, matching the profile-driven cleanup direction used in nearby prefetch helper files.
+- Future adjustments to the shared prefetched setup behavior only need to update one helper instead of maintaining separate ROM-boundary wrappers for each assertion family.
+- The change stayed inside GBA machine deterministic test support and followed the dependency and placement guardrails, so no ADR was needed.
+
+Next likely task:
+- Check whether the remaining Thumb condition-failed helper split can be collapsed onto the same style of source-preparation seam so ARM and Thumb prefetch assertion support stay structurally aligned.

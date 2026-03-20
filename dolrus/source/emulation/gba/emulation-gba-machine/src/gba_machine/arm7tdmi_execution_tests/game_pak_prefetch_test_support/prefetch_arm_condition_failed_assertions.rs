@@ -36,6 +36,12 @@ struct ArmConditionFailedProfile {
     post_first_fallthrough_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
 }
 
+#[derive(Clone, Copy)]
+enum ArmConditionFailedSourcePreparation {
+    ExecuteSourceStep,
+    SeedAfterSourceStep,
+}
+
 const ARM_CONDITION_FAILED_PROFILE: ArmConditionFailedProfile = ArmConditionFailedProfile {
     baseline_cycle_counts: [14, 6, 6, 6],
     prefetched_cycle_counts: [13, 1, 3, 6],
@@ -82,6 +88,7 @@ pub(in super::super) fn assert_arm_condition_failed_program_counter_write_prefet
         condition_failed_opcode_bits,
         preserved_register_expectations,
         ARM_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::ExecuteSourceStep,
     );
 }
 
@@ -95,6 +102,7 @@ pub(in super::super) fn assert_arm_condition_failed_program_counter_load_prefetc
         condition_failed_opcode_bits,
         post_condition_failed_register_expectation,
         ARM_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::ExecuteSourceStep,
     );
 }
 
@@ -103,11 +111,12 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_condition_failed_program_counter
     condition_failed_opcode_bits: u32,
     preserved_register_expectations: &[RegisterExpectation],
 ) {
-    assert_arm_rom_boundary_condition_failed_program_counter_write_prefetch_behavior_for_profile(
+    assert_arm_condition_failed_program_counter_write_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         preserved_register_expectations,
         ARM_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
     );
 }
 
@@ -116,11 +125,12 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_condition_failed_program_counter
     condition_failed_opcode_bits: u32,
     post_condition_failed_register_expectation: Option<RegisterExpectation>,
 ) {
-    assert_arm_rom_boundary_condition_failed_program_counter_load_prefetch_behavior_for_profile(
+    assert_arm_condition_failed_program_counter_load_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         post_condition_failed_register_expectation,
         ARM_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
     );
 }
 
@@ -129,11 +139,12 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_program_counter
     condition_failed_opcode_bits: u32,
     post_condition_failed_register_expectation: Option<RegisterExpectation>,
 ) {
-    assert_arm_rom_boundary_condition_failed_program_counter_load_prefetch_behavior_for_profile(
+    assert_arm_condition_failed_program_counter_load_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         post_condition_failed_register_expectation,
         ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
     );
 }
 
@@ -142,11 +153,12 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_program_counter
     condition_failed_opcode_bits: u32,
     preserved_register_expectations: &[RegisterExpectation],
 ) {
-    assert_arm_rom_boundary_condition_failed_program_counter_write_prefetch_behavior_for_profile(
+    assert_arm_condition_failed_program_counter_write_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         preserved_register_expectations,
         ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
     );
 }
 
@@ -158,6 +170,7 @@ pub(in super::super) fn assert_arm_condition_failed_status_restoring_program_cou
         build_machine,
         condition_failed_opcode_bits,
         ARM_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::ExecuteSourceStep,
     );
 }
 
@@ -165,10 +178,11 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_condition_failed_status_restorin
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
 ) {
-    assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior_for_profile(
+    assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         ARM_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
     );
 }
 
@@ -176,10 +190,11 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_status_restorin
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
 ) {
-    assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior_for_profile(
+    assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
     );
 }
 
@@ -193,6 +208,7 @@ pub(in super::super) fn assert_arm_condition_failed_status_restoring_program_cou
         condition_failed_opcode_bits,
         post_condition_failed_register_expectation,
         ARM_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::ExecuteSourceStep,
     );
 }
 
@@ -201,11 +217,12 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_condition_failed_status_restorin
     condition_failed_opcode_bits: u32,
     post_condition_failed_register_expectation: Option<RegisterExpectation>,
 ) {
-    assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_load_prefetch_behavior_for_profile(
+    assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         post_condition_failed_register_expectation,
         ARM_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
     );
 }
 
@@ -214,11 +231,12 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_status_restorin
     condition_failed_opcode_bits: u32,
     post_condition_failed_register_expectation: Option<RegisterExpectation>,
 ) {
-    assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_load_prefetch_behavior_for_profile(
+    assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         post_condition_failed_register_expectation,
         ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
     );
 }
 
@@ -226,17 +244,23 @@ pub(in super::super) fn assert_arm_condition_failed_exception_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
 ) {
-    assert_arm_condition_failed_exception_prefetch_behavior_for_profile(build_machine, condition_failed_opcode_bits, ARM_CONDITION_FAILED_PROFILE);
+    assert_arm_condition_failed_exception_prefetch_behavior_for_profile(
+        build_machine,
+        condition_failed_opcode_bits,
+        ARM_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::ExecuteSourceStep,
+    );
 }
 
 pub(in super::super) fn assert_arm_rom0_to_rom1_condition_failed_exception_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
 ) {
-    assert_arm_rom_boundary_condition_failed_exception_prefetch_behavior_for_profile(
+    assert_arm_condition_failed_exception_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         ARM_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
     );
 }
 
@@ -244,10 +268,11 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_condition_failed_exception_prefe
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
 ) {
-    assert_arm_rom_boundary_condition_failed_exception_prefetch_behavior_for_profile(
+    assert_arm_condition_failed_exception_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
+        ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
     );
 }
 
@@ -256,46 +281,14 @@ fn assert_arm_condition_failed_program_counter_write_prefetch_behavior_for_profi
     condition_failed_opcode_bits: u32,
     preserved_register_expectations: &[RegisterExpectation],
     profile: ArmConditionFailedProfile,
+    source_preparation: ArmConditionFailedSourcePreparation,
 ) {
     assert_arm_condition_failed_prefetch_cycle_counts(build_machine, profile);
 
     let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
     let expected_program_status_register = read_program_status_register(&prefetched_machine);
 
-    assert_prefetched_arm_condition_failed_source_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-
-    assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_register_expectations(&prefetched_machine, preserved_register_expectations);
-
-    assert_prefetched_arm_condition_failed_fallthrough_steps(
-        &mut prefetched_machine,
-        profile,
-        |machine| {
-            assert_program_status_register(machine, expected_program_status_register);
-            assert_register_expectations(machine, preserved_register_expectations);
-        },
-        |machine| {
-            assert_program_status_register(machine, expected_program_status_register);
-            assert_register_expectations(machine, preserved_register_expectations);
-        },
-    );
-}
-
-fn assert_arm_rom_boundary_condition_failed_program_counter_write_prefetch_behavior_for_profile(
-    build_machine: fn(u16) -> GbaMachine,
-    condition_failed_opcode_bits: u32,
-    preserved_register_expectations: &[RegisterExpectation],
-    profile: ArmConditionFailedProfile,
-) {
-    assert_arm_condition_failed_prefetch_cycle_counts(build_machine, profile);
-
-    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
-    let expected_program_status_register = read_program_status_register(&prefetched_machine);
-
-    seed_prefetched_arm_condition_failed_machine_after_source_step(&mut prefetched_machine, profile);
-    assert_seeded_prefetched_arm_condition_failed_source_state(&prefetched_machine, profile);
+    prepare_prefetched_arm_condition_failed_source_state(&mut prefetched_machine, profile, source_preparation);
     assert_program_status_register(&prefetched_machine, expected_program_status_register);
 
     assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
@@ -321,36 +314,12 @@ fn assert_arm_condition_failed_program_counter_load_prefetch_behavior_for_profil
     condition_failed_opcode_bits: u32,
     post_condition_failed_register_expectation: Option<RegisterExpectation>,
     profile: ArmConditionFailedProfile,
+    source_preparation: ArmConditionFailedSourcePreparation,
 ) {
     assert_arm_condition_failed_prefetch_cycle_counts(build_machine, profile);
 
     let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
-
-    assert_prefetched_arm_condition_failed_source_step(&mut prefetched_machine, profile);
-
-    assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
-    assert_condition_failed_zero_flag_still_set(&prefetched_machine);
-    assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
-
-    assert_prefetched_arm_condition_failed_fallthrough_steps(
-        &mut prefetched_machine,
-        profile,
-        |_| {},
-        |machine| assert_optional_register_expectation(machine, post_condition_failed_register_expectation),
-    );
-}
-
-fn assert_arm_rom_boundary_condition_failed_program_counter_load_prefetch_behavior_for_profile(
-    build_machine: fn(u16) -> GbaMachine,
-    condition_failed_opcode_bits: u32,
-    post_condition_failed_register_expectation: Option<RegisterExpectation>,
-    profile: ArmConditionFailedProfile,
-) {
-    assert_arm_condition_failed_prefetch_cycle_counts(build_machine, profile);
-
-    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
-    seed_prefetched_arm_condition_failed_machine_after_source_step(&mut prefetched_machine, profile);
-    assert_seeded_prefetched_arm_condition_failed_source_state(&prefetched_machine, profile);
+    prepare_prefetched_arm_condition_failed_source_state(&mut prefetched_machine, profile, source_preparation);
 
     assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
     assert_condition_failed_zero_flag_still_set(&prefetched_machine);
@@ -368,6 +337,7 @@ fn assert_arm_condition_failed_status_restoring_program_counter_data_processing_
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
     profile: ArmConditionFailedProfile,
+    source_preparation: ArmConditionFailedSourcePreparation,
 ) {
     assert_arm_condition_failed_prefetch_cycle_counts(build_machine, profile);
 
@@ -378,40 +348,7 @@ fn assert_arm_condition_failed_status_restoring_program_counter_data_processing_
     assert_program_status_register_execution_mode(expected_program_status_register, ArmExecutionMode::Arm);
     assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Thumb);
 
-    assert_prefetched_arm_condition_failed_source_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-
-    assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
-
-    assert_prefetched_arm_condition_failed_fallthrough_steps(
-        &mut prefetched_machine,
-        profile,
-        |machine| assert_program_status_register(machine, expected_program_status_register),
-        |machine| {
-            assert_program_status_register(machine, expected_program_status_register);
-            assert_saved_program_status_register(machine, expected_saved_program_status_register);
-        },
-    );
-}
-
-fn assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior_for_profile(
-    build_machine: fn(u16) -> GbaMachine,
-    condition_failed_opcode_bits: u32,
-    profile: ArmConditionFailedProfile,
-) {
-    assert_arm_condition_failed_prefetch_cycle_counts(build_machine, profile);
-
-    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
-    let expected_program_status_register = read_program_status_register(&prefetched_machine);
-    let expected_saved_program_status_register = read_saved_program_status_register(&prefetched_machine);
-
-    assert_program_status_register_execution_mode(expected_program_status_register, ArmExecutionMode::Arm);
-    assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Thumb);
-
-    seed_prefetched_arm_condition_failed_machine_after_source_step(&mut prefetched_machine, profile);
-    assert_seeded_prefetched_arm_condition_failed_source_state(&prefetched_machine, profile);
+    prepare_prefetched_arm_condition_failed_source_state(&mut prefetched_machine, profile, source_preparation);
     assert_program_status_register(&prefetched_machine, expected_program_status_register);
 
     assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
@@ -434,6 +371,7 @@ fn assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_be
     condition_failed_opcode_bits: u32,
     post_condition_failed_register_expectation: Option<RegisterExpectation>,
     profile: ArmConditionFailedProfile,
+    source_preparation: ArmConditionFailedSourcePreparation,
 ) {
     assert_arm_condition_failed_prefetch_cycle_counts(build_machine, profile);
 
@@ -444,43 +382,7 @@ fn assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_be
     assert_program_status_register_execution_mode(expected_program_status_register, ArmExecutionMode::Arm);
     assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Thumb);
 
-    assert_prefetched_arm_condition_failed_source_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-
-    assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
-    assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
-
-    assert_prefetched_arm_condition_failed_fallthrough_steps(
-        &mut prefetched_machine,
-        profile,
-        |machine| assert_program_status_register(machine, expected_program_status_register),
-        |machine| {
-            assert_program_status_register(machine, expected_program_status_register);
-            assert_saved_program_status_register(machine, expected_saved_program_status_register);
-            assert_optional_register_expectation(machine, post_condition_failed_register_expectation);
-        },
-    );
-}
-
-fn assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_load_prefetch_behavior_for_profile(
-    build_machine: fn(u16) -> GbaMachine,
-    condition_failed_opcode_bits: u32,
-    post_condition_failed_register_expectation: Option<RegisterExpectation>,
-    profile: ArmConditionFailedProfile,
-) {
-    assert_arm_condition_failed_prefetch_cycle_counts(build_machine, profile);
-
-    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
-    let expected_program_status_register = read_program_status_register(&prefetched_machine);
-    let expected_saved_program_status_register = read_saved_program_status_register(&prefetched_machine);
-
-    assert_program_status_register_execution_mode(expected_program_status_register, ArmExecutionMode::Arm);
-    assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Thumb);
-
-    seed_prefetched_arm_condition_failed_machine_after_source_step(&mut prefetched_machine, profile);
-    assert_seeded_prefetched_arm_condition_failed_source_state(&prefetched_machine, profile);
+    prepare_prefetched_arm_condition_failed_source_state(&mut prefetched_machine, profile, source_preparation);
     assert_program_status_register(&prefetched_machine, expected_program_status_register);
 
     assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
@@ -504,6 +406,7 @@ fn assert_arm_condition_failed_exception_prefetch_behavior_for_profile(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
     profile: ArmConditionFailedProfile,
+    source_preparation: ArmConditionFailedSourcePreparation,
 ) {
     assert_arm_condition_failed_prefetch_cycle_counts(build_machine, profile);
 
@@ -515,47 +418,7 @@ fn assert_arm_condition_failed_exception_prefetch_behavior_for_profile(
     assert!(expected_program_status_register.zero());
     assert!(expected_program_status_register.carry());
 
-    assert_prefetched_arm_condition_failed_source_step(&mut prefetched_machine, profile);
-
-    assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_missing_saved_program_status_register(&prefetched_machine);
-    assert_eq!(
-        prefetched_machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_LINK_REGISTER_INDEX)
-            .unwrap(),
-        0
-    );
-
-    assert_prefetched_arm_condition_failed_fallthrough_steps(
-        &mut prefetched_machine,
-        profile,
-        |_| {},
-        |machine| {
-            assert_program_status_register(machine, expected_program_status_register);
-            assert_missing_saved_program_status_register(machine);
-        },
-    );
-}
-
-fn assert_arm_rom_boundary_condition_failed_exception_prefetch_behavior_for_profile(
-    build_machine: fn(u16) -> GbaMachine,
-    condition_failed_opcode_bits: u32,
-    profile: ArmConditionFailedProfile,
-) {
-    assert_arm_condition_failed_prefetch_cycle_counts(build_machine, profile);
-
-    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
-    let expected_program_status_register = read_program_status_register(&prefetched_machine);
-
-    assert_program_status_register_execution_mode(expected_program_status_register, ArmExecutionMode::Arm);
-    assert_program_status_register_privilege_mode(expected_program_status_register, ArmPrivilegeMode::System);
-    assert!(expected_program_status_register.zero());
-    assert!(expected_program_status_register.carry());
-
-    seed_prefetched_arm_condition_failed_machine_after_source_step(&mut prefetched_machine, profile);
-    assert_seeded_prefetched_arm_condition_failed_source_state(&prefetched_machine, profile);
+    prepare_prefetched_arm_condition_failed_source_state(&mut prefetched_machine, profile, source_preparation);
 
     assert_prefetched_arm_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
     assert_program_status_register(&prefetched_machine, expected_program_status_register);
@@ -590,6 +453,20 @@ fn assert_arm_condition_failed_prefetch_cycle_counts(
         profile.baseline_cycle_counts,
         profile.prefetched_cycle_counts,
     );
+}
+
+fn prepare_prefetched_arm_condition_failed_source_state(
+    machine: &mut GbaMachine,
+    profile: ArmConditionFailedProfile,
+    source_preparation: ArmConditionFailedSourcePreparation,
+) {
+    match source_preparation {
+        ArmConditionFailedSourcePreparation::ExecuteSourceStep => assert_prefetched_arm_condition_failed_source_step(machine, profile),
+        ArmConditionFailedSourcePreparation::SeedAfterSourceStep => {
+            seed_prefetched_arm_condition_failed_machine_after_source_step(machine, profile);
+            assert_seeded_prefetched_arm_condition_failed_source_state(machine, profile);
+        }
+    }
 }
 
 fn assert_prefetched_arm_condition_failed_source_step(
