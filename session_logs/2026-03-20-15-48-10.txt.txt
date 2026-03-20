@@ -1,0 +1,48 @@
+Session: 2026-03-20 15:48:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task after the recent ordinary Game Pak load-multiple waitstate-slot coverage.
+- Add lower-level regression coverage for ordinary ARM/Thumb Game Pak store-multiple timing across the untested ROM1 and ROM2 waitstate slots, then verify the Rust workspace.
+
+Why this task was chosen:
+- The last session moved one layer down from machine-level prefetch work and closed the ordinary Game Pak load-multiple waitstate-slot gap for ROM1 and ROM2.
+- The same lower-level timing correction path still only had ROM0-only direct coverage for ordinary store-multiple timing, so the next smallest enabling task was to pin `STM` region selection the same way.
+- This stays inside `emulation-gba-machine`, matches the current GBA bring-up order, and strengthens the timing base that later prefetch and control-transfer tests depend on.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session modified `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Generalized the local waitstate-region assertion helper so it can derive expected total cycle counts for ordinary Game Pak block transfers using either `DataLoad` or `DataStore`.
+  - Reused that helper for the existing ROM1/ROM2 load-multiple checks instead of keeping a load-only expectation path.
+  - Added four new regressions for ordinary store-multiple timing correction:
+    - ARM store-multiple from ROM1 (`0x0A00_0100`).
+    - ARM store-multiple from ROM2 (`0x0C00_0100`).
+    - Thumb store-multiple from ROM1 (`0x0A00_0100`).
+    - Thumb store-multiple from ROM2 (`0x0C00_0100`).
+
+Measured behavior added this session:
+- The new regressions confirm that `record_block_data_transfer_timing_correction(..., load=false, transfer_word_count=2)` selects the Game Pak WAITCNT slot from the representative data address for ordinary store-multiple timing.
+- ARM ordinary store-multiple timing is now directly covered for ROM1 and ROM2 instead of only ROM0.
+- Thumb ordinary store-multiple timing is now directly covered for ROM1 and ROM2 while preserving the Thumb post-data fetch-penalty path.
+
+Why this helps:
+- The lower-level block-transfer timing correction path now has direct waitstate-slot coverage for both ordinary load-multiple and ordinary store-multiple behavior across all three Game Pak regions.
+- That reduces the chance that later prefetch or control-transfer work regresses region selection in `STM` paths without being noticed.
+- The work adds confidence without introducing new architecture or moving logic across crate boundaries.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine corrects_arm_game_pak_store_multiple_cycles_to_the_waitstate -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine corrects_thumb_game_pak_store_multiple_cycles_to_the_waitstate -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing lower-level timing regressions inside the GBA machine timing layer.
+
+Next likely task:
+- Continue the same lower-level timing pass by extending direct waitstate-slot coverage to the remaining special-case Game Pak block-transfer timing paths that still rely on ROM0-only explicit assertions, especially empty-register-list or other non-ordinary transfer shapes if they remain unpinned outside ROM0.
