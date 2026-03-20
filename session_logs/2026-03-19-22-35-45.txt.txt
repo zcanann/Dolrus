@@ -1,0 +1,33 @@
+Session: 2026-03-19 22:35:45
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch assertion support surface.
+- Split `prefetch_block_transfer_assertions.rs` into smaller purpose-named modules without changing behavior, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README objectives, dependency rules, and GBA porting order still kept the work inside deterministic GBA emulation support under `emulation/gba/*`, so continuing the active Game Pak prefetch support cleanup remained within the current milestone and architecture.
+- The two most recent session logs showed an ongoing pass that had already split the neighboring control-transfer, exception, and internal-wait helpers into purpose-named modules, leaving block-transfer assertions as the largest remaining mixed-responsibility helper in the same seam.
+- Repo inspection confirmed `prefetch_block_transfer_assertions.rs` was still the biggest file in `game_pak_prefetch_test_support/`, combining shared constants/helpers, same-bank scenarios, and both ROM-boundary families in one implementation-heavy file.
+- Splitting that helper is a small enabling task that reduces maintenance friction for future GBA prefetch behavior work without inventing new architecture or changing coverage.
+
+What changed this session:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions.rs` with a thin module surface that only declares child modules and re-exports the existing public entry points.
+- Added `prefetch_block_transfer_assertions/shared_block_transfer_assertion_support.rs` for shared waitstate constants, instruction addresses, register expectations, and the shared block-transfer fallthrough assertion helpers.
+- Added `prefetch_block_transfer_assertions/same_bank_block_transfer_assertions.rs` for the ARM and Thumb IWRAM load-multiple prefetch scenarios.
+- Added `prefetch_block_transfer_assertions/rom0_to_rom1_block_transfer_assertions.rs` for the ROM0->ROM1 empty-store, store-multiple, and load-multiple ARM/Thumb scenarios.
+- Added `prefetch_block_transfer_assertions/rom1_to_rom2_block_transfer_assertions.rs` for the ROM1->ROM2 empty-store, store-multiple, and load-multiple ARM/Thumb scenarios.
+- Adjusted child-module visibility so the new modules can be re-exported through the existing parent boundary without widening the surface beyond the current test-support layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- Block-transfer prefetch support now mirrors the same module structure already used for nearby control-transfer, exception, and internal-wait helpers, which makes the active GBA prefetch seam more consistent to navigate.
+- Shared constants and assertion mechanics are isolated from scenario catalogs, so future updates can target one block-transfer family at a time instead of editing a monolithic helper file.
+- The root block-transfer helper no longer contains implementations, which matches the repo module rules and reduces the chance that it regrows into another mixed-responsibility file.
+
+Next likely task:
+- Continue the same enabling pass on the remaining large Game Pak prefetch helpers, with `prefetch_non_rom_fallthrough_assertions.rs` the most obvious next split candidate because it is now the largest unsplit assertion helper in the active area.
