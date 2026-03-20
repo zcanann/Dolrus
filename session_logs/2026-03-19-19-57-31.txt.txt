@@ -1,0 +1,35 @@
+Session: 2026-03-19 19:57:31
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from repo state after the recent ROM-boundary condition-failed tightening work.
+- Tighten the ROM-boundary ARM program-counter-load prefetch helper so it proves the seeded pre-load machine state directly before the load executes.
+
+Why this task was chosen:
+- The README milestone focus still keeps work inside GBA bring-up and timing/test hardening rather than new architecture.
+- The two most recent session logs closed the active ROM-boundary condition-failed seams and explicitly suggested scanning the adjacent Game Pak prefetch helpers for any remaining paths that still depended on indirect setup.
+- Repo state showed `prefetch_program_counter_load_assertions.rs` already seeded the ROM-boundary prefetched queue state, but it only proved that state indirectly through the later load behavior instead of asserting the full seeded pre-load machine state at the seam itself.
+- Tightening that helper was the next smallest enabling task because it improves regression localization in the same active prefetch surface without widening scope or crossing the placement guardrails in `dependency-rules.md`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_program_counter_load_assertions.rs`.
+  - Added a `PROGRAM_COUNTER_LOAD_BASE_REGISTER_INITIAL_EXPECTATION` constant for the seeded pre-load base register state.
+  - Added `assert_seeded_rom_boundary_program_counter_load_source_state`, which now proves:
+    - the ARM biased program counter is still positioned at the ROM-boundary load instruction,
+    - the seeded Game Pak prefetch queue state is present before execution, and
+    - the base register still holds its pre-writeback address.
+  - Routed the ROM-boundary prefetched program-counter-load helper through that direct seeded-state assertion immediately after queue seeding and before the load executes.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test program_counter_load --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- ROM-boundary ARM program-counter-load tests now fail at the seeded pre-load seam if the boundary builder drifts the biased PC, base register, or queue state, instead of only failing later after the control-transfer side effects have already happened.
+- This keeps the recent ROM-boundary tightening pattern consistent with the adjacent condition-failed helpers, which already assert seeded machine state directly before execution.
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules, so no ADR was needed.
+
+Next likely task:
+- Continue scanning the adjacent Game Pak prefetch helpers for any remaining ROM-boundary paths that seed machine state without proving all observable pre-step invariants directly, then move to the next uncovered prefetch seam nearby once that scan is clean.

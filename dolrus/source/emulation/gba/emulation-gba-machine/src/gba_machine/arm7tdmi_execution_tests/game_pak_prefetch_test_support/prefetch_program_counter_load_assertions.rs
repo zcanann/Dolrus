@@ -32,6 +32,10 @@ const ROM0_TO_ROM1_BASELINE_WAITCNT: u16 = 0x0414;
 const ROM0_TO_ROM1_PREFETCHED_WAITCNT: u16 = 0x4414;
 const ROM1_TO_ROM2_BASELINE_WAITCNT: u16 = 0x0414;
 const ROM1_TO_ROM2_PREFETCHED_WAITCNT: u16 = 0x4414;
+const PROGRAM_COUNTER_LOAD_BASE_REGISTER_INITIAL_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: 0,
+    value: 0x0300_0100,
+};
 const PROGRAM_COUNTER_LOAD_BASE_WRITEBACK_EXPECTATION: RegisterExpectation = RegisterExpectation {
     register_index: 0,
     value: 0x0300_0104,
@@ -277,6 +281,7 @@ fn assert_arm_rom_boundary_program_counter_load_prefetch_behavior_with_optional_
 
     let mut prefetched_machine = build_machine(prefetched_waitcnt);
     seed_rom_boundary_program_counter_load_prefetch_machine(&mut prefetched_machine, prefetched_prefetch_state);
+    assert_seeded_rom_boundary_program_counter_load_source_state(&prefetched_machine, instruction_address, prefetched_prefetch_state);
     assert_arm_program_counter_load_machine_behavior(
         &mut prefetched_machine,
         prefetched_prefetch_state,
@@ -319,6 +324,22 @@ fn assert_arm_program_counter_load_machine_behavior(
         expectation.target_cycle_count,
     );
     assert_register_expectation(machine, expectation.target_register_expectation);
+}
+
+fn assert_seeded_rom_boundary_program_counter_load_source_state(
+    machine: &GbaMachine,
+    instruction_address: u32,
+    pre_load_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+) {
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        instruction_address.wrapping_add(ArmExecutionMode::Arm.instruction_width_bytes().wrapping_mul(2))
+    );
+    super::prefetch_assertion_support::assert_game_pak_prefetch_state(machine, pre_load_prefetch_state);
+    assert_register_expectation(machine, PROGRAM_COUNTER_LOAD_BASE_REGISTER_INITIAL_EXPECTATION);
 }
 
 fn seed_rom_boundary_program_counter_load_prefetch_machine(
