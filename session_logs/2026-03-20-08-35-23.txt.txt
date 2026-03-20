@@ -1,0 +1,33 @@
+Session: 2026-03-20 08:35:23
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch assertion support surface.
+- Split `prefetch_thumb_condition_failed_assertions.rs` into smaller purpose-named modules without changing behavior, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README objectives, dependency rules, and GBA porting order still kept the work inside deterministic GBA emulation support under `emulation/gba/*`, so the next safe step remained in the active Game Pak prefetch seam rather than inventing new architecture.
+- The two most recent session logs showed an ongoing pass over large Game Pak prefetch assertion helpers, and repo inspection confirmed `prefetch_thumb_condition_failed_assertions.rs` was now the largest unsplit helper left in `game_pak_prefetch_test_support/`.
+- The file still mixed shared waitstate constants, per-region profiles, source-state preparation, zero-flag validation, and scenario entry points in one implementation-heavy module.
+- Splitting this helper is a small enabling task that reduces maintenance friction for future prefetch behavior work while preserving existing regression coverage.
+
+What changed this session:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions.rs` with a thin module surface that only declares child modules and re-exports the existing public entry points.
+- Added `prefetch_thumb_condition_failed_assertions/shared_thumb_condition_failed_assertion_support.rs` for shared waitstate constants, Thumb condition-failed profiles, source-state preparation, cycle-count assertions, fallthrough assertions, and the shared scenario runner.
+- Added `prefetch_thumb_condition_failed_assertions/same_bank_thumb_condition_failed_assertions.rs` for the same-bank Thumb condition-failed branch scenario.
+- Added `prefetch_thumb_condition_failed_assertions/rom0_to_rom1_thumb_condition_failed_assertions.rs` for the ROM0->ROM1 Thumb condition-failed branch scenario.
+- Added `prefetch_thumb_condition_failed_assertions/rom1_to_rom2_thumb_condition_failed_assertions.rs` for the ROM1->ROM2 Thumb condition-failed branch scenario.
+- Corrected the initial child-module import depth during verification and then collapsed duplicated scenario-runner logic back into the shared support module so the scenario files stay small.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The last large Thumb condition-failed prefetch helper now matches the purpose-named structure already used for ARM condition-failed, literal-load, program-counter-load, exception, control-transfer, and other Game Pak prefetch helpers.
+- Shared Thumb condition-failed assertion mechanics are isolated from region-specific scenario catalogs, which makes future updates cheaper and reduces the chance of regressions while editing unrelated cases.
+- The root helper no longer contains implementations, which matches the repo module rules and lowers the chance that it regrows into another monolith.
+
+Next likely task:
+- Continue the same enabling cleanup pass on the remaining shared Game Pak prefetch support surface, with `prefetch_assertion_support.rs` the most obvious next split candidate because it is now the largest unsplit helper in this active area.
