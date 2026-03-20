@@ -1,0 +1,71 @@
+Session: 2026-03-20 14:31:59
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active ARM/Thumb Game Pak prefetch/control-transfer seam.
+- Add the missing ARM mixed regression coverage for `condition-failed LDR pc -> BX` and `condition-failed LDR pc with writeback -> BX`, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two most recent session logs had stayed inside the same `emulation-gba-machine` Game Pak prefetch/control-transfer seam and had just finished the empty ARM block-transfer followers plus the last Thumb failed-branch empty program-counter-load follower.
+- Repo state showed the adjacent ARM `condition_failed_program_counter_load_tests` still only covered fallthrough behavior, while direct `LDR pc` control-transfer tests already existed elsewhere.
+- The smallest high-leverage next step was to bridge those two existing seams: keep the same surviving-prefetch-into-`BX` follower shape from the recent ARM block-transfer work, but move the skipped instruction family to the base ARM single-data-transfer program-counter-load path.
+- Starting with the non-writeback and writeback `LDR pc` variants keeps the work architecture-safe and establishes a reusable harness before moving to the rarer mode-three/signed families.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session only changed focused ARM Game Pak prefetch regression support and tests inside the existing `emulation-gba-machine` crate boundary.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_program_counter_load_control_transfer_test_machines.rs`.
+  - Added same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` builders for `ARM source load -> condition-failed LDR pc -> BX`.
+  - Added matching builders for the writeback variant `condition-failed LDR pc, [base, #4]! -> BX`.
+  - Reused the existing source-load and branch-exchange target shape from the active seam so the only changed variable is the skipped program-counter-load opcode family.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Registered and re-exported the new control-transfer builder file.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/program_counter_load_single_control_transfer_condition_failed_assertions.rs`.
+  - Added shared same-bank and boundary assertion paths for `condition-failed LDR pc -> BX` and `condition-failed LDR pc with writeback -> BX`.
+  - Verified that the skipped `LDR pc` leaves the base register, loaded source value, and `BX` target intact, then that the following `BX` still flushes the Game Pak queue and switches to Thumb correctly.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Re-exported the new mixed program-counter-load assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new helpers through the crate's top-level prefetch support surface.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_program_counter_load_control_transfer_tests.rs`.
+  - Added six focused regressions for same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` `condition-failed LDR pc -> BX` behavior, covering both non-writeback and writeback variants.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Registered the new mixed control-transfer test module.
+
+Measured behavior added this session:
+- Same-bank `ARM source load -> condition-failed LDR pc -> BX`:
+  - Baseline cycles: `[14, 6, 13, 3]`.
+  - Prefetched cycles: `[13, 1, 10, 3]`.
+- Same-bank `ARM source load -> condition-failed LDR pc with writeback -> BX`:
+  - Baseline cycles: `[14, 6, 13, 3]`.
+  - Prefetched cycles: `[13, 1, 10, 3]`.
+- `ROM0 -> ROM1` non-writeback and writeback variants:
+  - Baseline cycles: `[14, 6, 16, 5]`.
+  - Prefetched cycles: `[13, 1, 13, 5]`.
+- `ROM1 -> ROM2` non-writeback and writeback variants:
+  - Baseline cycles: `[17, 10, 17, 2]`.
+  - Prefetched cycles: `[19, 1, 17, 2]`.
+- Across all six new regressions:
+  - The failed `LDR pc` preserves the zero flag, the seeded source pointer in `r0`, the loaded source value in `r1`, the program-counter-load base register in `r2`, and the `BX` target in `r3`.
+  - The writeback variant keeps `r2` unchanged across the skipped instruction, confirming the failed condition blocks base writeback as well as the load.
+  - The following `BX r3` still switches execution from ARM to Thumb, lands on the expected Thumb target instruction, and flushes the Game Pak prefetch queue before that Thumb target executes.
+  - There was no timing divergence between skipped non-writeback and skipped writeback `LDR pc` in this seam; the added value is direct behavioral coverage, especially around suppressed writeback.
+
+Why this helps:
+- The ARM mixed control-transfer seam no longer relies on standalone `condition_failed_program_counter_load_tests` as a proxy for what happens when surviving Game Pak credit is handed into a real following control transfer.
+- The base `LDR pc` family now has explicit mixed-`BX` coverage for both non-writeback and writeback behavior across same-bank and ROM-boundary layouts.
+- The new builder/assertion shape can be reused for the remaining ARM program-counter-load variants without inventing new architecture or leaving the current seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine condition_failed_program_counter_load_control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing ARM Game Pak prefetch regression coverage inside `emulation-gba-machine`.
+
+Next likely task:
+- Continue the same ARM mixed `condition-failed program-counter-load -> BX` harness into the remaining mode-three and signed-load variants, or move next to the matching status-restoring/special program-counter-load seam if that is the next smallest adjacent gap.
