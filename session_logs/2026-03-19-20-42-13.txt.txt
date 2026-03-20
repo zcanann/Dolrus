@@ -1,0 +1,33 @@
+Session: 2026-03-19 20:42:13
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete GBA task from the active Game Pak prefetch regression support surface.
+- Move the remaining ROM-boundary empty-store block-transfer fallthrough assertions onto the shared helper seam already used by the neighboring store/load multiple paths.
+
+Why this task was chosen:
+- The README, dependency rules, and GBA porting order still keep the active work inside GBA execution/timing validation under `emulation/gba/*`, not new top-level architecture.
+- The two latest session logs both stayed in `prefetch_block_transfer_assertions.rs` and explicitly identified the remaining ROM-boundary empty-store helpers as the next likely cleanup seam.
+- Repo inspection showed the file already had a shared `assert_block_transfer_fallthrough_steps` path for ROM-boundary store-multiple and load-multiple cases, while the four empty-store helpers still open-coded the same follow-up step/assertion pattern.
+- Moving those last empty-store paths onto the shared helper was the next smallest enabling task because it reduces maintenance noise in the current regression surface without changing emulator behavior or widening scope.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions.rs`.
+  - Added compact one-element extra-register expectation slices for the final program-counter assertions in ARM/Thumb empty-store ROM-boundary cases.
+  - Replaced the open-coded ROM0->ROM1 Thumb empty-store fallthrough sequence with `assert_block_transfer_fallthrough_steps`.
+  - Replaced the open-coded ROM0->ROM1 ARM empty-store fallthrough sequence with `assert_block_transfer_fallthrough_steps`.
+  - Replaced the open-coded ROM1->ROM2 Thumb empty-store fallthrough sequence with `assert_block_transfer_fallthrough_steps`.
+  - Replaced the open-coded ROM1->ROM2 ARM empty-store fallthrough sequence with `assert_block_transfer_fallthrough_steps`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- All ROM-boundary block-transfer prefetch tails in the active helper file now use the same fallthrough-step assertion seam instead of mixing shared and open-coded variants.
+- Future cycle-count, register, or prefetch-state tightening in these empty-store cases can land in the same pattern as the existing store/load helpers with lower risk of editing only one path family.
+- The change stayed inside GBA deterministic test support and followed the dependency/placement guardrails, so no ADR was needed.
+
+Next likely task:
+- Check whether the non-ROM or IWRAM block-transfer prefetch helpers can share a similarly compact step-description seam without hiding meaningful failure boundaries.
