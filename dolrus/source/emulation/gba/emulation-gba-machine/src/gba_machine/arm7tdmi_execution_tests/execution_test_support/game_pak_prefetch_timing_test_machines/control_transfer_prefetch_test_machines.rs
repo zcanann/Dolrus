@@ -76,6 +76,22 @@ pub(crate) fn build_thumb_game_pak_rom1_to_rom2_load_multiple_branch_exchange_pr
     )
 }
 
+pub(crate) fn build_arm_game_pak_rom0_to_rom1_load_multiple_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom_boundary_load_multiple_branch_exchange_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        0x0A00_0021,
+    )
+}
+
+pub(crate) fn build_arm_game_pak_rom1_to_rom2_load_multiple_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom_boundary_load_multiple_branch_exchange_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        0x0C00_0021,
+    )
+}
+
 pub(crate) fn build_arm_game_pak_rom0_to_rom1_program_counter_load_prefetch_test_machine(
     opcode: u32,
     writeback: bool,
@@ -329,6 +345,40 @@ fn build_thumb_game_pak_rom_boundary_load_multiple_branch_exchange_prefetch_test
         &data_writes,
         &register_writes,
         configure_thumb_execution_mode,
+    )
+}
+
+fn build_arm_game_pak_rom_boundary_load_multiple_branch_exchange_prefetch_test_machine(
+    waitcnt: u16,
+    instruction_address: u32,
+    branch_target_address: u32,
+) -> GbaMachine {
+    let data_address = 0x0300_0100;
+    let data_writes = [
+        (data_address, 0x1111_1111),
+        (data_address + 4, 0x2222_2222),
+        (data_address + 8, branch_target_address),
+        (data_address + 12, 0x4444_4444),
+        (data_address + 16, 0x5555_5555),
+        (data_address + 20, 0x6666_6666),
+        (data_address + 24, 0x7777_7777),
+    ];
+    let register_writes = [(0, data_address)];
+
+    build_game_pak_prefetch_test_machine_with_rom_setup(
+        waitcnt,
+        instruction_address,
+        8,
+        GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
+        |rom_bytes| {
+            rom_bytes[0x01FF_FFF8..0x01FF_FFFC].copy_from_slice(&0xE8B0_00FEu32.to_le_bytes());
+            rom_bytes[0x01FF_FFFC..0x0200_0000].copy_from_slice(&0xE12F_FF13u32.to_le_bytes());
+            write_game_pak_prefetch_target_opcode(rom_bytes, GamePakPrefetchTargetOpcode::Thumb(0x2505));
+        },
+        skip_bios_load,
+        &data_writes,
+        &register_writes,
+        no_register_file_setup,
     )
 }
 

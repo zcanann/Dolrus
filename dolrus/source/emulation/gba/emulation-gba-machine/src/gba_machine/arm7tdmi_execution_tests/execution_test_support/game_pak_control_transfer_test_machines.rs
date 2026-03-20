@@ -221,6 +221,10 @@ pub(in super::super) fn build_thumb_game_pak_load_multiple_branch_exchange_prefe
     build_thumb_game_pak_load_multiple_branch_exchange_test_machine(waitcnt, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, 0x0300_0100)
 }
 
+pub(in super::super) fn build_arm_game_pak_load_multiple_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_load_multiple_branch_exchange_test_machine(waitcnt, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, 0x0300_0100, 0x0800_0021)
+}
+
 pub(in super::super) fn build_thumb_game_pak_empty_load_multiple_program_counter_control_transfer_test_machine(waitcnt: u16) -> GbaMachine {
     build_thumb_game_pak_empty_load_multiple_program_counter_test_machine(waitcnt, 0x0200_0880, 0x0800_0100)
 }
@@ -453,6 +457,36 @@ fn build_thumb_game_pak_load_multiple_branch_exchange_test_machine(
         skip_bios_load,
         &register_writes,
         configure_thumb_execution_mode,
+    )
+}
+
+fn build_arm_game_pak_load_multiple_branch_exchange_test_machine(
+    waitcnt: u16,
+    instruction_address: u32,
+    data_address: u32,
+    branch_target_address: u32,
+) -> GbaMachine {
+    let register_writes = [(0, data_address)];
+
+    build_game_pak_control_transfer_test_machine_with_rom_setup(
+        waitcnt,
+        instruction_address,
+        8,
+        |rom_bytes, memory_writes| {
+            memory_writes.queue_word_write(rom_bytes, instruction_address, 0xE8B0_00FE);
+            memory_writes.queue_word_write(rom_bytes, instruction_address + 4, 0xE12F_FF13);
+            memory_writes.queue_word_write(rom_bytes, data_address, 0x1111_1111);
+            memory_writes.queue_word_write(rom_bytes, data_address + 4, 0x2222_2222);
+            memory_writes.queue_word_write(rom_bytes, data_address + 8, branch_target_address);
+            memory_writes.queue_word_write(rom_bytes, data_address + 12, 0x4444_4444);
+            memory_writes.queue_word_write(rom_bytes, data_address + 16, 0x5555_5555);
+            memory_writes.queue_word_write(rom_bytes, data_address + 20, 0x6666_6666);
+            memory_writes.queue_word_write(rom_bytes, data_address + 24, 0x7777_7777);
+            write_game_pak_prefetch_target_opcode(rom_bytes, GamePakPrefetchTargetOpcode::Thumb(0x2505));
+        },
+        skip_bios_load,
+        &register_writes,
+        no_register_file_setup,
     )
 }
 

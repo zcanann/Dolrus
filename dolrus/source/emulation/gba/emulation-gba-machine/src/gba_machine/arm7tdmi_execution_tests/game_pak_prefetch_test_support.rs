@@ -40,6 +40,8 @@ pub(super) use prefetch_block_transfer_assertions::{
     assert_thumb_store_multiple_prefetch_behavior,
 };
 pub(super) use prefetch_control_transfer_assertions::{
+    assert_arm_load_multiple_branch_exchange_to_thumb_prefetch_behavior, assert_arm_rom0_to_rom1_load_multiple_branch_exchange_to_thumb_prefetch_behavior,
+    assert_arm_rom1_to_rom2_load_multiple_branch_exchange_to_thumb_prefetch_behavior,
     assert_game_pak_block_transfer_program_counter_control_transfer_prefetch_scenario,
     assert_game_pak_rom0_to_rom1_block_transfer_program_counter_control_transfer_prefetch_scenario,
     assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario,

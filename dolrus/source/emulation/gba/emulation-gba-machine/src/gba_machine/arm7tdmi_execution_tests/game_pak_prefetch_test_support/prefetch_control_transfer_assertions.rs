@@ -11,7 +11,9 @@ pub(in super::super) use block_transfer_program_counter_control_transfer_asserti
     assert_game_pak_rom1_to_rom2_block_transfer_program_counter_control_transfer_prefetch_scenario,
 };
 pub(in super::super) use block_transfer_single_control_transfer_assertions::{
-    assert_thumb_load_multiple_branch_exchange_to_arm_prefetch_behavior, assert_thumb_rom0_to_rom1_load_multiple_branch_exchange_to_arm_prefetch_behavior,
+    assert_arm_load_multiple_branch_exchange_to_thumb_prefetch_behavior, assert_arm_rom0_to_rom1_load_multiple_branch_exchange_to_thumb_prefetch_behavior,
+    assert_arm_rom1_to_rom2_load_multiple_branch_exchange_to_thumb_prefetch_behavior, assert_thumb_load_multiple_branch_exchange_to_arm_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_load_multiple_branch_exchange_to_arm_prefetch_behavior,
     assert_thumb_rom1_to_rom2_load_multiple_branch_exchange_to_arm_prefetch_behavior,
 };
 pub(in super::super) use single_control_transfer_assertions::{

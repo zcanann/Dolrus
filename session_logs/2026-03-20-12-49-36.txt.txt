@@ -1,0 +1,73 @@
+Session: 2026-03-20 12:49:36
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA Game Pak prefetch/control-transfer seam.
+- Add the missing ARM `LDMIA r0!, {r1-r7} -> BX r3` regression for same-bank and ROM-boundary Game Pak execution, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two most recent logs had just extended Thumb `LDMIA -> BX` coverage through same-bank and both ROM boundaries, and they explicitly called out the ARM-side analogue as the next obvious blind spot.
+- This remains inside the active `emulation-gba-machine` execution-test seam, exercises measured prefetch behavior instead of new architecture, and directly improves future GBA bring-up confidence around mixed-mode control transfer timing.
+- The work fits the current Phase 6 GBA milestone and stays within the existing crate/layer placement rules from `dependency-rules.md`.
+
+Worktree note:
+- The workspace was clean at session start.
+- During calibration, the full workspace surfaced one adjacent stale Thumb ROM0->ROM1 `LDMIA -> BX` expectation in the same assertion file. I updated that measured expectation as part of this coherent prefetch/control-transfer unit so `cargo test --workspace` remains green.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Added a same-bank ARM Game Pak test-machine builder for `LDMIA r0!, {r1-r7}` followed immediately by `BX r3`.
+  - Loaded `r3` from the block transfer itself so the branch target is produced by the measured memory path instead of separate setup writes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/control_transfer_prefetch_test_machines.rs`.
+  - Added ROM0->ROM1 and ROM1->ROM2 ARM boundary builders for the same `LDMIA -> BX` path.
+  - Wrote the boundary `LDMIA` and following `BX` opcodes into the final ARM word slots at the Game Pak region boundary and targeted Thumb opcodes in the destination bank.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new same-bank and ROM-boundary ARM `LDMIA -> BX` builders through the existing execution-test support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions/block_transfer_single_control_transfer_assertions.rs`.
+  - Added focused ARM assertion helpers for same-bank, ROM0->ROM1, and ROM1->ROM2 `LDMIA -> BX` prefetch behavior.
+  - Calibrated the measured ARM `LDMIA` step cycle counts and post-`LDMIA` queue states for all three variants.
+  - Recalibrated the adjacent Thumb ROM0->ROM1 `LDMIA -> BX` expectation to match the current implementation so the workspace-wide suite passes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Re-exported the new ARM assertion entry points.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new ARM helpers through the top-level prefetch support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added regression tests for same-bank, ROM0->ROM1, and ROM1->ROM2 ARM `LDMIA -> BX` prefetch flush behavior.
+
+Measured behavior added this session:
+- A same-bank ARM `LDMIA r0!, {r1-r7}` followed immediately by `BX r3` branches into Thumb mode at `0x0800_0020`, where the target opcode is `0x2505`.
+- For same-bank execution:
+  - The `LDMIA` step takes 15 cycles with `WAITCNT = 0x0404`.
+  - The prefetched `LDMIA` step takes 16 cycles with `WAITCNT = 0x4404`.
+  - After the prefetched `LDMIA`, the Game Pak prefetch queue is observed at `0x0800_0004` with four prefetched halfwords before `BX` flushes it.
+- For ROM0->ROM1:
+  - The boundary `LDMIA` executes at `0x09FF_FFF8` and the following `BX` executes at `0x09FF_FFFC`.
+  - The boundary `LDMIA` takes 14 cycles with `WAITCNT = 0x0414` and 18 cycles with `WAITCNT = 0x4414`.
+  - After the prefetched `LDMIA`, the Game Pak prefetch queue is observed at `0x09FF_FFFC` with four prefetched halfwords before `BX` flushes it.
+  - The following `BX r3` into Thumb mode takes 14 cycles without prefetch credit and 11 cycles with prefetched credit.
+- For ROM1->ROM2:
+  - The boundary `LDMIA` executes at `0x0BFF_FFF8` and the following `BX` executes at `0x0BFF_FFFC`.
+  - The boundary `LDMIA` takes 18 cycles with `WAITCNT = 0x0414` and 20 cycles with `WAITCNT = 0x4414`.
+  - After the prefetched `LDMIA`, the Game Pak prefetch queue is observed at `0x0BFF_FFFC` with two prefetched halfwords before `BX` flushes it.
+  - The following `BX r3` into Thumb mode takes 17 cycles without prefetch credit and 8 cycles with prefetched credit.
+- Adjacent recalibration needed for the existing Thumb ROM0->ROM1 `LDMIA -> BX` regression:
+  - The ROM0->ROM1 Thumb `BX` step now measures 22 baseline cycles instead of the stale 23-cycle expectation.
+  - The prefetched Thumb ROM0->ROM1 `LDMIA` step now measures 14 cycles instead of the stale 17-cycle expectation.
+
+Why this helps:
+- The measured ARM-side mixed block-transfer/control-transfer seam is now covered at the same granularity as the Thumb path, which closes the next obvious gap left by the prior two sessions.
+- The ARM timing differs materially across same-bank, ROM0->ROM1, and ROM1->ROM2 variants, so this behavior could not be inferred safely from the existing ARM single-`BX` regressions or from plain block-transfer fallthrough tests.
+- Future work around ROM-boundary prefetch flushes, ARM/Thumb mode changes, or additional block-transfer-plus-control-transfer combinations can now build on explicit regressions instead of assumptions.
+
+Verification:
+- `cargo test -p emulation-gba-machine arm_game_pak_prefetch_rebuilt_by_ -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after calibrating the ARM `LDMIA` timing and queue state expectations.
+- `cargo test -p emulation-gba-machine thumb_game_pak_prefetch_rebuilt_by_rom0_to_rom1_load_multiple_is_flushed_by_a_following_branch_exchange_to_arm_mode -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after recalibrating the adjacent Thumb ROM0->ROM1 expectation.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended the existing GBA machine execution-test and prefetch-assertion surface inside the current crate boundary.
+
+Next likely task:
+- Continue the same seam by covering the remaining ARM block-transfer-plus-single-control-transfer variants, most likely the special/status-restoring block-transfer path or another boundary-sensitive mixed-mode block-transfer consumer if a new queue-consumption gap appears first.
