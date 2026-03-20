@@ -1,0 +1,50 @@
+Session: 2026-03-19 18:56:48
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active Game Pak prefetch control-transfer seam.
+- Tighten the remaining ROM-boundary block-transfer program-counter control-transfer assertions so they prove the seeded pre-transfer Game Pak queue state directly.
+
+Why this task was chosen:
+- The README milestone focus still keeps this work inside current GBA bring-up and test-tightening rather than introducing new architecture.
+- The two most recent session logs left the active seam in `emulation-gba-machine` after tightening ROM-boundary status-restoring control transfers, and explicitly called out ROM-boundary block-transfer or program-counter-load paths as the next likely assertion gap.
+- The ROM-boundary block-transfer path was the smallest coherent enabling task because it reused the existing boundary-prefetch model, stayed entirely in `emulation/gba/*`, and removed another timing-only blind spot before future prefetch work.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Switched all ROM0 -> ROM1 and ROM1 -> ROM2 block-transfer program-counter control-transfer scenarios to a ROM-boundary-specific assertion helper instead of the generic timing-only refill helper.
+  - Added a ROM-boundary block-transfer machine assertion path that:
+    - seeds the prefetched machine with the expected Game Pak queue state and sequential-fetch flag,
+    - asserts that seeded queue state immediately before the block-transfer control transfer executes,
+    - proves the queue is cleared after the control transfer refill, and
+    - preserves the existing post-transfer register and target-step checks.
+  - Reused the existing ROM-boundary prefetch-source-state calculation instead of inventing a new queue model.
+  - Recalibrated the prefetched ROM-boundary block-transfer control-transfer cycle expectations to match the newly asserted seeded queue state:
+    - ROM0 -> ROM1 empty ARM load-multiple PC transfer: `40` prefetched cycles.
+    - ROM0 -> ROM1 ARM load-multiple PC transfer: `30` prefetched cycles.
+    - ROM0 -> ROM1 ARM special load-multiple PC transfer: `20` prefetched cycles.
+    - ROM0 -> ROM1 Thumb POP PC transfer: `18` prefetched cycles.
+    - ROM0 -> ROM1 Thumb empty load-multiple PC transfer: `28` prefetched cycles.
+    - ROM1 -> ROM2 empty ARM load-multiple PC transfer: `29` prefetched cycles.
+    - ROM1 -> ROM2 ARM load-multiple PC transfer: `19` prefetched cycles.
+    - ROM1 -> ROM2 ARM special load-multiple PC transfer: `15` prefetched cycles.
+    - ROM1 -> ROM2 Thumb POP PC transfer: `11` prefetched cycles.
+    - ROM1 -> ROM2 Thumb empty load-multiple PC transfer: `25` prefetched cycles.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test control_transfer --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: initially failed in ten ROM-boundary block-transfer prefetch tests after the new pre-transfer queue assertions exposed stale prefetched timing expectations; passed after recalibrating those expectations.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The ROM-boundary block-transfer seam now proves the same seeded queue-state boundary that the other ROM-boundary control-transfer seams already assert directly.
+- Future regressions in ROM-boundary block-transfer prefetch setup will now fail at the pre-transfer seam instead of only surfacing as later timing mismatches.
+- The recalibrated cycle counts now explicitly correspond to the seeded queue state the assertions are proving.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules.
+- No ADR was needed because this session only tightened and recalibrated an existing test seam.
+
+Next likely task:
+- Continue through the remaining ROM-boundary Game Pak prefetch assertion gaps adjacent to this seam, most likely the ROM-boundary Thumb branch-with-link or program-counter-load paths that still rely more on timing-only coverage than direct seeded queue-state assertions.
