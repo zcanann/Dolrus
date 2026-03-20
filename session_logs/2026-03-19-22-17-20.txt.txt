@@ -1,0 +1,31 @@
+Session: 2026-03-19 22:17:20
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch assertion support surface.
+- Split `prefetch_internal_wait_assertions.rs` into smaller purpose-named modules without changing behavior, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README, dependency rules, and GBA porting order kept the work inside deterministic GBA emulation support under `emulation/gba/*`, so the safe next step was still in the current milestone and did not require inventing new architecture.
+- The two most recent session logs showed a continuing cleanup pass over the Game Pak prefetch helper surface, and the worktree was clean, which made it reasonable to continue the same enabling track rather than branch into a new subsystem.
+- Repo inspection showed `prefetch_internal_wait_assertions.rs` was still the largest remaining mixed-responsibility internal-wait helper after the prior control-transfer and exception splits, combining shared support, same-bank cases, and both ROM-boundary families in one implementation-heavy file.
+- Splitting this helper is a small enabling task that reduces maintenance friction for future GBA prefetch behavior work while preserving the existing regression coverage.
+
+What changed this session:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_internal_wait_assertions.rs` with a thin module surface that only declares child modules and re-exports the public entry points.
+- Added `prefetch_internal_wait_assertions/shared_internal_wait_assertion_support.rs` for shared waitstate constants, profile structs, and the two-step/three-step internal-wait assertion helpers.
+- Added `prefetch_internal_wait_assertions/same_bank_internal_wait_assertions.rs` for the same-bank ARM and Thumb register-shift/multiply internal-wait scenarios.
+- Added `prefetch_internal_wait_assertions/rom_boundary_internal_wait_assertions.rs` for the ROM0->ROM1 and ROM1->ROM2 ARM and Thumb internal-wait scenarios.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- Internal-wait prefetch support now mirrors the structure used for the recent control-transfer and exception helper splits, making the Game Pak prefetch regression surface more consistent to navigate.
+- Shared assertion mechanics are isolated from scenario catalogs, so future behavior updates can target one internal-wait seam at a time without editing unrelated cases.
+- The root `prefetch_internal_wait_assertions.rs` file no longer contains implementations, which matches the repo module rules and lowers the chance that it regrows into another monolith.
+
+Next likely task:
+- Continue the same enabling pass on the remaining large Game Pak prefetch helpers, with `prefetch_block_transfer_assertions.rs` the most obvious next split candidate because it is now the largest mixed-responsibility assertion file in the active area.
