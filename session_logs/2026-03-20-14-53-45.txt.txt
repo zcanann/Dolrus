@@ -1,0 +1,65 @@
+Session: 2026-03-20 14:53:45
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active ARM Game Pak prefetch/control-transfer seam.
+- Add the missing ARM mixed regression coverage for `condition-failed status-restoring LDM ... , {.., pc}^ -> BX`, including the empty register-list variant, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two most recent session logs stayed inside the same ARM mixed `condition-failed program-counter-load -> BX` seam and had just completed the base single-data-transfer plus mode-three and signed load families.
+- Repo state already covered taken status-restoring control transfers and covered failed status-restoring `pc` loads only as fallthrough behavior, but it did not yet cover the skipped `status-restoring load multiple program counter write -> BX` follower shape.
+- Closing that gap was the next smallest architecture-safe step that kept progress inside the current GBA timing seam without inventing new abstractions or crossing crate boundaries.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session stayed inside the existing `emulation-gba-machine` ARM Game Pak prefetch regression surface.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_status_restoring_program_counter_load_control_transfer_test_machines.rs`.
+  - Added same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` builders for `condition-failed special LDM^ pc-write -> BX`.
+  - Added matching builders for the empty register-list `condition-failed empty special LDM^ pc-write -> BX` seam.
+  - Seeded supervisor-mode CPSR/SPSR state and distinct would-have-loaded memory values so the skipped instruction can be distinguished from the surviving `BX` target in `r3`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Registered and re-exported the new builder module.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/status_restoring_program_counter_load_single_control_transfer_condition_failed_assertions.rs`.
+  - Added same-bank and ROM-boundary assertion paths for skipped status-restoring `pc` loads followed by `BX`.
+  - Verified that the failed special load preserves CPSR, preserves SPSR, leaves `r0`/`r1`/`r2`/`r3` intact, and lets the following `BX` switch to Thumb while keeping SPSR untouched.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Re-exported the new status-restoring mixed assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new helpers through the crate-level prefetch support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_program_counter_load_control_transfer_tests.rs`.
+  - Added six focused regressions covering same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` for skipped status-restoring special-load-multiple `pc` writes, including the empty register-list variant.
+
+Measured behavior added this session:
+- Same-bank `ARM source load -> condition-failed status-restoring LDM ... , {.., pc}^ -> BX` and empty-register-list variant:
+  - Baseline cycles: `[14, 6, 13, 3]`.
+  - Prefetched cycles: `[13, 1, 10, 3]`.
+- `ROM0 -> ROM1` variants:
+  - Baseline cycles: `[14, 6, 16, 5]`.
+  - Prefetched cycles: `[13, 1, 13, 5]`.
+- `ROM1 -> ROM2` variants:
+  - Baseline cycles: `[17, 10, 17, 2]`.
+  - Prefetched cycles: `[19, 1, 17, 2]`.
+- Across all six new regressions:
+  - The failed status-restoring `pc` load preserves the zero flag, overflow flag, source pointer in `r0`, loaded source value in `r1`, base register in `r2`, and `BX` target in `r3`.
+  - The failed instruction also preserves the seeded supervisor-mode SPSR instead of restoring it.
+  - The following `BX r3` still switches from ARM to Thumb, lands on the expected Thumb target, flushes the Game Pak queue, and leaves SPSR intact after the branch.
+  - There was no timing divergence between the skipped non-empty and skipped empty status-restoring variants in this seam; the value added here is explicit behavior coverage around suppressed SPSR restoration.
+
+Why this helps:
+- The ARM mixed `condition-failed program-counter-load -> BX` seam no longer has to infer status-restoring behavior from standalone fallthrough tests.
+- The remaining skipped `pc`-load families now cover both ordinary and status-restoring paths when surviving Game Pak prefetch credit is handed into a real following control transfer.
+- This keeps the current bring-up work anchored in deterministic ARM timing behavior that later DMA/interrupt/device work will rely on.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine condition_failed_program_counter_load_control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing ARM Game Pak prefetch regression coverage inside `emulation-gba-machine`.
+
+Next likely task:
+- Continue the same mixed seam into the remaining condition-failed program-counter-write follower gap, especially skipped status-restoring/data-processing `pc` writes before a real following control transfer, if repo state still lacks that direct coverage.
