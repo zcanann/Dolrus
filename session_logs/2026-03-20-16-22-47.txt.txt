@@ -1,0 +1,42 @@
+Session: 2026-03-20 16:22:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next task from the active GBA ARM7TDMI timing hotspot.
+- Add lower-level regression coverage for buffered empty status-restoring load-multiple Game Pak prefetch overlap when the program-counter refill restores Thumb mode, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two most recent sessions had already closed the ordinary empty-store and empty-load block-transfer overlap gaps at the `instruction_cycle_counter` seam.
+- Repo state still showed one direct-coverage gap below the execution harness: the ARM special empty load-multiple path that restores the saved program status register and refills the Thumb pipeline.
+- Higher-level execution tests already covered the behavior in `emulation-gba-machine`, so the next smallest enabling task was to pin the timing and prefetch-flush outcome directly at the lower-level seam rather than invent new architecture or move to a broader subsystem.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+  - Added three direct regressions for buffered empty ARM load-multiple timing when the control-transfer refill switches into Thumb mode after the block transfer:
+    - Same-bank Game Pak source to Thumb refill.
+    - ROM0->ROM1 boundary source to Thumb refill.
+    - ROM1->ROM2 boundary source to Thumb refill.
+
+Measured behavior added this session:
+- The `instruction_cycle_counter` seam now directly verifies that buffered empty load-multiple overlap is preserved long enough to account for the corrected sixteen-word empty-list body even when the final refill target uses Thumb fetch width.
+- The tests also verify that any rebuilt Game Pak prefetch queue is discarded once the Thumb pipeline refill occurs, matching the higher-level status-restoring control-transfer behavior.
+- Same-bank and both relevant ROM waitstate-boundary cases are now pinned for this special ARM-only control-transfer variant.
+
+Why this helps:
+- This closes the remaining asymmetry in the current empty block-transfer overlap hotspot: the special ARM status-restoring load-multiple path is now protected at the same low-level seam as the ordinary empty load/store cases.
+- Future refactors around prefetch overlap buffering, corrected block-transfer body timing, or mixed-mode pipeline refill now have direct regression protection for the Thumb-restoring path instead of relying only on machine-level tests.
+- The work stays inside the existing `emulation-gba-machine` timing layer and respects the current architecture and dependency boundaries.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only added regression coverage inside the existing GBA machine timing tests.
+
+Next likely task:
+- Continue the same seam-level pass by checking whether the non-empty special ARM load-multiple program-counter refill path still relies only on higher-level coverage for any remaining Game Pak prefetch/boundary edge, or move to the next unpinned prefetch overlap case in `instruction_cycle_counter`.

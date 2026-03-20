@@ -1166,3 +1166,33 @@ fn buffers_thumb_rom1_to_rom2_empty_load_multiple_prefetch_overlap_until_program
         ArmExecutionMode::Thumb,
     );
 }
+
+#[test]
+fn buffers_arm_same_bank_empty_status_restoring_load_multiple_prefetch_overlap_until_thumb_refill_flushes_it() {
+    assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x0800_0000,
+        0x0800_0020,
+        ArmExecutionMode::Thumb,
+    );
+}
+
+#[test]
+fn buffers_arm_rom0_to_rom1_empty_status_restoring_load_multiple_prefetch_overlap_until_thumb_refill_flushes_it() {
+    assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x09FF_FFF8,
+        0x0A00_0000,
+        ArmExecutionMode::Thumb,
+    );
+}
+
+#[test]
+fn buffers_arm_rom1_to_rom2_empty_status_restoring_load_multiple_prefetch_overlap_until_thumb_refill_flushes_it() {
+    assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x0BFF_FFF8,
+        0x0C00_0000,
+        ArmExecutionMode::Thumb,
+    );
+}
