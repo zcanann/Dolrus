@@ -1,4 +1,4 @@
-use emulation_arm_core::ArmExecutionMode;
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::prefetch_scenarios::RegisterExpectation;
 
@@ -13,6 +13,29 @@ const ARM_SPECIAL_STORE_MULTIPLE_BASELINE_CYCLE_COUNTS: [u32; 3] = [13, 4, 4];
 const ARM_SPECIAL_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS: [u32; 3] = [11, 1, 1];
 const ARM_SPECIAL_LOAD_MULTIPLE_BASELINE_CYCLE_COUNTS: [u32; 3] = [14, 4, 4];
 const ARM_SPECIAL_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS: [u32; 3] = [12, 1, 1];
+const ARM_EMPTY_STORE_MULTIPLE_BASELINE_CYCLE_COUNTS: [u32; 5] = [22, 4, 4, 4, 4];
+const ARM_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS: [u32; 5] = [20, 1, 1, 1, 1];
+const ARM_STORE_MULTIPLE_BASELINE_CYCLE_COUNTS: [u32; 6] = [13, 4, 4, 4, 4, 4];
+const ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS: [u32; 6] = [11, 1, 1, 1, 4, 4];
+const ARM_LOAD_MULTIPLE_BASELINE_CYCLE_COUNTS: [u32; 6] = [14, 4, 4, 4, 4, 4];
+const ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS: [u32; 6] = [12, 1, 1, 1, 2, 4];
+
+const ARM_SAME_BANK_EMPTY_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 1] = [RegisterExpectation {
+    register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+    value: 0x0800_001C,
+}];
+const ARM_SAME_BANK_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
+    ARM_R6_BLOCK_TRANSFER_REGISTER_EXPECTATION,
+    ARM_R7_BLOCK_TRANSFER_REGISTER_EXPECTATION,
+    RegisterExpectation {
+        register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+        value: 0x0800_0020,
+    },
+];
+const ARM_SAME_BANK_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 1] = [RegisterExpectation {
+    register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+    value: 0x0800_0020,
+}];
 
 pub(in super::super::super) fn assert_arm_iwram_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
     assert_prefetch_cycle_counts(
@@ -52,6 +75,138 @@ pub(in super::super::super) fn assert_arm_iwram_load_multiple_prefetch_behavior(
                 cycle_count: ARM_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
                 register_expectation: ARM_R4_REGISTER_EXPECTATION,
                 additional_register_expectations: &ARM_IWRAM_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+        ],
+    );
+}
+
+pub(in super::super::super) fn assert_arm_empty_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
+    assert_prefetch_cycle_counts(
+        build_machine,
+        BASELINE_WAITCNT,
+        PREFETCHED_WAITCNT,
+        ARM_EMPTY_STORE_MULTIPLE_BASELINE_CYCLE_COUNTS,
+        ARM_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS,
+    );
+
+    let mut prefetched_machine = build_machine(PREFETCHED_WAITCNT);
+
+    assert_next_instruction_step(
+        &mut prefetched_machine,
+        ArmExecutionMode::Arm,
+        ARM_IWRAM_LOAD_MULTIPLE_SOURCE_INSTRUCTION_ADDRESS,
+        ARM_EMPTY_STORE_MULTIPLE_OPCODE_BITS,
+        ARM_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[0],
+    );
+    assert_register_expectation(&prefetched_machine, ARM_EMPTY_STORE_MULTIPLE_SOURCE_REGISTER_EXPECTATION);
+    assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_FIRST_WORD_ADDRESS, 0x0800_000C);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 8)));
+    assert_block_transfer_fallthrough_steps(
+        &mut prefetched_machine,
+        ArmExecutionMode::Arm,
+        &[
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_IWRAM_LOAD_MULTIPLE_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R1_OPCODE_BITS,
+                cycle_count: ARM_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+                register_expectation: ARM_R1_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0008, 6)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_IWRAM_LOAD_MULTIPLE_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R2_OPCODE_BITS,
+                cycle_count: ARM_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+                register_expectation: ARM_R2_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000C, 4)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: 0x0800_000C,
+                opcode_bits: ARM_MOVE_R3_OPCODE_BITS,
+                cycle_count: ARM_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
+                register_expectation: ARM_R3_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0010, 2)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: 0x0800_0010,
+                opcode_bits: ARM_MOVE_R4_OPCODE_BITS,
+                cycle_count: ARM_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
+                register_expectation: ARM_R4_REGISTER_EXPECTATION,
+                additional_register_expectations: &ARM_SAME_BANK_EMPTY_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+        ],
+    );
+}
+
+pub(in super::super::super) fn assert_arm_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
+    assert_prefetch_cycle_counts(
+        build_machine,
+        BASELINE_WAITCNT,
+        PREFETCHED_WAITCNT,
+        ARM_STORE_MULTIPLE_BASELINE_CYCLE_COUNTS,
+        ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS,
+    );
+
+    let mut prefetched_machine = build_machine(PREFETCHED_WAITCNT);
+
+    assert_next_instruction_step(
+        &mut prefetched_machine,
+        ArmExecutionMode::Arm,
+        ARM_IWRAM_LOAD_MULTIPLE_SOURCE_INSTRUCTION_ADDRESS,
+        ARM_STORE_MULTIPLE_OPCODE_BITS,
+        ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[0],
+    );
+    assert_register_expectation(&prefetched_machine, ARM_STORE_MULTIPLE_SOURCE_REGISTER_EXPECTATION);
+    assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_FIRST_WORD_ADDRESS, 0x1111_1111);
+    assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_SECOND_WORD_ADDRESS, 0x2222_2222);
+    assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_LAST_WORD_ADDRESS, 0x7777_7777);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 6)));
+    assert_block_transfer_fallthrough_steps(
+        &mut prefetched_machine,
+        ArmExecutionMode::Arm,
+        &[
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_IWRAM_LOAD_MULTIPLE_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R1_OPCODE_BITS,
+                cycle_count: ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+                register_expectation: ARM_R1_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0008, 4)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_IWRAM_LOAD_MULTIPLE_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R2_OPCODE_BITS,
+                cycle_count: ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+                register_expectation: ARM_R2_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000C, 2)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: 0x0800_000C,
+                opcode_bits: ARM_MOVE_R3_OPCODE_BITS,
+                cycle_count: ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
+                register_expectation: ARM_R3_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: 0x0800_0010,
+                opcode_bits: ARM_MOVE_R4_OPCODE_BITS,
+                cycle_count: ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
+                register_expectation: ARM_R4_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: 0x0800_0014,
+                opcode_bits: ARM_MOVE_R5_OPCODE_BITS,
+                cycle_count: ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
+                register_expectation: ARM_R5_REGISTER_EXPECTATION,
+                additional_register_expectations: &ARM_SAME_BANK_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
                 prefetch_state: None,
             },
         ],
@@ -107,6 +262,74 @@ pub(in super::super::super) fn assert_arm_special_store_multiple_prefetch_behavi
                 register_expectation: ARM_R2_REGISTER_EXPECTATION,
                 additional_register_expectations: &ARM_IWRAM_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
                 prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000C, 2)),
+            },
+        ],
+    );
+}
+
+pub(in super::super::super) fn assert_arm_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
+    assert_prefetch_cycle_counts(
+        build_machine,
+        BASELINE_WAITCNT,
+        PREFETCHED_WAITCNT,
+        ARM_LOAD_MULTIPLE_BASELINE_CYCLE_COUNTS,
+        ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS,
+    );
+
+    let mut prefetched_machine = build_machine(PREFETCHED_WAITCNT);
+
+    assert_next_instruction_step(
+        &mut prefetched_machine,
+        ArmExecutionMode::Arm,
+        ARM_IWRAM_LOAD_MULTIPLE_SOURCE_INSTRUCTION_ADDRESS,
+        ARM_LOAD_MULTIPLE_OPCODE_BITS,
+        ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[0],
+    );
+    assert_register_expectations(&prefetched_machine, &ARM_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 7)));
+    assert_block_transfer_fallthrough_steps(
+        &mut prefetched_machine,
+        ArmExecutionMode::Arm,
+        &[
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_IWRAM_LOAD_MULTIPLE_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R8_OPCODE_BITS,
+                cycle_count: ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+                register_expectation: ARM_R8_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0008, 5)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_IWRAM_LOAD_MULTIPLE_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R9_OPCODE_BITS,
+                cycle_count: ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+                register_expectation: ARM_R9_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_000C, 3)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: 0x0800_000C,
+                opcode_bits: ARM_MOVE_R10_OPCODE_BITS,
+                cycle_count: ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
+                register_expectation: ARM_R10_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0010, 1)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: 0x0800_0010,
+                opcode_bits: ARM_MOVE_R11_OPCODE_BITS,
+                cycle_count: ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
+                register_expectation: ARM_R11_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: 0x0800_0014,
+                opcode_bits: ARM_MOVE_R12_OPCODE_BITS,
+                cycle_count: ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
+                register_expectation: ARM_R12_REGISTER_EXPECTATION,
+                additional_register_expectations: &ARM_SAME_BANK_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
             },
         ],
     );

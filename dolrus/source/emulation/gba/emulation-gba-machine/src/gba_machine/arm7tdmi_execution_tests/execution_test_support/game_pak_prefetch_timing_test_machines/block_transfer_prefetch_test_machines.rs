@@ -172,8 +172,42 @@ pub(crate) fn build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machi
     )
 }
 
+pub(crate) fn build_arm_game_pak_empty_store_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_same_bank_block_transfer_prefetch_test_machine(
+        waitcnt,
+        0xE8A0_0000,
+        &[0xE3A0_1001, 0xE3A0_2002, 0xE3A0_3003, 0xE3A0_4004],
+        &[],
+        &[(0, 0x0300_0100)],
+        no_register_file_setup,
+    )
+}
+
+pub(crate) fn build_arm_game_pak_store_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let register_count = 7;
+    let clamped_register_count = usize::from(register_count.min(8));
+
+    build_arm_game_pak_same_bank_block_transfer_prefetch_test_machine(
+        waitcnt,
+        0xE8A0_0000u32 | u32::from(super::arm_block_transfer_register_mask(register_count)),
+        &[0xE3A0_1001, 0xE3A0_2002, 0xE3A0_3003, 0xE3A0_4004, 0xE3A0_5005],
+        &[],
+        &[
+            (0, 0x0300_0100),
+            (1, 0x1111_1111),
+            (2, 0x2222_2222),
+            (3, 0x3333_3333),
+            (4, 0x4444_4444),
+            (5, 0x5555_5555),
+            (6, BLOCK_TRANSFER_TEST_WORDS[clamped_register_count - 2]),
+            (7, BLOCK_TRANSFER_TEST_WORDS[clamped_register_count - 1]),
+        ],
+        no_register_file_setup,
+    )
+}
+
 pub(crate) fn build_arm_game_pak_special_store_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
-    build_arm_game_pak_special_block_transfer_same_bank_prefetch_test_machine(
+    build_arm_game_pak_same_bank_block_transfer_prefetch_test_machine(
         waitcnt,
         ARM_SPECIAL_STORE_MULTIPLE_OPCODE,
         &[0xE3A0_1001, 0xE3A0_2002],
@@ -235,8 +269,30 @@ pub(crate) fn build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machin
     )
 }
 
+pub(crate) fn build_arm_game_pak_load_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    let register_count = 7;
+    let clamped_register_count = usize::from(register_count.min(7));
+
+    build_arm_game_pak_same_bank_block_transfer_prefetch_test_machine(
+        waitcnt,
+        0xE8B0_0000u32 | u32::from(super::arm_block_transfer_register_mask(register_count.min(7))),
+        &[0xE3A0_8008, 0xE3A0_9009, 0xE3A0_A00A, 0xE3A0_B00B, 0xE3A0_C00C],
+        &[
+            (0x0300_0100, 0x1111_1111),
+            (0x0300_0104, 0x2222_2222),
+            (0x0300_0108, 0x3333_3333),
+            (0x0300_010C, 0x4444_4444),
+            (0x0300_0110, 0x5555_5555),
+            (0x0300_0114, 0x6666_6666),
+            (0x0300_0118, BLOCK_TRANSFER_TEST_WORDS[clamped_register_count - 1]),
+        ],
+        &[(0, 0x0300_0100)],
+        no_register_file_setup,
+    )
+}
+
 pub(crate) fn build_arm_game_pak_special_load_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
-    build_arm_game_pak_special_block_transfer_same_bank_prefetch_test_machine(
+    build_arm_game_pak_same_bank_block_transfer_prefetch_test_machine(
         waitcnt,
         ARM_SPECIAL_LOAD_MULTIPLE_OPCODE,
         &[0xE3A0_8008, 0xE3A0_9009],
@@ -371,7 +427,7 @@ fn build_arm_game_pak_special_store_multiple_rom_boundary_prefetch_test_machine(
     )
 }
 
-fn build_arm_game_pak_special_block_transfer_same_bank_prefetch_test_machine<ConfigureRegisterFile>(
+fn build_arm_game_pak_same_bank_block_transfer_prefetch_test_machine<ConfigureRegisterFile>(
     waitcnt: u16,
     block_transfer_opcode: u32,
     fallthrough_opcodes: &[u32],

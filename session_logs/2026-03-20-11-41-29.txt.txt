@@ -1,0 +1,54 @@
+Session: 2026-03-20 11:41:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA ARM7TDMI Game Pak block-transfer timing seam.
+- Add same-bank ordinary ARM Game Pak block-transfer prefetch coverage in the GBA machine execution tests, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README and dependency rules still point active work at deterministic emulation behavior inside `emulation/gba/*`, and the recent logs showed the current seam remains the ARM7TDMI Game Pak block-transfer prefetch matrix inside `emulation-gba-machine`.
+- The previous execution session completed the same-bank privileged `STM^` / `LDM^` prefetch cases, but the same-bank ordinary ARM block-transfer cases were still missing from the prefetch regression surface.
+- Filling that gap is the next smallest enabling task before moving on to deeper control-flow or timing interactions, because it locks down how the ordinary same-bank queue refill path differs from both the privileged variants and the rom-boundary variants.
+- The work stayed inside the existing `emulation-gba-machine` test boundary and reused the current builder/assertion architecture instead of inventing a new harness.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/block_transfer_prefetch_test_machines.rs`.
+  - Added same-bank ordinary ARM block-transfer builders for empty `STM`, non-empty `STM`, and `LDM`.
+  - Generalized the existing same-bank ARM block-transfer builder path so both ordinary and privileged same-bank fixtures share the same ROM/setup flow.
+  - Corrected the same-bank empty-store fixture to seed the same base-register state as the existing rom-boundary empty-store cases.
+- Updated same-bank assertion/export wiring in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions.rs`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions/same_bank_block_transfer_assertions.rs`.
+  - Added same-bank ordinary ARM empty-store prefetch assertions covering source timing, queue refill, fallthrough timing, empty-register-list store data, and final program-counter state.
+  - Added same-bank ordinary ARM store-multiple prefetch assertions covering source timing, queue refill, fallthrough timing, memory writes, preserved transfer registers, and final program-counter state.
+  - Added same-bank ordinary ARM load-multiple prefetch assertions covering source timing, queue refill, fallthrough timing, loaded registers, and final program-counter state.
+  - Calibrated the new expectations to measured implementation behavior instead of assuming the privileged or rom-boundary profiles.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/block_transfer_tests.rs`.
+  - Added same-bank ordinary ARM prefetch regression tests for empty store, store, and load block transfers.
+
+Behavior calibrated this session:
+- A same-bank ordinary ARM empty `STM` runs with `WAITCNT = 0x0414` in cycle counts `[22, 4, 4, 4, 4]` and with prefetch-enabled `WAITCNT = 0x4414` in cycle counts `[20, 1, 1, 1, 1]`.
+- After that same-bank empty `STM`, the Game Pak prefetch queue refills to eight halfwords, then drains to six, four, and two across the next three fallthrough instructions before emptying on the fourth.
+- A same-bank ordinary ARM `STM` runs with `WAITCNT = 0x0414` in cycle counts `[13, 4, 4, 4, 4, 4]` and with prefetch-enabled `WAITCNT = 0x4414` in cycle counts `[11, 1, 1, 1, 4, 4]`.
+- After that same-bank ordinary `STM`, the Game Pak prefetch queue refills to six halfwords, then drains to four and two across the next two fallthrough instructions before emptying on the third.
+- A same-bank ordinary ARM `LDM` runs with `WAITCNT = 0x0414` in cycle counts `[14, 4, 4, 4, 4, 4]` and with prefetch-enabled `WAITCNT = 0x4414` in cycle counts `[12, 1, 1, 1, 2, 4]`.
+- After that same-bank ordinary `LDM`, the Game Pak prefetch queue refills to seven halfwords, then drains to five, three, and one across the next three fallthrough instructions before emptying on the fourth.
+
+Why this helps:
+- The same-bank ARM block-transfer prefetch seam now covers ordinary empty-store, store, load, and privileged store/load behavior instead of only the privileged subset.
+- Future work on same-bank Game Pak timing can now extend from measured ordinary and privileged baselines, which reduces the risk of queue-regression bugs hiding behind correct source instruction cycle counts.
+- The shared same-bank builder path keeps future additions in the same architectural lane instead of letting another fixture style appear inside the active timing seam.
+
+Verification:
+- `cargo test -p emulation-gba-machine block_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended the existing GBA machine timing and prefetch regression surface inside the current crate boundary.
+
+Next likely task:
+- Continue the same-bank ARM Game Pak block-transfer parity work by covering the remaining same-bank control-transfer interactions that consume these ordinary block-transfer queue states, or move to the next unmeasured same-bank Game Pak prefetch seam if that gap is now more constraining.
