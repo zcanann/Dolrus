@@ -1,0 +1,41 @@
+Session: 2026-03-20 11:11:34
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active ARM7TDMI Game Pak block-transfer timing seam.
+- Add same-bank privileged ARM `STM^` / `LDM^` without `PC` timing regressions in the GBA machine execution tests, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README and dependency rules still point current work at deterministic GBA emulation behavior inside `emulation/gba/*`, and the recent logs showed the active seam remained ARM Game Pak timing parity rather than broader architecture work.
+- The two most recent sessions filled ROM-boundary privileged block-transfer prefetch coverage and the empty/status-restoring control-transfer edge cases, but repo state still lacked same-bank direct timing regressions for the non-`PC` privileged forms.
+- Those instructions are already implemented in the ARM7TDMI execution core, so the highest-leverage gap was calibration in the GBA machine timing harness rather than new architecture or feature work.
+- Adding these regressions is the next smallest enabling task before any deeper same-bank prefetch expansion, because it locks down the measured privileged cycle counts and banked-register effects first.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_transfer_timing_tests.rs`.
+  - Added direct execution regression coverage for a same-bank Game Pak source `STM^` without `PC`.
+  - Added direct execution regression coverage for a same-bank Game Pak source `LDM^` without `PC`.
+  - Added local test helpers/constants for privileged bank setup and word reads so the tests can assert supervisor-bank vs system-bank `SP/LR` behavior alongside cycle counts.
+
+Behavior calibrated this session:
+- A same-bank Game Pak source privileged ARM `STM^` without `PC` completes in 13 cycles with `WAITCNT = 0x0414`, matching the ordinary non-privileged same-bank store-multiple timing for the same seven-word transfer length.
+- That privileged store writes the current user/system-bank `SP/LR` values into memory while leaving the active supervisor-bank `SP/LR` unchanged.
+- A same-bank Game Pak source privileged ARM `LDM^` without `PC` completes in 14 cycles with `WAITCNT = 0x0414`, matching the ordinary non-privileged same-bank load-multiple timing for the same seven-word transfer length.
+- That privileged load updates the system-bank `SP/LR` from memory while preserving the active supervisor-bank `SP/LR`.
+
+Why this helps:
+- The direct GBA machine timing harness now covers the same privileged non-`PC` block-transfer forms that the recent ROM-boundary prefetch work depended on, reducing the chance of timing or banked-register regressions going unnoticed.
+- Future same-bank Game Pak prefetch work can build on measured privileged source-instruction behavior instead of assuming it matches the ordinary path.
+- The work stayed inside the existing `emulation-gba-machine` test surface and respected the placement guardrails by not moving timing behavior into unrelated layers.
+
+Verification:
+- `cargo test -p emulation-gba-machine game_pak_transfer_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing GBA machine timing regressions inside the current crate boundary.
+
+Next likely task:
+- Continue the ARM Game Pak block-transfer timing parity pass by expanding same-bank coverage from these direct privileged timing regressions into prefetch-state assertions, or by covering the remaining empty-register-list same-bank timing edge cases if they are still unmeasured.
