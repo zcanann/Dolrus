@@ -9,11 +9,13 @@ use super::{
 use crate::gba_machine::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 
 const EWRAM_INSTRUCTION_ADDRESS: u32 = 0x0200_0000;
+const NON_ROM_BLOCK_TRANSFER_DATA_ADDRESS: u32 = 0x0300_0100;
 const GAME_PAK_REGION_1_DATA_ADDRESS: u32 = 0x0A00_0100;
 const GAME_PAK_REGION_2_DATA_ADDRESS: u32 = 0x0C00_0100;
 const EMPTY_BLOCK_TRANSFER_EFFECTIVE_WORD_COUNT: u32 = 16;
 const LOAD_MULTIPLE_TRANSFER_WORD_COUNT: u32 = 2;
 const TEST_WAITCNT: u16 = 0x0414;
+const PREFETCHED_TEST_WAITCNT: u16 = 0x4414;
 
 fn assert_game_pak_block_transfer_cycle_count_matches_waitstate_region(
     execution_mode: ArmExecutionMode,
@@ -221,6 +223,44 @@ fn expected_empty_game_pak_block_transfer_cycle_count(
     ));
 
     instruction_fetch_cycle_count + block_transfer_body_cycle_count + post_data_fetch_penalty_cycle_count
+}
+
+fn assert_buffered_empty_store_multiple_prefetch_overlap(
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    expected_total_cycle_count: u32,
+    expected_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+) {
+    let mut register_bank = GbaIoRegisterBank::new();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), PREFETCHED_TEST_WAITCNT)
+        .unwrap();
+
+    let instruction_access_width = match execution_mode {
+        ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
+        ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
+    };
+    let mut cycle_counter =
+        GbaMachineArm7tdmiInstructionCycleCounter::new(GbaMachineArm7tdmiFetchKind::NonSequential, instruction_address, execution_mode, None);
+
+    cycle_counter.buffer_block_transfer_prefetch_overlap();
+    cycle_counter
+        .record_load(&register_bank, instruction_address, instruction_access_width)
+        .unwrap();
+    cycle_counter
+        .record_store(&register_bank, NON_ROM_BLOCK_TRANSFER_DATA_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)
+        .unwrap();
+    cycle_counter
+        .record_block_data_transfer_timing_correction(&register_bank, false, EMPTY_BLOCK_TRANSFER_EFFECTIVE_WORD_COUNT as u8)
+        .unwrap();
+    cycle_counter
+        .record_data_access_fetch_penalty(&register_bank)
+        .unwrap();
+
+    let timing_outcome = cycle_counter.finish();
+
+    assert_eq!(timing_outcome.total_cycle_count(), expected_total_cycle_count);
+    assert_eq!(timing_outcome.game_pak_prefetch_state(), expected_prefetch_state);
 }
 
 #[test]
@@ -886,5 +926,65 @@ fn buffers_arm_iwram_load_multiple_prefetch_overlap_until_the_corrected_block_bo
     assert_eq!(
         timing_outcome.game_pak_prefetch_state(),
         Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0004, 1)),
+    );
+}
+
+#[test]
+fn buffers_arm_same_bank_empty_store_multiple_prefetch_overlap_until_the_effective_sixteen_word_body_is_known() {
+    assert_buffered_empty_store_multiple_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x0800_0000,
+        20,
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0004, 8)),
+    );
+}
+
+#[test]
+fn buffers_thumb_same_bank_empty_store_multiple_prefetch_overlap_until_the_effective_sixteen_word_body_is_known() {
+    assert_buffered_empty_store_multiple_prefetch_overlap(
+        ArmExecutionMode::Thumb,
+        0x0800_0000,
+        18,
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0002, 8)),
+    );
+}
+
+#[test]
+fn buffers_arm_rom0_to_rom1_empty_store_multiple_prefetch_overlap_until_the_effective_sixteen_word_body_is_known() {
+    assert_buffered_empty_store_multiple_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x09FF_FFF8,
+        26,
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x09FF_FFFC, 6)),
+    );
+}
+
+#[test]
+fn buffers_thumb_rom0_to_rom1_empty_store_multiple_prefetch_overlap_until_the_effective_sixteen_word_body_is_known() {
+    assert_buffered_empty_store_multiple_prefetch_overlap(
+        ArmExecutionMode::Thumb,
+        0x09FF_FFFC,
+        22,
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x09FF_FFFE, 5)),
+    );
+}
+
+#[test]
+fn buffers_arm_rom1_to_rom2_empty_store_multiple_prefetch_overlap_until_the_effective_sixteen_word_body_is_known() {
+    assert_buffered_empty_store_multiple_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x0BFF_FFF8,
+        26,
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0BFF_FFFC, 8)),
+    );
+}
+
+#[test]
+fn buffers_thumb_rom1_to_rom2_empty_store_multiple_prefetch_overlap_until_the_effective_sixteen_word_body_is_known() {
+    assert_buffered_empty_store_multiple_prefetch_overlap(
+        ArmExecutionMode::Thumb,
+        0x0BFF_FFFC,
+        21,
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0BFF_FFFE, 8)),
     );
 }

@@ -1,0 +1,47 @@
+Session: 2026-03-20 16:10:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next task from the active GBA ARM7TDMI timing hotspot.
+- Add lower-level regression coverage for buffered Game Pak prefetch overlap during empty-register-list store-multiple timing correction, then verify the Rust workspace.
+
+Why this task was chosen:
+- The recent execution sessions kept tightening `emulation-gba-machine`'s `instruction_cycle_counter` seam around block-transfer timing corrections, first reorganizing the test file and then pinning empty-register-list Game Pak body timing across ROM1 and ROM2 waitstate regions.
+- Repo state showed that `buffer_block_transfer_prefetch_overlap()` is invoked for every ARM and Thumb block transfer, but the direct cycle-counter regression suite still only covered one ordinary ARM IWRAM load-multiple overlap case.
+- Execution-level prefetch tests already depended on buffered empty-store-multiple overlap behavior across same-bank and ROM-boundary fetches, so the next smallest enabling task was to pin those outcomes directly at the lower-level timing seam instead of leaving them indirect.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+  - Added a dedicated helper for buffered empty-store-multiple prefetch-overlap assertions that drives the cycle counter with a single raw empty-list store, applies the effective sixteen-word timing correction, and checks both total cycles and resulting prefetch queue state.
+  - Added six new lower-level regressions:
+    - ARM same-bank empty store-multiple overlap.
+    - Thumb same-bank empty store-multiple overlap.
+    - ARM ROM0->ROM1 empty store-multiple overlap.
+    - Thumb ROM0->ROM1 empty store-multiple overlap.
+    - ARM ROM1->ROM2 empty store-multiple overlap.
+    - Thumb ROM1->ROM2 empty store-multiple overlap.
+
+Measured behavior added this session:
+- Buffered empty-register-list store-multiple timing is now directly pinned for both ARM and Thumb when Game Pak prefetch credit is accumulated from corrected non-ROM block-transfer bodies.
+- Same-bank fetches are now directly covered for the large effective sixteen-word empty-store body, including the fully saturated eight-halfword queue outcome.
+- ROM0->ROM1 and ROM1->ROM2 fetch addresses are now directly covered so the lower-level seam explicitly preserves the expected boundary-sensitive prefetch queue depth while applying the corrected body timing.
+
+Why this helps:
+- This closes the remaining direct-coverage gap in the current block-transfer timing hotspot: buffered overlap no longer relies only on machine-level execution tests for empty-register-list store cases.
+- Future prefetch or control-transfer work can now refactor around `instruction_cycle_counter` with direct regression protection for the corrected empty-store overlap path in both execution modes.
+- The work stays inside the existing `emulation-gba-machine` timing layer and does not introduce new dependencies or architecture.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine buffers_ -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only added regression coverage inside the existing `emulation-gba-machine` timing layer.
+
+Next likely task:
+- Continue the same lower-level timing pass by deciding whether the empty-load-multiple/control-transfer overlap path needs equivalent direct cycle-counter coverage, or move to the next unpinned prefetch-correction edge case that still depends only on higher-level machine tests.
