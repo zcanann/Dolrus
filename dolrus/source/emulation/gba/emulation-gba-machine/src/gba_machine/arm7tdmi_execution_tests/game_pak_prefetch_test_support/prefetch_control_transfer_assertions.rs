@@ -114,6 +114,16 @@ const BLOCK_TRANSFER_SOURCE_STACK_POINTER_EXPECTATION: RegisterExpectation = Reg
     value: 0x0300_0100,
 };
 
+#[derive(Clone, Copy)]
+enum StatusRestoringProgramCounterControlTransferSourcePreparation {
+    None,
+    ExecuteSourceStep {
+        source_cycle_count: u32,
+        post_source_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    },
+    SeedPrefetchedState(Option<GbaMachineArm7tdmiGamePakPrefetchState>),
+}
+
 fn expected_game_pak_prefetch_source_state(execution_mode: ArmExecutionMode) -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
     match execution_mode {
         ArmExecutionMode::Arm => Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 3)),
@@ -522,17 +532,23 @@ fn assert_status_restoring_program_counter_control_transfer_prefetch_behavior(
 
     assert_status_restoring_program_counter_control_transfer_machine_behavior(
         &mut baseline_machine,
-        expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Arm, false),
-        expectation.baseline_control_transfer_cycles,
-        None,
         expectation,
+        ARM_STATUS_RESTORING_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
+        expectation.baseline_control_transfer_cycles,
+        StatusRestoringProgramCounterControlTransferSourcePreparation::ExecuteSourceStep {
+            source_cycle_count: expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Arm, false),
+            post_source_prefetch_state: None,
+        },
     );
     assert_status_restoring_program_counter_control_transfer_machine_behavior(
         &mut prefetched_machine,
-        expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Arm, true),
-        expectation.prefetched_control_transfer_cycles,
-        expected_game_pak_prefetch_source_state(ArmExecutionMode::Arm),
         expectation,
+        ARM_STATUS_RESTORING_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
+        expectation.prefetched_control_transfer_cycles,
+        StatusRestoringProgramCounterControlTransferSourcePreparation::ExecuteSourceStep {
+            source_cycle_count: expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Arm, true),
+            post_source_prefetch_state: expected_game_pak_prefetch_source_state(ArmExecutionMode::Arm),
+        },
     );
 }
 
@@ -565,27 +581,20 @@ fn assert_rom_boundary_status_restoring_program_counter_control_transfer_prefetc
     let mut baseline_machine = build_machine(baseline_waitcnt);
     let mut prefetched_machine = build_machine(prefetched_waitcnt);
 
-    assert_rom_boundary_status_restoring_program_counter_control_transfer_machine_behavior(
+    assert_status_restoring_program_counter_control_transfer_machine_behavior(
         &mut baseline_machine,
-        None,
+        expectation,
         control_transfer_instruction_address,
         expectation.baseline_control_transfer_cycles,
-        expectation,
+        StatusRestoringProgramCounterControlTransferSourcePreparation::None,
     );
     let prefetched_prefetch_state = expected_rom_boundary_prefetch_source_state(ArmExecutionMode::Arm, control_transfer_instruction_address);
-    seed_rom_boundary_control_transfer_prefetch_machine(&mut prefetched_machine, prefetched_prefetch_state);
-    assert_seeded_rom_boundary_status_restoring_control_transfer_source_state(
-        &prefetched_machine,
-        prefetched_prefetch_state,
-        control_transfer_instruction_address,
-        expectation,
-    );
-    assert_rom_boundary_status_restoring_program_counter_control_transfer_machine_behavior(
+    assert_status_restoring_program_counter_control_transfer_machine_behavior(
         &mut prefetched_machine,
-        prefetched_prefetch_state,
+        expectation,
         control_transfer_instruction_address,
         expectation.prefetched_control_transfer_cycles,
-        expectation,
+        StatusRestoringProgramCounterControlTransferSourcePreparation::SeedPrefetchedState(prefetched_prefetch_state),
     );
 }
 
@@ -801,20 +810,19 @@ fn expected_rom_boundary_prefetch_source_state(
 
 fn assert_status_restoring_program_counter_control_transfer_machine_behavior(
     machine: &mut GbaMachine,
-    source_cycle_count: u32,
-    control_transfer_cycle_count: u32,
-    post_source_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     expectation: StatusRestoringProgramCounterControlTransferPrefetchExpectation,
+    control_transfer_instruction_address: u32,
+    control_transfer_cycle_count: u32,
+    source_preparation: StatusRestoringProgramCounterControlTransferSourcePreparation,
 ) {
     let expected_program_status_register = read_saved_program_status_register(machine);
     let expected_post_control_transfer_program_counter =
         expected_post_refill_program_counter(expected_program_status_register.execution_mode(), expectation.target_instruction_address);
-    assert_prefetch_source_step(machine, ArmExecutionMode::Arm, ARM_PREFETCH_SOURCE_OPCODE_BITS, source_cycle_count);
-    assert_game_pak_prefetch_state(machine, post_source_prefetch_state);
+    prepare_status_restoring_program_counter_control_transfer_source_state(machine, control_transfer_instruction_address, expectation, source_preparation);
     assert_next_instruction_step(
         machine,
         ArmExecutionMode::Arm,
-        ARM_STATUS_RESTORING_CONTROL_TRANSFER_INSTRUCTION_ADDRESS,
+        control_transfer_instruction_address,
         expectation.control_transfer_opcode_bits,
         control_transfer_cycle_count,
     );
@@ -877,7 +885,34 @@ fn seed_rom_boundary_single_control_transfer_source_register_state(machine: &mut
         .unwrap();
 }
 
-fn assert_seeded_rom_boundary_status_restoring_control_transfer_source_state(
+fn prepare_status_restoring_program_counter_control_transfer_source_state(
+    machine: &mut GbaMachine,
+    control_transfer_instruction_address: u32,
+    expectation: StatusRestoringProgramCounterControlTransferPrefetchExpectation,
+    source_preparation: StatusRestoringProgramCounterControlTransferSourcePreparation,
+) {
+    match source_preparation {
+        StatusRestoringProgramCounterControlTransferSourcePreparation::None => assert_game_pak_prefetch_state(machine, None),
+        StatusRestoringProgramCounterControlTransferSourcePreparation::ExecuteSourceStep {
+            source_cycle_count,
+            post_source_prefetch_state,
+        } => {
+            assert_prefetch_source_step(machine, ArmExecutionMode::Arm, ARM_PREFETCH_SOURCE_OPCODE_BITS, source_cycle_count);
+            assert_game_pak_prefetch_state(machine, post_source_prefetch_state);
+        }
+        StatusRestoringProgramCounterControlTransferSourcePreparation::SeedPrefetchedState(pre_control_transfer_prefetch_state) => {
+            seed_rom_boundary_control_transfer_prefetch_machine(machine, pre_control_transfer_prefetch_state);
+            assert_seeded_prefetched_status_restoring_control_transfer_source_state(
+                machine,
+                pre_control_transfer_prefetch_state,
+                control_transfer_instruction_address,
+                expectation,
+            );
+        }
+    }
+}
+
+fn assert_seeded_prefetched_status_restoring_control_transfer_source_state(
     machine: &GbaMachine,
     pre_control_transfer_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     control_transfer_instruction_address: u32,
@@ -952,32 +987,6 @@ fn expected_special_load_multiple_saved_program_status_register() -> ArmProgramS
     saved_program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
     saved_program_status_register.set_privilege_mode(ArmPrivilegeMode::System);
     saved_program_status_register
-}
-
-fn assert_rom_boundary_status_restoring_program_counter_control_transfer_machine_behavior(
-    machine: &mut GbaMachine,
-    pre_control_transfer_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
-    control_transfer_instruction_address: u32,
-    control_transfer_cycle_count: u32,
-    expectation: StatusRestoringProgramCounterControlTransferPrefetchExpectation,
-) {
-    let expected_program_status_register = read_saved_program_status_register(machine);
-    let expected_post_control_transfer_program_counter =
-        expected_post_refill_program_counter(expected_program_status_register.execution_mode(), expectation.target_instruction_address);
-    assert_game_pak_prefetch_state(machine, pre_control_transfer_prefetch_state);
-    assert_next_instruction_step(
-        machine,
-        ArmExecutionMode::Arm,
-        control_transfer_instruction_address,
-        expectation.control_transfer_opcode_bits,
-        control_transfer_cycle_count,
-    );
-    assert_completed_status_restoring_program_counter_control_transfer_machine_behavior(
-        machine,
-        expected_program_status_register,
-        expected_post_control_transfer_program_counter,
-        expectation,
-    );
 }
 
 fn assert_rom_boundary_block_transfer_program_counter_control_transfer_machine_behavior(

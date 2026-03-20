@@ -1,0 +1,33 @@
+Session: 2026-03-19 21:30:27
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete cleanup task from the active GBA Game Pak prefetch regression support surface.
+- Remove the remaining duplicated non-ROM versus ROM-boundary helper split in `prefetch_program_counter_load_assertions.rs`.
+
+Why this task was chosen:
+- The README objectives, dependency rules, and GBA porting order still point current work at deterministic GBA execution validation inside `emulation/gba/*`.
+- The two reviewed session logs continued the same Game Pak prefetch helper cleanup series and explicitly suggested checking the remaining assertion helpers for duplicated ROM-boundary setup seams.
+- Repo inspection showed `prefetch_program_counter_load_assertions.rs` still maintained separate normal and ROM-boundary helper wrappers whose only behavioral difference was how the prefetched machine was prepared before the load step.
+- Collapsing that seam was the next smallest enabling controlled-burn task because it removes unnecessary maintenance surface from an actively changing regression area without inventing architecture or changing emulator behavior.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_program_counter_load_assertions.rs`.
+  - Added `ArmProgramCounterLoadSourcePreparation` to describe whether the prefetched machine should start unmodified or from a seeded post-source state.
+  - Repointed both non-ROM and ROM-boundary scenario entry points at the same shared `assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback` helper, passing only the differing source-preparation mode.
+  - Removed the dedicated `assert_arm_rom_boundary_program_counter_load_prefetch_behavior_with_optional_writeback` wrapper.
+  - Added `prepare_prefetched_arm_program_counter_load_source_state` so the shared helper owns prefetched-machine setup for every scenario family.
+  - Renamed the ROM-boundary-specific seed/assert helpers to generic prefetched-source-state helpers because they are now shared by the unified path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- Program-counter load prefetch assertions now follow the same profile-driven cleanup direction as the recent ARM and Thumb condition-failed helpers, reducing duplication in the active regression support surface.
+- Future changes to seeded prefetched source-state handling only need to update one seam instead of keeping a separate ROM-boundary wrapper in sync.
+- The change stayed inside GBA machine deterministic test support and respected the dependency and placement guardrails, so no ADR was needed.
+
+Next likely task:
+- Review `prefetch_exception_assertions.rs` and `prefetch_control_transfer_assertions.rs` for any remaining ROM-boundary setup wrappers that can be collapsed onto the same shared source-preparation pattern without changing execution semantics.
