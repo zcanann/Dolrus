@@ -1,0 +1,33 @@
+Session: 2026-03-19 22:00:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next concrete cleanup task from the active GBA Game Pak prefetch regression support surface.
+- Split the monolithic `prefetch_control_transfer_assertions.rs` helper into smaller purpose-named modules without changing behavior.
+
+Why this task was chosen:
+- The recent session logs showed repeated cleanup work inside `prefetch_control_transfer_assertions.rs`, which had become the active hotspot for Game Pak prefetch regression support.
+- Repo state showed that file had grown into a large mixed-responsibility helper spanning four control-transfer families plus shared support, which directly matches the CODE CLEANUP RUNBOOK guidance to split monolithic files and improve folder responsibility boundaries.
+- The work stayed inside deterministic GBA emulation test support under `emulation/gba/*`, which fits the README objectives and dependency-rules placement guardrails without inventing new architecture.
+- Splitting this helper is a small but high-leverage enabling task because future prefetch behavior updates can now land in narrower files with less risk of collateral drift.
+
+What changed this session:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs` with a thin module surface that only declares child modules and re-exports the public entry points.
+- Added `prefetch_control_transfer_assertions/shared_control_transfer_assertion_support.rs` for shared constants, seeded-state helpers, and generic assertion utilities used across control-transfer families.
+- Added `prefetch_control_transfer_assertions/single_control_transfer_assertions.rs` for the single-control-transfer scenario entry points and ROM-boundary/source-preparation helpers.
+- Added `prefetch_control_transfer_assertions/status_restoring_program_counter_control_transfer_assertions.rs` for the status-restoring program-counter control-transfer helpers.
+- Added `prefetch_control_transfer_assertions/block_transfer_program_counter_control_transfer_assertions.rs` for block-transfer program-counter control-transfer helpers.
+- Added `prefetch_control_transfer_assertions/thumb_branch_with_link_control_transfer_assertions.rs` for Thumb branch-with-link prefetch helpers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The control-transfer prefetch support surface now has clearer file ownership boundaries, so future cleanup or behavior updates can target one family at a time.
+- Shared seeded-prefetch and assertion helpers now live in one support module instead of being buried among scenario-specific logic.
+- The root `prefetch_control_transfer_assertions.rs` file no longer contains implementations, which makes navigation easier and reduces the chance that it regrows into another monolith.
+
+Next likely task:
+- Continue the same cleanup pass in adjacent Game Pak prefetch helpers, with `prefetch_internal_wait_assertions.rs` or another large mixed-responsibility assertion file as the next candidate for a similar split if it remains the largest active maintenance hotspot.

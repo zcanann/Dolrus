@@ -1,0 +1,32 @@
+Session: 2026-03-19 22:07:25
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch bring-up surface.
+- Split `prefetch_exception_assertions.rs` into smaller purpose-named modules without changing behavior, then verify the Rust workspace.
+
+Why this task was chosen:
+- The current repo state already contained an uncommitted split of `prefetch_control_transfer_assertions.rs` from the immediately preceding session, so the active hotspot remained the Game Pak prefetch assertion support surface rather than a new subsystem.
+- The README objectives and dependency rules still kept the work inside deterministic GBA emulation validation under `emulation/gba/*`, which fits the current architecture without inventing new layering.
+- After reviewing the surrounding helpers, `prefetch_exception_assertions.rs` was the smallest remaining mixed-responsibility exception helper: it still combined shared exception-state assertions, same-bank source-driven flows, and ROM-boundary flows in one implementation-heavy root file.
+- Splitting that helper is a small enabling task that reduces future maintenance friction in the same prefetch behavior seam while preserving behavior and test coverage.
+
+What changed this session:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_exception_assertions.rs` with a thin module surface that only declares child modules and re-exports the public entry points.
+- Added `prefetch_exception_assertions/shared_exception_assertion_support.rs` for shared waitstate constants, profile descriptors, and exception post-state/vector-target assertion helpers.
+- Added `prefetch_exception_assertions/same_bank_exception_assertions.rs` for the standard exception-prefetch flows that execute a source instruction before the exception transfer.
+- Added `prefetch_exception_assertions/rom_boundary_exception_assertions.rs` for the ROM-boundary exception-prefetch flows.
+- Kept the pre-existing uncommitted `prefetch_control_transfer_assertions` split from the prior session in the final workspace state and verified it together with this session’s exception split rather than discarding it.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- Exception-prefetch support now has clearer ownership boundaries between shared state assertions, same-bank scenarios, and ROM-boundary scenarios.
+- The root exception helper no longer contains implementations, which matches the repository module rules and reduces the chance that it regrows into another monolith.
+- Future Game Pak prefetch behavior changes can now target one exception seam at a time instead of editing a mixed-responsibility file alongside unrelated scenarios.
+
+Next likely task:
+- Continue the same cleanup/enabling pass in the remaining large Game Pak prefetch helpers, with `prefetch_internal_wait_assertions.rs` the most obvious next split candidate because it still concentrates many scenario families in one file.
