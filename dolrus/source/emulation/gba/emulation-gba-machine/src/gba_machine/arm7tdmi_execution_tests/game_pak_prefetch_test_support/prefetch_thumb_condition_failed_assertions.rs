@@ -34,6 +34,12 @@ struct ThumbConditionFailedProfile {
     post_first_fallthrough_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
 }
 
+#[derive(Clone, Copy)]
+enum ThumbConditionFailedSourcePreparation {
+    ExecuteSourceStep,
+    SeedAfterSourceStep,
+}
+
 const THUMB_CONDITION_FAILED_PROFILE: ThumbConditionFailedProfile = ThumbConditionFailedProfile {
     baseline_cycle_counts: [11, 3, 3, 3],
     prefetched_cycle_counts: [10, 1, 1, 1],
@@ -74,17 +80,23 @@ pub(in super::super) fn assert_thumb_condition_failed_branch_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
 ) {
-    assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(build_machine, condition_failed_opcode_bits, THUMB_CONDITION_FAILED_PROFILE);
+    assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(
+        build_machine,
+        condition_failed_opcode_bits,
+        THUMB_CONDITION_FAILED_PROFILE,
+        ThumbConditionFailedSourcePreparation::ExecuteSourceStep,
+    );
 }
 
 pub(in super::super) fn assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
 ) {
-    assert_thumb_rom_boundary_condition_failed_branch_prefetch_behavior_for_profile(
+    assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         THUMB_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
+        ThumbConditionFailedSourcePreparation::SeedAfterSourceStep,
     );
 }
 
@@ -92,10 +104,11 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_condition_failed_branch_prefet
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
 ) {
-    assert_thumb_rom_boundary_condition_failed_branch_prefetch_behavior_for_profile(
+    assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(
         build_machine,
         condition_failed_opcode_bits,
         THUMB_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
+        ThumbConditionFailedSourcePreparation::SeedAfterSourceStep,
     );
 }
 
@@ -103,29 +116,12 @@ fn assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(
     build_machine: fn(u16) -> GbaMachine,
     condition_failed_opcode_bits: u32,
     profile: ThumbConditionFailedProfile,
+    source_preparation: ThumbConditionFailedSourcePreparation,
 ) {
     assert_thumb_condition_failed_prefetch_cycle_counts(build_machine, profile);
 
     let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
-
-    assert_prefetched_thumb_condition_failed_source_step(&mut prefetched_machine, profile);
-
-    assert_prefetched_thumb_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
-    assert_condition_failed_zero_flag_still_set(&prefetched_machine);
-
-    assert_prefetched_thumb_condition_failed_fallthrough_steps(&mut prefetched_machine, profile);
-}
-
-fn assert_thumb_rom_boundary_condition_failed_branch_prefetch_behavior_for_profile(
-    build_machine: fn(u16) -> GbaMachine,
-    condition_failed_opcode_bits: u32,
-    profile: ThumbConditionFailedProfile,
-) {
-    assert_thumb_condition_failed_prefetch_cycle_counts(build_machine, profile);
-
-    let mut prefetched_machine = build_machine(CONDITION_FAILED_PREFETCHED_WAITCNT);
-    seed_prefetched_thumb_condition_failed_machine_after_source_step(&mut prefetched_machine, profile);
-    assert_seeded_prefetched_thumb_condition_failed_source_state(&prefetched_machine, profile);
+    prepare_prefetched_thumb_condition_failed_source_state(&mut prefetched_machine, profile, source_preparation);
 
     assert_prefetched_thumb_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
     assert_condition_failed_zero_flag_still_set(&prefetched_machine);
@@ -144,6 +140,20 @@ fn assert_thumb_condition_failed_prefetch_cycle_counts(
         profile.baseline_cycle_counts,
         profile.prefetched_cycle_counts,
     );
+}
+
+fn prepare_prefetched_thumb_condition_failed_source_state(
+    machine: &mut GbaMachine,
+    profile: ThumbConditionFailedProfile,
+    source_preparation: ThumbConditionFailedSourcePreparation,
+) {
+    match source_preparation {
+        ThumbConditionFailedSourcePreparation::ExecuteSourceStep => assert_prefetched_thumb_condition_failed_source_step(machine, profile),
+        ThumbConditionFailedSourcePreparation::SeedAfterSourceStep => {
+            seed_prefetched_thumb_condition_failed_machine_after_source_step(machine, profile);
+            assert_seeded_prefetched_thumb_condition_failed_source_state(machine, profile);
+        }
+    }
 }
 
 fn assert_prefetched_thumb_condition_failed_source_step(
