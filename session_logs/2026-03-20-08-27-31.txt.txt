@@ -1,0 +1,34 @@
+Session: 2026-03-20 08:27:31
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch assertion support surface.
+- Split `prefetch_program_counter_load_assertions.rs` into smaller purpose-named modules without changing behavior, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README objectives, dependency rules, and GBA porting order still kept the work inside deterministic GBA emulation support under `emulation/gba/*`, so the next safe step remained in the active Game Pak prefetch seam rather than inventing new architecture.
+- The two most recent session logs showed an ongoing pass over the remaining monolithic prefetch assertion helpers, and repo inspection confirmed `prefetch_program_counter_load_assertions.rs` had become the largest unsplit helper in `game_pak_prefetch_test_support/`.
+- The file still mixed shared waitstate constants, source-state preparation, target expectations, region-specific builders, and scenario dispatch in one implementation-heavy module.
+- Splitting this helper is a small enabling task that reduces maintenance friction for future prefetch behavior work while preserving existing regression coverage.
+
+What changed this session:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_program_counter_load_assertions.rs` with a thin module surface that only declares child modules and re-exports the existing public entry point.
+- Added `prefetch_program_counter_load_assertions/program_counter_load_prefetch_scenario_assertions.rs` for region dispatch based on the existing `ArmProgramCounterLoadPrefetchScenario`.
+- Added `prefetch_program_counter_load_assertions/shared_program_counter_load_assertion_support.rs` for shared waitstate constants, target expectations, writeback helpers, seeded-source preparation, and the common machine-behavior assertion path.
+- Added `prefetch_program_counter_load_assertions/non_rom_program_counter_load_assertions.rs` for the same-bank Game Pak and BIOS target scenarios.
+- Added `prefetch_program_counter_load_assertions/rom0_to_rom1_program_counter_load_assertions.rs` for the ROM0->ROM1 Game Pak and BIOS target scenarios.
+- Added `prefetch_program_counter_load_assertions/rom1_to_rom2_program_counter_load_assertions.rs` for the ROM1->ROM2 Game Pak and BIOS target scenarios.
+- During verification, corrected the shared Game Pak target-address source to reuse the existing `prefetch_scenarios` export instead of a duplicated local constant so behavior stayed identical and the new split introduced no warning.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The largest remaining program-counter load prefetch helper now matches the purpose-named structure already used for control-transfer, exception, internal-wait, non-ROM fallthrough, ROM-boundary fallthrough, ARM condition-failed, and literal-load helpers.
+- Shared program-counter load assertion mechanics are isolated from region-specific scenario catalogs, which makes future updates cheaper and reduces the chance of regressions while editing unrelated cases.
+- The root program-counter load helper no longer contains implementations, which matches the repo module rules and lowers the chance that it regrows into another monolith.
+
+Next likely task:
+- Continue the same enabling pass on the remaining large Game Pak prefetch helpers, with `prefetch_thumb_condition_failed_assertions.rs` the most obvious next split candidate because it is now the largest unsplit helper in the active area.
