@@ -1,0 +1,45 @@
+Session: 2026-03-19 18:37:39
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active ARM7TDMI Game Pak prefetch seam.
+- Tighten the ROM-boundary single control-transfer helpers so they assert the seeded pre-transfer Game Pak prefetch queue state directly instead of inferring everything from the control-transfer timing alone.
+
+Why this task was chosen:
+- The recent session logs kept the current milestone focus inside `emulation/gba/*`, specifically `emulation-gba-machine` Game Pak prefetch assertions.
+- Non-boundary control-transfer helpers and ROM-boundary Thumb branch-with-link helpers already asserted direct queue state at the last observable pre-refill point.
+- The remaining ROM-boundary single control-transfer helpers were still the smallest coherent gap because they covered multiple ARM and Thumb control-transfer forms while still living entirely inside the existing test seam.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added explicit expected seeded queue-state helpers for ROM0 -> ROM1 and ROM1 -> ROM2 single control-transfer setups.
+  - Seeded the prefetched ROM-boundary single-control-transfer machines with the calibrated pre-transfer Game Pak queue state before the control-transfer step.
+  - Added direct pre-step queue-state assertions for those ROM-boundary single-control-transfer helpers instead of relying only on later refill clearing.
+  - Recalibrated the prefetched ROM-boundary single-control-transfer cycle expectations to the seeded-queue observations:
+    - ARM ROM0 -> ROM1 immediate, link, and register-move transfers now assert `21` prefetched control-transfer cycles.
+    - ARM ROM0 -> ROM1 branch-exchange now asserts `11` prefetched control-transfer cycles.
+    - ARM ROM1 -> ROM2 immediate, link, and register-move transfers now assert `12` prefetched control-transfer cycles.
+    - ARM ROM1 -> ROM2 branch-exchange now asserts `8` prefetched control-transfer cycles.
+    - Thumb ROM0 -> ROM1 immediate and high-register transfers now assert `11` prefetched control-transfer cycles.
+    - Thumb ROM0 -> ROM1 branch-exchange now asserts `21` prefetched control-transfer cycles.
+    - Thumb ROM1 -> ROM2 immediate and high-register transfers now assert `8` prefetched control-transfer cycles.
+    - Thumb ROM1 -> ROM2 branch-exchange now asserts `12` prefetched control-transfer cycles.
+- Removed the abandoned temporary helper path that tried to rebuild ROM-boundary single-control-transfer machines with an explicit source instruction, so the touched area stayed limited to the assertion seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test control_transfer --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The ROM-boundary single-control-transfer helpers now prove the seeded queue state directly at the point where future timing work is most likely to regress.
+- Regressions in seeded boundary queue construction and boundary-specific control-transfer fetch timing will now fail at the exact pre-transfer seam instead of surfacing only as a later timing mismatch.
+- This continues tightening the active ARM7TDMI Game Pak prefetch seam while staying fully inside `emulation/gba/*` and the current milestone.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules.
+- No ADR was needed because this session only strengthened and recalibrated existing test expectations.
+
+Next likely task:
+- Continue through the remaining ROM-boundary control-transfer assertion gaps, most likely the status-restoring program-counter transfers that still do not assert their pre-transfer queue state directly.
