@@ -110,6 +110,7 @@ pub(super) use prefetch_scenarios::{
     arm_single_data_transfer_program_counter_load_prefetch_scenario,
 };
 pub(super) use prefetch_thumb_condition_failed_assertions::{
-    assert_thumb_condition_failed_branch_prefetch_behavior, assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior,
-    assert_thumb_rom1_to_rom2_condition_failed_branch_prefetch_behavior,
+    assert_thumb_condition_failed_branch_exchange_prefetch_behavior, assert_thumb_condition_failed_branch_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_condition_failed_branch_exchange_prefetch_behavior, assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior,
+    assert_thumb_rom1_to_rom2_condition_failed_branch_exchange_prefetch_behavior, assert_thumb_rom1_to_rom2_condition_failed_branch_prefetch_behavior,
 };

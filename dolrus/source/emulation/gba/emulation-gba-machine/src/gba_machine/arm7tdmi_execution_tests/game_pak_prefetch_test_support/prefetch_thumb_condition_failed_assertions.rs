@@ -1,8 +1,13 @@
+mod branch_exchange_condition_failed_assertions;
 mod rom0_to_rom1_thumb_condition_failed_assertions;
 mod rom1_to_rom2_thumb_condition_failed_assertions;
 mod same_bank_thumb_condition_failed_assertions;
 mod shared_thumb_condition_failed_assertion_support;
 
+pub(in super::super) use branch_exchange_condition_failed_assertions::{
+    assert_thumb_condition_failed_branch_exchange_prefetch_behavior, assert_thumb_rom0_to_rom1_condition_failed_branch_exchange_prefetch_behavior,
+    assert_thumb_rom1_to_rom2_condition_failed_branch_exchange_prefetch_behavior,
+};
 pub(in super::super) use rom0_to_rom1_thumb_condition_failed_assertions::assert_thumb_rom0_to_rom1_condition_failed_branch_prefetch_behavior;
 pub(in super::super) use rom1_to_rom2_thumb_condition_failed_assertions::assert_thumb_rom1_to_rom2_condition_failed_branch_prefetch_behavior;
 pub(in super::super) use same_bank_thumb_condition_failed_assertions::assert_thumb_condition_failed_branch_prefetch_behavior;

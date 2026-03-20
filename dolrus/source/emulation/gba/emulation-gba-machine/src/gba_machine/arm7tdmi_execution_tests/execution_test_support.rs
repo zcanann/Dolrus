@@ -12,6 +12,7 @@ mod exception_test_machines;
 mod game_pak_control_transfer_test_machines;
 mod game_pak_prefetch_timing_test_machines;
 mod game_pak_test_machine_builder;
+mod thumb_condition_failed_branch_exchange_test_machines;
 mod thumb_condition_failed_branch_test_machines;
 mod waitcnt_test_machines;
 
@@ -103,6 +104,7 @@ pub(super) use game_pak_prefetch_timing_test_machines::{
     build_thumb_game_pak_rom1_to_rom2_store_multiple_prefetch_test_machine, build_thumb_game_pak_stale_prefetch_state_test_machine,
     build_thumb_game_pak_store_multiple_prefetch_test_machine, build_thumb_game_pak_store_prefetch_test_machine,
 };
+pub(super) use thumb_condition_failed_branch_exchange_test_machines::*;
 pub(super) use thumb_condition_failed_branch_test_machines::*;
 pub(super) use waitcnt_test_machines::{
     WaitcntTestGamePakRegion, build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region,

@@ -1,0 +1,70 @@
+Session: 2026-03-20 13:30:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA Game Pak prefetch/control-transfer seam.
+- Add the missing Thumb-side mixed regression coverage for `condition-failed branch -> BX` across same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` execution, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two recent session logs stayed on the same Game Pak prefetch/control-transfer seam and explicitly pointed at a likely remaining gap after the ARM `condition-failed LDM -> BX` work: the Thumb-side fallthrough control-transfer case.
+- Repo state already covered plain Thumb condition-failed branches that fall through into ordinary instructions, and it already covered direct Thumb `BX` timing plus Thumb `LDM -> BX` queue flush behavior, but it did not directly cover a failed Thumb conditional branch handing surviving Game Pak credit into a following `BX`.
+- This stays inside `emulation-gba-machine`, strengthens measured GBA timing behavior instead of inventing new architecture, and closes the next obvious mixed-sequence seam before later GBA machine work depends on it.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session only changed `emulation-gba-machine` execution-test support and Game Pak prefetch assertions inside the current crate boundary.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/thumb_condition_failed_branch_exchange_test_machines.rs`.
+  - Added same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` test-machine builders for `Thumb source load -> condition-failed branch -> BX r3`.
+  - Seeded the Thumb CPSR zero flag so the conditional branch fails, preserved the prefetched source-load layout already used by the existing Thumb condition-failed tests, and wired `r3` to ARM-mode Game Pak targets in the correct bank.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new Thumb condition-failed branch-exchange builders.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions/branch_exchange_condition_failed_assertions.rs`.
+  - Added shared assertions for the new same-bank and boundary mixed sequence.
+  - Verified that the failed Thumb branch preserves state and queue credit, that the following `BX` switches into ARM mode without consuming extra hidden state, and that the queue is flushed before the ARM target executes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions.rs`.
+  - Re-exported the new assertion entry points.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new Thumb condition-failed mixed control-transfer helpers through the top-level prefetch support surface.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_thumb_branch_exchange_tests.rs`.
+  - Added three regressions for same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` `Thumb condition-failed branch -> BX` behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Registered the new regression module.
+
+Measured behavior added this session:
+- Same-bank `Thumb source load -> BNE (condition failed) -> BX r3`:
+  - Source prefetch step remains 11 cycles with `WAITCNT = 0x0404` and 10 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 3 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The following `BX r3` into ARM mode takes 16 cycles without prefetched credit and 14 cycles with surviving prefetched credit.
+  - The ARM target step takes 6 cycles after the queue flush.
+- `ROM0 -> ROM1` `Thumb source load -> BNE (condition failed) -> BX r3`:
+  - Source prefetch step remains 11 cycles with `WAITCNT = 0x0404` and 12 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 3 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The boundary `BX r3` into ARM mode takes 23 cycles without prefetched credit and 21 cycles with surviving prefetched credit.
+  - The ARM ROM1 target step takes 10 cycles after the queue flush.
+- `ROM1 -> ROM2` `Thumb source load -> BNE (condition failed) -> BX r3`:
+  - Source prefetch step remains 12 cycles with `WAITCNT = 0x0404` and 14 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 5 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The boundary `BX r3` into ARM mode takes 16 cycles without prefetched credit and 12 cycles with surviving prefetched credit.
+  - The ARM ROM2 target step takes 4 cycles after the queue flush.
+- Across all three layouts:
+  - The failed Thumb conditional branch leaves the zero flag set and preserves `r0`, `r1`, and `r3`.
+  - The following `BX` switches execution mode from Thumb to ARM and flushes the Game Pak prefetch queue before the target ARM instruction executes.
+
+Why this helps:
+- The active Game Pak prefetch/control-transfer seam now covers both Thumb fallthrough outcomes around a failed conditional branch: ordinary fallthrough fetch continuation and fallthrough into an actual queue-flushing control transfer.
+- The new regressions explicitly document how much useful Game Pak credit survives from the failed Thumb branch into a following `BX`, including both ROM boundary cases where the follower executes on the last halfword before the bank crossing.
+- Later GBA machine work that touches Thumb queue accounting or control-transfer sequencing now has direct regression coverage for this mixed case instead of inferring it from simpler branch-only or direct-`BX` tests.
+
+Verification:
+- `cargo test -p emulation-gba-machine condition_failed_thumb_branch_exchange_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing GBA machine execution-test support inside the current crate boundary.
+
+Next likely task:
+- Continue the same seam by covering the next missing Thumb fallthrough control-transfer consumer after a condition-failed branch, most likely the high-register `MOV pc` path or the remaining multi-instruction control-transfer sequence that still relies on the direct single-control-transfer regressions as a proxy.
