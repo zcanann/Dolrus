@@ -1,0 +1,45 @@
+Session: 2026-03-20 15:24:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Inspect the recent ARM Game Pak prefetch test seam for unnecessary code or tests that were actively getting in the way.
+- Remove one coherent slice of redundant ARM failed-branch prefetch coverage, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two most recent session logs added a dedicated ARM failed branch-family regression module at `condition_failed_arm_branch_tests.rs`.
+- Repo state still kept the same ARM failed `B`, `BL`, and `BX` prefetch cases inside the older generic `condition_failed_program_counter_write_tests.rs` module.
+- Those older cases were now duplicate coverage: they exercised the same builders and same-bank / ROM-boundary seams, but through the broader generic pc-write assertion surface rather than the newer branch-specific assertions.
+- Removing that duplicate coverage was the highest-leverage controlled-burn task in the recently touched area because it shrinks test maintenance and execution overhead without reducing behavior coverage.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session stayed inside `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_program_counter_write_tests.rs`.
+  - Removed the nine duplicate ARM failed branch-family prefetch regressions for `B`, `BL`, and `BX`.
+  - Removed the branch-only register expectation constants that existed solely to support those duplicate tests.
+  - Removed the now-unused branch-family builder imports and the `ARM_LINK_REGISTER_INDEX` import from that generic pc-write module.
+
+Removed coverage that is now owned elsewhere:
+- Same-bank `condition-failed B`, `BL`, and `BX` generic pc-write prefetch cases.
+- `ROM0 -> ROM1` `condition-failed B`, `BL`, and `BX` generic pc-write prefetch cases.
+- `ROM1 -> ROM2` `condition-failed B`, `BL`, and `BX` generic pc-write prefetch cases.
+
+Why this helps:
+- The generic ARM condition-failed pc-write suite now focuses on the non-branch instruction families it still uniquely owns: ordinary register-move / immediate pc writes and the status-restoring variants.
+- The dedicated branch-family module remains the single source of truth for failed `B`, `BL`, and `BX`, which is a better architectural fit than scattering those checks across two assertion surfaces.
+- This reduces duplication in the hottest recent bring-up seam without inventing new abstractions or deleting unique behavior checks.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine condition_failed_program_counter_write_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine condition_failed_arm_branch_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only removed duplicate test coverage inside the existing `emulation-gba-machine` ARM Game Pak prefetch regression surface.
+
+Next likely task:
+- Continue the controlled-burn pass through the same ARM/Thumb Game Pak prefetch harness and remove any remaining duplicate cases where newer dedicated regression modules have already displaced older generic coverage surfaces.

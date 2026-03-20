@@ -1,6 +1,7 @@
 mod block_transfer_single_control_transfer_condition_failed_assertions;
 mod branch_condition_failed_assertions;
 mod exception_condition_failed_assertions;
+mod exception_single_control_transfer_condition_failed_assertions;
 mod program_counter_load_condition_failed_assertions;
 mod program_counter_load_single_control_transfer_condition_failed_assertions;
 mod program_counter_write_condition_failed_assertions;
@@ -34,6 +35,11 @@ pub(in super::super) use branch_condition_failed_assertions::{
 pub(in super::super) use exception_condition_failed_assertions::{
     assert_arm_condition_failed_exception_prefetch_behavior, assert_arm_rom0_to_rom1_condition_failed_exception_prefetch_behavior,
     assert_arm_rom1_to_rom2_condition_failed_exception_prefetch_behavior,
+};
+pub(in super::super) use exception_single_control_transfer_condition_failed_assertions::{
+    assert_arm_condition_failed_exception_branch_exchange_prefetch_behavior,
+    assert_arm_rom0_to_rom1_condition_failed_exception_branch_exchange_prefetch_behavior,
+    assert_arm_rom1_to_rom2_condition_failed_exception_branch_exchange_prefetch_behavior,
 };
 pub(in super::super) use program_counter_load_condition_failed_assertions::{
     assert_arm_condition_failed_program_counter_load_prefetch_behavior, assert_arm_rom0_to_rom1_condition_failed_program_counter_load_prefetch_behavior,
