@@ -1,8 +1,9 @@
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::super::GbaMachine;
+use super::super::super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use super::prefetch_assertion_support::{
-    assert_next_instruction_step, assert_prefetch_cycle_counts, assert_register_expectation, assert_register_expectations,
+    assert_game_pak_prefetch_state, assert_next_instruction_step, assert_prefetch_cycle_counts, assert_register_expectation, assert_register_expectations,
 };
 use super::prefetch_scenarios::RegisterExpectation;
 
@@ -337,6 +338,7 @@ pub(in super::super) fn assert_arm_iwram_load_multiple_prefetch_behavior(build_m
         ARM_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[0],
     );
     assert_register_expectations(&prefetched_machine, &ARM_IWRAM_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 1)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -346,6 +348,7 @@ pub(in super::super) fn assert_arm_iwram_load_multiple_prefetch_behavior(build_m
         ARM_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, ARM_R3_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -356,6 +359,7 @@ pub(in super::super) fn assert_arm_iwram_load_multiple_prefetch_behavior(build_m
     );
     assert_register_expectation(&prefetched_machine, ARM_R4_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_IWRAM_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_iwram_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -377,6 +381,7 @@ pub(in super::super) fn assert_thumb_iwram_load_multiple_prefetch_behavior(build
         THUMB_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[0],
     );
     assert_register_expectations(&prefetched_machine, &THUMB_IWRAM_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0002, 1)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -386,6 +391,7 @@ pub(in super::super) fn assert_thumb_iwram_load_multiple_prefetch_behavior(build
         THUMB_IWRAM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R3_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -396,6 +402,7 @@ pub(in super::super) fn assert_thumb_iwram_load_multiple_prefetch_behavior(build
     );
     assert_register_expectation(&prefetched_machine, THUMB_R4_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, THUMB_IWRAM_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -418,6 +425,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_
     );
     assert_register_expectation(&prefetched_machine, THUMB_EMPTY_STORE_MULTIPLE_SOURCE_REGISTER_EXPECTATION);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_FIRST_WORD_ADDRESS, 0x0A00_0002);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFE, 5)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -427,6 +435,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_
         THUMB_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R2_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 4)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -436,6 +445,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_
         THUMB_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R3_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0002, 3)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -445,6 +455,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_
         THUMB_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R4_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0004, 2)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -454,6 +465,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_
         THUMB_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R5_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0006, 1)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -464,6 +476,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_empty_store_multiple_prefetch_
     );
     assert_register_expectation(&prefetched_machine, THUMB_R6_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, THUMB_EMPTY_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -488,6 +501,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavi
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_FIRST_WORD_ADDRESS, 0x1111_1111);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_SECOND_WORD_ADDRESS, 0x2222_2222);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_LAST_WORD_ADDRESS, 0x7777_7777);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFE, 3)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -497,6 +511,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavi
         THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R1_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 2)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -506,6 +521,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavi
         THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R2_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0002, 1)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -515,6 +531,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavi
         THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R3_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -524,6 +541,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavi
         THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R4_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -548,6 +566,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavi
         },
     );
     assert_register_expectation(&prefetched_machine, THUMB_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -570,6 +589,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_be
     );
     assert_register_expectation(&prefetched_machine, ARM_EMPTY_STORE_MULTIPLE_SOURCE_REGISTER_EXPECTATION);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_FIRST_WORD_ADDRESS, 0x0A00_0004);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 6)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -579,6 +599,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_be
         ARM_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, ARM_R1_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 4)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -588,6 +609,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_be
         ARM_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, ARM_R2_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0004, 2)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -597,6 +619,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_be
         ARM_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, ARM_R3_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -607,6 +630,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_be
     );
     assert_register_expectation(&prefetched_machine, ARM_R4_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_EMPTY_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -631,6 +655,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_FIRST_WORD_ADDRESS, 0x1111_1111);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_SECOND_WORD_ADDRESS, 0x2222_2222);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_LAST_WORD_ADDRESS, 0x7777_7777);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 3)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -640,6 +665,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior
         ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, ARM_R1_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 1)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -649,6 +675,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior
         ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, ARM_R2_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -658,6 +685,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior
         ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, ARM_R3_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -667,6 +695,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior
         ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, ARM_R4_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -679,6 +708,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior
     assert_register_expectation(&prefetched_machine, ARM_R6_BLOCK_TRANSFER_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_R7_BLOCK_TRANSFER_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -700,6 +730,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior(
         ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[0],
     );
     assert_register_expectations(&prefetched_machine, &ARM_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 4)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -709,6 +740,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior(
         ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, ARM_R8_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 2)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -718,6 +750,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior(
         ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, ARM_R9_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -727,6 +760,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior(
         ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, ARM_R10_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -736,6 +770,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior(
         ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, ARM_R11_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -746,6 +781,7 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior(
     );
     assert_register_expectation(&prefetched_machine, ARM_R12_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -767,6 +803,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavio
         THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[0],
     );
     assert_register_expectations(&prefetched_machine, &THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFE, 3)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -776,6 +813,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavio
         THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[0]);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 2)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -785,6 +823,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavio
         THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[2]);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0002, 1)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -794,6 +833,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavio
         THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[4]);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -803,6 +843,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavio
         THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[6]);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -813,6 +854,7 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavio
     );
     assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[7]);
     assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_rom1_to_rom2_empty_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -835,6 +877,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_empty_store_multiple_prefetch_
     );
     assert_register_expectation(&prefetched_machine, THUMB_EMPTY_STORE_MULTIPLE_SOURCE_REGISTER_EXPECTATION);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_FIRST_WORD_ADDRESS, 0x0C00_0002);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFE, 8)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -844,6 +887,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_empty_store_multiple_prefetch_
         THUMB_ROM1_TO_ROM2_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R2_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0000, 7)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -853,6 +897,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_empty_store_multiple_prefetch_
         THUMB_ROM1_TO_ROM2_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R3_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0002, 6)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -862,6 +907,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_empty_store_multiple_prefetch_
         THUMB_ROM1_TO_ROM2_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R4_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0004, 5)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -871,6 +917,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_empty_store_multiple_prefetch_
         THUMB_ROM1_TO_ROM2_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R5_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0006, 4)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -881,6 +928,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_empty_store_multiple_prefetch_
     );
     assert_register_expectation(&prefetched_machine, THUMB_R6_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, THUMB_ROM1_TO_ROM2_EMPTY_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0008, 3)));
 }
 
 pub(in super::super) fn assert_thumb_rom1_to_rom2_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -905,6 +953,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_store_multiple_prefetch_behavi
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_FIRST_WORD_ADDRESS, 0x1111_1111);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_SECOND_WORD_ADDRESS, 0x2222_2222);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_LAST_WORD_ADDRESS, 0x7777_7777);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFE, 3)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -914,6 +963,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_store_multiple_prefetch_behavi
         THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R1_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0000, 2)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -923,6 +973,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_store_multiple_prefetch_behavi
         THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R2_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0002, 1)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -932,6 +983,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_store_multiple_prefetch_behavi
         THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R3_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -941,6 +993,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_store_multiple_prefetch_behavi
         THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, THUMB_R4_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -965,6 +1018,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_store_multiple_prefetch_behavi
         },
     );
     assert_register_expectation(&prefetched_machine, THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_arm_rom1_to_rom2_empty_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -987,6 +1041,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_empty_store_multiple_prefetch_be
     );
     assert_register_expectation(&prefetched_machine, ARM_EMPTY_STORE_MULTIPLE_SOURCE_REGISTER_EXPECTATION);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_FIRST_WORD_ADDRESS, 0x0C00_0004);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFC, 8)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -996,6 +1051,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_empty_store_multiple_prefetch_be
         ARM_ROM1_TO_ROM2_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, ARM_R1_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0000, 6)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1005,6 +1061,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_empty_store_multiple_prefetch_be
         ARM_ROM1_TO_ROM2_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, ARM_R2_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0004, 4)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1014,6 +1071,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_empty_store_multiple_prefetch_be
         ARM_ROM1_TO_ROM2_EMPTY_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, ARM_R3_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0008, 2)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1024,6 +1082,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_empty_store_multiple_prefetch_be
     );
     assert_register_expectation(&prefetched_machine, ARM_R4_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_ROM1_TO_ROM2_EMPTY_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_arm_rom1_to_rom2_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -1048,6 +1107,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_store_multiple_prefetch_behavior
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_FIRST_WORD_ADDRESS, 0x1111_1111);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_SECOND_WORD_ADDRESS, 0x2222_2222);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_LAST_WORD_ADDRESS, 0x7777_7777);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFC, 2)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1057,6 +1117,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_store_multiple_prefetch_behavior
         ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, ARM_R1_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1066,6 +1127,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_store_multiple_prefetch_behavior
         ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, ARM_R2_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1075,6 +1137,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_store_multiple_prefetch_behavior
         ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, ARM_R3_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1084,6 +1147,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_store_multiple_prefetch_behavior
         ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, ARM_R4_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1096,6 +1160,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_store_multiple_prefetch_behavior
     assert_register_expectation(&prefetched_machine, ARM_R6_BLOCK_TRANSFER_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_R7_BLOCK_TRANSFER_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_arm_rom1_to_rom2_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -1117,6 +1182,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_load_multiple_prefetch_behavior(
         ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[0],
     );
     assert_register_expectations(&prefetched_machine, &ARM_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFC, 2)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1126,6 +1192,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_load_multiple_prefetch_behavior(
         ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, ARM_R8_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1135,6 +1202,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_load_multiple_prefetch_behavior(
         ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, ARM_R9_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1144,6 +1212,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_load_multiple_prefetch_behavior(
         ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, ARM_R10_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1153,6 +1222,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_load_multiple_prefetch_behavior(
         ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, ARM_R11_REGISTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1163,6 +1233,7 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_load_multiple_prefetch_behavior(
     );
     assert_register_expectation(&prefetched_machine, ARM_R12_REGISTER_EXPECTATION);
     assert_register_expectation(&prefetched_machine, ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_rom1_to_rom2_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -1184,6 +1255,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_load_multiple_prefetch_behavio
         THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[0],
     );
     assert_register_expectations(&prefetched_machine, &THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFE, 4)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1193,6 +1265,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_load_multiple_prefetch_behavio
         THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
     );
     assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[0]);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0000, 3)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1202,6 +1275,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_load_multiple_prefetch_behavio
         THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
     );
     assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[2]);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0002, 2)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1211,6 +1285,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_load_multiple_prefetch_behavio
         THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
     );
     assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[4]);
+    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0004, 1)));
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1220,6 +1295,7 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_load_multiple_prefetch_behavio
         THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
     );
     assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[6]);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 
     assert_next_instruction_step(
         &mut prefetched_machine,
@@ -1230,4 +1306,5 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_load_multiple_prefetch_behavio
     );
     assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[7]);
     assert_register_expectation(&prefetched_machine, THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
+    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }

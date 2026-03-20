@@ -1,0 +1,42 @@
+Session: 2026-03-19 18:05:14
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active ARM7TDMI Game Pak prefetch seam.
+- Tighten the block-transfer prefetch helpers so they assert exact Game Pak prefetch queue states after each checked step instead of leaving queue retention implied by timing and register results.
+
+Why this task was chosen:
+- The two most recent session logs kept the current milestone focus on ARM7TDMI Game Pak prefetch behavior inside `emulation/gba/*`.
+- The latest log explicitly called out `prefetch_block_transfer_assertions.rs` as the next remaining direct-state assertion gap after literal-load and internal-wait coverage were tightened.
+- This stayed inside `emulation-gba-machine`, matched the documented GBA porting order, and did not require inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions.rs`.
+  - Imported `GbaMachineArm7tdmiGamePakPrefetchState` and the shared `assert_game_pak_prefetch_state` helper.
+  - Added direct post-step queue-state assertions to every prefetched block-transfer helper in the file:
+    - ARM and Thumb IWRAM load-multiple cases.
+    - ARM and Thumb ROM0->ROM1 empty store-multiple, store-multiple, and load-multiple cases.
+    - ARM and Thumb ROM1->ROM2 empty store-multiple, store-multiple, and load-multiple cases.
+  - Captured the real queue-retention shapes for each scenario and encoded them explicitly, including:
+    - Source steps that bank additional halfwords from corrected block-transfer body timing.
+    - Boundary cases where prefetch credit survives across multiple ROM-boundary fallthrough instructions.
+    - Cases where store/load-multiple bodies only leave a short queue or drain it immediately.
+    - The ROM1->ROM2 Thumb empty-store case where buffered credit still remains after the last checked step.
+
+Verification:
+- `cargo test block_transfer --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- Block-transfer prefetch coverage now proves exact queue contents rather than inferring them from cycle counts alone.
+- Future regressions in retained-credit depth, boundary rollover, or queue draining will now fail at the precise step where the queue diverges.
+- This closes the remaining obvious direct-state assertion gap in the current Game Pak prefetch helper set without widening scope beyond the active milestone.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules.
+- No ADR was needed because this session only strengthened assertions in an existing test seam.
+
+Next likely task:
+- Continue into `prefetch_control_transfer_assertions.rs`, which still has broader control-transfer scenario coverage without the same level of direct queue-state assertions.
