@@ -1,0 +1,33 @@
+Session: 2026-03-19 21:44:52
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from the active Game Pak prefetch regression support surface.
+- Collapse the remaining ROM-boundary prefetched source-preparation split in the block-transfer program-counter control-transfer helpers inside `prefetch_control_transfer_assertions.rs`.
+
+Why this task was chosen:
+- The README objectives and dependency rules still keep the active work inside deterministic GBA emulation validation under `emulation/gba/*`.
+- The two reviewed session logs were continuing the same helper-cleanup series and explicitly pointed at the remaining ROM-boundary block-transfer seam after the single-control-transfer cleanup.
+- Repo state showed the block-transfer ROM-boundary path still seeded prefetched source state out-of-band before entering the shared machine-behavior helper, which was the last control-transfer family in this file still doing that.
+- Collapsing that seam was the next smallest enabling task because it reduces maintenance drift in a volatile regression area without inventing new architecture or changing emulator behavior.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added `RomBoundaryBlockTransferProgramCounterControlTransferSourcePreparation` so ROM-boundary block-transfer assertions describe source setup explicitly instead of open-coding prefetched preparation before the shared helper.
+  - Repointed `assert_rom_boundary_block_transfer_program_counter_control_transfer_prefetch_behavior` so both baseline and prefetched scenarios flow through the same `assert_rom_boundary_block_transfer_program_counter_control_transfer_machine_behavior` entry point.
+  - Added `prepare_rom_boundary_block_transfer_program_counter_control_transfer_source_state` so the shared helper now owns baseline empty-prefetch assertions and prefetched-state seeding.
+  - Renamed the seeded-state assertion helper to `assert_seeded_prefetched_block_transfer_program_counter_control_transfer_source_state` to match the now-shared preparation seam.
+  - Removed the old out-of-band seeded-prefetch setup from `assert_rom_boundary_block_transfer_program_counter_control_transfer_prefetch_behavior`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- All three ROM-boundary control-transfer families in `prefetch_control_transfer_assertions.rs` now follow the same source-preparation pattern, which lowers the chance that future regression-support changes update one path and miss another.
+- Prefetched source-state setup for ROM-boundary block transfers now lives in one place, which makes follow-on expectation updates easier to apply consistently across ARM and Thumb scenarios.
+- The work stayed inside deterministic GBA execution test support and respected the dependency and placement guardrails, so no ADR was needed.
+
+Next likely task:
+- With the ROM-boundary control-transfer cleanup series in `prefetch_control_transfer_assertions.rs` aligned, inspect the adjacent Game Pak prefetch helper files for the next duplicated seeded-prefetch preparation seam, starting with `prefetch_exception_assertions.rs` or any remaining exception-path helpers that still prepare prefetched ROM-boundary state out-of-band.

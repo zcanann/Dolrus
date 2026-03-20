@@ -130,6 +130,12 @@ enum StatusRestoringProgramCounterControlTransferSourcePreparation {
     SeedPrefetchedState(Option<GbaMachineArm7tdmiGamePakPrefetchState>),
 }
 
+#[derive(Clone, Copy)]
+enum RomBoundaryBlockTransferProgramCounterControlTransferSourcePreparation {
+    None,
+    SeedPrefetchedState(Option<GbaMachineArm7tdmiGamePakPrefetchState>),
+}
+
 fn expected_game_pak_prefetch_source_state(execution_mode: ArmExecutionMode) -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
     match execution_mode {
         ArmExecutionMode::Arm => Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 3)),
@@ -708,18 +714,16 @@ fn assert_rom_boundary_block_transfer_program_counter_control_transfer_prefetch_
 
     assert_rom_boundary_block_transfer_program_counter_control_transfer_machine_behavior(
         &mut baseline_machine,
-        None,
         expectation.baseline_control_transfer_cycles,
         expectation,
+        RomBoundaryBlockTransferProgramCounterControlTransferSourcePreparation::None,
     );
     let prefetched_prefetch_state = expected_rom_boundary_prefetch_source_state(expectation.instruction_execution_mode, expectation.instruction_address);
-    seed_rom_boundary_control_transfer_prefetch_machine(&mut prefetched_machine, prefetched_prefetch_state);
-    assert_seeded_rom_boundary_block_transfer_program_counter_control_transfer_source_state(&prefetched_machine, prefetched_prefetch_state, expectation);
     assert_rom_boundary_block_transfer_program_counter_control_transfer_machine_behavior(
         &mut prefetched_machine,
-        prefetched_prefetch_state,
         expectation.prefetched_control_transfer_cycles,
         expectation,
+        RomBoundaryBlockTransferProgramCounterControlTransferSourcePreparation::SeedPrefetchedState(prefetched_prefetch_state),
     );
 }
 
@@ -955,7 +959,21 @@ fn assert_seeded_prefetched_status_restoring_control_transfer_source_state(
     }
 }
 
-fn assert_seeded_rom_boundary_block_transfer_program_counter_control_transfer_source_state(
+fn prepare_rom_boundary_block_transfer_program_counter_control_transfer_source_state(
+    machine: &mut GbaMachine,
+    expectation: BlockTransferProgramCounterControlTransferPrefetchExpectation<'_>,
+    source_preparation: RomBoundaryBlockTransferProgramCounterControlTransferSourcePreparation,
+) {
+    match source_preparation {
+        RomBoundaryBlockTransferProgramCounterControlTransferSourcePreparation::None => assert_game_pak_prefetch_state(machine, None),
+        RomBoundaryBlockTransferProgramCounterControlTransferSourcePreparation::SeedPrefetchedState(pre_control_transfer_prefetch_state) => {
+            seed_rom_boundary_control_transfer_prefetch_machine(machine, pre_control_transfer_prefetch_state);
+            assert_seeded_prefetched_block_transfer_program_counter_control_transfer_source_state(machine, pre_control_transfer_prefetch_state, expectation);
+        }
+    }
+}
+
+fn assert_seeded_prefetched_block_transfer_program_counter_control_transfer_source_state(
     machine: &GbaMachine,
     pre_control_transfer_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     expectation: BlockTransferProgramCounterControlTransferPrefetchExpectation<'_>,
@@ -1014,13 +1032,13 @@ fn expected_special_load_multiple_saved_program_status_register() -> ArmProgramS
 
 fn assert_rom_boundary_block_transfer_program_counter_control_transfer_machine_behavior(
     machine: &mut GbaMachine,
-    pre_control_transfer_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     control_transfer_cycle_count: u32,
     expectation: BlockTransferProgramCounterControlTransferPrefetchExpectation<'_>,
+    source_preparation: RomBoundaryBlockTransferProgramCounterControlTransferSourcePreparation,
 ) {
     let expected_post_control_transfer_program_counter =
         expected_post_refill_program_counter(expectation.post_control_transfer_execution_mode, expectation.target_instruction_address);
-    assert_game_pak_prefetch_state(machine, pre_control_transfer_prefetch_state);
+    prepare_rom_boundary_block_transfer_program_counter_control_transfer_source_state(machine, expectation, source_preparation);
     assert_next_instruction_step(
         machine,
         expectation.instruction_execution_mode,
