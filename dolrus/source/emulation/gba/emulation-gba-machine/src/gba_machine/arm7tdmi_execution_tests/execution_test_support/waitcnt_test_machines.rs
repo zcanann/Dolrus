@@ -44,6 +44,14 @@ pub(in super::super) fn build_arm_waitcnt_prefetch_high_byte_write_test_machine_
     build_arm_waitcnt_prefetch_write_test_machine_with_opcodes_for_region(initial_waitcnt, u32::from(written_waitcnt.to_le_bytes()[1]), region, 0xE5C2_3001)
 }
 
+pub(in super::super) fn build_arm_waitcnt_prefetch_low_byte_write_test_machine_for_region(
+    initial_waitcnt: u16,
+    written_waitcnt: u16,
+    region: WaitcntTestGamePakRegion,
+) -> GbaMachine {
+    build_arm_waitcnt_prefetch_write_test_machine_with_opcodes_for_region(initial_waitcnt, u32::from(written_waitcnt.to_le_bytes()[0]), region, 0xE5C2_3000)
+}
+
 pub(in super::super) fn build_thumb_waitcnt_prefetch_write_test_machine_for_region(
     initial_waitcnt: u16,
     written_waitcnt: u16,
@@ -58,6 +66,14 @@ pub(in super::super) fn build_thumb_waitcnt_prefetch_high_byte_write_test_machin
     region: WaitcntTestGamePakRegion,
 ) -> GbaMachine {
     build_thumb_waitcnt_prefetch_write_test_machine_with_opcodes_for_region(initial_waitcnt, u32::from(written_waitcnt.to_le_bytes()[1]), region, 0x705A)
+}
+
+pub(in super::super) fn build_thumb_waitcnt_prefetch_low_byte_write_test_machine_for_region(
+    initial_waitcnt: u16,
+    written_waitcnt: u16,
+    region: WaitcntTestGamePakRegion,
+) -> GbaMachine {
+    build_thumb_waitcnt_prefetch_write_test_machine_with_opcodes_for_region(initial_waitcnt, u32::from(written_waitcnt.to_le_bytes()[0]), region, 0x701A)
 }
 
 pub(in super::super) fn build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region(
@@ -81,6 +97,19 @@ pub(in super::super) fn build_arm_waitcnt_prefetch_high_byte_control_transfer_te
     )
 }
 
+pub(in super::super) fn build_arm_waitcnt_prefetch_low_byte_control_transfer_test_machine_for_region(
+    initial_waitcnt: u16,
+    written_waitcnt: u16,
+    region: WaitcntTestGamePakRegion,
+) -> GbaMachine {
+    build_arm_waitcnt_prefetch_control_transfer_test_machine_with_opcode_for_region(
+        initial_waitcnt,
+        u32::from(written_waitcnt.to_le_bytes()[0]),
+        region,
+        0xE5C2_3000,
+    )
+}
+
 pub(in super::super) fn build_thumb_waitcnt_prefetch_control_transfer_test_machine_for_region(
     initial_waitcnt: u16,
     written_waitcnt: u16,
@@ -99,6 +128,19 @@ pub(in super::super) fn build_thumb_waitcnt_prefetch_high_byte_control_transfer_
         u32::from(written_waitcnt.to_le_bytes()[1]),
         region,
         0x705A,
+    )
+}
+
+pub(in super::super) fn build_thumb_waitcnt_prefetch_low_byte_control_transfer_test_machine_for_region(
+    initial_waitcnt: u16,
+    written_waitcnt: u16,
+    region: WaitcntTestGamePakRegion,
+) -> GbaMachine {
+    build_thumb_waitcnt_prefetch_control_transfer_test_machine_with_opcode_for_region(
+        initial_waitcnt,
+        u32::from(written_waitcnt.to_le_bytes()[0]),
+        region,
+        0x701A,
     )
 }
 

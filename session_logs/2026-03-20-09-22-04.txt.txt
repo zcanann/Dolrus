@@ -1,0 +1,44 @@
+Session: 2026-03-20 09:22:04
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA `WAITCNT` / Game Pak prefetch timing seam.
+- Add execution-level regression coverage for CPU low-byte writes to `WAITCNT` that rewrite Game Pak waitstate fields through the byte MMIO path, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README objectives and dependency rules still kept the work inside deterministic GBA core timing under `emulation/gba/*`, specifically the active ARM7TDMI `WAITCNT` prefetch seam in `emulation-gba-machine`.
+- The two most recent session logs had already tightened halfword `WAITCNT` rewrite coverage and then added high-byte byte-write regressions for the prefetch-enable bit, which left the low-byte byte-write path as the remaining unpinned CPU MMIO surface for `WAITCNT`.
+- Repo inspection showed `arm7tdmi_memory.rs` already routes byte MMIO writes through a read-modify-write halfword path for machine-owned registers, including `WAITCNT`, but `waitcnt_write_timing_tests.rs` still only covered halfword stores and high-byte byte stores.
+- Low-byte byte writes are the smallest high-leverage next slice because they exercise the same existing CPU-visible path without inventing new architecture and directly affect ROM0 and ROM1 waitstate timing, which future prefetch and transfer work depends on.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported low-byte `WAITCNT` byte-write fixture builders for ARM and Thumb straight-line and control-transfer timing tests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/waitcnt_test_machines.rs`.
+  - Added ARM and Thumb fixture builders for low-byte `WAITCNT` writes.
+  - Added low-byte control-transfer fixture variants so byte-write regressions can reuse the existing control-transfer timing oracle.
+  - Encoded the low-byte store opcodes for ARM and Thumb so the fixtures cover the CPU byte-store path instead of the halfword path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Added sixteen new regressions covering ARM and Thumb low-byte `WAITCNT` writes for:
+    - ROM0 slower and faster prefetch-enabled waitstate rewrites.
+    - ROM1 slower and faster prefetch-enabled waitstate rewrites.
+    - Straight-line fetch credit preservation.
+    - Immediate control-transfer refill and target-fetch timing changes.
+  - Reused the existing generic assertion helpers so the new byte-write coverage shares the same timing and prefetch-state oracle as the halfword and high-byte coverage.
+
+Why this helps:
+- The active `WAITCNT` seam now covers the remaining CPU byte-write path for low-byte waitstate-field rewrites, not just the halfword store path and the high-byte prefetch-enable path.
+- This reduces the chance that future interpreter or MMIO routing changes silently break ROM0 or ROM1 fetch timing only for `STRB` / Thumb byte stores.
+- The work stays entirely inside the current deterministic GBA machine timing seam and strengthens hardware-visible behavior that later Game Pak timing work will build on.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine waitcnt_write -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended execution-test coverage inside the existing `emulation-gba-machine` timing seam and did not change layer or crate boundaries.
+
+Next likely task:
+- Stay in the same `WAITCNT` / Game Pak prefetch seam and add byte-write execution coverage for the remaining high-byte waitstate-field rewrites that affect ROM2 timing, since prefetch-enable and low-byte waitstate rewrites are now covered.
