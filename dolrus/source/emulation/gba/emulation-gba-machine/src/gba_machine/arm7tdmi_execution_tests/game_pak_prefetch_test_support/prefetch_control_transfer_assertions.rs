@@ -115,6 +115,12 @@ const BLOCK_TRANSFER_SOURCE_STACK_POINTER_EXPECTATION: RegisterExpectation = Reg
 };
 
 #[derive(Clone, Copy)]
+enum RomBoundarySingleControlTransferSourcePreparation {
+    None,
+    SeedPrefetchedState(Option<GbaMachineArm7tdmiGamePakPrefetchState>),
+}
+
+#[derive(Clone, Copy)]
 enum StatusRestoringProgramCounterControlTransferSourcePreparation {
     None,
     ExecuteSourceStep {
@@ -557,17 +563,19 @@ fn assert_rom_boundary_single_control_transfer_prefetch_behavior(
     mut prefetched_machine: GbaMachine,
     expectation: RomBoundarySingleControlTransferPrefetchExpectation,
 ) {
-    assert_rom_boundary_single_control_transfer_machine_behavior(&mut baseline_machine, expectation.baseline_control_transfer_cycles, None, expectation);
+    assert_rom_boundary_single_control_transfer_machine_behavior(
+        &mut baseline_machine,
+        expectation.baseline_control_transfer_cycles,
+        expectation,
+        RomBoundarySingleControlTransferSourcePreparation::None,
+    );
     let prefetched_prefetch_state =
         expected_rom_boundary_prefetch_source_state(expectation.control_transfer_execution_mode, expectation.control_transfer_instruction_address);
-    seed_rom_boundary_control_transfer_prefetch_machine(&mut prefetched_machine, prefetched_prefetch_state);
-    seed_rom_boundary_single_control_transfer_source_register_state(&mut prefetched_machine);
-    assert_seeded_rom_boundary_single_control_transfer_source_state(&prefetched_machine, prefetched_prefetch_state, expectation);
     assert_rom_boundary_single_control_transfer_machine_behavior(
         &mut prefetched_machine,
         expectation.prefetched_control_transfer_cycles,
-        prefetched_prefetch_state,
         expectation,
+        RomBoundarySingleControlTransferSourcePreparation::SeedPrefetchedState(prefetched_prefetch_state),
     );
 }
 
@@ -837,12 +845,12 @@ fn assert_status_restoring_program_counter_control_transfer_machine_behavior(
 fn assert_rom_boundary_single_control_transfer_machine_behavior(
     machine: &mut GbaMachine,
     control_transfer_cycle_count: u32,
-    pre_control_transfer_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     expectation: RomBoundarySingleControlTransferPrefetchExpectation,
+    source_preparation: RomBoundarySingleControlTransferSourcePreparation,
 ) {
     let expected_post_control_transfer_program_counter =
         expected_post_refill_program_counter(expectation.target_execution_mode, expectation.target_instruction_address);
-    assert_game_pak_prefetch_state(machine, pre_control_transfer_prefetch_state);
+    prepare_rom_boundary_single_control_transfer_source_state(machine, expectation, source_preparation);
     assert_next_instruction_step(
         machine,
         expectation.control_transfer_execution_mode,
@@ -863,7 +871,22 @@ fn assert_rom_boundary_single_control_transfer_machine_behavior(
     );
 }
 
-fn assert_seeded_rom_boundary_single_control_transfer_source_state(
+fn prepare_rom_boundary_single_control_transfer_source_state(
+    machine: &mut GbaMachine,
+    expectation: RomBoundarySingleControlTransferPrefetchExpectation,
+    source_preparation: RomBoundarySingleControlTransferSourcePreparation,
+) {
+    match source_preparation {
+        RomBoundarySingleControlTransferSourcePreparation::None => assert_game_pak_prefetch_state(machine, None),
+        RomBoundarySingleControlTransferSourcePreparation::SeedPrefetchedState(pre_control_transfer_prefetch_state) => {
+            seed_rom_boundary_control_transfer_prefetch_machine(machine, pre_control_transfer_prefetch_state);
+            seed_single_control_transfer_source_register_state(machine);
+            assert_seeded_prefetched_single_control_transfer_source_state(machine, pre_control_transfer_prefetch_state, expectation);
+        }
+    }
+}
+
+fn assert_seeded_prefetched_single_control_transfer_source_state(
     machine: &GbaMachine,
     pre_control_transfer_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     expectation: RomBoundarySingleControlTransferPrefetchExpectation,
@@ -877,7 +900,7 @@ fn assert_seeded_rom_boundary_single_control_transfer_source_state(
     assert_register_expectation(machine, PREFETCH_SOURCE_REGISTER_EXPECTATION);
 }
 
-fn seed_rom_boundary_single_control_transfer_source_register_state(machine: &mut GbaMachine) {
+fn seed_single_control_transfer_source_register_state(machine: &mut GbaMachine) {
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
             register_file.write_register(PREFETCH_SOURCE_REGISTER_EXPECTATION.register_index, PREFETCH_SOURCE_REGISTER_EXPECTATION.value)

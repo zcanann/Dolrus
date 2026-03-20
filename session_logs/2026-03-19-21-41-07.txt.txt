@@ -1,0 +1,33 @@
+Session: 2026-03-19 21:41:07
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from the active Game Pak prefetch regression support surface.
+- Collapse the remaining ROM-boundary single-control-transfer prefetched source-preparation split in `prefetch_control_transfer_assertions.rs`.
+
+Why this task was chosen:
+- The README objectives, dependency rules, and GBA porting order still keep the current work inside deterministic GBA execution support under `emulation/gba/*`.
+- The two reviewed session logs continued the same cleanup series in Game Pak prefetch assertion helpers and pointed at the remaining ROM-boundary seams in `prefetch_control_transfer_assertions.rs`.
+- Repo state showed the status-restoring path had already been unified, while ROM-boundary single-control-transfer scenarios still seeded prefetched state out-of-band before entering the shared machine-behavior helper.
+- Unifying that setup path was the next smallest enabling implementation task because it reduces maintenance drift in an actively changing regression area without inventing new architecture or changing emulation behavior.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added `RomBoundarySingleControlTransferSourcePreparation` so ROM-boundary single-control-transfer assertions describe source setup explicitly instead of open-coding baseline versus prefetched preparation.
+  - Repointed `assert_rom_boundary_single_control_transfer_prefetch_behavior` so both baseline and prefetched scenarios flow through the same `assert_rom_boundary_single_control_transfer_machine_behavior` entry point.
+  - Added `prepare_rom_boundary_single_control_transfer_source_state` so the shared helper now owns the prefetched-state seeding and baseline empty-prefetch assertion.
+  - Renamed the prefetched-source-state assertion helper to `assert_seeded_prefetched_single_control_transfer_source_state` and the register seeding helper to `seed_single_control_transfer_source_register_state` because they now sit behind the shared preparation seam.
+  - Removed the old out-of-band prefetched-state setup from `assert_rom_boundary_single_control_transfer_prefetch_behavior`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- ROM-boundary single-control-transfer assertions now follow the same source-preparation pattern already used in nearby prefetch helper cleanups, which lowers the chance that future maintenance changes update one scenario family but miss another.
+- Prefetched source-state setup for these scenarios now lives in one place, making future control-transfer expectation updates easier to apply consistently.
+- The work stayed inside the active GBA deterministic execution validation surface and respected the dependency/placement guardrails, so no ADR was needed.
+
+Next likely task:
+- Continue through `prefetch_control_transfer_assertions.rs` and collapse the remaining ROM-boundary prefetched setup seam in the block-transfer program-counter control-transfer helpers using the same source-preparation pattern.
