@@ -20,7 +20,9 @@ use super::game_pak_prefetch_test_support::{
     assert_game_pak_rom1_to_rom2_status_restoring_program_counter_control_transfer_prefetch_scenario,
     assert_game_pak_rom1_to_rom2_thumb_branch_with_link_control_transfer_prefetch_scenario, assert_game_pak_single_control_transfer_prefetch_scenario,
     assert_game_pak_status_restoring_program_counter_control_transfer_prefetch_scenario,
-    assert_game_pak_thumb_branch_with_link_control_transfer_prefetch_scenario,
+    assert_game_pak_thumb_branch_with_link_control_transfer_prefetch_scenario, assert_thumb_load_multiple_branch_exchange_to_arm_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_load_multiple_branch_exchange_to_arm_prefetch_behavior,
+    assert_thumb_rom1_to_rom2_load_multiple_branch_exchange_to_arm_prefetch_behavior,
 };
 
 #[test]
@@ -462,6 +464,21 @@ fn thumb_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_empty_load_multipl
     assert_game_pak_rom1_to_rom2_block_transfer_program_counter_control_transfer_prefetch_scenario(
         GamePakRom1ToRom2BlockTransferControlTransferPrefetchScenario::ThumbEmptyLoadMultipleProgramCounter,
     );
+}
+
+#[test]
+fn thumb_game_pak_prefetch_rebuilt_by_load_multiple_is_flushed_by_a_following_branch_exchange_to_arm_mode() {
+    assert_thumb_load_multiple_branch_exchange_to_arm_prefetch_behavior();
+}
+
+#[test]
+fn thumb_game_pak_prefetch_rebuilt_by_rom0_to_rom1_load_multiple_is_flushed_by_a_following_branch_exchange_to_arm_mode() {
+    assert_thumb_rom0_to_rom1_load_multiple_branch_exchange_to_arm_prefetch_behavior();
+}
+
+#[test]
+fn thumb_game_pak_prefetch_rebuilt_by_rom1_to_rom2_load_multiple_is_flushed_by_a_following_branch_exchange_to_arm_mode() {
+    assert_thumb_rom1_to_rom2_load_multiple_branch_exchange_to_arm_prefetch_behavior();
 }
 
 #[test]

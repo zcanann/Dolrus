@@ -1,6 +1,7 @@
 mod rom0_to_rom1_block_transfer_assertions;
 mod rom1_to_rom2_block_transfer_assertions;
-mod same_bank_block_transfer_assertions;
+mod same_bank_arm_block_transfer_assertions;
+mod same_bank_thumb_block_transfer_assertions;
 mod shared_block_transfer_assertion_support;
 
 pub(in super::super) use rom0_to_rom1_block_transfer_assertions::{
@@ -15,9 +16,11 @@ pub(in super::super) use rom1_to_rom2_block_transfer_assertions::{
     assert_arm_rom1_to_rom2_store_multiple_prefetch_behavior, assert_thumb_rom1_to_rom2_empty_store_multiple_prefetch_behavior,
     assert_thumb_rom1_to_rom2_load_multiple_prefetch_behavior, assert_thumb_rom1_to_rom2_store_multiple_prefetch_behavior,
 };
-pub(in super::super) use same_bank_block_transfer_assertions::{
+pub(in super::super) use same_bank_arm_block_transfer_assertions::{
     assert_arm_empty_store_multiple_prefetch_behavior, assert_arm_iwram_load_multiple_prefetch_behavior, assert_arm_load_multiple_prefetch_behavior,
     assert_arm_special_load_multiple_prefetch_behavior, assert_arm_special_store_multiple_prefetch_behavior, assert_arm_store_multiple_prefetch_behavior,
+};
+pub(in super::super) use same_bank_thumb_block_transfer_assertions::{
     assert_thumb_empty_store_multiple_prefetch_behavior, assert_thumb_iwram_load_multiple_prefetch_behavior, assert_thumb_load_multiple_prefetch_behavior,
     assert_thumb_store_multiple_prefetch_behavior,
 };

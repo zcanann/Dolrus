@@ -1,0 +1,55 @@
+Session: 2026-03-20 12:24:49
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA Game Pak prefetch timing seam.
+- Add one focused regression for a same-bank Thumb block-transfer queue being consumed by an immediate mixed-mode control transfer, then verify the Rust workspace.
+
+Why this task was chosen:
+- The recent logs expanded same-bank Thumb block-transfer prefetch coverage and then split that support by ISA family, but the next likely task they identified was a Thumb or mixed ARM/Thumb control-flow interaction that consumes the deeper same-bank block-transfer queues.
+- The existing test surface already covered block-transfer fallthrough and direct control transfers, but it did not cover the case where a Thumb block transfer rebuilds Game Pak credit and the very next instruction flushes that rebuilt queue through `BX`.
+- This stays inside the current `emulation-gba-machine` execution-test seam, adds concrete measured behavior, and avoids inventing new architecture or crossing crate boundaries.
+
+Worktree note:
+- The workspace already contained adjacent uncommitted block-transfer support cleanup from the prior session.
+- I kept that work in place because this new regression builds directly on the split ARM/Thumb support surface, and the combined workspace still passes `cargo test --workspace`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Added a same-bank Thumb Game Pak test machine builder that executes `LDMIA r0!, {r1-r7}` and then immediately executes `BX r3`.
+  - Wired the loaded `r3` value to the ARM target instruction address so the branch-exchange target is produced by the block transfer itself instead of a separate setup write.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new Thumb block-transfer-plus-branch-exchange builder through the existing execution-test support surface.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions/block_transfer_single_control_transfer_assertions.rs`.
+  - Added a focused assertion helper for the same-bank Thumb `LDMIA` followed by `BX r3` to ARM mode.
+  - Reused the existing single-control-transfer target expectations for the post-`BX` refill and target execution checks, while measuring the block-transfer-specific cycle and queue state directly.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Declared and re-exported the new block-transfer-followed-by-control-transfer assertion module.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new assertion helper for the top-level test surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added a regression test covering a same-bank Thumb load-multiple queue that is immediately flushed by `BX r3` into ARM mode.
+
+Measured behavior added this session:
+- A same-bank Thumb `LDMIA r0!, {r1-r7}` followed immediately by `BX r3` reaches an ARM target at `0x0800_0020`, where the target opcode is `0xE3A0_4004`.
+- With `WAITCNT = 0x0404`, the `LDMIA` step takes 12 cycles before the following `BX`.
+- With prefetch-enabled `WAITCNT = 0x4404`, that same `LDMIA` step takes 13 cycles when the next instruction is `BX`, which is slower than the plain same-bank fallthrough case and therefore required new calibration.
+- After the prefetched `LDMIA`, the Game Pak prefetch queue holds only four halfwords at `0x0800_0002` before `BX`, not the seven-halfword queue depth seen in the plain same-bank Thumb load-multiple fallthrough regression.
+- The following `BX r3` still uses the established same-bank Thumb branch-exchange control-transfer timing: 16 cycles without prefetch credit and 14 cycles with prefetched credit, after which the queue is flushed and execution resumes in ARM mode at the target.
+
+Why this helps:
+- This closes the first measured regression where the recently added same-bank Thumb block-transfer queue depth is immediately consumed by a mixed-mode control transfer instead of a non-control fallthrough.
+- It shows that the presence of `BX` changes the upstream prefetched `LDMIA` timing and resulting queue depth, which means the plain fallthrough queue measurements were not sufficient to characterize this seam.
+- Future same-bank or ROM-boundary control-flow work can now build from an actual block-transfer-to-`BX` baseline instead of assuming the deeper fallthrough queue survives unchanged into control transfer handling.
+
+Verification:
+- `cargo test -p emulation-gba-machine thumb_game_pak_prefetch_rebuilt_by_load_multiple_is_flushed_by_a_following_branch_exchange_to_arm_mode -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after calibrating the measured prefetched `LDMIA` cycle count and queue depth.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended the existing GBA machine execution-test and prefetch-assertion surface inside the current crate boundary.
+
+Next likely task:
+- Continue the same seam by adding ROM-boundary variants of the Thumb block-transfer-followed-by-`BX` path, or add the ARM-side analogue if mixed-mode block-transfer queue consumption remains the larger blind spot.

@@ -1,4 +1,5 @@
 mod block_transfer_program_counter_control_transfer_assertions;
+mod block_transfer_single_control_transfer_assertions;
 mod shared_control_transfer_assertion_support;
 mod single_control_transfer_assertions;
 mod status_restoring_program_counter_control_transfer_assertions;
@@ -8,6 +9,10 @@ pub(in super::super) use block_transfer_program_counter_control_transfer_asserti
     assert_game_pak_block_transfer_program_counter_control_transfer_prefetch_scenario,
     assert_game_pak_rom0_to_rom1_block_transfer_program_counter_control_transfer_prefetch_scenario,
     assert_game_pak_rom1_to_rom2_block_transfer_program_counter_control_transfer_prefetch_scenario,
+};
+pub(in super::super) use block_transfer_single_control_transfer_assertions::{
+    assert_thumb_load_multiple_branch_exchange_to_arm_prefetch_behavior, assert_thumb_rom0_to_rom1_load_multiple_branch_exchange_to_arm_prefetch_behavior,
+    assert_thumb_rom1_to_rom2_load_multiple_branch_exchange_to_arm_prefetch_behavior,
 };
 pub(in super::super) use single_control_transfer_assertions::{
     assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario, assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario,

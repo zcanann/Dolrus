@@ -1,0 +1,55 @@
+Session: 2026-03-20 12:14:23
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage cleanup task from the recent GBA machine timing test surface.
+- Split the recently expanded same-bank block-transfer prefetch support by ISA family inside `emulation-gba-machine`, then verify the Rust workspace.
+
+Why this task was chosen:
+- The recent session logs showed repeated additions in the same GBA ARM7TDMI Game Pak block-transfer prefetch seam, specifically in the builder and assertion support files under `arm7tdmi_execution_tests`.
+- Those two support files had become monoliths that mixed ARM and Thumb responsibilities in the same modules, which directly conflicts with the cleanup runbook guidance to split files once they hold multiple unrelated responsibilities.
+- Splitting by ISA family keeps the work inside the existing `emulation-gba-machine` crate boundary, preserves the current architecture, and makes the active porting seam easier to extend without inventing new abstractions.
+- This was a better cleanup unit than broader refactoring because it targets the exact recently touched surface that future block-transfer timing work is likely to keep extending.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions.rs`.
+  - Replaced the single same-bank block-transfer assertion module with separate ARM and Thumb modules while keeping the parent file as declarations and re-exports only.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions/same_bank_block_transfer_assertions.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions/same_bank_arm_block_transfer_assertions.rs`.
+  - Moved the same-bank ARM and ARM-special block-transfer assertion helpers here.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions/same_bank_thumb_block_transfer_assertions.rs`.
+  - Moved the same-bank Thumb block-transfer assertion helpers here.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Replaced the single block-transfer test-machine module with separate ARM and Thumb modules.
+  - Kept the shared parent file focused on generic helpers, module declarations, and the sibling-visible Thumb helper re-exports that other timing fixtures still depend on.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/block_transfer_prefetch_test_machines.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/arm_block_transfer_prefetch_test_machines.rs`.
+  - Moved ARM block-transfer prefetch test-machine builders and their ARM-special register-file setup here.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/thumb_block_transfer_prefetch_test_machines.rs`.
+  - Moved Thumb block-transfer prefetch test-machine builders here.
+  - Preserved the ROM-boundary Thumb helper visibility needed by existing sibling control-transfer and non-control-transfer timing fixtures.
+
+Structural result:
+- Same-bank block-transfer assertions are now split cleanly by ARM vs Thumb behavior instead of mixing both instruction sets in one file.
+- Block-transfer prefetch test-machine builders are now split cleanly by ARM vs Thumb setup flows instead of accumulating both families in one file.
+- The parent modules remain declaration and re-export surfaces only, consistent with the repo rule to keep implementation out of `mod.rs` and `lib.rs`-style aggregator files.
+
+Notes from implementation:
+- The first verification pass exposed one incorrect module path for `RegisterExpectation` and a missing parent re-export for two shared Thumb ROM-boundary builder helpers.
+- Fixed both issues without widening visibility beyond what sibling test modules require.
+
+Why this helps:
+- Future same-bank or ROM-boundary block-transfer timing additions can land in ISA-specific files instead of re-growing a combined ARM/Thumb monolith.
+- The active GBA prefetch seam is now easier to scan, extend, and review, which lowers the cost of the next behavior-porting sessions in this area.
+- This cleanup preserves the current crate and layer placement rules while improving responsibility boundaries in the exact area that recent sessions were stressing.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only split existing internal test-support responsibilities inside the current crate boundary.
+
+Next likely task:
+- Continue cleanup in the same seam by splitting the ROM-boundary block-transfer assertion or builder support if it keeps growing, or return to the next concrete GBA timing behavior gap once structure is no longer the constraining issue.

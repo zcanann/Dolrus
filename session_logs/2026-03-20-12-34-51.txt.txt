@@ -1,0 +1,57 @@
+Session: 2026-03-20 12:34:51
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA Game Pak prefetch control-transfer seam.
+- Extend the existing Thumb `LDMIA -> BX` regression from same-bank execution to the ROM0->ROM1 and ROM1->ROM2 boundaries, then verify the Rust workspace.
+
+Why this task was chosen:
+- The most recent session added the same-bank Thumb block-transfer-plus-`BX` regression and explicitly called out ROM-boundary variants as the next likely task.
+- The active work was already concentrated in `emulation-gba-machine` prefetch timing tests, so extending the exact same measured seam was higher leverage than switching to a different subsystem.
+- This stays inside the current crate and layer boundaries, adds concrete timing coverage, and avoids inventing new architecture beyond the current test-support surface.
+
+Worktree note:
+- The workspace already contained adjacent uncommitted support cleanup from the prior session, including the ARM/Thumb block-transfer split and the previously added same-bank `LDMIA -> BX` regression.
+- I kept that work in place because this session builds directly on those files and the combined workspace passes `cargo test --workspace`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/control_transfer_prefetch_test_machines.rs`.
+  - Added ROM0->ROM1 and ROM1->ROM2 Thumb prefetch test-machine builders for `LDMIA r0!, {r1-r7}` followed immediately by `BX r3`.
+  - Wrote the boundary `LDMIA` source halfword at the mirrored last halfword of the Game Pak region and the following `BX` halfword at the mirrored `0x...FFFE` address that the machine actually executes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new ROM-boundary builders through the existing execution test support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions/block_transfer_single_control_transfer_assertions.rs`.
+  - Generalized the existing same-bank Thumb `LDMIA -> BX` assertion helper so it can drive same-bank and ROM-boundary variants through shared execution checks.
+  - Added focused ROM0->ROM1 and ROM1->ROM2 assertion entry points using the existing ROM-boundary `BX` target/refill expectations.
+  - Calibrated the measured ROM0->ROM1 timing and instruction-address behavior discovered during test runs.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Re-exported the two new ROM-boundary assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new ROM-boundary helpers through the top-level prefetch support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added regression tests for ROM0->ROM1 and ROM1->ROM2 Thumb `LDMIA -> BX` prefetch flush behavior.
+
+Measured behavior added this session:
+- After a boundary Thumb `LDMIA r0!, {r1-r7}`, the following `BX r3` executes at the mirrored boundary address `0x09FF_FFFE` for ROM0->ROM1 and `0x0BFF_FFFE` for ROM1->ROM2, not at `0x0A00_0000` or `0x0C00_0000`.
+- For ROM0->ROM1 with `WAITCNT = 0x0414`, the boundary `LDMIA` takes 12 cycles and the following `BX r3` into ARM mode takes 23 cycles.
+- For ROM0->ROM1 with `WAITCNT = 0x4414`, the same `LDMIA` takes 17 cycles before `BX`, which is substantially slower than the plain ROM-boundary Thumb load-multiple fallthrough case.
+- For ROM0->ROM1 with prefetch enabled, the post-`LDMIA` Game Pak prefetch queue is still observed at `0x09FF_FFFE` with three prefetched halfwords before the following `BX` flushes it.
+- For ROM1->ROM2, the measured `LDMIA` and `BX` timing matched the existing initial calibration: 13 cycles for the boundary `LDMIA` in both baseline and prefetched cases, with the prefetched post-`LDMIA` queue at `0x0BFF_FFFE` holding four halfwords before `BX`.
+- Both new regressions branch into ARM targets at `0x0A00_0020` and `0x0C00_0020` respectively, where the target opcode is `0xE3A0_4004`.
+
+Why this helps:
+- The same-bank `LDMIA -> BX` regression is now complemented by both Game Pak ROM-boundary crossings, which closes the next obvious blind spot in the active prefetch/control-flow seam.
+- The measured mirrored `BX` execution addresses and the slower prefetched ROM0->ROM1 `LDMIA` timing show that the ROM-boundary path cannot be inferred safely from either same-bank behavior or plain boundary fallthrough tests.
+- Future boundary-sensitive Thumb control-flow or prefetch work can now build on explicit measured regressions instead of assuming that the queue and timing behavior from simpler boundary loads survives unchanged into mixed-mode control transfer.
+
+Verification:
+- `cargo test -p emulation-gba-machine thumb_game_pak_prefetch_rebuilt_by_ -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed after calibrating the ROM-boundary instruction address and ROM0->ROM1 timing.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended the existing GBA machine execution-test and prefetch-assertion surface inside the current crate boundary.
+
+Next likely task:
+- Continue this seam by adding the ARM-side block-transfer-plus-single-control-transfer analogue at ROM boundaries, or cover the next missing Thumb block-transfer control-flow variant if another measured queue-consumption gap appears first.
