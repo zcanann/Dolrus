@@ -1,0 +1,38 @@
+Session: 2026-03-19 19:39:55
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active Game Pak prefetch condition-failed seam.
+- Tighten the ROM-boundary ARM condition-failed exception prefetch assertions so they prove the seeded post-source queue state directly.
+
+Why this task was chosen:
+- The README milestone still keeps work inside GBA bring-up and test-hardening rather than new architecture.
+- The two most recent session logs left the active seam in ROM-boundary ARM condition-failed prefetch coverage and explicitly called out adjacent program-counter-write or exception variants as the next likely gap.
+- The exception path was the next smallest enabling unit because the ROM-boundary variants still reused the generic helper and therefore only reached the boundary queue state indirectly through the source instruction.
+- Tightening that seam improves regression detection without inventing new architecture or crossing the placement rules in `dependency-rules.md`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Routed the ROM0 -> ROM1 and ROM1 -> ROM2 ARM condition-failed exception assertions through a dedicated ROM-boundary helper instead of the generic profile helper.
+  - Added a ROM-boundary condition-failed exception assertion flow that:
+    - reuses the existing seeded post-source helper,
+    - asserts the seeded source register and Game Pak prefetch queue state directly before the condition-failed exception opcode executes,
+    - preserves the existing checks that CPSR stays unchanged, no SPSR is created, and LR remains untouched,
+    - keeps the existing fallthrough timing and register checks intact.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test condition_failed_exception --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed, but the filter matched zero tests after compilation.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The ROM-boundary ARM condition-failed exception seam now proves the same kind of directly seeded queue state that recent ROM-boundary program-counter-load work already asserts.
+- Regressions in the prefetched boundary state consumed by condition-failed exception fallthroughs will now fail at the seam itself instead of only showing up later as indirect timing mismatches.
+- The work stayed entirely inside `emulation/gba/*` and followed the dependency and placement rules, so no ADR was needed.
+
+Residual notes:
+- The targeted `cargo test condition_failed_exception --package emulation-gba-machine` command compiled the crate successfully but matched zero tests with that filter string, so the full workspace run was the actual behavioral verification.
+
+Next likely task:
+- Continue through the remaining ROM-boundary ARM condition-failed assertion gaps adjacent to this seam, most likely the program-counter-write variants so they also assert the seeded boundary queue state directly.
