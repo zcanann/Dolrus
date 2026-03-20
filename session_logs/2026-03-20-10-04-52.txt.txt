@@ -1,0 +1,39 @@
+Session: 2026-03-20 10:04:52
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch timing seam.
+- Split the remaining block-transfer and control-transfer fixture builders out of `game_pak_prefetch_timing_test_machines.rs`, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README and dependency rules still pointed to deterministic GBA emulation work inside `emulation/gba/*`, and the recent session logs showed the active seam remained Game Pak prefetch timing under `emulation-gba-machine`.
+- Repo inspection did not reveal a clearer missing behavior slice inside `waitcnt_write_timing_tests.rs` than the structural friction still caused by the oversized builder hub.
+- The previous sessions had already extracted the non-control-transfer builders, leaving the remaining block-transfer and control-transfer builders as the next smallest enabling task in the same seam.
+- Finishing that split reduces edit friction for future timing work without inventing new architecture or crossing crate boundaries.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added dedicated `block_transfer_prefetch_test_machines` and `control_transfer_prefetch_test_machines` submodules.
+  - Reduced the root file to shared helpers, shared block-transfer helpers used across submodules, and re-exports.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/block_transfer_prefetch_test_machines.rs`.
+  - Moved the remaining block-transfer fixture builders here, including empty/non-empty load/store-multiple variants and the ARM ROM-boundary block-transfer helpers they depend on.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/control_transfer_prefetch_test_machines.rs`.
+  - Moved the remaining control-transfer fixture builders here, including ROM-boundary branch builders, program-counter load builders, status-restoring builders, and block-transfer-to-program-counter builders.
+- Restored the ARM empty ROM-boundary load-multiple target-opcode wiring after the split when targeted prefetch control-transfer tests exposed the missing hookup.
+
+Why this helps:
+- The prefetch timing fixture surface is now split by behavior family instead of concentrating nearly every ROM-boundary builder in one file.
+- Future Game Pak timing changes can touch block-transfer or control-transfer builders directly without re-opening an oversized mixed-responsibility module.
+- The work stays in the current deterministic GBA timing seam and improves maintainability for future timing and cartridge-side porting.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_prefetch -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only reorganized internal GBA execution test support inside the existing crate and dependency boundaries.
+
+Next likely task:
+- Continue the same seam by splitting the large prefetch control-transfer assertion support if it starts blocking edits, or return to the next concrete Game Pak timing behavior gap now that the fixture builders are easier to change safely.
