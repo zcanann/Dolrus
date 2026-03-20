@@ -14,6 +14,7 @@ mod game_pak_prefetch_timing_test_machines;
 mod game_pak_test_machine_builder;
 mod thumb_condition_failed_branch_exchange_test_machines;
 mod thumb_condition_failed_branch_test_machines;
+mod thumb_condition_failed_branch_with_link_test_machines;
 mod thumb_condition_failed_program_counter_write_test_machines;
 mod waitcnt_test_machines;
 
@@ -107,6 +108,7 @@ pub(super) use game_pak_prefetch_timing_test_machines::{
 };
 pub(super) use thumb_condition_failed_branch_exchange_test_machines::*;
 pub(super) use thumb_condition_failed_branch_test_machines::*;
+pub(super) use thumb_condition_failed_branch_with_link_test_machines::*;
 pub(super) use thumb_condition_failed_program_counter_write_test_machines::*;
 pub(super) use waitcnt_test_machines::{
     WaitcntTestGamePakRegion, build_arm_waitcnt_prefetch_control_transfer_test_machine_for_region,

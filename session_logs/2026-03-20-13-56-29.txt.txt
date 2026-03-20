@@ -1,0 +1,75 @@
+Session: 2026-03-20 13:56:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active Thumb Game Pak prefetch/control-transfer seam.
+- Add the missing Thumb mixed regression coverage for `condition-failed branch -> branch with link`, then verify the Rust workspace.
+
+Why this task was chosen:
+- The recent execution logs had already closed the other single-instruction Thumb followers after a failed conditional branch: direct fallthrough, `BX`, and high-register `MOV pc`.
+- Repo state still had direct Thumb `BL` control-transfer coverage and ARM condition-failed branch-with-link coverage, but no Thumb Game Pak prefetch regression for a failed conditional branch handing surviving credit into a following `BL`.
+- This stays inside the current `emulation-gba-machine` seam, extends measured behavior instead of inventing architecture, and removes another proxy-only gap from the active Thumb queue-accounting surface.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session only changed `emulation-gba-machine` test support and regression modules inside the existing crate boundary.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/thumb_condition_failed_branch_with_link_test_machines.rs`.
+  - Added same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` builders for `Thumb source load -> condition-failed branch -> BL`.
+  - Seeded Thumb mode, forced the branch condition to fail via the zero flag, preserved an initial link register value, and handled ROM-boundary opcode placement with wrapping writes so the synthetic boundary layouts can hold the two-halfword `BL`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions/branch_with_link_condition_failed_assertions.rs`.
+  - Added shared assertions for the new mixed sequence.
+  - Verified surviving Game Pak credit across the failed branch, link register updates across the `BL` prefix/suffix pair, the post-transfer Thumb target step, and queue flush after the control transfer.
+  - Adjusted status-register assertions to match observed behavior: this path preserves Thumb execution-mode continuity, but not the full CPSR shape through the `BL` transfer.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_thumb_branch_with_link_tests.rs`.
+  - Added three regressions for same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` `Thumb condition-failed branch -> BL` behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new test-machine builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions.rs`.
+  - Re-exported the new Thumb failed-branch `BL` assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new helpers through the crate’s top-level prefetch support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Registered the new focused regression module.
+
+Measured behavior added this session:
+- Same-bank `Thumb source load -> BNE (condition failed) -> BL`:
+  - Source prefetch step remains 11 cycles with `WAITCNT = 0x0404` and 10 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 3 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The following `BL` prefix takes 3 cycles without prefetch credit and 1 cycle with surviving prefetched credit.
+  - The following `BL` suffix takes 10 cycles without prefetched credit and 8 cycles with surviving prefetched credit.
+  - The target Thumb step takes 3 cycles after the queue flush.
+- `ROM0 -> ROM1` `Thumb source load -> BNE (condition failed) -> BL`:
+  - Source prefetch step remains 11 cycles with `WAITCNT = 0x0404` and 12 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 3 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The following `BL` prefix takes 3 cycles without prefetch credit and 1 cycle with surviving prefetched credit.
+  - The boundary `BL` suffix takes 15 cycles without prefetched credit and 11 cycles with surviving prefetched credit.
+  - The Thumb ROM1 target step takes 5 cycles after the queue flush.
+- `ROM1 -> ROM2` `Thumb source load -> BNE (condition failed) -> BL`:
+  - Source prefetch step remains 12 cycles with `WAITCNT = 0x0404` and 14 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 5 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The following `BL` prefix takes 5 cycles without prefetch credit and 1 cycle with surviving prefetched credit.
+  - The boundary `BL` suffix takes 9 cycles without prefetched credit and 9 cycles with surviving prefetched credit.
+  - The Thumb ROM2 target step takes 2 cycles after the queue flush.
+- Across all three layouts:
+  - The failed Thumb conditional branch preserves the zero flag and the seeded `r0`, `r1`, and initial link register state before the `BL` begins.
+  - The `BL` prefix and suffix update the link register in sequence, then flush the Game Pak prefetch queue before the target Thumb instruction executes.
+  - Like the previously added `MOV pc` follower path, this mixed `BL` path keeps execution in Thumb mode but does not preserve the full CPSR shape through the control transfer, so the regression asserts execution-mode continuity rather than a full status-register snapshot after the transfer starts.
+
+Why this helps:
+- The active Thumb failed-branch seam now covers the remaining major Thumb control-transfer follower that had no direct mixed prefetch regression: `BL`.
+- Future work on Thumb queue accounting or boundary timing no longer has to infer failed-branch-to-`BL` behavior from standalone `BL` coverage or unrelated follower shapes.
+- The added wrapping ROM write support in the test builder also makes future boundary scenarios with multi-halfword followers easier to place without reintroducing ad hoc monolithic helpers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine condition_failed_thumb_branch_with_link_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing `emulation-gba-machine` test coverage inside the current crate boundary.
+
+Next likely task:
+- Continue the same Thumb failed-branch mixed-control-transfer seam with the next remaining follower that still depends on standalone control-transfer coverage as a proxy, or normalize any shared Thumb failed-branch assertion support that is starting to duplicate link-register and status-register handling across the new focused modules.

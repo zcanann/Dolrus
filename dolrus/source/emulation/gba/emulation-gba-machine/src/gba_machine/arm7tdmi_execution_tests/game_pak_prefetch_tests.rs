@@ -6,6 +6,7 @@ mod condition_failed_program_counter_load_tests;
 mod condition_failed_program_counter_write_tests;
 mod condition_failed_thumb_branch_exchange_tests;
 mod condition_failed_thumb_branch_tests;
+mod condition_failed_thumb_branch_with_link_tests;
 mod condition_failed_thumb_program_counter_write_tests;
 mod fallthrough_tests;
 mod internal_wait_tests;
