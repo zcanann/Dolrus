@@ -269,13 +269,18 @@ fn assert_arm_condition_failed_program_counter_write_prefetch_behavior_for_profi
     assert_program_status_register(&prefetched_machine, expected_program_status_register);
     assert_register_expectations(&prefetched_machine, preserved_register_expectations);
 
-    assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_register_expectations(&prefetched_machine, preserved_register_expectations);
-
-    assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_register_expectations(&prefetched_machine, preserved_register_expectations);
+    assert_prefetched_arm_condition_failed_fallthrough_steps(
+        &mut prefetched_machine,
+        profile,
+        |machine| {
+            assert_program_status_register(machine, expected_program_status_register);
+            assert_register_expectations(machine, preserved_register_expectations);
+        },
+        |machine| {
+            assert_program_status_register(machine, expected_program_status_register);
+            assert_register_expectations(machine, preserved_register_expectations);
+        },
+    );
 }
 
 fn assert_arm_rom_boundary_condition_failed_program_counter_write_prefetch_behavior_for_profile(
@@ -297,13 +302,18 @@ fn assert_arm_rom_boundary_condition_failed_program_counter_write_prefetch_behav
     assert_program_status_register(&prefetched_machine, expected_program_status_register);
     assert_register_expectations(&prefetched_machine, preserved_register_expectations);
 
-    assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_register_expectations(&prefetched_machine, preserved_register_expectations);
-
-    assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_register_expectations(&prefetched_machine, preserved_register_expectations);
+    assert_prefetched_arm_condition_failed_fallthrough_steps(
+        &mut prefetched_machine,
+        profile,
+        |machine| {
+            assert_program_status_register(machine, expected_program_status_register);
+            assert_register_expectations(machine, preserved_register_expectations);
+        },
+        |machine| {
+            assert_program_status_register(machine, expected_program_status_register);
+            assert_register_expectations(machine, preserved_register_expectations);
+        },
+    );
 }
 
 fn assert_arm_condition_failed_program_counter_load_prefetch_behavior_for_profile(
@@ -322,10 +332,12 @@ fn assert_arm_condition_failed_program_counter_load_prefetch_behavior_for_profil
     assert_condition_failed_zero_flag_still_set(&prefetched_machine);
     assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
 
-    assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-
-    assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
-    assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
+    assert_prefetched_arm_condition_failed_fallthrough_steps(
+        &mut prefetched_machine,
+        profile,
+        |_| {},
+        |machine| assert_optional_register_expectation(machine, post_condition_failed_register_expectation),
+    );
 }
 
 fn assert_arm_rom_boundary_condition_failed_program_counter_load_prefetch_behavior_for_profile(
@@ -344,10 +356,12 @@ fn assert_arm_rom_boundary_condition_failed_program_counter_load_prefetch_behavi
     assert_condition_failed_zero_flag_still_set(&prefetched_machine);
     assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
 
-    assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-
-    assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
-    assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
+    assert_prefetched_arm_condition_failed_fallthrough_steps(
+        &mut prefetched_machine,
+        profile,
+        |_| {},
+        |machine| assert_optional_register_expectation(machine, post_condition_failed_register_expectation),
+    );
 }
 
 fn assert_arm_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior_for_profile(
@@ -371,12 +385,15 @@ fn assert_arm_condition_failed_status_restoring_program_counter_data_processing_
     assert_program_status_register(&prefetched_machine, expected_program_status_register);
     assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
 
-    assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-
-    assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
+    assert_prefetched_arm_condition_failed_fallthrough_steps(
+        &mut prefetched_machine,
+        profile,
+        |machine| assert_program_status_register(machine, expected_program_status_register),
+        |machine| {
+            assert_program_status_register(machine, expected_program_status_register);
+            assert_saved_program_status_register(machine, expected_saved_program_status_register);
+        },
+    );
 }
 
 fn assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_data_processing_prefetch_behavior_for_profile(
@@ -401,12 +418,15 @@ fn assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_dat
     assert_program_status_register(&prefetched_machine, expected_program_status_register);
     assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
 
-    assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-
-    assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
+    assert_prefetched_arm_condition_failed_fallthrough_steps(
+        &mut prefetched_machine,
+        profile,
+        |machine| assert_program_status_register(machine, expected_program_status_register),
+        |machine| {
+            assert_program_status_register(machine, expected_program_status_register);
+            assert_saved_program_status_register(machine, expected_saved_program_status_register);
+        },
+    );
 }
 
 fn assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_behavior_for_profile(
@@ -432,13 +452,16 @@ fn assert_arm_condition_failed_status_restoring_program_counter_load_prefetch_be
     assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
     assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
 
-    assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-
-    assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
-    assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
+    assert_prefetched_arm_condition_failed_fallthrough_steps(
+        &mut prefetched_machine,
+        profile,
+        |machine| assert_program_status_register(machine, expected_program_status_register),
+        |machine| {
+            assert_program_status_register(machine, expected_program_status_register);
+            assert_saved_program_status_register(machine, expected_saved_program_status_register);
+            assert_optional_register_expectation(machine, post_condition_failed_register_expectation);
+        },
+    );
 }
 
 fn assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_load_prefetch_behavior_for_profile(
@@ -465,13 +488,16 @@ fn assert_arm_rom_boundary_condition_failed_status_restoring_program_counter_loa
     assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
     assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
 
-    assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-
-    assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_saved_program_status_register(&prefetched_machine, expected_saved_program_status_register);
-    assert_optional_register_expectation(&prefetched_machine, post_condition_failed_register_expectation);
+    assert_prefetched_arm_condition_failed_fallthrough_steps(
+        &mut prefetched_machine,
+        profile,
+        |machine| assert_program_status_register(machine, expected_program_status_register),
+        |machine| {
+            assert_program_status_register(machine, expected_program_status_register);
+            assert_saved_program_status_register(machine, expected_saved_program_status_register);
+            assert_optional_register_expectation(machine, post_condition_failed_register_expectation);
+        },
+    );
 }
 
 fn assert_arm_condition_failed_exception_prefetch_behavior_for_profile(
@@ -502,10 +528,15 @@ fn assert_arm_condition_failed_exception_prefetch_behavior_for_profile(
         0
     );
 
-    assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-    assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_missing_saved_program_status_register(&prefetched_machine);
+    assert_prefetched_arm_condition_failed_fallthrough_steps(
+        &mut prefetched_machine,
+        profile,
+        |_| {},
+        |machine| {
+            assert_program_status_register(machine, expected_program_status_register);
+            assert_missing_saved_program_status_register(machine);
+        },
+    );
 }
 
 fn assert_arm_rom_boundary_condition_failed_exception_prefetch_behavior_for_profile(
@@ -537,10 +568,15 @@ fn assert_arm_rom_boundary_condition_failed_exception_prefetch_behavior_for_prof
         0
     );
 
-    assert_prefetched_arm_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-    assert_prefetched_arm_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
-    assert_program_status_register(&prefetched_machine, expected_program_status_register);
-    assert_missing_saved_program_status_register(&prefetched_machine);
+    assert_prefetched_arm_condition_failed_fallthrough_steps(
+        &mut prefetched_machine,
+        profile,
+        |_| {},
+        |machine| {
+            assert_program_status_register(machine, expected_program_status_register);
+            assert_missing_saved_program_status_register(machine);
+        },
+    );
 }
 
 fn assert_arm_condition_failed_prefetch_cycle_counts(
@@ -611,6 +647,22 @@ fn assert_prefetched_arm_condition_failed_step(
         profile.prefetched_cycle_counts[1],
     );
     assert_game_pak_prefetch_state(machine, profile.post_condition_failed_prefetch_state);
+}
+
+fn assert_prefetched_arm_condition_failed_fallthrough_steps<AfterFirstStep, AfterSecondStep>(
+    machine: &mut GbaMachine,
+    profile: ArmConditionFailedProfile,
+    after_first_step: AfterFirstStep,
+    after_second_step: AfterSecondStep,
+) where
+    AfterFirstStep: FnOnce(&GbaMachine),
+    AfterSecondStep: FnOnce(&GbaMachine),
+{
+    assert_prefetched_arm_condition_failed_first_fallthrough_step(machine, profile);
+    after_first_step(machine);
+
+    assert_prefetched_arm_condition_failed_second_fallthrough_step(machine, profile);
+    after_second_step(machine);
 }
 
 fn assert_prefetched_arm_condition_failed_first_fallthrough_step(

@@ -1,0 +1,34 @@
+Session: 2026-03-19 21:02:02
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from the active Game Pak prefetch regression support surface.
+- Move the repeated ARM condition-failed fallthrough assertion tails onto one shared helper seam in `prefetch_arm_condition_failed_assertions.rs`.
+
+Why this task was chosen:
+- The README, dependency rules, and GBA porting order still keep current work inside deterministic GBA execution/timing validation under `emulation/gba/*`.
+- The two reviewed session logs both focused on shrinking duplication in active Game Pak prefetch assertion support and explicitly pointed at remaining condition-failed or exception files as the next compact seam.
+- Repo inspection showed `prefetch_arm_condition_failed_assertions.rs` still repeated the same two-step fallthrough sequence across program-counter write/load, status-restoring, and exception cases, with only the post-step register/status assertions varying.
+- Extracting that tail onto a focused helper was the next smallest enabling change because it reduces maintenance noise in an actively changing regression surface without changing emulator behavior or inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Added `assert_prefetched_arm_condition_failed_fallthrough_steps` to centralize the repeated first/second fallthrough execution seam.
+  - Moved ARM condition-failed program-counter write fallthrough assertions onto the shared helper.
+  - Moved ARM condition-failed program-counter load fallthrough assertions onto the shared helper.
+  - Moved ARM condition-failed status-restoring fallthrough assertions onto the shared helper.
+  - Moved ARM condition-failed exception fallthrough assertions onto the shared helper.
+  - Kept the per-scenario post-step status-register, saved-program-status-register, and preserved-register assertions explicit via closures so failure readability stays local to each scenario family.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- ARM condition-failed prefetch regression helpers now use one fallthrough-step seam instead of repeating the same two-instruction tail across several scenario families.
+- Future cycle-count or post-step assertion tightening in this file can change one shared fallthrough execution path while leaving scenario-specific status checks explicit and easy to read.
+- The change stayed inside GBA machine test support and followed the dependency/placement guardrails, so no ADR was needed.
+
+Next likely task:
+- Check whether `prefetch_thumb_condition_failed_assertions.rs` or `prefetch_exception_assertions.rs` has a similarly small repeated step tail that can share a helper without hiding the scenario-specific status/register expectations.
