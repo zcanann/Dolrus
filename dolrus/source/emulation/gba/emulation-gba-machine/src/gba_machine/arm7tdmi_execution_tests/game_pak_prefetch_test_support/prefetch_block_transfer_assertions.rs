@@ -302,6 +302,43 @@ const THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION: Regist
     register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
     value: 0x0C00_000C,
 };
+const NO_ADDITIONAL_REGISTER_EXPECTATIONS: [RegisterExpectation; 0] = [];
+const ARM_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
+    ARM_R6_BLOCK_TRANSFER_REGISTER_EXPECTATION,
+    ARM_R7_BLOCK_TRANSFER_REGISTER_EXPECTATION,
+    ARM_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION,
+];
+const ARM_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
+    ARM_R6_BLOCK_TRANSFER_REGISTER_EXPECTATION,
+    ARM_R7_BLOCK_TRANSFER_REGISTER_EXPECTATION,
+    ARM_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION,
+];
+const ARM_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 1] = [ARM_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION];
+const ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 1] =
+    [ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION];
+const THUMB_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
+    ARM_R6_BLOCK_TRANSFER_REGISTER_EXPECTATION,
+    ARM_R7_BLOCK_TRANSFER_REGISTER_EXPECTATION,
+    THUMB_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION,
+];
+const THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
+    ARM_R6_BLOCK_TRANSFER_REGISTER_EXPECTATION,
+    ARM_R7_BLOCK_TRANSFER_REGISTER_EXPECTATION,
+    THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION,
+];
+const THUMB_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 1] = [THUMB_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION];
+const THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 1] =
+    [THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION];
+
+#[derive(Clone, Copy)]
+struct BlockTransferFallthroughStepExpectation<'a> {
+    instruction_address: u32,
+    opcode_bits: u32,
+    cycle_count: u32,
+    register_expectation: RegisterExpectation,
+    additional_register_expectations: &'a [RegisterExpectation],
+    prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+}
 
 fn assert_memory_word(
     machine: &GbaMachine,
@@ -317,6 +354,25 @@ fn assert_memory_word(
         ]),
         expected_value
     );
+}
+
+fn assert_block_transfer_fallthrough_steps(
+    machine: &mut GbaMachine,
+    execution_mode: ArmExecutionMode,
+    step_expectations: &[BlockTransferFallthroughStepExpectation<'_>],
+) {
+    for step_expectation in step_expectations {
+        assert_next_instruction_step(
+            machine,
+            execution_mode,
+            step_expectation.instruction_address,
+            step_expectation.opcode_bits,
+            step_expectation.cycle_count,
+        );
+        assert_register_expectation(machine, step_expectation.register_expectation);
+        assert_register_expectations(machine, step_expectation.additional_register_expectations);
+        assert_game_pak_prefetch_state(machine, step_expectation.prefetch_state);
+    }
 }
 
 pub(in super::super) fn assert_arm_iwram_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -502,71 +558,52 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_store_multiple_prefetch_behavi
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_SECOND_WORD_ADDRESS, 0x2222_2222);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_LAST_WORD_ADDRESS, 0x7777_7777);
     assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFE, 3)));
-
-    assert_next_instruction_step(
+    assert_block_transfer_fallthrough_steps(
         &mut prefetched_machine,
         ArmExecutionMode::Thumb,
-        THUMB_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_MOVE_R1_OPCODE_BITS,
-        THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+        &[
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_MOVE_R1_OPCODE_BITS,
+                cycle_count: THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+                register_expectation: THUMB_R1_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 2)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_MOVE_R2_OPCODE_BITS,
+                cycle_count: THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+                register_expectation: THUMB_R2_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0002, 1)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_MOVE_R3_OPCODE_BITS,
+                cycle_count: THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
+                register_expectation: THUMB_R3_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_MOVE_R4_OPCODE_BITS,
+                cycle_count: THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
+                register_expectation: THUMB_R4_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_MOVE_R5_OPCODE_BITS,
+                cycle_count: THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
+                register_expectation: THUMB_R5_REGISTER_EXPECTATION,
+                additional_register_expectations: &THUMB_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+        ],
     );
-    assert_register_expectation(&prefetched_machine, THUMB_R1_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 2)));
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_MOVE_R2_OPCODE_BITS,
-        THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_R2_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0002, 1)));
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_MOVE_R3_OPCODE_BITS,
-        THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_R3_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_MOVE_R4_OPCODE_BITS,
-        THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_R4_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_MOVE_R5_OPCODE_BITS,
-        THUMB_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_R5_REGISTER_EXPECTATION);
-    assert_register_expectation(
-        &prefetched_machine,
-        RegisterExpectation {
-            register_index: 6,
-            value: 0x6666_6666,
-        },
-    );
-    assert_register_expectation(
-        &prefetched_machine,
-        RegisterExpectation {
-            register_index: 7,
-            value: 0x7777_7777,
-        },
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_arm_rom0_to_rom1_empty_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -656,59 +693,52 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_store_multiple_prefetch_behavior
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_SECOND_WORD_ADDRESS, 0x2222_2222);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_LAST_WORD_ADDRESS, 0x7777_7777);
     assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 3)));
-
-    assert_next_instruction_step(
+    assert_block_transfer_fallthrough_steps(
         &mut prefetched_machine,
         ArmExecutionMode::Arm,
-        ARM_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R1_OPCODE_BITS,
-        ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+        &[
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R1_OPCODE_BITS,
+                cycle_count: ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+                register_expectation: ARM_R1_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 1)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R2_OPCODE_BITS,
+                cycle_count: ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+                register_expectation: ARM_R2_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R3_OPCODE_BITS,
+                cycle_count: ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
+                register_expectation: ARM_R3_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R4_OPCODE_BITS,
+                cycle_count: ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
+                register_expectation: ARM_R4_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R5_OPCODE_BITS,
+                cycle_count: ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
+                register_expectation: ARM_R5_REGISTER_EXPECTATION,
+                additional_register_expectations: &ARM_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+        ],
     );
-    assert_register_expectation(&prefetched_machine, ARM_R1_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 1)));
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R2_OPCODE_BITS,
-        ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R2_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R3_OPCODE_BITS,
-        ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R3_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R4_OPCODE_BITS,
-        ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R4_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R5_OPCODE_BITS,
-        ARM_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R5_REGISTER_EXPECTATION);
-    assert_register_expectation(&prefetched_machine, ARM_R6_BLOCK_TRANSFER_REGISTER_EXPECTATION);
-    assert_register_expectation(&prefetched_machine, ARM_R7_BLOCK_TRANSFER_REGISTER_EXPECTATION);
-    assert_register_expectation(&prefetched_machine, ARM_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -731,57 +761,52 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_load_multiple_prefetch_behavior(
     );
     assert_register_expectations(&prefetched_machine, &ARM_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
     assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 4)));
-
-    assert_next_instruction_step(
+    assert_block_transfer_fallthrough_steps(
         &mut prefetched_machine,
         ArmExecutionMode::Arm,
-        ARM_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R8_OPCODE_BITS,
-        ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+        &[
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R8_OPCODE_BITS,
+                cycle_count: ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+                register_expectation: ARM_R8_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 2)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R9_OPCODE_BITS,
+                cycle_count: ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+                register_expectation: ARM_R9_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R10_OPCODE_BITS,
+                cycle_count: ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
+                register_expectation: ARM_R10_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R11_OPCODE_BITS,
+                cycle_count: ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
+                register_expectation: ARM_R11_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R12_OPCODE_BITS,
+                cycle_count: ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
+                register_expectation: ARM_R12_REGISTER_EXPECTATION,
+                additional_register_expectations: &ARM_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+        ],
     );
-    assert_register_expectation(&prefetched_machine, ARM_R8_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 2)));
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R9_OPCODE_BITS,
-        ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R9_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R10_OPCODE_BITS,
-        ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R10_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R11_OPCODE_BITS,
-        ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R11_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R12_OPCODE_BITS,
-        ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R12_REGISTER_EXPECTATION);
-    assert_register_expectation(&prefetched_machine, ARM_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -804,57 +829,52 @@ pub(in super::super) fn assert_thumb_rom0_to_rom1_load_multiple_prefetch_behavio
     );
     assert_register_expectations(&prefetched_machine, &THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
     assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFE, 3)));
-
-    assert_next_instruction_step(
+    assert_block_transfer_fallthrough_steps(
         &mut prefetched_machine,
         ArmExecutionMode::Thumb,
-        THUMB_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_NOP_OPCODE_BITS,
-        THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+        &[
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_NOP_OPCODE_BITS,
+                cycle_count: THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+                register_expectation: THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[0],
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 2)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_NOP_OPCODE_BITS,
+                cycle_count: THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+                register_expectation: THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[2],
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0002, 1)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_NOP_OPCODE_BITS,
+                cycle_count: THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
+                register_expectation: THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[4],
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_NOP_OPCODE_BITS,
+                cycle_count: THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
+                register_expectation: THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[6],
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_NOP_OPCODE_BITS,
+                cycle_count: THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
+                register_expectation: THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[7],
+                additional_register_expectations: &THUMB_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+        ],
     );
-    assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[0]);
-    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0000, 2)));
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_NOP_OPCODE_BITS,
-        THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[2]);
-    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0A00_0002, 1)));
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_NOP_OPCODE_BITS,
-        THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[4]);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_NOP_OPCODE_BITS,
-        THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[6]);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_NOP_OPCODE_BITS,
-        THUMB_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[7]);
-    assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_rom1_to_rom2_empty_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -954,71 +974,52 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_store_multiple_prefetch_behavi
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_SECOND_WORD_ADDRESS, 0x2222_2222);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_LAST_WORD_ADDRESS, 0x7777_7777);
     assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFE, 3)));
-
-    assert_next_instruction_step(
+    assert_block_transfer_fallthrough_steps(
         &mut prefetched_machine,
         ArmExecutionMode::Thumb,
-        THUMB_ROM1_TO_ROM2_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_MOVE_R1_OPCODE_BITS,
-        THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+        &[
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_ROM1_TO_ROM2_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_MOVE_R1_OPCODE_BITS,
+                cycle_count: THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+                register_expectation: THUMB_R1_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0000, 2)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_ROM1_TO_ROM2_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_MOVE_R2_OPCODE_BITS,
+                cycle_count: THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+                register_expectation: THUMB_R2_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0002, 1)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_ROM1_TO_ROM2_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_MOVE_R3_OPCODE_BITS,
+                cycle_count: THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
+                register_expectation: THUMB_R3_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_ROM1_TO_ROM2_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_MOVE_R4_OPCODE_BITS,
+                cycle_count: THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
+                register_expectation: THUMB_R4_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_ROM1_TO_ROM2_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_MOVE_R5_OPCODE_BITS,
+                cycle_count: THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
+                register_expectation: THUMB_R5_REGISTER_EXPECTATION,
+                additional_register_expectations: &THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+        ],
     );
-    assert_register_expectation(&prefetched_machine, THUMB_R1_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0000, 2)));
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_ROM1_TO_ROM2_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_MOVE_R2_OPCODE_BITS,
-        THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_R2_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0002, 1)));
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_ROM1_TO_ROM2_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_MOVE_R3_OPCODE_BITS,
-        THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_R3_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_ROM1_TO_ROM2_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_MOVE_R4_OPCODE_BITS,
-        THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_R4_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_ROM1_TO_ROM2_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_MOVE_R5_OPCODE_BITS,
-        THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_R5_REGISTER_EXPECTATION);
-    assert_register_expectation(
-        &prefetched_machine,
-        RegisterExpectation {
-            register_index: 6,
-            value: 0x6666_6666,
-        },
-    );
-    assert_register_expectation(
-        &prefetched_machine,
-        RegisterExpectation {
-            register_index: 7,
-            value: 0x7777_7777,
-        },
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_arm_rom1_to_rom2_empty_store_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -1108,59 +1109,52 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_store_multiple_prefetch_behavior
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_SECOND_WORD_ADDRESS, 0x2222_2222);
     assert_memory_word(&prefetched_machine, BLOCK_TRANSFER_LAST_WORD_ADDRESS, 0x7777_7777);
     assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFC, 2)));
-
-    assert_next_instruction_step(
+    assert_block_transfer_fallthrough_steps(
         &mut prefetched_machine,
         ArmExecutionMode::Arm,
-        ARM_ROM1_TO_ROM2_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R1_OPCODE_BITS,
-        ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+        &[
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_ROM1_TO_ROM2_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R1_OPCODE_BITS,
+                cycle_count: ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+                register_expectation: ARM_R1_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_ROM1_TO_ROM2_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R2_OPCODE_BITS,
+                cycle_count: ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+                register_expectation: ARM_R2_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_ROM1_TO_ROM2_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R3_OPCODE_BITS,
+                cycle_count: ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
+                register_expectation: ARM_R3_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_ROM1_TO_ROM2_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R4_OPCODE_BITS,
+                cycle_count: ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
+                register_expectation: ARM_R4_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_ROM1_TO_ROM2_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R5_OPCODE_BITS,
+                cycle_count: ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
+                register_expectation: ARM_R5_REGISTER_EXPECTATION,
+                additional_register_expectations: &ARM_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+        ],
     );
-    assert_register_expectation(&prefetched_machine, ARM_R1_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_ROM1_TO_ROM2_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R2_OPCODE_BITS,
-        ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R2_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_ROM1_TO_ROM2_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R3_OPCODE_BITS,
-        ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R3_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_ROM1_TO_ROM2_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R4_OPCODE_BITS,
-        ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R4_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_ROM1_TO_ROM2_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R5_OPCODE_BITS,
-        ARM_ROM1_TO_ROM2_STORE_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R5_REGISTER_EXPECTATION);
-    assert_register_expectation(&prefetched_machine, ARM_R6_BLOCK_TRANSFER_REGISTER_EXPECTATION);
-    assert_register_expectation(&prefetched_machine, ARM_R7_BLOCK_TRANSFER_REGISTER_EXPECTATION);
-    assert_register_expectation(&prefetched_machine, ARM_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_arm_rom1_to_rom2_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -1183,57 +1177,52 @@ pub(in super::super) fn assert_arm_rom1_to_rom2_load_multiple_prefetch_behavior(
     );
     assert_register_expectations(&prefetched_machine, &ARM_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
     assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFC, 2)));
-
-    assert_next_instruction_step(
+    assert_block_transfer_fallthrough_steps(
         &mut prefetched_machine,
         ArmExecutionMode::Arm,
-        ARM_ROM1_TO_ROM2_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R8_OPCODE_BITS,
-        ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+        &[
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_ROM1_TO_ROM2_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R8_OPCODE_BITS,
+                cycle_count: ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+                register_expectation: ARM_R8_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_ROM1_TO_ROM2_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R9_OPCODE_BITS,
+                cycle_count: ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+                register_expectation: ARM_R9_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_ROM1_TO_ROM2_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R10_OPCODE_BITS,
+                cycle_count: ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
+                register_expectation: ARM_R10_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_ROM1_TO_ROM2_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R11_OPCODE_BITS,
+                cycle_count: ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
+                register_expectation: ARM_R11_REGISTER_EXPECTATION,
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: ARM_ROM1_TO_ROM2_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: ARM_MOVE_R12_OPCODE_BITS,
+                cycle_count: ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
+                register_expectation: ARM_R12_REGISTER_EXPECTATION,
+                additional_register_expectations: &ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+        ],
     );
-    assert_register_expectation(&prefetched_machine, ARM_R8_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_ROM1_TO_ROM2_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R9_OPCODE_BITS,
-        ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R9_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_ROM1_TO_ROM2_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R10_OPCODE_BITS,
-        ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R10_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_ROM1_TO_ROM2_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R11_OPCODE_BITS,
-        ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R11_REGISTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Arm,
-        ARM_ROM1_TO_ROM2_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        ARM_MOVE_R12_OPCODE_BITS,
-        ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
-    );
-    assert_register_expectation(&prefetched_machine, ARM_R12_REGISTER_EXPECTATION);
-    assert_register_expectation(&prefetched_machine, ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }
 
 pub(in super::super) fn assert_thumb_rom1_to_rom2_load_multiple_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
@@ -1256,55 +1245,50 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_load_multiple_prefetch_behavio
     );
     assert_register_expectations(&prefetched_machine, &THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS);
     assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFE, 4)));
-
-    assert_next_instruction_step(
+    assert_block_transfer_fallthrough_steps(
         &mut prefetched_machine,
         ArmExecutionMode::Thumb,
-        THUMB_ROM1_TO_ROM2_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_NOP_OPCODE_BITS,
-        THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+        &[
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_ROM1_TO_ROM2_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_NOP_OPCODE_BITS,
+                cycle_count: THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[1],
+                register_expectation: THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[0],
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0000, 3)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_ROM1_TO_ROM2_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_NOP_OPCODE_BITS,
+                cycle_count: THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
+                register_expectation: THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[2],
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0002, 2)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_ROM1_TO_ROM2_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_NOP_OPCODE_BITS,
+                cycle_count: THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
+                register_expectation: THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[4],
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0004, 1)),
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_ROM1_TO_ROM2_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_NOP_OPCODE_BITS,
+                cycle_count: THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
+                register_expectation: THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[6],
+                additional_register_expectations: &NO_ADDITIONAL_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+            BlockTransferFallthroughStepExpectation {
+                instruction_address: THUMB_ROM1_TO_ROM2_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
+                opcode_bits: THUMB_NOP_OPCODE_BITS,
+                cycle_count: THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
+                register_expectation: THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[7],
+                additional_register_expectations: &THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS,
+                prefetch_state: None,
+            },
+        ],
     );
-    assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[0]);
-    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0000, 3)));
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_ROM1_TO_ROM2_BOUNDARY_SECOND_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_NOP_OPCODE_BITS,
-        THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[2],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[2]);
-    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0002, 2)));
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_ROM1_TO_ROM2_BOUNDARY_THIRD_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_NOP_OPCODE_BITS,
-        THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[3],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[4]);
-    assert_game_pak_prefetch_state(&prefetched_machine, Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0C00_0004, 1)));
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_ROM1_TO_ROM2_BOUNDARY_FOURTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_NOP_OPCODE_BITS,
-        THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[4],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[6]);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
-
-    assert_next_instruction_step(
-        &mut prefetched_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_ROM1_TO_ROM2_BOUNDARY_FIFTH_FALLTHROUGH_INSTRUCTION_ADDRESS,
-        THUMB_NOP_OPCODE_BITS,
-        THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNTS[5],
-    );
-    assert_register_expectation(&prefetched_machine, THUMB_LOAD_MULTIPLE_SOURCE_REGISTER_EXPECTATIONS[7]);
-    assert_register_expectation(&prefetched_machine, THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION);
-    assert_game_pak_prefetch_state(&prefetched_machine, None);
 }

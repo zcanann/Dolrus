@@ -1,0 +1,38 @@
+Session: 2026-03-19 20:36:42
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete GBA task from the active Game Pak prefetch regression support surface.
+- Remove duplicated ROM-boundary block-transfer fallthrough assertion tails that were still making the current prefetch test support harder to maintain.
+
+Why this task was chosen:
+- The README, dependency rules, and GBA porting order still keep the current milestone work inside `emulation/gba/*`, with the active focus on tightening and maintaining GBA timing and execution validation rather than adding new top-level architecture.
+- The two most recent session logs both stayed in `emulation-gba-machine` Game Pak prefetch test support and explicitly pointed to remaining ROM-boundary fallthrough and block-transfer helpers as the next likely cleanup seam.
+- Repo inspection showed `prefetch_block_transfer_assertions.rs` still contained several nearly identical ROM-boundary store-multiple and load-multiple fallthrough assertion tails across ARM and Thumb, for both ROM0->ROM1 and ROM1->ROM2 paths.
+- Extracting that duplication was the next smallest enabling unit because it shrinks the active regression surface without changing emulator behavior or inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions.rs`.
+  - Added `BlockTransferFallthroughStepExpectation` plus `assert_block_transfer_fallthrough_steps` so repeated follow-up step assertions can share one execution seam.
+  - Added compact constant slices for the final extra register expectations used by ROM-boundary store-multiple and load-multiple tails.
+  - Replaced the open-coded ROM0->ROM1 Thumb store-multiple fallthrough tail with the shared helper.
+  - Replaced the open-coded ROM0->ROM1 ARM store-multiple fallthrough tail with the shared helper.
+  - Replaced the open-coded ROM0->ROM1 ARM load-multiple fallthrough tail with the shared helper.
+  - Replaced the open-coded ROM0->ROM1 Thumb load-multiple fallthrough tail with the shared helper.
+  - Replaced the open-coded ROM1->ROM2 Thumb store-multiple fallthrough tail with the shared helper.
+  - Replaced the open-coded ROM1->ROM2 ARM store-multiple fallthrough tail with the shared helper.
+  - Replaced the open-coded ROM1->ROM2 ARM load-multiple fallthrough tail with the shared helper.
+  - Replaced the open-coded ROM1->ROM2 Thumb load-multiple fallthrough tail with the shared helper.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The active ROM-boundary block-transfer prefetch assertions now share a single follow-up step seam per path class instead of carrying parallel open-coded tails that need to stay manually synchronized.
+- Future tightening of cycle counts, register expectations, or prefetch queue assertions in these block-transfer paths can now land in one place with lower risk of partial edits between ROM seams.
+- The work stayed inside `emulation/gba/*` deterministic test support and followed the placement guardrails, so no ADR was needed.
+
+Next likely task:
+- Continue the same prefetch-support pass by checking whether the remaining ROM-boundary empty-store helpers can share the same fallthrough-step helper cleanly without reducing failure localization.
