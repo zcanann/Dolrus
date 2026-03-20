@@ -1,4 +1,4 @@
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
 
 use super::super::super::super::GbaMachine;
 use super::super::super::super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
@@ -21,7 +21,25 @@ pub(super) const THUMB_IWRAM_LOAD_MULTIPLE_SECOND_FALLTHROUGH_INSTRUCTION_ADDRES
 
 pub(super) const BLOCK_TRANSFER_FIRST_WORD_ADDRESS: u32 = 0x0300_0100;
 pub(super) const BLOCK_TRANSFER_SECOND_WORD_ADDRESS: u32 = 0x0300_0104;
+pub(super) const BLOCK_TRANSFER_SECOND_TO_LAST_WORD_ADDRESS: u32 = 0x0300_0114;
 pub(super) const BLOCK_TRANSFER_LAST_WORD_ADDRESS: u32 = 0x0300_0118;
+
+pub(super) const SUPERVISOR_STACK_POINTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+    value: 0xAAAA_AAAD,
+};
+pub(super) const SUPERVISOR_LINK_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: ARM_LINK_REGISTER_INDEX,
+    value: 0xBBBB_BBBE,
+};
+pub(super) const SYSTEM_STACK_POINTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+    value: 0x6666_6666,
+};
+pub(super) const SYSTEM_LINK_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
+    register_index: ARM_LINK_REGISTER_INDEX,
+    value: 0x7777_7777,
+};
 
 pub(super) const ARM_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFF8;
 pub(super) const ARM_BOUNDARY_FIRST_FALLTHROUGH_INSTRUCTION_ADDRESS: u32 = 0x09FF_FFFC;
@@ -312,11 +330,15 @@ pub(super) const ARM_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATION
     ARM_R7_BLOCK_TRANSFER_REGISTER_EXPECTATION,
     ARM_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION,
 ];
+pub(super) const ARM_SPECIAL_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 1] =
+    [ARM_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION];
 pub(super) const ARM_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 3] = [
     ARM_R6_BLOCK_TRANSFER_REGISTER_EXPECTATION,
     ARM_R7_BLOCK_TRANSFER_REGISTER_EXPECTATION,
     ARM_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION,
 ];
+pub(super) const ARM_ROM1_TO_ROM2_SPECIAL_STORE_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 1] =
+    [ARM_ROM1_TO_ROM2_STORE_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION];
 pub(super) const ARM_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 1] =
     [ARM_LOAD_MULTIPLE_FINAL_PROGRAM_COUNTER_EXPECTATION];
 pub(super) const ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_FINAL_FALLTHROUGH_EXTRA_REGISTER_EXPECTATIONS: [RegisterExpectation; 1] =
@@ -387,4 +409,20 @@ pub(super) fn assert_block_transfer_fallthrough_steps(
         assert_register_expectations(machine, step_expectation.additional_register_expectations);
         assert_game_pak_prefetch_state(machine, step_expectation.prefetch_state);
     }
+}
+
+pub(super) fn assert_system_bank_register_expectations(
+    machine: &mut GbaMachine,
+    expected_registers: &[RegisterExpectation],
+) {
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let current_privilege_mode = register_file.program_status_register().try_privilege_mode()?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)?;
+            for expected_register in expected_registers {
+                assert_eq!(register_file.read_register(expected_register.register_index)?, expected_register.value);
+            }
+            register_file.set_privilege_mode(current_privilege_mode)
+        })
+        .unwrap();
 }
