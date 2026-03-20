@@ -37,10 +37,13 @@ pub(super) const SINGLE_CONTROL_TRANSFER_SOURCE_REGISTER_EXPECTATION: RegisterEx
 pub(super) const ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(0, 0x0300_0108), (1, 0xAAAA_0001)];
 pub(super) const ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(1, 0xBBBB_0002)];
 pub(super) const ARM_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(0, 0x0300_0140)];
+pub(super) const ARM_EMPTY_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(0, 0x0300_0100)];
 pub(super) const THUMB_POP_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(0, 0xCAFE_BABE), (13, 0x0300_0108)];
 pub(super) const THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(0, 0x0300_0140)];
 pub(super) const ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 3, value: 3 };
 pub(super) const ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION: RegisterExpectation =
+    RegisterExpectation { register_index: 2, value: 7 };
+pub(super) const ARM_EMPTY_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION: RegisterExpectation =
     RegisterExpectation { register_index: 2, value: 7 };
 pub(super) const STATUS_RESTORING_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 5, value: 5 };
 pub(super) const THUMB_BRANCH_WITH_LINK_TARGET_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 6, value: 6 };
@@ -55,6 +58,7 @@ pub(super) const THUMB_POP_PROGRAM_COUNTER_TARGET_OPCODE_BITS: u32 = 0x0000_2105
 pub(super) const THUMB_BRANCH_WITH_LINK_TARGET_OPCODE_BITS: u32 = 0x0000_2606;
 pub(super) const ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0xE8B0_8002;
 pub(super) const ARM_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0xE8D0_8002;
+pub(super) const ARM_EMPTY_SPECIAL_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0xE8D0_0000;
 pub(super) const THUMB_POP_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0x0000_BD01;
 pub(super) const ARM_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0xE8B0_0000;
 pub(super) const THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0x0000_C800;
@@ -270,6 +274,7 @@ pub(in super::super::super) enum GamePakRom1ToRom2SingleControlTransferPrefetchS
 #[derive(Clone, Copy)]
 pub(in super::super::super) enum GamePakBlockTransferControlTransferPrefetchScenario {
     ArmEmptyLoadMultipleProgramCounter,
+    ArmEmptySpecialLoadMultipleProgramCounter,
     ArmLoadMultipleProgramCounter,
     ArmSpecialLoadMultipleProgramCounter,
     ThumbEmptyLoadMultipleProgramCounter,
@@ -279,6 +284,7 @@ pub(in super::super::super) enum GamePakBlockTransferControlTransferPrefetchScen
 #[derive(Clone, Copy)]
 pub(in super::super::super) enum GamePakRom0ToRom1BlockTransferControlTransferPrefetchScenario {
     ArmEmptyLoadMultipleProgramCounter,
+    ArmEmptySpecialLoadMultipleProgramCounter,
     ArmLoadMultipleProgramCounter,
     ArmSpecialLoadMultipleProgramCounter,
     ThumbPopProgramCounter,
@@ -288,6 +294,7 @@ pub(in super::super::super) enum GamePakRom0ToRom1BlockTransferControlTransferPr
 #[derive(Clone, Copy)]
 pub(in super::super::super) enum GamePakRom1ToRom2BlockTransferControlTransferPrefetchScenario {
     ArmEmptyLoadMultipleProgramCounter,
+    ArmEmptySpecialLoadMultipleProgramCounter,
     ArmLoadMultipleProgramCounter,
     ArmSpecialLoadMultipleProgramCounter,
     ThumbPopProgramCounter,

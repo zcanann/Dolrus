@@ -9,6 +9,7 @@ use super::execution_test_support::{
     ArmGamePakPrefetchControlTransferScenario, GamePakPrefetchTargetOpcode, build_arm_game_pak_condition_failed_branch_direct_test_machine,
     build_arm_game_pak_condition_failed_branch_exchange_direct_test_machine, build_arm_game_pak_condition_failed_branch_with_link_direct_test_machine,
     build_arm_game_pak_condition_failed_empty_load_multiple_program_counter_direct_test_machine,
+    build_arm_game_pak_condition_failed_empty_special_load_multiple_program_counter_direct_test_machine,
     build_arm_game_pak_condition_failed_halfword_load_program_counter_direct_test_machine,
     build_arm_game_pak_condition_failed_halfword_load_program_counter_writeback_direct_test_machine,
     build_arm_game_pak_condition_failed_immediate_program_counter_direct_test_machine,
@@ -24,6 +25,7 @@ use super::execution_test_support::{
     build_arm_game_pak_condition_failed_status_restoring_immediate_program_counter_direct_test_machine,
     build_arm_game_pak_condition_failed_status_restoring_register_move_program_counter_direct_test_machine, build_arm_game_pak_control_transfer_test_machine,
     build_arm_game_pak_empty_load_multiple_program_counter_control_transfer_test_machine,
+    build_arm_game_pak_empty_special_load_multiple_program_counter_control_transfer_test_machine,
     build_arm_game_pak_load_multiple_program_counter_control_transfer_test_machine, build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine,
     build_arm_game_pak_program_counter_load_prefetch_test_machine, build_arm_game_pak_special_load_multiple_program_counter_control_transfer_test_machine,
     build_arm_game_pak_status_restoring_immediate_program_counter_control_transfer_test_machine,
@@ -299,6 +301,17 @@ fn arm_game_pak_condition_failed_status_restoring_load_multiple_program_counter_
 }
 
 #[test]
+fn arm_game_pak_condition_failed_empty_status_restoring_load_multiple_program_counter_write_falls_through_without_restoring_spsr_or_updating_the_base_register()
+{
+    assert_arm_condition_failed_status_restoring_program_counter_load_fallthrough(
+        build_arm_game_pak_condition_failed_empty_special_load_multiple_program_counter_direct_test_machine(0x0414),
+        0x18D2_0000,
+        6,
+        BASE_REGISTER_UNCHANGED_EXPECTATIONS,
+    );
+}
+
+#[test]
 fn arm_game_pak_single_data_transfer_program_counter_load_refills_the_arm_pipeline_using_waitcnt_cycles() {
     assert_arm_program_counter_load_control_transfer_refill(
         build_arm_game_pak_program_counter_load_prefetch_test_machine(0xE590_F000, 0x0800_0020, false, 0x0414),
@@ -465,6 +478,25 @@ fn arm_special_game_pak_load_multiple_program_counter_load_refills_the_thumb_pip
         21,
         ArmExecutionMode::Thumb,
         &[(1, 0xBBBB_0002)],
+        target_instruction_address,
+        0x0000_2207,
+        2,
+        2,
+        7,
+    );
+}
+
+#[test]
+fn arm_empty_special_game_pak_load_multiple_program_counter_load_refills_the_thumb_pipeline_using_the_restored_execution_mode() {
+    let target_instruction_address: u32 = 0x0800_0020;
+    assert_block_transfer_program_counter_control_transfer_refill(
+        build_arm_game_pak_empty_special_load_multiple_program_counter_control_transfer_test_machine(0x0414),
+        ArmExecutionMode::Arm,
+        0x0200_0860,
+        0xE8D0_0000,
+        77,
+        ArmExecutionMode::Thumb,
+        &[(0, 0x0800_0100)],
         target_instruction_address,
         0x0000_2207,
         2,

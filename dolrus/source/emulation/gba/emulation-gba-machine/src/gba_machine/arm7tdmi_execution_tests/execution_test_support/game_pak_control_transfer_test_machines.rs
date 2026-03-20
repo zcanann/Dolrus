@@ -159,6 +159,18 @@ pub(in super::super) fn build_arm_game_pak_special_load_multiple_program_counter
     )
 }
 
+pub(in super::super) fn build_arm_game_pak_empty_special_load_multiple_program_counter_control_transfer_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_block_transfer_program_counter_test_machine(
+        waitcnt,
+        0x0200_0860,
+        0xE8D0_0000,
+        0x0800_0100,
+        [GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1, 0],
+        GamePakPrefetchTargetOpcode::Thumb(0x2207),
+        true,
+    )
+}
+
 pub(in super::super) fn build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_block_transfer_program_counter_test_machine(
         waitcnt,
@@ -166,6 +178,18 @@ pub(in super::super) fn build_arm_game_pak_special_load_multiple_program_counter
         0xE8D0_8002,
         0x0300_0100,
         [0xBBBB_0002, GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1],
+        GamePakPrefetchTargetOpcode::Thumb(0x2207),
+        true,
+    )
+}
+
+pub(in super::super) fn build_arm_game_pak_empty_special_load_multiple_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_block_transfer_program_counter_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS,
+        0xE8D0_0000,
+        0x0300_0100,
+        [GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS + 1, 0],
         GamePakPrefetchTargetOpcode::Thumb(0x2207),
         true,
     )

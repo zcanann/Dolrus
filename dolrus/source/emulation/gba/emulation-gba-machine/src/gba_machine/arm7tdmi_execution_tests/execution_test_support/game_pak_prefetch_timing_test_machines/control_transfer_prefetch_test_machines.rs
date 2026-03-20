@@ -223,12 +223,34 @@ pub(crate) fn build_arm_game_pak_rom0_to_rom1_special_load_multiple_program_coun
     )
 }
 
+pub(crate) fn build_arm_game_pak_rom0_to_rom1_empty_special_load_multiple_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom_boundary_block_transfer_program_counter_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        0xE8D0_0000,
+        [0x0A00_0021, 0],
+        GamePakPrefetchTargetOpcode::Thumb(0x2207),
+        true,
+    )
+}
+
 pub(crate) fn build_arm_game_pak_rom1_to_rom2_special_load_multiple_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_rom_boundary_block_transfer_program_counter_prefetch_test_machine(
         waitcnt,
         GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
         0xE8D0_8002,
         [0xBBBB_0002, 0x0C00_0021],
+        GamePakPrefetchTargetOpcode::Thumb(0x2207),
+        true,
+    )
+}
+
+pub(crate) fn build_arm_game_pak_rom1_to_rom2_empty_special_load_multiple_program_counter_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom_boundary_block_transfer_program_counter_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        0xE8D0_0000,
+        [0x0C00_0021, 0],
         GamePakPrefetchTargetOpcode::Thumb(0x2207),
         true,
     )

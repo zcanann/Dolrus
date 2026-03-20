@@ -1,0 +1,60 @@
+Session: 2026-03-20 10:33:58
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch and control-transfer timing seam.
+- Add the missing empty-register-list status-restoring ARM load-multiple-to-`PC` coverage across the shared ARM7TDMI block-transfer core and the GBA Game Pak timing suites, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README and dependency rules still pointed to deterministic GBA emulation work inside `emulation/gba/*`, and the recent session logs showed the active seam remained Game Pak prefetch timing and ARM control-transfer parity in `emulation-gba-machine`.
+- Repo inspection showed empty ARM `LDM` to `PC` now had good coverage for normal and condition-failed paths, but the adjacent status-restoring `LDM^` path still only covered the non-empty register-list form.
+- The shared ARM7TDMI block-transfer core already implements empty special-register-bank loads distinctly from ordinary empty loads, so the missing coverage was a real behavior gap rather than a documentation or cleanup issue.
+- Extending that matrix was the next smallest behavior task that tightened current GBA timing work without inventing new architecture or crossing crate boundaries.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_block_data_transfer_execution.rs`.
+  - Added a core regression for empty status-restoring ARM `LDM^` to `PC`.
+  - Confirmed and documented the observed semantics: the empty special case restores `SPSR` and loads `PC`, but it does not perform base writeback.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_status_restoring_test_machines.rs`.
+  - Added same-bank and ROM-boundary builders for condition-failed empty status-restoring `LDM^` to `PC`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Added direct and prefetched builders for executed empty status-restoring `LDM^` to `PC`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/control_transfer_prefetch_test_machines.rs`.
+  - Added ROM0->ROM1 and ROM1->ROM2 prefetched builders for executed empty status-restoring `LDM^` to `PC`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new empty special block-transfer builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/arm_game_pak_control_transfer_tests.rs`.
+  - Added a direct timing regression for executed empty status-restoring `LDM^` to `PC`.
+  - Added a direct condition-failed regression asserting the empty status-restoring case falls through without restoring `SPSR` or updating the base register.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added same-bank, ROM0->ROM1, and ROM1->ROM2 regressions asserting Game Pak prefetch does not carry across executed empty status-restoring `LDM^` to `PC`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions/block_transfer_program_counter_control_transfer_assertions.rs`.
+  - Wired the new executed empty special scenarios into the block-transfer control-transfer assertion dispatcher.
+  - Calibrated the observed same-bank and ROM-boundary cycle counts for those scenarios.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/control_transfer_scenario_catalog.rs`.
+  - Added opcode/register expectation constants and enum variants for empty status-restoring block-transfer control transfers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/control_transfer_prefetch_expectations.rs`.
+  - Added expectation builders for same-bank, ROM0->ROM1, and ROM1->ROM2 executed empty status-restoring `LDM^` to `PC`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Re-exported the new empty special expectation helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_program_counter_load_tests.rs`.
+  - Added same-bank, ROM0->ROM1, and ROM1->ROM2 regressions asserting Game Pak prefetch survives the condition-failed empty status-restoring `LDM^` fallthrough and preserves the base register.
+
+Why this helps:
+- The ARM block-transfer core now has an explicit regression for the empty status-restoring `LDM^` edge case, which clarified a subtle semantic difference from ordinary empty `LDM`: no base writeback.
+- The executed and condition-failed Game Pak timing suites now cover the full empty status-restoring `LDM^` matrix in same-bank and ROM-boundary scenarios, matching the parity level already reached for the neighboring non-special paths.
+- Future work on ARM block-transfer control transfers, `SPSR` restoration, or Game Pak prefetch clearing/carry behavior is less likely to regress this edge case silently.
+
+Verification:
+- `cargo test -p emulation-gba-machine empty_special -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine condition_failed_empty_status_restoring -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-arm-arm7tdmi empty_special -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session stayed inside the shared ARM emulation layer and the GBA machine test harnesses, matching the existing dependency boundaries.
+
+Next likely task:
+- Continue the same ARM Game Pak timing parity pass by checking for any remaining empty-register-list or status-restoring gaps adjacent to the current control-transfer seam, especially where ROM-boundary timing and saved-status restoration interact.

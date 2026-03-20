@@ -632,6 +632,56 @@ mod tests {
     }
 
     #[test]
+    fn restores_the_saved_program_status_register_for_empty_special_load_multiple_program_counter_transfers() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file
+            .set_privilege_mode(ArmPrivilegeMode::Supervisor)
+            .unwrap();
+        let mut saved_program_status_register = ArmProgramStatusRegister::from_bits(0);
+        saved_program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+        saved_program_status_register.set_privilege_mode(ArmPrivilegeMode::System);
+        register_file
+            .set_saved_program_status_register(saved_program_status_register)
+            .unwrap();
+        register_file.write_register(0, 0x0200_0000).unwrap();
+        let mut memory = RecordingMemory {
+            next_load_values: vec![0x0800_0103],
+            ..RecordingMemory::default()
+        };
+
+        let execution_outcome = try_execute_arm7tdmi_arm_block_data_transfer_opcode(&mut register_file, &mut memory, 0xE8D0_0000).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(Arm7tdmiArmBlockDataTransferExecutionOutcome::LoadMultiple {
+                register_list: 0,
+                base_writeback: None,
+                used_user_register_bank: false,
+                restored_program_status_register: Some(saved_program_status_register),
+                loaded_program_counter: Some(Arm7tdmiArmBlockDataTransferProgramCounterLoad {
+                    target_instruction_address: 0x0800_0102,
+                    target_execution_mode: ArmExecutionMode::Thumb,
+                }),
+            })
+        );
+        assert_eq!(register_file.read_register(0).unwrap(), 0x0200_0000);
+        assert_eq!(register_file.program_status_register(), saved_program_status_register);
+        assert_eq!(
+            register_file
+                .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0800_0106
+        );
+        assert_eq!(
+            memory.accesses,
+            vec![RecordedMemoryAccess::Load {
+                address: 0x0200_0000,
+                access_width: Arm7tdmiMemoryAccessWidth::Word,
+            }]
+        );
+    }
+
+    #[test]
     fn rejects_execution_from_thumb_state() {
         let mut register_file = ArmRegisterFile::default();
         let mut program_status_register = register_file.program_status_register();
