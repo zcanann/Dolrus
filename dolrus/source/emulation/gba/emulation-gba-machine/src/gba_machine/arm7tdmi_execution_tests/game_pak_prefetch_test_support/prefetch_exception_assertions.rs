@@ -45,6 +45,14 @@ struct ExceptionPrefetchProfile {
     prefetched_cycle_counts: [u32; 3],
 }
 
+#[derive(Clone, Copy)]
+struct RomBoundaryExceptionPrefetchProfile {
+    instruction_execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    baseline_cycle_counts: [u32; 2],
+    prefetched_cycle_counts: [u32; 2],
+}
+
 const ARM_EXCEPTION_PREFETCH_PROFILE: ExceptionPrefetchProfile = ExceptionPrefetchProfile {
     instruction_execution_mode: ArmExecutionMode::Arm,
     source_instruction_address: 0x0800_0000,
@@ -61,6 +69,34 @@ const THUMB_EXCEPTION_PREFETCH_PROFILE: ExceptionPrefetchProfile = ExceptionPref
     exception_instruction_address: 0x0800_0002,
     baseline_cycle_counts: THUMB_EXCEPTION_BASELINE_CYCLE_COUNTS,
     prefetched_cycle_counts: THUMB_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
+};
+
+const ARM_ROM0_TO_ROM1_EXCEPTION_PREFETCH_PROFILE: RomBoundaryExceptionPrefetchProfile = RomBoundaryExceptionPrefetchProfile {
+    instruction_execution_mode: ArmExecutionMode::Arm,
+    instruction_address: ARM_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
+    baseline_cycle_counts: ARM_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS,
+    prefetched_cycle_counts: ARM_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
+};
+
+const ARM_ROM1_TO_ROM2_EXCEPTION_PREFETCH_PROFILE: RomBoundaryExceptionPrefetchProfile = RomBoundaryExceptionPrefetchProfile {
+    instruction_execution_mode: ArmExecutionMode::Arm,
+    instruction_address: ARM_ROM1_TO_ROM2_EXCEPTION_INSTRUCTION_ADDRESS,
+    baseline_cycle_counts: ARM_ROM1_TO_ROM2_EXCEPTION_BASELINE_CYCLE_COUNTS,
+    prefetched_cycle_counts: ARM_ROM1_TO_ROM2_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
+};
+
+const THUMB_ROM0_TO_ROM1_EXCEPTION_PREFETCH_PROFILE: RomBoundaryExceptionPrefetchProfile = RomBoundaryExceptionPrefetchProfile {
+    instruction_execution_mode: ArmExecutionMode::Thumb,
+    instruction_address: THUMB_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
+    baseline_cycle_counts: THUMB_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS,
+    prefetched_cycle_counts: THUMB_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
+};
+
+const THUMB_ROM1_TO_ROM2_EXCEPTION_PREFETCH_PROFILE: RomBoundaryExceptionPrefetchProfile = RomBoundaryExceptionPrefetchProfile {
+    instruction_execution_mode: ArmExecutionMode::Thumb,
+    instruction_address: THUMB_ROM1_TO_ROM2_EXCEPTION_INSTRUCTION_ADDRESS,
+    baseline_cycle_counts: THUMB_ROM1_TO_ROM2_EXCEPTION_BASELINE_CYCLE_COUNTS,
+    prefetched_cycle_counts: THUMB_ROM1_TO_ROM2_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
 };
 
 pub(in super::super) fn assert_arm_exception_prefetch_behavior(
@@ -81,56 +117,28 @@ pub(in super::super) fn assert_arm_rom0_to_rom1_exception_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     expectation: ExceptionPrefetchExpectation,
 ) {
-    assert_rom_boundary_exception_prefetch_behavior(
-        build_machine,
-        ArmExecutionMode::Arm,
-        ARM_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
-        ARM_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS,
-        ARM_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
-        expectation,
-    );
+    assert_rom_boundary_exception_prefetch_behavior_for_profile(build_machine, expectation, ARM_ROM0_TO_ROM1_EXCEPTION_PREFETCH_PROFILE);
 }
 
 pub(in super::super) fn assert_arm_rom1_to_rom2_exception_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     expectation: ExceptionPrefetchExpectation,
 ) {
-    assert_rom_boundary_exception_prefetch_behavior(
-        build_machine,
-        ArmExecutionMode::Arm,
-        ARM_ROM1_TO_ROM2_EXCEPTION_INSTRUCTION_ADDRESS,
-        ARM_ROM1_TO_ROM2_EXCEPTION_BASELINE_CYCLE_COUNTS,
-        ARM_ROM1_TO_ROM2_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
-        expectation,
-    );
+    assert_rom_boundary_exception_prefetch_behavior_for_profile(build_machine, expectation, ARM_ROM1_TO_ROM2_EXCEPTION_PREFETCH_PROFILE);
 }
 
 pub(in super::super) fn assert_thumb_rom0_to_rom1_exception_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     expectation: ExceptionPrefetchExpectation,
 ) {
-    assert_rom_boundary_exception_prefetch_behavior(
-        build_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_ROM0_TO_ROM1_EXCEPTION_INSTRUCTION_ADDRESS,
-        THUMB_ROM0_TO_ROM1_EXCEPTION_BASELINE_CYCLE_COUNTS,
-        THUMB_ROM0_TO_ROM1_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
-        expectation,
-    );
+    assert_rom_boundary_exception_prefetch_behavior_for_profile(build_machine, expectation, THUMB_ROM0_TO_ROM1_EXCEPTION_PREFETCH_PROFILE);
 }
 
 pub(in super::super) fn assert_thumb_rom1_to_rom2_exception_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     expectation: ExceptionPrefetchExpectation,
 ) {
-    assert_rom_boundary_exception_prefetch_behavior(
-        build_machine,
-        ArmExecutionMode::Thumb,
-        THUMB_ROM1_TO_ROM2_EXCEPTION_INSTRUCTION_ADDRESS,
-        THUMB_ROM1_TO_ROM2_EXCEPTION_BASELINE_CYCLE_COUNTS,
-        THUMB_ROM1_TO_ROM2_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
-        expectation,
-    );
+    assert_rom_boundary_exception_prefetch_behavior_for_profile(build_machine, expectation, THUMB_ROM1_TO_ROM2_EXCEPTION_PREFETCH_PROFILE);
 }
 
 fn assert_exception_prefetch_behavior_for_profile(
@@ -185,57 +193,43 @@ fn assert_exception_machine_behavior(
     assert_exception_vector_target_step(machine, expectation);
 }
 
-fn assert_rom_boundary_exception_prefetch_behavior(
+fn assert_rom_boundary_exception_prefetch_behavior_for_profile(
     build_machine: fn(u16) -> GbaMachine,
-    instruction_execution_mode: ArmExecutionMode,
-    instruction_address: u32,
-    baseline_cycle_counts: [u32; 2],
-    prefetched_cycle_counts: [u32; 2],
     expectation: ExceptionPrefetchExpectation,
+    profile: RomBoundaryExceptionPrefetchProfile,
 ) {
     assert_prefetch_cycle_counts(
         build_machine,
         EXCEPTION_BASELINE_WAITCNT,
         EXCEPTION_PREFETCHED_WAITCNT,
-        baseline_cycle_counts,
-        prefetched_cycle_counts,
+        profile.baseline_cycle_counts,
+        profile.prefetched_cycle_counts,
     );
 
     let mut baseline_machine = build_machine(EXCEPTION_BASELINE_WAITCNT);
-    assert_rom_boundary_exception_machine_behavior(
-        &mut baseline_machine,
-        instruction_execution_mode,
-        instruction_address,
-        baseline_cycle_counts[0],
-        expectation,
-    );
+    assert_rom_boundary_exception_machine_behavior(&mut baseline_machine, profile, profile.baseline_cycle_counts[0], expectation);
 
     let mut prefetched_machine = build_machine(EXCEPTION_PREFETCHED_WAITCNT);
-    assert_rom_boundary_exception_machine_behavior(
-        &mut prefetched_machine,
-        instruction_execution_mode,
-        instruction_address,
-        prefetched_cycle_counts[0],
-        expectation,
-    );
+    assert_rom_boundary_exception_machine_behavior(&mut prefetched_machine, profile, profile.prefetched_cycle_counts[0], expectation);
 }
 
 fn assert_rom_boundary_exception_machine_behavior(
     machine: &mut GbaMachine,
-    instruction_execution_mode: ArmExecutionMode,
-    instruction_address: u32,
+    profile: RomBoundaryExceptionPrefetchProfile,
     exception_cycle_count: u32,
     expectation: ExceptionPrefetchExpectation,
 ) {
     let expected_saved_program_status_register = read_program_status_register(machine);
     let expected_post_exception_program_counter = expected_post_refill_program_counter(ArmExecutionMode::Arm, expectation.vector_instruction_address);
-    let expected_link_register_value = instruction_address.wrapping_add(instruction_execution_mode.instruction_width_bytes());
+    let expected_link_register_value = profile
+        .instruction_address
+        .wrapping_add(profile.instruction_execution_mode.instruction_width_bytes());
 
-    assert_program_status_register_execution_mode(expected_saved_program_status_register, instruction_execution_mode);
+    assert_program_status_register_execution_mode(expected_saved_program_status_register, profile.instruction_execution_mode);
     assert_exception_step(
         machine,
-        instruction_execution_mode,
-        instruction_address,
+        profile.instruction_execution_mode,
+        profile.instruction_address,
         expectation.exception_opcode_bits,
         exception_cycle_count,
     );

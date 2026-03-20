@@ -1,0 +1,32 @@
+Session: 2026-03-19 21:15:02
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from the active Game Pak prefetch regression support surface.
+- Move the ROM-boundary exception prefetch assertions onto a shared profile/helper seam in `prefetch_exception_assertions.rs`.
+
+Why this task was chosen:
+- The README objectives, dependency rules, and GBA porting order still keep the active work inside deterministic GBA execution validation under `emulation/gba/*`.
+- The two reviewed session logs continued the same Game Pak prefetch helper cleanup series, and the most recent log explicitly pointed at the ROM-boundary exception helpers in `prefetch_exception_assertions.rs` as the next small seam.
+- Repo inspection showed four ARM/Thumb ROM-boundary exception entry points still repeated the same execution mode, instruction address, and cycle-count parameter bundles even though they all fed the same shared machine-behavior path.
+- Extracting that seam was the next smallest enabling implementation task because it reduces maintenance noise in an actively changing regression surface without changing emulator behavior or inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_exception_assertions.rs`.
+  - Added `RomBoundaryExceptionPrefetchProfile` to capture the execution mode, instruction address, and cycle-count tables for ROM-boundary exception scenarios.
+  - Added ARM/Thumb ROM0->ROM1 and ROM1->ROM2 profile constants.
+  - Repointed the four public ROM-boundary exception assertion entry points at one profile-driven helper.
+  - Updated the ROM-boundary machine-behavior helper to consume the profile directly when deriving the expected link register and exception step inputs.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The ROM-boundary exception helpers now follow the same profile-driven pattern already used for the non-ROM exception cases and nearby condition-failed helpers.
+- Future cycle-count or address adjustments for ROM-boundary exception regressions can update one scenario profile instead of threading a repeated argument bundle through multiple wrappers.
+- The change stayed inside GBA deterministic test support and followed the dependency/placement guardrails, so no ADR was needed.
+
+Next likely task:
+- Check whether the remaining ROM-boundary versus non-ROM setup split in the ARM condition-failed helper file can be collapsed through a small shared source-step seeding seam without hiding the scenario-specific register and status assertions.
