@@ -279,6 +279,21 @@ fn assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch
     );
 }
 
+fn assert_buffered_non_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    target_instruction_address: u32,
+    target_execution_mode: ArmExecutionMode,
+) {
+    assert_buffered_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        execution_mode,
+        instruction_address,
+        LOAD_MULTIPLE_TRANSFER_WORD_COUNT as u8,
+        target_instruction_address,
+        target_execution_mode,
+    );
+}
+
 fn assert_buffered_load_multiple_program_counter_control_transfer_prefetch_overlap(
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
@@ -1181,8 +1196,68 @@ fn buffers_arm_rom1_to_rom2_empty_load_multiple_prefetch_overlap_until_program_c
 }
 
 #[test]
+fn buffers_arm_same_bank_non_empty_load_multiple_prefetch_overlap_until_program_counter_refill_flushes_it() {
+    assert_buffered_non_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x0800_0000,
+        0x0800_0020,
+        ArmExecutionMode::Arm,
+    );
+}
+
+#[test]
+fn buffers_arm_rom0_to_rom1_non_empty_load_multiple_prefetch_overlap_until_program_counter_refill_flushes_it() {
+    assert_buffered_non_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x09FF_FFF8,
+        0x0A00_0000,
+        ArmExecutionMode::Arm,
+    );
+}
+
+#[test]
+fn buffers_arm_rom1_to_rom2_non_empty_load_multiple_prefetch_overlap_until_program_counter_refill_flushes_it() {
+    assert_buffered_non_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x0BFF_FFF8,
+        0x0C00_0000,
+        ArmExecutionMode::Arm,
+    );
+}
+
+#[test]
 fn buffers_thumb_rom1_to_rom2_empty_load_multiple_prefetch_overlap_until_program_counter_refill_flushes_it() {
     assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Thumb,
+        0x0BFF_FFFC,
+        0x0C00_0000,
+        ArmExecutionMode::Thumb,
+    );
+}
+
+#[test]
+fn buffers_thumb_same_bank_pop_program_counter_prefetch_overlap_until_program_counter_refill_flushes_it() {
+    assert_buffered_non_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Thumb,
+        0x0800_0000,
+        0x0800_0020,
+        ArmExecutionMode::Thumb,
+    );
+}
+
+#[test]
+fn buffers_thumb_rom0_to_rom1_pop_program_counter_prefetch_overlap_until_program_counter_refill_flushes_it() {
+    assert_buffered_non_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Thumb,
+        0x09FF_FFFC,
+        0x0A00_0000,
+        ArmExecutionMode::Thumb,
+    );
+}
+
+#[test]
+fn buffers_thumb_rom1_to_rom2_pop_program_counter_prefetch_overlap_until_program_counter_refill_flushes_it() {
+    assert_buffered_non_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
         ArmExecutionMode::Thumb,
         0x0BFF_FFFC,
         0x0C00_0000,
