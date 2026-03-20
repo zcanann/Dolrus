@@ -1,0 +1,51 @@
+Session: 2026-03-20 11:29:03
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA ARM7TDMI Game Pak block-transfer timing seam.
+- Add same-bank privileged ARM `STM^` / `LDM^` prefetch coverage in the GBA machine execution tests, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README and dependency rules still point active work at deterministic emulation behavior inside `emulation/gba/*`, and repo state plus the recent logs showed the current seam remains the ARM7TDMI Game Pak block-transfer timing harness.
+- The previous execution session added same-bank direct timing regressions for privileged `STM^` / `LDM^` without `PC`, but the prefetch test surface still only covered the ROM-boundary privileged cases.
+- Filling that gap is the next smallest enabling task before deeper timing or machine work, because it locks down how same-bank privileged block transfers rebuild the Game Pak prefetch queue and how their banked-register side effects interact with the buffered fallthrough path.
+- The work stayed within the existing `emulation-gba-machine` test boundary and reused the current prefetch builder/assertion architecture instead of inventing a new test abstraction.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/block_transfer_prefetch_test_machines.rs`.
+  - Added same-bank privileged ARM block-transfer prefetch builders for `STM^` and `LDM^`.
+  - Reused the existing privileged register-bank setup helper so same-bank and ROM-boundary privileged fixtures share supervisor/system bank configuration rules.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions/same_bank_block_transfer_assertions.rs`.
+  - Added same-bank privileged `STM^` prefetch assertions covering source timing, queue rebuild, fallthrough timing, memory writes, and supervisor/system bank behavior.
+  - Added same-bank privileged `LDM^` prefetch assertions covering source timing, queue rebuild, fallthrough timing, loaded registers, and preserved supervisor-bank state.
+  - Calibrated the new expectations to the measured implementation behavior instead of guessing from the ROM-boundary cases.
+- Updated the explicit re-export wiring in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions.rs`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/block_transfer_tests.rs`.
+  - Added same-bank privileged store/load prefetch regression tests.
+
+Behavior calibrated this session:
+- A same-bank privileged ARM `STM^` without `PC` runs with prefetch-enabled `WAITCNT = 0x4414` in cycle counts `[11, 1, 1]` across the source instruction and two fallthrough instructions.
+- After that privileged same-bank `STM^`, the Game Pak prefetch queue is rebuilt to six halfwords, then drains to four and two across the next two fallthrough instructions.
+- A same-bank privileged ARM `LDM^` without `PC` runs with prefetch-enabled `WAITCNT = 0x4414` in cycle counts `[12, 1, 1]` across the source instruction and two fallthrough instructions.
+- After that privileged same-bank `LDM^`, the Game Pak prefetch queue is rebuilt to seven halfwords, then drains to five and three across the next two fallthrough instructions.
+- Both same-bank privileged forms preserve the active supervisor-bank `SP/LR`; the store writes the system-bank `SP/LR` to memory, and the load updates the system-bank `SP/LR` from memory.
+
+Why this helps:
+- The same-bank privileged block-transfer seam is now covered at the prefetch layer instead of only by direct source-timing tests, which reduces the risk of queue-regression bugs hiding behind correct instruction cycle counts.
+- Future work on same-bank Game Pak timing can now extend from a measured privileged baseline instead of only from the non-privileged or ROM-boundary paths.
+- The added builders reuse the current test architecture, so follow-up cases can expand without introducing another fixture style.
+
+Verification:
+- `cargo test -p emulation-gba-machine block_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended the existing GBA machine timing and prefetch regression surface inside the current crate boundary.
+
+Next likely task:
+- Continue same-bank ARM Game Pak block-transfer parity by adding the non-privileged same-bank block-transfer prefetch assertions that still sit outside this seam, or move to the next unmeasured same-bank control-flow interaction if that gap proves more important.

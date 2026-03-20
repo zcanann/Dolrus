@@ -1,0 +1,42 @@
+Session: 2026-03-20 11:18:18
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Inspect the active GBA ARM7TDMI Game Pak timing test seam for unnecessary support code that is getting in the way of the current privileged block-transfer work.
+- Remove redundant privileged block-transfer prefetch fixture setup in `emulation-gba-machine`, then verify the Rust workspace.
+
+Why this task was chosen:
+- The recent logs showed the active seam is still the ARM Game Pak block-transfer timing matrix inside `emulation-gba-machine`, especially the privileged `STM^` / `LDM^` paths.
+- Repo state in that same test support area had accumulated duplicated privileged ROM-boundary fixture setup: separate helpers repeated the same source-opcode scaffolding, boundary ROM writes, and banked-register initialization with only data values changing.
+- That duplication was not adding coverage or architectural value; it was just making the current timing seam noisier and slower to extend.
+- Removing that redundancy stays inside deterministic emulation test support in `emulation/gba/*`, respects the dependency rules, and unblocks future block-transfer timing additions without inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/block_transfer_prefetch_test_machines.rs`.
+  - Added shared constants for privileged ARM block-transfer source opcodes, opcodes, and supervisor-bank register values.
+  - Replaced duplicated privileged ROM-boundary fixture construction with a shared `build_arm_game_pak_special_block_transfer_rom_boundary_prefetch_test_machine` helper.
+  - Replaced two separate privileged register-file configuration helpers with a single parameterized `configure_arm_special_block_transfer_register_file`.
+  - Kept the public fixture entry points unchanged so the existing prefetch/timing regressions continue to target the same behavior.
+
+What was removed:
+- Deleted the duplicated ROM setup closures that separately rebuilt the privileged store and privileged load fixture scaffolding.
+- Deleted the redundant `configure_arm_special_store_multiple_register_file` helper.
+- Deleted the redundant `configure_arm_special_load_multiple_register_file` helper.
+
+Why this helps:
+- The privileged ARM block-transfer prefetch support now has one obvious place for the shared ROM-boundary and banked-register setup, which reduces noise in the exact area that recent sessions are still extending.
+- Future work on same-bank or additional ROM-boundary privileged timing cases can change the shared setup once instead of editing multiple near-identical helpers.
+- The work is a controlled burn rather than new feature work: behavior and test surface stayed the same while unnecessary support code was removed.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine block_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine game_pak_transfer_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only removed redundant test-support code inside the existing GBA machine timing harness.
+
+Next likely task:
+- Continue the controlled burn in the same ARM Game Pak timing harness by collapsing the remaining duplicated ROM0->ROM1 and ROM1->ROM2 privileged block-transfer assertion scaffolding if it starts slowing further timing additions, or else return to the next measured timing gap in the privileged same-bank prefetch matrix.

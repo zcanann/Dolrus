@@ -6,7 +6,7 @@ use super::super::game_pak_test_machine_builder::{no_register_file_setup, skip_b
 use super::super::{
     GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT, GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
     GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
-    GamePakPrefetchTargetOpcode, write_game_pak_prefetch_target_opcode,
+    GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT, GamePakPrefetchTargetOpcode, write_game_pak_prefetch_target_opcode,
 };
 use super::{
     BLOCK_TRANSFER_TEST_WORDS, build_game_pak_prefetch_test_machine_with_rom_setup, build_thumb_game_pak_rom_boundary_block_transfer_prefetch_test_machine,
@@ -172,6 +172,24 @@ pub(crate) fn build_arm_game_pak_rom0_to_rom1_store_multiple_prefetch_test_machi
     )
 }
 
+pub(crate) fn build_arm_game_pak_special_store_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_special_block_transfer_same_bank_prefetch_test_machine(
+        waitcnt,
+        ARM_SPECIAL_STORE_MULTIPLE_OPCODE,
+        &[0xE3A0_1001, 0xE3A0_2002],
+        &[],
+        &[
+            (0, 0x0300_0100),
+            (1, 0x1111_1111),
+            (2, 0x2222_2222),
+            (3, 0x3333_3333),
+            (4, 0x4444_4444),
+            (5, 0x5555_5555),
+        ],
+        |register_file| configure_arm_special_block_transfer_register_file(register_file, 0x6666_6666, 0x7777_7777),
+    )
+}
+
 pub(crate) fn build_arm_game_pak_rom0_to_rom1_special_store_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_special_store_multiple_rom_boundary_prefetch_test_machine(
         waitcnt,
@@ -217,6 +235,25 @@ pub(crate) fn build_arm_game_pak_rom0_to_rom1_load_multiple_prefetch_test_machin
     )
 }
 
+pub(crate) fn build_arm_game_pak_special_load_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_special_block_transfer_same_bank_prefetch_test_machine(
+        waitcnt,
+        ARM_SPECIAL_LOAD_MULTIPLE_OPCODE,
+        &[0xE3A0_8008, 0xE3A0_9009],
+        &[
+            (0x0300_0100, 0x1111_1111),
+            (0x0300_0104, 0x2222_2222),
+            (0x0300_0108, 0x3333_3333),
+            (0x0300_010C, 0x4444_4444),
+            (0x0300_0110, 0x5555_5555),
+            (0x0300_0114, 0x6666_6666),
+            (0x0300_0118, 0x7777_7777),
+        ],
+        &[(0, 0x0300_0100)],
+        |register_file| configure_arm_special_block_transfer_register_file(register_file, 0xCCCC_CCCD, 0xDDDD_DDDE),
+    )
+}
+
 pub(crate) fn build_arm_game_pak_rom0_to_rom1_special_load_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_special_load_multiple_rom_boundary_prefetch_test_machine(waitcnt, GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS)
 }
@@ -240,6 +277,13 @@ pub(crate) fn build_arm_game_pak_rom1_to_rom2_load_multiple_prefetch_test_machin
 pub(crate) fn build_arm_game_pak_rom1_to_rom2_special_load_multiple_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
     build_arm_game_pak_special_load_multiple_rom_boundary_prefetch_test_machine(waitcnt, GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS)
 }
+
+const ARM_SPECIAL_STORE_MULTIPLE_SOURCE_SETUP_OPCODES: [u32; 4] = [0xE3A0_2002, 0xE3A0_3003, 0xE3A0_4004, 0xE3A0_5005];
+const ARM_SPECIAL_LOAD_MULTIPLE_SOURCE_SETUP_OPCODES: [u32; 4] = [0xE3A0_9009, 0xE3A0_A00A, 0xE3A0_B00B, 0xE3A0_C00C];
+const ARM_SPECIAL_STORE_MULTIPLE_OPCODE: u32 = 0xE8E0_603E;
+const ARM_SPECIAL_LOAD_MULTIPLE_OPCODE: u32 = 0xE8F0_7F00;
+const SUPERVISOR_STACK_POINTER: u32 = 0xAAAA_AAAD;
+const SUPERVISOR_LINK_REGISTER: u32 = 0xBBBB_BBBE;
 
 fn build_arm_game_pak_rom0_to_rom1_block_transfer_prefetch_test_machine(
     waitcnt: u16,
@@ -308,17 +352,12 @@ fn build_arm_game_pak_special_store_multiple_rom_boundary_prefetch_test_machine(
     waitcnt: u16,
     instruction_address: u32,
 ) -> GbaMachine {
-    build_game_pak_prefetch_test_machine_with_rom_setup(
+    build_arm_game_pak_special_block_transfer_rom_boundary_prefetch_test_machine(
         waitcnt,
         instruction_address,
-        8,
-        GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
-        |rom_bytes| {
-            write_arm_rom_words(rom_bytes, 0x0000, &[0xE3A0_2002, 0xE3A0_3003, 0xE3A0_4004, 0xE3A0_5005]);
-            rom_bytes[0x01FF_FFF8..0x01FF_FFFC].copy_from_slice(&0xE8E0_603Eu32.to_le_bytes());
-            write_arm_rom_words(rom_bytes, 0x01FF_FFFC, &[0xE3A0_1001]);
-        },
-        skip_bios_load,
+        &ARM_SPECIAL_STORE_MULTIPLE_SOURCE_SETUP_OPCODES,
+        ARM_SPECIAL_STORE_MULTIPLE_OPCODE,
+        &[0xE3A0_1001],
         &[],
         &[
             (0, 0x0300_0100),
@@ -328,7 +367,34 @@ fn build_arm_game_pak_special_store_multiple_rom_boundary_prefetch_test_machine(
             (4, 0x4444_4444),
             (5, 0x5555_5555),
         ],
-        configure_arm_special_store_multiple_register_file,
+        |register_file| configure_arm_special_block_transfer_register_file(register_file, 0x6666_6666, 0x7777_7777),
+    )
+}
+
+fn build_arm_game_pak_special_block_transfer_same_bank_prefetch_test_machine<ConfigureRegisterFile>(
+    waitcnt: u16,
+    block_transfer_opcode: u32,
+    fallthrough_opcodes: &[u32],
+    data_writes: &[(u32, u32)],
+    register_writes: &[(usize, u32)],
+    configure_register_file: ConfigureRegisterFile,
+) -> GbaMachine
+where
+    ConfigureRegisterFile: FnOnce(&mut ArmRegisterFile) -> Result<(), DolrusError>,
+{
+    build_game_pak_prefetch_test_machine_with_rom_setup(
+        waitcnt,
+        GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS,
+        8,
+        GAME_PAK_PREFETCH_TEST_ROM_BYTE_COUNT,
+        |rom_bytes| {
+            write_arm_rom_words(rom_bytes, 0x0000, &[block_transfer_opcode]);
+            write_arm_rom_words(rom_bytes, 0x0004, fallthrough_opcodes);
+        },
+        skip_bios_load,
+        data_writes,
+        register_writes,
+        configure_register_file,
     )
 }
 
@@ -336,17 +402,12 @@ fn build_arm_game_pak_special_load_multiple_rom_boundary_prefetch_test_machine(
     waitcnt: u16,
     instruction_address: u32,
 ) -> GbaMachine {
-    build_game_pak_prefetch_test_machine_with_rom_setup(
+    build_arm_game_pak_special_block_transfer_rom_boundary_prefetch_test_machine(
         waitcnt,
         instruction_address,
-        8,
-        GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
-        |rom_bytes| {
-            write_arm_rom_words(rom_bytes, 0x0000, &[0xE3A0_9009, 0xE3A0_A00A, 0xE3A0_B00B, 0xE3A0_C00C]);
-            rom_bytes[0x01FF_FFF8..0x01FF_FFFC].copy_from_slice(&0xE8F0_7F00u32.to_le_bytes());
-            write_arm_rom_words(rom_bytes, 0x01FF_FFFC, &[0xE3A0_8008]);
-        },
-        skip_bios_load,
+        &ARM_SPECIAL_LOAD_MULTIPLE_SOURCE_SETUP_OPCODES,
+        ARM_SPECIAL_LOAD_MULTIPLE_OPCODE,
+        &[0xE3A0_8008],
         &[
             (0x0300_0100, 0x1111_1111),
             (0x0300_0104, 0x2222_2222),
@@ -357,26 +418,50 @@ fn build_arm_game_pak_special_load_multiple_rom_boundary_prefetch_test_machine(
             (0x0300_0118, 0x7777_7777),
         ],
         &[(0, 0x0300_0100)],
-        configure_arm_special_load_multiple_register_file,
+        |register_file| configure_arm_special_block_transfer_register_file(register_file, 0xCCCC_CCCD, 0xDDDD_DDDE),
     )
 }
 
-fn configure_arm_special_store_multiple_register_file(register_file: &mut ArmRegisterFile) -> Result<(), DolrusError> {
-    register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)?;
-    register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0xAAAA_AAAD)?;
-    register_file.write_register(ARM_LINK_REGISTER_INDEX, 0xBBBB_BBBE)?;
-    register_file.set_privilege_mode(ArmPrivilegeMode::System)?;
-    register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x6666_6666)?;
-    register_file.write_register(ARM_LINK_REGISTER_INDEX, 0x7777_7777)?;
-    register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)
+fn build_arm_game_pak_special_block_transfer_rom_boundary_prefetch_test_machine<ConfigureRegisterFile>(
+    waitcnt: u16,
+    instruction_address: u32,
+    source_setup_opcodes: &[u32],
+    block_transfer_opcode: u32,
+    fallthrough_opcodes: &[u32],
+    data_writes: &[(u32, u32)],
+    register_writes: &[(usize, u32)],
+    configure_register_file: ConfigureRegisterFile,
+) -> GbaMachine
+where
+    ConfigureRegisterFile: FnOnce(&mut ArmRegisterFile) -> Result<(), DolrusError>,
+{
+    build_game_pak_prefetch_test_machine_with_rom_setup(
+        waitcnt,
+        instruction_address,
+        8,
+        GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
+        |rom_bytes| {
+            write_arm_rom_words(rom_bytes, 0x0000, source_setup_opcodes);
+            rom_bytes[0x01FF_FFF8..0x01FF_FFFC].copy_from_slice(&block_transfer_opcode.to_le_bytes());
+            write_arm_rom_words(rom_bytes, 0x01FF_FFFC, fallthrough_opcodes);
+        },
+        skip_bios_load,
+        data_writes,
+        register_writes,
+        configure_register_file,
+    )
 }
 
-fn configure_arm_special_load_multiple_register_file(register_file: &mut ArmRegisterFile) -> Result<(), DolrusError> {
+fn configure_arm_special_block_transfer_register_file(
+    register_file: &mut ArmRegisterFile,
+    system_stack_pointer: u32,
+    system_link_register: u32,
+) -> Result<(), DolrusError> {
     register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)?;
-    register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0xAAAA_AAAD)?;
-    register_file.write_register(ARM_LINK_REGISTER_INDEX, 0xBBBB_BBBE)?;
+    register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, SUPERVISOR_STACK_POINTER)?;
+    register_file.write_register(ARM_LINK_REGISTER_INDEX, SUPERVISOR_LINK_REGISTER)?;
     register_file.set_privilege_mode(ArmPrivilegeMode::System)?;
-    register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0xCCCC_CCCD)?;
-    register_file.write_register(ARM_LINK_REGISTER_INDEX, 0xDDDD_DDDE)?;
+    register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, system_stack_pointer)?;
+    register_file.write_register(ARM_LINK_REGISTER_INDEX, system_link_register)?;
     register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)
 }
