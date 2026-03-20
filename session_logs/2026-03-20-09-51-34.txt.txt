@@ -1,0 +1,37 @@
+Session: 2026-03-20 09:51:34
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA `WAITCNT` / Game Pak prefetch timing seam.
+- Add missing execution-level regression coverage for high-byte `WAITCNT` byte writes that toggle Game Pak prefetch while executing from `ROM1` and `ROM2`, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README and dependency rules still pointed to deterministic GBA timing work inside `emulation/gba/*`, and the recent logs showed the active seam was still `WAITCNT` / Game Pak prefetch timing in `emulation-gba-machine`.
+- Repo inspection showed the most recent prior session had left an uncommitted cleanup split in the large prefetch test-machine builder module. That cleanup was relevant and safe to keep, but it was not the highest-leverage new task for this execution run because it was structural rather than behavioral.
+- The actual remaining behavior gap in `waitcnt_write_timing_tests.rs` was the high-byte byte-write path when toggling prefetch while execution was already in `ROM1` or `ROM2`. Full halfword writes covered those regions, and high-byte waitstate rewrites covered `ROM2`, but the byte-write enable/disable matrix only asserted `ROM0`.
+- Extending that matrix was the smallest concrete slice that strengthens active timing behavior without inventing new architecture or leaving the current milestone.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Added sixteen new ARM and Thumb execution regressions for high-byte `WAITCNT` byte writes while executing from `WaitcntTestGamePakRegion::Rom1` and `WaitcntTestGamePakRegion::Rom2`.
+  - Covered both prefetch disable and prefetch enable transitions through the CPU byte-store path.
+  - Covered both straight-line fetch-credit behavior and immediate control-transfer refill/target-fetch timing behavior for those regions.
+- Kept the uncommitted prior-session cleanup split in `game_pak_prefetch_timing_test_machines.rs` and `game_pak_prefetch_timing_test_machines/non_control_transfer_prefetch_test_machines.rs`.
+  - That cleanup remained relevant to the same timing seam and passed verification together with the new tests.
+
+Why this helps:
+- The `WAITCNT` byte-write timing matrix now directly covers high-byte prefetch toggles in all three Game Pak regions instead of only `ROM0`.
+- This reduces the chance that future interpreter, MMIO, or prefetch-queue changes silently regress `STRB`/Thumb byte-store timing only when execution is already in `ROM1` or `ROM2`.
+- The work stays inside the existing deterministic GBA machine timing seam and strengthens behavior that later Game Pak timing and cartridge work will rely on.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine waitcnt_write -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended execution-test coverage in the current GBA timing seam and kept an already-started internal test-support cleanup inside the same crate.
+
+Next likely task:
+- Finish the still-uncommitted cleanup seam by splitting the remaining block-transfer and control-transfer builder clusters out of `game_pak_prefetch_timing_test_machines.rs`, unless a new `WAITCNT` / prefetch timing behavior gap appears first.

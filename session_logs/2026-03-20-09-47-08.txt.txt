@@ -1,0 +1,39 @@
+Session: 2026-03-20 09:47:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage cleanup task from the active GBA prefetch timing seam.
+- Split the large Game Pak prefetch timing test-machine builder module in `emulation-gba-machine` without changing behavior, then verify the Rust workspace.
+
+Why this task was chosen:
+- The recent logs showed the active work continuing in the `WAITCNT` / Game Pak prefetch timing seam under `emulation-gba-machine`, so the highest-leverage cleanup should reduce friction in that same area rather than jump to an unrelated crate.
+- The dependency rules kept the work inside deterministic GBA emulation test support under `emulation/gba/*`, with no need for new architecture or cross-layer moves.
+- Repo inspection showed `execution_test_support/game_pak_prefetch_timing_test_machines.rs` had grown into a 1300+ line fixture hub mixing multiple responsibilities.
+- The non-control-transfer prefetch builders were the cleanest extractable cluster. Splitting them out improves responsibility boundaries for future timing work and keeps the remaining file focused on block-transfer and control-transfer builders.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines.rs`.
+  - Added a dedicated `non_control_transfer_prefetch_test_machines` submodule.
+  - Re-exported the extracted builders through the existing module surface so current tests keep the same call sites.
+  - Reduced the root file to shared helpers plus the remaining block-transfer and control-transfer builders.
+  - Exposed only the helper items still needed across the split.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/non_control_transfer_prefetch_test_machines.rs`.
+  - Moved the non-control-transfer Game Pak prefetch fixture builders into a separate file.
+  - Kept the existing builder behavior for straight-line prefetch, queue-extension, literal-load, internal-wait, IWRAM load-multiple, and ROM-boundary variants.
+  - Reused the existing block-transfer helpers for the thumb ROM-boundary load-multiple builders so the split stayed behavior-preserving.
+
+Why this helps:
+- Future `WAITCNT` and Game Pak timing work now has a smaller, better-named file for the non-control-transfer fixture family instead of one oversized builder hub.
+- The cleanup stays within the active milestone and touched seam, improving maintainability without inventing new abstractions or moving logic across crate boundaries.
+- Keeping the exported builder surface stable avoids churn in the large prefetch regression suite while still improving internal structure.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only split internal test-support code inside the existing GBA machine timing seam.
+
+Next likely task:
+- Continue the same cleanup seam by splitting the remaining block-transfer and control-transfer builders in `game_pak_prefetch_timing_test_machines.rs`, or move to the next largest active prefetch-support file if that produces a cleaner next slice.
