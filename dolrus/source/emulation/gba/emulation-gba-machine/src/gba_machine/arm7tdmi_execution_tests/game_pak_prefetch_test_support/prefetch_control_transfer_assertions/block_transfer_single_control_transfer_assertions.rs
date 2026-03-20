@@ -5,8 +5,10 @@ use super::super::super::super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefet
 use super::super::super::execution_test_support::{
     build_arm_game_pak_load_multiple_branch_exchange_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_load_multiple_branch_exchange_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_special_load_multiple_branch_exchange_prefetch_test_machine,
     build_arm_game_pak_rom1_to_rom2_load_multiple_branch_exchange_prefetch_test_machine,
-    build_thumb_game_pak_load_multiple_branch_exchange_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_special_load_multiple_branch_exchange_prefetch_test_machine,
+    build_arm_game_pak_special_load_multiple_branch_exchange_prefetch_test_machine, build_thumb_game_pak_load_multiple_branch_exchange_prefetch_test_machine,
     build_thumb_game_pak_rom0_to_rom1_load_multiple_branch_exchange_prefetch_test_machine,
     build_thumb_game_pak_rom1_to_rom2_load_multiple_branch_exchange_prefetch_test_machine,
 };
@@ -27,6 +29,7 @@ use super::shared_control_transfer_assertion_support::{
 };
 
 const ARM_LOAD_MULTIPLE_OPCODE_BITS: u32 = 0xE8B0_00FE;
+const ARM_SPECIAL_LOAD_MULTIPLE_OPCODE_BITS: u32 = 0xE8F0_00FE;
 const ARM_LOAD_MULTIPLE_BASELINE_CYCLE_COUNT: u32 = 15;
 const ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNT: u32 = 16;
 const ARM_ROM0_TO_ROM1_LOAD_MULTIPLE_BASELINE_CYCLE_COUNT: u32 = 14;
@@ -255,9 +258,10 @@ const THUMB_ROM1_TO_ROM2_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATI
 pub(in super::super::super) fn assert_arm_load_multiple_branch_exchange_to_thumb_prefetch_behavior() {
     let control_transfer_expectation = arm_branch_exchange_program_counter_control_transfer_prefetch_expectation();
 
-    assert_arm_load_multiple_branch_exchange_machine_behavior(
+    assert_arm_block_transfer_branch_exchange_machine_behavior(
         build_arm_game_pak_load_multiple_branch_exchange_prefetch_test_machine(GAME_PAK_BASELINE_WAITCNT),
         0x0800_0000,
+        ARM_LOAD_MULTIPLE_OPCODE_BITS,
         ARM_LOAD_MULTIPLE_BASELINE_CYCLE_COUNT,
         &ARM_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATIONS,
         ARM_BRANCH_EXCHANGE_INSTRUCTION_ADDRESS,
@@ -273,9 +277,53 @@ pub(in super::super::super) fn assert_arm_load_multiple_branch_exchange_to_thumb
         control_transfer_expectation.target_cycle_count,
         control_transfer_expectation.target_register_expectation,
     );
-    assert_arm_load_multiple_branch_exchange_machine_behavior(
+    assert_arm_block_transfer_branch_exchange_machine_behavior(
         build_arm_game_pak_load_multiple_branch_exchange_prefetch_test_machine(GAME_PAK_PREFETCHED_WAITCNT),
         0x0800_0000,
+        ARM_LOAD_MULTIPLE_OPCODE_BITS,
+        ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNT,
+        &ARM_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATIONS,
+        ARM_BRANCH_EXCHANGE_INSTRUCTION_ADDRESS,
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 4)),
+        control_transfer_expectation.control_transfer_opcode_bits,
+        control_transfer_expectation.prefetched_control_transfer_cycles,
+        control_transfer_expectation
+            .post_control_transfer_execution_mode
+            .expect("ARM branch exchange should switch to Thumb mode"),
+        control_transfer_expectation.target_execution_mode,
+        control_transfer_expectation.target_instruction_address,
+        control_transfer_expectation.target_opcode_bits,
+        control_transfer_expectation.target_cycle_count,
+        control_transfer_expectation.target_register_expectation,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_special_load_multiple_branch_exchange_to_thumb_prefetch_behavior() {
+    let control_transfer_expectation = arm_branch_exchange_program_counter_control_transfer_prefetch_expectation();
+
+    assert_arm_block_transfer_branch_exchange_machine_behavior(
+        build_arm_game_pak_special_load_multiple_branch_exchange_prefetch_test_machine(GAME_PAK_BASELINE_WAITCNT),
+        0x0800_0000,
+        ARM_SPECIAL_LOAD_MULTIPLE_OPCODE_BITS,
+        ARM_LOAD_MULTIPLE_BASELINE_CYCLE_COUNT,
+        &ARM_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATIONS,
+        ARM_BRANCH_EXCHANGE_INSTRUCTION_ADDRESS,
+        None,
+        control_transfer_expectation.control_transfer_opcode_bits,
+        control_transfer_expectation.baseline_control_transfer_cycles,
+        control_transfer_expectation
+            .post_control_transfer_execution_mode
+            .expect("ARM branch exchange should switch to Thumb mode"),
+        control_transfer_expectation.target_execution_mode,
+        control_transfer_expectation.target_instruction_address,
+        control_transfer_expectation.target_opcode_bits,
+        control_transfer_expectation.target_cycle_count,
+        control_transfer_expectation.target_register_expectation,
+    );
+    assert_arm_block_transfer_branch_exchange_machine_behavior(
+        build_arm_game_pak_special_load_multiple_branch_exchange_prefetch_test_machine(GAME_PAK_PREFETCHED_WAITCNT),
+        0x0800_0000,
+        ARM_SPECIAL_LOAD_MULTIPLE_OPCODE_BITS,
         ARM_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNT,
         &ARM_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATIONS,
         ARM_BRANCH_EXCHANGE_INSTRUCTION_ADDRESS,
@@ -296,9 +344,10 @@ pub(in super::super::super) fn assert_arm_load_multiple_branch_exchange_to_thumb
 pub(in super::super::super) fn assert_arm_rom0_to_rom1_load_multiple_branch_exchange_to_thumb_prefetch_behavior() {
     let control_transfer_expectation = arm_rom0_to_rom1_branch_exchange_program_counter_control_transfer_prefetch_expectation(14, 11);
 
-    assert_arm_load_multiple_branch_exchange_machine_behavior(
+    assert_arm_block_transfer_branch_exchange_machine_behavior(
         build_arm_game_pak_rom0_to_rom1_load_multiple_branch_exchange_prefetch_test_machine(ROM0_TO_ROM1_BASELINE_WAITCNT),
         0x09FF_FFF8,
+        ARM_LOAD_MULTIPLE_OPCODE_BITS,
         ARM_ROM0_TO_ROM1_LOAD_MULTIPLE_BASELINE_CYCLE_COUNT,
         &ARM_ROM0_TO_ROM1_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATIONS,
         ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_INSTRUCTION_ADDRESS,
@@ -314,9 +363,53 @@ pub(in super::super::super) fn assert_arm_rom0_to_rom1_load_multiple_branch_exch
         control_transfer_expectation.target_cycle_count,
         control_transfer_expectation.target_register_expectation,
     );
-    assert_arm_load_multiple_branch_exchange_machine_behavior(
+    assert_arm_block_transfer_branch_exchange_machine_behavior(
         build_arm_game_pak_rom0_to_rom1_load_multiple_branch_exchange_prefetch_test_machine(ROM0_TO_ROM1_PREFETCHED_WAITCNT),
         0x09FF_FFF8,
+        ARM_LOAD_MULTIPLE_OPCODE_BITS,
+        ARM_ROM0_TO_ROM1_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNT,
+        &ARM_ROM0_TO_ROM1_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATIONS,
+        ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_INSTRUCTION_ADDRESS,
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 4)),
+        control_transfer_expectation.control_transfer_opcode_bits,
+        control_transfer_expectation.prefetched_control_transfer_cycles,
+        control_transfer_expectation
+            .post_control_transfer_execution_mode
+            .expect("ARM branch exchange should switch to Thumb mode"),
+        control_transfer_expectation.target_execution_mode,
+        control_transfer_expectation.target_instruction_address,
+        control_transfer_expectation.target_opcode_bits,
+        control_transfer_expectation.target_cycle_count,
+        control_transfer_expectation.target_register_expectation,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom0_to_rom1_special_load_multiple_branch_exchange_to_thumb_prefetch_behavior() {
+    let control_transfer_expectation = arm_rom0_to_rom1_branch_exchange_program_counter_control_transfer_prefetch_expectation(14, 11);
+
+    assert_arm_block_transfer_branch_exchange_machine_behavior(
+        build_arm_game_pak_rom0_to_rom1_special_load_multiple_branch_exchange_prefetch_test_machine(ROM0_TO_ROM1_BASELINE_WAITCNT),
+        0x09FF_FFF8,
+        ARM_SPECIAL_LOAD_MULTIPLE_OPCODE_BITS,
+        ARM_ROM0_TO_ROM1_LOAD_MULTIPLE_BASELINE_CYCLE_COUNT,
+        &ARM_ROM0_TO_ROM1_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATIONS,
+        ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_INSTRUCTION_ADDRESS,
+        None,
+        control_transfer_expectation.control_transfer_opcode_bits,
+        control_transfer_expectation.baseline_control_transfer_cycles,
+        control_transfer_expectation
+            .post_control_transfer_execution_mode
+            .expect("ARM branch exchange should switch to Thumb mode"),
+        control_transfer_expectation.target_execution_mode,
+        control_transfer_expectation.target_instruction_address,
+        control_transfer_expectation.target_opcode_bits,
+        control_transfer_expectation.target_cycle_count,
+        control_transfer_expectation.target_register_expectation,
+    );
+    assert_arm_block_transfer_branch_exchange_machine_behavior(
+        build_arm_game_pak_rom0_to_rom1_special_load_multiple_branch_exchange_prefetch_test_machine(ROM0_TO_ROM1_PREFETCHED_WAITCNT),
+        0x09FF_FFF8,
+        ARM_SPECIAL_LOAD_MULTIPLE_OPCODE_BITS,
         ARM_ROM0_TO_ROM1_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNT,
         &ARM_ROM0_TO_ROM1_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATIONS,
         ARM_ROM0_TO_ROM1_BRANCH_EXCHANGE_INSTRUCTION_ADDRESS,
@@ -337,9 +430,10 @@ pub(in super::super::super) fn assert_arm_rom0_to_rom1_load_multiple_branch_exch
 pub(in super::super::super) fn assert_arm_rom1_to_rom2_load_multiple_branch_exchange_to_thumb_prefetch_behavior() {
     let control_transfer_expectation = arm_rom1_to_rom2_branch_exchange_program_counter_control_transfer_prefetch_expectation(17, 8);
 
-    assert_arm_load_multiple_branch_exchange_machine_behavior(
+    assert_arm_block_transfer_branch_exchange_machine_behavior(
         build_arm_game_pak_rom1_to_rom2_load_multiple_branch_exchange_prefetch_test_machine(ROM1_TO_ROM2_BASELINE_WAITCNT),
         0x0BFF_FFF8,
+        ARM_LOAD_MULTIPLE_OPCODE_BITS,
         ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_BASELINE_CYCLE_COUNT,
         &ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATIONS,
         ARM_ROM1_TO_ROM2_BRANCH_EXCHANGE_INSTRUCTION_ADDRESS,
@@ -355,9 +449,53 @@ pub(in super::super::super) fn assert_arm_rom1_to_rom2_load_multiple_branch_exch
         control_transfer_expectation.target_cycle_count,
         control_transfer_expectation.target_register_expectation,
     );
-    assert_arm_load_multiple_branch_exchange_machine_behavior(
+    assert_arm_block_transfer_branch_exchange_machine_behavior(
         build_arm_game_pak_rom1_to_rom2_load_multiple_branch_exchange_prefetch_test_machine(ROM1_TO_ROM2_PREFETCHED_WAITCNT),
         0x0BFF_FFF8,
+        ARM_LOAD_MULTIPLE_OPCODE_BITS,
+        ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNT,
+        &ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATIONS,
+        ARM_ROM1_TO_ROM2_BRANCH_EXCHANGE_INSTRUCTION_ADDRESS,
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFC, 2)),
+        control_transfer_expectation.control_transfer_opcode_bits,
+        control_transfer_expectation.prefetched_control_transfer_cycles,
+        control_transfer_expectation
+            .post_control_transfer_execution_mode
+            .expect("ARM branch exchange should switch to Thumb mode"),
+        control_transfer_expectation.target_execution_mode,
+        control_transfer_expectation.target_instruction_address,
+        control_transfer_expectation.target_opcode_bits,
+        control_transfer_expectation.target_cycle_count,
+        control_transfer_expectation.target_register_expectation,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom1_to_rom2_special_load_multiple_branch_exchange_to_thumb_prefetch_behavior() {
+    let control_transfer_expectation = arm_rom1_to_rom2_branch_exchange_program_counter_control_transfer_prefetch_expectation(17, 8);
+
+    assert_arm_block_transfer_branch_exchange_machine_behavior(
+        build_arm_game_pak_rom1_to_rom2_special_load_multiple_branch_exchange_prefetch_test_machine(ROM1_TO_ROM2_BASELINE_WAITCNT),
+        0x0BFF_FFF8,
+        ARM_SPECIAL_LOAD_MULTIPLE_OPCODE_BITS,
+        ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_BASELINE_CYCLE_COUNT,
+        &ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATIONS,
+        ARM_ROM1_TO_ROM2_BRANCH_EXCHANGE_INSTRUCTION_ADDRESS,
+        None,
+        control_transfer_expectation.control_transfer_opcode_bits,
+        control_transfer_expectation.baseline_control_transfer_cycles,
+        control_transfer_expectation
+            .post_control_transfer_execution_mode
+            .expect("ARM branch exchange should switch to Thumb mode"),
+        control_transfer_expectation.target_execution_mode,
+        control_transfer_expectation.target_instruction_address,
+        control_transfer_expectation.target_opcode_bits,
+        control_transfer_expectation.target_cycle_count,
+        control_transfer_expectation.target_register_expectation,
+    );
+    assert_arm_block_transfer_branch_exchange_machine_behavior(
+        build_arm_game_pak_rom1_to_rom2_special_load_multiple_branch_exchange_prefetch_test_machine(ROM1_TO_ROM2_PREFETCHED_WAITCNT),
+        0x0BFF_FFF8,
+        ARM_SPECIAL_LOAD_MULTIPLE_OPCODE_BITS,
         ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_PREFETCHED_CYCLE_COUNT,
         &ARM_ROM1_TO_ROM2_LOAD_MULTIPLE_BRANCH_EXCHANGE_SOURCE_REGISTER_EXPECTATIONS,
         ARM_ROM1_TO_ROM2_BRANCH_EXCHANGE_INSTRUCTION_ADDRESS,
@@ -498,9 +636,10 @@ pub(in super::super::super) fn assert_thumb_rom1_to_rom2_load_multiple_branch_ex
     );
 }
 
-fn assert_arm_load_multiple_branch_exchange_machine_behavior(
+fn assert_arm_block_transfer_branch_exchange_machine_behavior(
     mut machine: GbaMachine,
     block_transfer_instruction_address: u32,
+    block_transfer_opcode_bits: u32,
     block_transfer_cycle_count: u32,
     source_register_expectations: &[RegisterExpectation],
     branch_exchange_instruction_address: u32,
@@ -518,7 +657,7 @@ fn assert_arm_load_multiple_branch_exchange_machine_behavior(
         &mut machine,
         ArmExecutionMode::Arm,
         block_transfer_instruction_address,
-        ARM_LOAD_MULTIPLE_OPCODE_BITS,
+        block_transfer_opcode_bits,
         block_transfer_cycle_count,
     );
     assert_register_expectations(&machine, source_register_expectations);

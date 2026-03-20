@@ -225,6 +225,10 @@ pub(in super::super) fn build_arm_game_pak_load_multiple_branch_exchange_prefetc
     build_arm_game_pak_load_multiple_branch_exchange_test_machine(waitcnt, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, 0x0300_0100, 0x0800_0021)
 }
 
+pub(in super::super) fn build_arm_game_pak_special_load_multiple_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_special_load_multiple_branch_exchange_test_machine(waitcnt, GAME_PAK_PREFETCH_SOURCE_INSTRUCTION_ADDRESS, 0x0300_0100, 0x0800_0021)
+}
+
 pub(in super::super) fn build_thumb_game_pak_empty_load_multiple_program_counter_control_transfer_test_machine(waitcnt: u16) -> GbaMachine {
     build_thumb_game_pak_empty_load_multiple_program_counter_test_machine(waitcnt, 0x0200_0880, 0x0800_0100)
 }
@@ -466,6 +470,43 @@ fn build_arm_game_pak_load_multiple_branch_exchange_test_machine(
     data_address: u32,
     branch_target_address: u32,
 ) -> GbaMachine {
+    build_arm_game_pak_block_transfer_branch_exchange_test_machine(
+        waitcnt,
+        instruction_address,
+        data_address,
+        0xE8B0_00FE,
+        branch_target_address,
+        no_register_file_setup,
+    )
+}
+
+fn build_arm_game_pak_special_load_multiple_branch_exchange_test_machine(
+    waitcnt: u16,
+    instruction_address: u32,
+    data_address: u32,
+    branch_target_address: u32,
+) -> GbaMachine {
+    build_arm_game_pak_block_transfer_branch_exchange_test_machine(
+        waitcnt,
+        instruction_address,
+        data_address,
+        0xE8F0_00FE,
+        branch_target_address,
+        |register_file| register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor),
+    )
+}
+
+fn build_arm_game_pak_block_transfer_branch_exchange_test_machine<ConfigureRegisterFile>(
+    waitcnt: u16,
+    instruction_address: u32,
+    data_address: u32,
+    load_multiple_opcode: u32,
+    branch_target_address: u32,
+    configure_register_file: ConfigureRegisterFile,
+) -> GbaMachine
+where
+    ConfigureRegisterFile: FnOnce(&mut ArmRegisterFile) -> Result<(), DolrusError>,
+{
     let register_writes = [(0, data_address)];
 
     build_game_pak_control_transfer_test_machine_with_rom_setup(
@@ -473,7 +514,7 @@ fn build_arm_game_pak_load_multiple_branch_exchange_test_machine(
         instruction_address,
         8,
         |rom_bytes, memory_writes| {
-            memory_writes.queue_word_write(rom_bytes, instruction_address, 0xE8B0_00FE);
+            memory_writes.queue_word_write(rom_bytes, instruction_address, load_multiple_opcode);
             memory_writes.queue_word_write(rom_bytes, instruction_address + 4, 0xE12F_FF13);
             memory_writes.queue_word_write(rom_bytes, data_address, 0x1111_1111);
             memory_writes.queue_word_write(rom_bytes, data_address + 4, 0x2222_2222);
@@ -486,7 +527,7 @@ fn build_arm_game_pak_load_multiple_branch_exchange_test_machine(
         },
         skip_bios_load,
         &register_writes,
-        no_register_file_setup,
+        configure_register_file,
     )
 }
 

@@ -80,7 +80,9 @@ pub(crate) fn build_arm_game_pak_rom0_to_rom1_load_multiple_branch_exchange_pref
     build_arm_game_pak_rom_boundary_load_multiple_branch_exchange_prefetch_test_machine(
         waitcnt,
         GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        0xE8B0_00FE,
         0x0A00_0021,
+        no_register_file_setup,
     )
 }
 
@@ -88,7 +90,29 @@ pub(crate) fn build_arm_game_pak_rom1_to_rom2_load_multiple_branch_exchange_pref
     build_arm_game_pak_rom_boundary_load_multiple_branch_exchange_prefetch_test_machine(
         waitcnt,
         GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        0xE8B0_00FE,
         0x0C00_0021,
+        no_register_file_setup,
+    )
+}
+
+pub(crate) fn build_arm_game_pak_rom0_to_rom1_special_load_multiple_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom_boundary_load_multiple_branch_exchange_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        0xE8F0_00FE,
+        0x0A00_0021,
+        |register_file| register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor),
+    )
+}
+
+pub(crate) fn build_arm_game_pak_rom1_to_rom2_special_load_multiple_branch_exchange_prefetch_test_machine(waitcnt: u16) -> GbaMachine {
+    build_arm_game_pak_rom_boundary_load_multiple_branch_exchange_prefetch_test_machine(
+        waitcnt,
+        GAME_PAK_PREFETCH_ROM1_TO_ROM2_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS,
+        0xE8F0_00FE,
+        0x0C00_0021,
+        |register_file| register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor),
     )
 }
 
@@ -348,11 +372,16 @@ fn build_thumb_game_pak_rom_boundary_load_multiple_branch_exchange_prefetch_test
     )
 }
 
-fn build_arm_game_pak_rom_boundary_load_multiple_branch_exchange_prefetch_test_machine(
+fn build_arm_game_pak_rom_boundary_load_multiple_branch_exchange_prefetch_test_machine<ConfigureRegisterFile>(
     waitcnt: u16,
     instruction_address: u32,
+    load_multiple_opcode: u32,
     branch_target_address: u32,
-) -> GbaMachine {
+    configure_register_file: ConfigureRegisterFile,
+) -> GbaMachine
+where
+    ConfigureRegisterFile: FnOnce(&mut emulation_arm_core::ArmRegisterFile) -> Result<(), common_errors::DolrusError>,
+{
     let data_address = 0x0300_0100;
     let data_writes = [
         (data_address, 0x1111_1111),
@@ -371,14 +400,14 @@ fn build_arm_game_pak_rom_boundary_load_multiple_branch_exchange_prefetch_test_m
         8,
         GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
         |rom_bytes| {
-            rom_bytes[0x01FF_FFF8..0x01FF_FFFC].copy_from_slice(&0xE8B0_00FEu32.to_le_bytes());
+            rom_bytes[0x01FF_FFF8..0x01FF_FFFC].copy_from_slice(&load_multiple_opcode.to_le_bytes());
             rom_bytes[0x01FF_FFFC..0x0200_0000].copy_from_slice(&0xE12F_FF13u32.to_le_bytes());
             write_game_pak_prefetch_target_opcode(rom_bytes, GamePakPrefetchTargetOpcode::Thumb(0x2505));
         },
         skip_bios_load,
         &data_writes,
         &register_writes,
-        no_register_file_setup,
+        configure_register_file,
     )
 }
 

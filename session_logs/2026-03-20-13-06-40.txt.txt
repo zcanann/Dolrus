@@ -1,0 +1,68 @@
+Session: 2026-03-20 13:06:40
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA Game Pak prefetch/control-transfer seam.
+- Add the missing ARM special `LDM^ r0!, {r1-r7} -> BX r3` regression coverage for same-bank and ROM-boundary Game Pak execution, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two most recent logs stayed on the same Game Pak prefetch/control-transfer seam and explicitly called out another mixed block-transfer/control-transfer case as the next likely gap after the status-restoring `LDM^ ..., pc` work.
+- Repo state already covered plain ARM `LDMIA -> BX` and status-restoring `LDM^ ..., pc`, but there was no equivalent mixed regression for the special ARM block-transfer decode path followed by a separate `BX`.
+- This stays inside `emulation-gba-machine`, exercises measured behavior instead of inventing new architecture, and strengthens current Phase 6 GBA bring-up confidence around queue rebuild/flush behavior.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session only changed existing `emulation-gba-machine` execution-test support and prefetch assertions inside the current crate boundary.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Added a same-bank ARM special `LDM^ -> BX` prefetch builder.
+  - Refactored the existing ARM `LDM -> BX` machine builder so both normal and special block-transfer variants share the same ROM/data layout with only the load opcode and register-file setup varying.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/control_transfer_prefetch_test_machines.rs`.
+  - Added ROM0->ROM1 and ROM1->ROM2 ARM special `LDM^ -> BX` boundary builders.
+  - Reused the existing boundary layout helper so the new tests stay aligned with the measured branch-exchange seam.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new same-bank and boundary special `LDM^ -> BX` builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions/block_transfer_single_control_transfer_assertions.rs`.
+  - Added assertion entry points for same-bank, ROM0->ROM1, and ROM1->ROM2 ARM special `LDM^ -> BX` behavior.
+  - Generalized the ARM block-transfer-plus-`BX` assertion helper so it can assert either normal `LDMIA` or special `LDM^` opcode bits while reusing the same measured post-transfer expectations.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Re-exported the new special `LDM^ -> BX` assertion entry points.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new helpers through the top-level prefetch support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added three regressions for same-bank, ROM0->ROM1, and ROM1->ROM2 ARM special `LDM^ -> BX` queue flush behavior.
+
+Measured behavior added this session:
+- ARM special `LDM^ r0!, {r1-r7}` followed by `BX r3` behaves like the existing plain `LDMIA -> BX` prefetch seam for the tested register list.
+- Same-bank:
+  - The special `LDM^` step takes 15 cycles with `WAITCNT = 0x0404`.
+  - The prefetched special `LDM^` step takes 16 cycles with `WAITCNT = 0x4404`.
+  - After the prefetched `LDM^`, the Game Pak prefetch queue is observed at `0x0800_0004` with four prefetched halfwords before `BX` flushes it.
+- ROM0->ROM1:
+  - The boundary special `LDM^` executes at `0x09FF_FFF8` and the following `BX` executes at `0x09FF_FFFC`.
+  - The boundary special `LDM^` takes 14 cycles with `WAITCNT = 0x0414` and 18 cycles with `WAITCNT = 0x4414`.
+  - After the prefetched special `LDM^`, the Game Pak prefetch queue is observed at `0x09FF_FFFC` with four prefetched halfwords before `BX` flushes it.
+  - The following `BX r3` into Thumb mode takes 14 cycles without prefetch credit and 11 cycles with prefetched credit.
+- ROM1->ROM2:
+  - The boundary special `LDM^` executes at `0x0BFF_FFF8` and the following `BX` executes at `0x0BFF_FFFC`.
+  - The boundary special `LDM^` takes 18 cycles with `WAITCNT = 0x0414` and 20 cycles with `WAITCNT = 0x4414`.
+  - After the prefetched special `LDM^`, the Game Pak prefetch queue is observed at `0x0BFF_FFFC` with two prefetched halfwords before `BX` flushes it.
+  - The following `BX r3` into Thumb mode takes 17 cycles without prefetch credit and 8 cycles with prefetched credit.
+
+Why this helps:
+- The mixed block-transfer/control-transfer seam now covers both the plain ARM `LDMIA` decode path and the special ARM `LDM^` decode path, which reduces the chance that future refactors break one while keeping the other green.
+- The new regressions prove that the special block-transfer variant rebuilds and flushes the Game Pak queue correctly across same-bank and both ROM boundaries before later GBA machine work depends on that timing.
+- Because the measurements matched the current plain `LDMIA -> BX` seam, these tests now document that equivalence explicitly instead of leaving it as an untested assumption.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_load_multiple_is_flushed -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended the existing GBA machine execution-test and prefetch-assertion surface inside the current crate boundary.
+
+Next likely task:
+- Continue the same seam by covering the next missing special or condition-failed mixed block-transfer/control-transfer path, most likely a status-sensitive or boundary-sensitive consumer that still relies on the plain `LDMIA` regressions as a proxy.
