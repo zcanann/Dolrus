@@ -4,7 +4,8 @@ use emulation_gba_io::{GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank};
 
 use super::{
     GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter, access_cycle_count,
-    desired_block_data_transfer_body_cycle_count, instruction_fetch_waitstate_cycle_count,
+    desired_block_data_transfer_body_cycle_count, game_pak_prefetch_capacity_halfword_count, instruction_fetch_access_cycle_count,
+    instruction_fetch_waitstate_cycle_count, prefetch_overlap_progress,
 };
 use crate::gba_machine::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 
@@ -261,6 +262,123 @@ fn assert_buffered_empty_store_multiple_prefetch_overlap(
 
     assert_eq!(timing_outcome.total_cycle_count(), expected_total_cycle_count);
     assert_eq!(timing_outcome.game_pak_prefetch_state(), expected_prefetch_state);
+}
+
+fn assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    target_instruction_address: u32,
+    target_execution_mode: ArmExecutionMode,
+) {
+    let mut register_bank = GbaIoRegisterBank::new();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), PREFETCHED_TEST_WAITCNT)
+        .unwrap();
+
+    let instruction_access_width = match execution_mode {
+        ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
+        ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
+    };
+    let mut cycle_counter =
+        GbaMachineArm7tdmiInstructionCycleCounter::new(GbaMachineArm7tdmiFetchKind::NonSequential, instruction_address, execution_mode, None);
+
+    cycle_counter.buffer_block_transfer_prefetch_overlap();
+    cycle_counter
+        .record_load(&register_bank, instruction_address, instruction_access_width)
+        .unwrap();
+    cycle_counter
+        .record_load(&register_bank, NON_ROM_BLOCK_TRANSFER_DATA_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)
+        .unwrap();
+    cycle_counter
+        .record_block_data_transfer_timing_correction(&register_bank, true, EMPTY_BLOCK_TRANSFER_EFFECTIVE_WORD_COUNT as u8)
+        .unwrap();
+    cycle_counter
+        .record_control_transfer_pipeline_refill(&register_bank, target_instruction_address, target_execution_mode)
+        .unwrap();
+
+    let timing_outcome = cycle_counter.finish();
+
+    assert_eq!(
+        timing_outcome.total_cycle_count(),
+        expected_buffered_empty_load_multiple_program_counter_control_transfer_cycle_count(
+            &register_bank,
+            execution_mode,
+            instruction_address,
+            target_instruction_address,
+            target_execution_mode,
+        )
+    );
+    assert_eq!(timing_outcome.game_pak_prefetch_state(), None);
+}
+
+fn expected_buffered_empty_load_multiple_program_counter_control_transfer_cycle_count(
+    register_bank: &GbaIoRegisterBank,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    target_instruction_address: u32,
+    target_execution_mode: ArmExecutionMode,
+) -> u32 {
+    let instruction_access_width = match execution_mode {
+        ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
+        ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
+    };
+    let converted_instruction_fetch_cycle_count = access_cycle_count(
+        register_bank,
+        instruction_address,
+        instruction_access_width,
+        GbaMachineArm7tdmiAccessSource::InstructionFetch,
+        GbaMachineArm7tdmiAccessKind::Sequential,
+    );
+    let nonsequential_data_access_cycle_count = access_cycle_count(
+        register_bank,
+        NON_ROM_BLOCK_TRANSFER_DATA_ADDRESS,
+        Arm7tdmiMemoryAccessWidth::Word,
+        GbaMachineArm7tdmiAccessSource::DataLoad,
+        GbaMachineArm7tdmiAccessKind::NonSequential,
+    );
+    let sequential_data_access_cycle_count = access_cycle_count(
+        register_bank,
+        NON_ROM_BLOCK_TRANSFER_DATA_ADDRESS,
+        Arm7tdmiMemoryAccessWidth::Word,
+        GbaMachineArm7tdmiAccessSource::DataLoad,
+        GbaMachineArm7tdmiAccessKind::Sequential,
+    );
+    let block_transfer_body_cycle_count = desired_block_data_transfer_body_cycle_count(
+        nonsequential_data_access_cycle_count,
+        sequential_data_access_cycle_count,
+        EMPTY_BLOCK_TRANSFER_EFFECTIVE_WORD_COUNT,
+        true,
+    )
+    .unwrap();
+    let overlap_progress = prefetch_overlap_progress(
+        register_bank,
+        instruction_address.wrapping_add(instruction_access_width.byte_count()),
+        block_transfer_body_cycle_count,
+        game_pak_prefetch_capacity_halfword_count(),
+    )
+    .unwrap();
+    let additional_overlap_cycle_count = overlap_progress
+        .required_overlap_cycle_count
+        .saturating_sub(block_transfer_body_cycle_count);
+    let refill_access_width = match target_execution_mode {
+        ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
+        ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
+    };
+    let refill_cycle_count = instruction_fetch_access_cycle_count(
+        register_bank,
+        target_instruction_address,
+        refill_access_width,
+        GbaMachineArm7tdmiAccessKind::NonSequential,
+    )
+    .checked_add(instruction_fetch_access_cycle_count(
+        register_bank,
+        target_instruction_address.wrapping_add(refill_access_width.byte_count()),
+        refill_access_width,
+        GbaMachineArm7tdmiAccessKind::Sequential,
+    ))
+    .unwrap();
+
+    converted_instruction_fetch_cycle_count + block_transfer_body_cycle_count + additional_overlap_cycle_count.saturating_mul(2) + refill_cycle_count
 }
 
 #[test]
@@ -986,5 +1104,65 @@ fn buffers_thumb_rom1_to_rom2_empty_store_multiple_prefetch_overlap_until_the_ef
         0x0BFF_FFFC,
         21,
         Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0BFF_FFFE, 8)),
+    );
+}
+
+#[test]
+fn buffers_arm_same_bank_empty_load_multiple_prefetch_overlap_until_program_counter_refill_flushes_it() {
+    assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x0800_0000,
+        0x0800_0020,
+        ArmExecutionMode::Arm,
+    );
+}
+
+#[test]
+fn buffers_thumb_same_bank_empty_load_multiple_prefetch_overlap_until_program_counter_refill_flushes_it() {
+    assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Thumb,
+        0x0800_0000,
+        0x0800_0020,
+        ArmExecutionMode::Thumb,
+    );
+}
+
+#[test]
+fn buffers_arm_rom0_to_rom1_empty_load_multiple_prefetch_overlap_until_program_counter_refill_flushes_it() {
+    assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x09FF_FFF8,
+        0x0A00_0000,
+        ArmExecutionMode::Arm,
+    );
+}
+
+#[test]
+fn buffers_thumb_rom0_to_rom1_empty_load_multiple_prefetch_overlap_until_program_counter_refill_flushes_it() {
+    assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Thumb,
+        0x09FF_FFFC,
+        0x0A00_0000,
+        ArmExecutionMode::Thumb,
+    );
+}
+
+#[test]
+fn buffers_arm_rom1_to_rom2_empty_load_multiple_prefetch_overlap_until_program_counter_refill_flushes_it() {
+    assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x0BFF_FFF8,
+        0x0C00_0000,
+        ArmExecutionMode::Arm,
+    );
+}
+
+#[test]
+fn buffers_thumb_rom1_to_rom2_empty_load_multiple_prefetch_overlap_until_program_counter_refill_flushes_it() {
+    assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Thumb,
+        0x0BFF_FFFC,
+        0x0C00_0000,
+        ArmExecutionMode::Thumb,
     );
 }
