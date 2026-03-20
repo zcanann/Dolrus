@@ -117,6 +117,10 @@ fn expected_thumb_branch_with_link_post_prefix_prefetch_state() -> Option<GbaMac
     Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 2))
 }
 
+fn expected_rom_boundary_thumb_branch_with_link_post_prefix_prefetch_state() -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
+    None
+}
+
 pub(in super::super) fn assert_game_pak_single_control_transfer_prefetch_scenario(scenario: GamePakSingleControlTransferPrefetchScenario) {
     match scenario {
         GamePakSingleControlTransferPrefetchScenario::ArmBranch => {
@@ -579,6 +583,7 @@ pub(in super::super) fn assert_rom0_to_rom1_thumb_branch_with_link_control_trans
         THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS,
         expectation.baseline_branch_prefix_cycles,
         expectation.baseline_branch_suffix_cycles,
+        None,
         expectation,
     );
     assert_rom_boundary_thumb_branch_with_link_control_transfer_machine_behavior(
@@ -587,6 +592,7 @@ pub(in super::super) fn assert_rom0_to_rom1_thumb_branch_with_link_control_trans
         THUMB_ROM0_TO_ROM1_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS,
         expectation.prefetched_branch_prefix_cycles,
         expectation.prefetched_branch_suffix_cycles,
+        expected_rom_boundary_thumb_branch_with_link_post_prefix_prefetch_state(),
         expectation,
     );
 }
@@ -602,6 +608,7 @@ pub(in super::super) fn assert_rom1_to_rom2_thumb_branch_with_link_control_trans
         THUMB_ROM1_TO_ROM2_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS,
         expectation.baseline_branch_prefix_cycles,
         expectation.baseline_branch_suffix_cycles,
+        None,
         expectation,
     );
     assert_rom_boundary_thumb_branch_with_link_control_transfer_machine_behavior(
@@ -610,6 +617,7 @@ pub(in super::super) fn assert_rom1_to_rom2_thumb_branch_with_link_control_trans
         THUMB_ROM1_TO_ROM2_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS,
         expectation.prefetched_branch_prefix_cycles,
         expectation.prefetched_branch_suffix_cycles,
+        expected_rom_boundary_thumb_branch_with_link_post_prefix_prefetch_state(),
         expectation,
     );
 }
@@ -923,6 +931,7 @@ fn assert_rom_boundary_thumb_branch_with_link_control_transfer_machine_behavior(
     branch_suffix_instruction_address: u32,
     branch_prefix_cycle_count: u32,
     branch_suffix_cycle_count: u32,
+    post_prefix_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     expectation: ThumbBranchWithLinkControlTransferPrefetchExpectation,
 ) {
     let expected_post_control_transfer_program_counter = expected_post_refill_program_counter(ArmExecutionMode::Thumb, expectation.target_instruction_address);
@@ -933,6 +942,7 @@ fn assert_rom_boundary_thumb_branch_with_link_control_transfer_machine_behavior(
         branch_prefix_cycle_count,
         expectation.branch_prefix_link_register_value,
     );
+    assert_game_pak_prefetch_state(machine, post_prefix_prefetch_state);
     assert_link_register_control_transfer_step(
         machine,
         branch_suffix_instruction_address,

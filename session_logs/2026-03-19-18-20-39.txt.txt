@@ -1,0 +1,40 @@
+Session: 2026-03-19 18:20:39
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active ARM7TDMI Game Pak prefetch seam.
+- Tighten the ROM-boundary Thumb branch-with-link control-transfer helpers so they assert the observable post-prefix Game Pak prefetch queue state directly instead of inferring it from timing and the later refill flush.
+
+Why this task was chosen:
+- The recent session logs kept the active milestone work inside `emulation/gba/*`, specifically the ARM7TDMI Game Pak prefetch assertion seam in `emulation-gba-machine`.
+- The prior session had already closed the non-boundary control-transfer queue-state gap and explicitly pointed toward the remaining ROM-boundary control-transfer helper coverage.
+- Thumb branch-with-link at ROM boundaries was the smallest coherent slice with an observable intermediate step before the control-transfer refill clears state, so it could add direct assertions without introducing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added an explicit ROM-boundary Thumb branch-with-link post-prefix prefetch expectation helper.
+  - Threaded an explicit `post_prefix_prefetch_state` argument through `assert_rom_boundary_thumb_branch_with_link_control_transfer_machine_behavior`.
+  - Added direct queue-state assertions immediately after the prefix halfword for both ROM-boundary Thumb branch-with-link helpers:
+    - ROM0 -> ROM1.
+    - ROM1 -> ROM2.
+  - Calibrated the observed retained-credit behavior from the targeted control-transfer run:
+    - The prefetched ROM-boundary BL prefix leaves `arm7tdmi_game_pak_prefetch_state` as `None`.
+    - The helpers now assert that absence directly instead of leaving it implicit until the later refill-clear assertion.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test control_transfer --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The ROM-boundary Thumb BL helpers now prove the last observable pre-refill queue state directly.
+- If future timing work accidentally starts banking rollover credit across the boundary BL prefix, the regression will now fail at the prefix step instead of surfacing only as a later cycle or flush mismatch.
+- This continues tightening the active Game Pak prefetch seam while staying fully inside `emulation/gba/*` and the current milestone.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules.
+- No ADR was needed because this session only strengthened assertions in an existing test seam.
+
+Next likely task:
+- Continue through the remaining ROM-boundary control-transfer helper gaps in `prefetch_control_transfer_assertions.rs`, most likely by checking whether any single-transfer or status-restoring boundary paths still have an observable queue-state point that is only implied today.
