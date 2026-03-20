@@ -1,0 +1,35 @@
+Session: 2026-03-19 20:03:23
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from repo state after the recent ROM-boundary condition-failed and program-counter-load tightening work.
+- Tighten the ROM-boundary single-control-transfer prefetch helper so it proves the directly seeded pre-control-transfer machine state before execution.
+
+Why this task was chosen:
+- The README and GBA porting order still keep the current milestone inside GBA bring-up and execution/timing validation work rather than new architecture.
+- The two most recent session logs explicitly pointed at re-scanning adjacent Game Pak prefetch helpers for remaining ROM-boundary paths that seed machine state without proving it directly.
+- Repo state showed `prefetch_control_transfer_assertions.rs` still seeded ROM-boundary single-control-transfer queue state and then consumed it immediately across the branch, branch-with-link, register-move, and branch-exchange scenarios without a direct seeded-state assertion.
+- Tightening that shared helper was the highest-leverage next unit because it hardens a broad existing test surface without widening scope or crossing the placement guardrails in `dependency-rules.md`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added `assert_seeded_rom_boundary_single_control_transfer_source_state`, which now proves:
+    - the biased ARM or Thumb program counter is still positioned at the ROM-boundary control-transfer instruction,
+    - the seeded Game Pak prefetch queue state is present before execution, and
+    - the source load register result is restored in register `r1`.
+  - Added `seed_rom_boundary_single_control_transfer_source_register_state` so the directly seeded helper restores the post-source register state that the skipped source load would have produced.
+  - Routed the ROM-boundary single-control-transfer helper through that source-register restore and direct seeded-state assertion before the control transfer executes.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test control_transfer --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- ROM-boundary single-control-transfer prefetch tests now fail at the seeded pre-control-transfer seam if the shared helper drifts the biased PC, source register result, or prefetched queue state, instead of only failing later after the control-transfer side effects have already happened.
+- This keeps the recent ROM-boundary tightening pattern consistent with the adjacent condition-failed and program-counter-load helpers, which already assert directly seeded machine state before execution.
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules, so no ADR was needed.
+
+Next likely task:
+- Apply the same direct seeded-state tightening pattern to the remaining ROM-boundary control-transfer helpers nearby, starting with the status-restoring or block-transfer program-counter control-transfer variants that still seed queue state and execute immediately without a dedicated pre-step source-state assertion.

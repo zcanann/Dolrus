@@ -537,6 +537,8 @@ fn assert_rom_boundary_single_control_transfer_prefetch_behavior(
     let prefetched_prefetch_state =
         expected_rom_boundary_prefetch_source_state(expectation.control_transfer_execution_mode, expectation.control_transfer_instruction_address);
     seed_rom_boundary_control_transfer_prefetch_machine(&mut prefetched_machine, prefetched_prefetch_state);
+    seed_rom_boundary_single_control_transfer_source_register_state(&mut prefetched_machine);
+    assert_seeded_rom_boundary_single_control_transfer_source_state(&prefetched_machine, prefetched_prefetch_state, expectation);
     assert_rom_boundary_single_control_transfer_machine_behavior(
         &mut prefetched_machine,
         expectation.prefetched_control_transfer_cycles,
@@ -852,6 +854,32 @@ fn assert_rom_boundary_single_control_transfer_machine_behavior(
         expectation.target_cycle_count,
         expectation.target_register_expectation,
     );
+}
+
+fn assert_seeded_rom_boundary_single_control_transfer_source_state(
+    machine: &GbaMachine,
+    pre_control_transfer_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    expectation: RomBoundarySingleControlTransferPrefetchExpectation,
+) {
+    assert_program_counter(
+        machine,
+        expectation.control_transfer_instruction_address.wrapping_add(
+            expectation
+                .control_transfer_execution_mode
+                .instruction_width_bytes()
+                .wrapping_mul(2),
+        ),
+    );
+    assert_game_pak_prefetch_state(machine, pre_control_transfer_prefetch_state);
+    assert_register_expectation(machine, PREFETCH_SOURCE_REGISTER_EXPECTATION);
+}
+
+fn seed_rom_boundary_single_control_transfer_source_register_state(machine: &mut GbaMachine) {
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(PREFETCH_SOURCE_REGISTER_EXPECTATION.register_index, PREFETCH_SOURCE_REGISTER_EXPECTATION.value)
+        })
+        .unwrap();
 }
 
 fn assert_rom_boundary_status_restoring_program_counter_control_transfer_machine_behavior(
