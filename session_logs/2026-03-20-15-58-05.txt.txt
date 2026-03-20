@@ -1,0 +1,40 @@
+Session: 2026-03-20 15:58:05
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next cleanup task from the recently touched GBA timing area.
+- Split the inline `instruction_cycle_counter.rs` regression suite into a dedicated child test module, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two most recent sessions kept extending lower-level Game Pak timing coverage inside `emulation-gba-machine`, specifically `gba_machine::arm7tdmi_timing::instruction_cycle_counter`.
+- Repo state showed that adjacent heavy test areas in this crate were already split into dedicated test modules and support directories, but `instruction_cycle_counter.rs` still combined production logic with a large inline regression suite.
+- Under the CODE CLEANUP RUNBOOK, this was the highest-leverage structural cleanup in the active hotspot: it reduces file sprawl without changing architecture, keeps work inside the current GBA timing seam, and makes the next timing coverage additions easier to land safely.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session modified `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+- This session added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Removed the large inline `#[cfg(test)] mod tests` block from the production implementation file.
+  - Replaced it with a child-module declaration so the regression suite still has access to private helpers without widening crate visibility.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+  - Moved the full existing instruction-cycle-counter regression suite into the new dedicated test module.
+  - Preserved the existing helper functions, constants, and individual regression cases without changing behavior.
+
+Why this helps:
+- `instruction_cycle_counter.rs` now focuses on timing logic instead of mixing core implementation with hundreds of lines of tests.
+- The split matches the surrounding crate’s direction, where other large ARM7TDMI test surfaces are already organized into dedicated test files and folders.
+- Future timing work, including additional Game Pak block-transfer edge-case coverage, can now expand in the test module without turning the production file into a monolith again.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session was a structural cleanup within the existing `emulation-gba-machine` timing layer and did not change crate placement or dependency direction.
+
+Next likely task:
+- Return to the remaining lower-level Game Pak block-transfer timing edge cases that still only have ROM0-only direct assertions, especially empty-register-list or other special-case transfer shapes, now that the timing regression suite has been moved into a cleaner test home.

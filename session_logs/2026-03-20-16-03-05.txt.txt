@@ -1,0 +1,55 @@
+Session: 2026-03-20 16:03:05
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next task from the active GBA ARM7TDMI timing hotspot.
+- Add lower-level regression coverage for empty-register-list Game Pak block-transfer timing across the unpinned ROM1 and ROM2 waitstate regions, then verify the Rust workspace.
+
+Why this task was chosen:
+- The recent execution sessions kept working in `emulation-gba-machine`'s `instruction_cycle_counter` timing seam, first filling ordinary Game Pak load/store multiple waitstate coverage and then splitting the large regression suite into a dedicated test module.
+- Repo state showed that `effective_block_transfer_word_count(register_list)` already treats `register_list == 0` as a sixteen-word transfer, and higher-level execution/control-transfer tests already depend on that behavior.
+- At the lower-level cycle-counter seam, only one direct empty-register-list timing assertion existed, and it only pinned a Thumb ROM0 load path. The next smallest enabling task was to pin empty block-transfer correction against the ROM1 and ROM2 waitstate slots before more prefetch/control-transfer porting builds on it.
+
+Worktree note:
+- The workspace was dirty at session start.
+- Carried forward from the prior uncommitted session:
+  - Modified `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+  - Added `session_logs/2026-03-20-15-58-05.txt.txt`.
+- I kept those changes because they were coherent cleanup in the exact same hotspot and aligned with the current timing work.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+  - Added a dedicated helper to assert empty-register-list Game Pak block-transfer totals against the effective sixteen-word body used by mGBA-style timing.
+  - Added an expected-cycle helper that derives the corrected body from the representative Game Pak region and preserves the post-data fetch penalty path for both ARM and Thumb.
+  - Added eight new lower-level regressions:
+    - ARM empty load-multiple in ROM1.
+    - ARM empty load-multiple in ROM2.
+    - ARM empty store-multiple in ROM1.
+    - ARM empty store-multiple in ROM2.
+    - Thumb empty load-multiple in ROM1.
+    - Thumb empty load-multiple in ROM2.
+    - Thumb empty store-multiple in ROM1.
+    - Thumb empty store-multiple in ROM2.
+
+Measured behavior added this session:
+- Empty-register-list block transfers are now directly pinned to the correct WAITCNT slot outside ROM0 instead of relying only on higher-level execution expectations.
+- Both ARM and Thumb empty load/store multiple timing paths are covered for ROM1 (`0x0A00_0100`) and ROM2 (`0x0C00_0100`).
+- The regressions confirm that `record_block_data_transfer_timing_correction(..., transfer_word_count=16)` preserves the correct post-data instruction-fetch penalty after correcting the effective block-transfer body.
+
+Why this helps:
+- This closes a lower-level timing gap in the exact seam that recent sessions have been stabilizing.
+- Future Game Pak prefetch and control-transfer work can now rely on direct cycle-counter coverage for empty-register-list edge cases instead of only indirect execution-level checks.
+- The work stays inside the current GBA machine timing layer and does not introduce any new architecture.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine corrects_empty_ -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only added regression coverage inside the existing `emulation-gba-machine` timing layer.
+
+Next likely task:
+- Continue the same lower-level block-transfer timing pass by pinning any remaining non-ordinary Game Pak block-transfer cases that still lack direct cycle-counter coverage outside ROM0, especially buffered-prefetch overlap variants for empty-register-list transfers if those paths remain indirect.
