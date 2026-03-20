@@ -1,6 +1,7 @@
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::super::GbaMachine;
+use super::super::super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use super::super::control_transfer_test_assertions::assert_block_transfer_program_counter_control_transfer_refill;
 use super::super::execution_test_support::{
     ArmGamePakPrefetchControlTransferScenario, ThumbGamePakPrefetchControlTransferScenario, build_arm_game_pak_control_transfer_prefetch_test_machine,
@@ -24,8 +25,8 @@ use super::super::execution_test_support::{
     build_thumb_game_pak_rom1_to_rom2_pop_program_counter_prefetch_test_machine,
 };
 use super::prefetch_assertion_support::{
-    assert_next_instruction_step, assert_program_status_register, assert_register_expectation, expected_post_refill_program_counter,
-    read_saved_program_status_register,
+    assert_game_pak_prefetch_state, assert_next_instruction_step, assert_program_status_register, assert_register_expectation,
+    expected_post_refill_program_counter, read_saved_program_status_register,
 };
 use super::prefetch_scenarios::{
     ARM_BRANCH_EXCHANGE_TO_THUMB_PREFETCH_SCENARIO, ARM_BRANCH_PREFETCH_SCENARIO, ARM_BRANCH_WITH_LINK_PREFETCH_SCENARIO,
@@ -104,6 +105,17 @@ const PREFETCH_SOURCE_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpect
     register_index: 1,
     value: 0xCAFE_BABE,
 };
+
+fn expected_game_pak_prefetch_source_state(execution_mode: ArmExecutionMode) -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
+    match execution_mode {
+        ArmExecutionMode::Arm => Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 3)),
+        ArmExecutionMode::Thumb => Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0002, 3)),
+    }
+}
+
+fn expected_thumb_branch_with_link_post_prefix_prefetch_state() -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 2))
+}
 
 pub(in super::super) fn assert_game_pak_single_control_transfer_prefetch_scenario(scenario: GamePakSingleControlTransferPrefetchScenario) {
     match scenario {
@@ -461,12 +473,14 @@ fn assert_single_control_transfer_prefetch_behavior(
         &mut baseline_machine,
         expected_game_pak_prefetch_source_cycle_count(expectation.source_execution_mode, false),
         expectation.baseline_control_transfer_cycles,
+        None,
         expectation,
     );
     assert_single_control_transfer_machine_behavior(
         &mut prefetched_machine,
         expected_game_pak_prefetch_source_cycle_count(expectation.source_execution_mode, true),
         expectation.prefetched_control_transfer_cycles,
+        expected_game_pak_prefetch_source_state(expectation.source_execution_mode),
         expectation,
     );
 }
@@ -484,12 +498,14 @@ fn assert_status_restoring_program_counter_control_transfer_prefetch_behavior(
         &mut baseline_machine,
         expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Arm, false),
         expectation.baseline_control_transfer_cycles,
+        None,
         expectation,
     );
     assert_status_restoring_program_counter_control_transfer_machine_behavior(
         &mut prefetched_machine,
         expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Arm, true),
         expectation.prefetched_control_transfer_cycles,
+        expected_game_pak_prefetch_source_state(ArmExecutionMode::Arm),
         expectation,
     );
 }
@@ -537,6 +553,8 @@ pub(in super::super) fn assert_thumb_branch_with_link_control_transfer_prefetch_
         expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Thumb, false),
         expectation.baseline_branch_prefix_cycles,
         expectation.baseline_branch_suffix_cycles,
+        None,
+        None,
         expectation,
     );
     assert_thumb_branch_with_link_control_transfer_machine_behavior(
@@ -544,6 +562,8 @@ pub(in super::super) fn assert_thumb_branch_with_link_control_transfer_prefetch_
         expected_game_pak_prefetch_source_cycle_count(ArmExecutionMode::Thumb, true),
         expectation.prefetched_branch_prefix_cycles,
         expectation.prefetched_branch_suffix_cycles,
+        expected_game_pak_prefetch_source_state(ArmExecutionMode::Thumb),
+        expected_thumb_branch_with_link_post_prefix_prefetch_state(),
         expectation,
     );
 }
@@ -715,12 +735,14 @@ fn assert_status_restoring_program_counter_control_transfer_machine_behavior(
     machine: &mut GbaMachine,
     source_cycle_count: u32,
     control_transfer_cycle_count: u32,
+    post_source_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     expectation: StatusRestoringProgramCounterControlTransferPrefetchExpectation,
 ) {
     let expected_program_status_register = read_saved_program_status_register(machine);
     let expected_post_control_transfer_program_counter =
         expected_post_refill_program_counter(expected_program_status_register.execution_mode(), expectation.target_instruction_address);
     assert_prefetch_source_step(machine, ArmExecutionMode::Arm, ARM_PREFETCH_SOURCE_OPCODE_BITS, source_cycle_count);
+    assert_game_pak_prefetch_state(machine, post_source_prefetch_state);
     assert_next_instruction_step(
         machine,
         ArmExecutionMode::Arm,
@@ -730,6 +752,7 @@ fn assert_status_restoring_program_counter_control_transfer_machine_behavior(
     );
     assert_program_status_register(machine, expected_program_status_register);
     assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    assert_game_pak_prefetch_state(machine, None);
     assert_target_step(
         machine,
         expected_program_status_register.execution_mode(),
@@ -755,6 +778,7 @@ fn assert_rom0_to_rom1_single_control_transfer_machine_behavior(
         control_transfer_cycle_count,
     );
     assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    assert_game_pak_prefetch_state(machine, None);
     if let Some(execution_mode) = expectation.post_control_transfer_execution_mode {
         assert_eq!(
             machine
@@ -795,6 +819,7 @@ fn assert_rom_boundary_status_restoring_program_counter_control_transfer_machine
     );
     assert_program_status_register(machine, expected_program_status_register);
     assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    assert_game_pak_prefetch_state(machine, None);
     assert_target_step(
         machine,
         expected_program_status_register.execution_mode(),
@@ -809,6 +834,7 @@ fn assert_single_control_transfer_machine_behavior(
     machine: &mut GbaMachine,
     source_cycle_count: u32,
     control_transfer_cycle_count: u32,
+    post_source_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     expectation: SingleControlTransferPrefetchExpectation,
 ) {
     let expected_post_control_transfer_program_counter =
@@ -820,6 +846,7 @@ fn assert_single_control_transfer_machine_behavior(
         source_cycle_count,
         expectation.source_register_expectation,
     );
+    assert_game_pak_prefetch_state(machine, post_source_prefetch_state);
     assert_next_instruction_step(
         machine,
         expectation.control_transfer_execution_mode,
@@ -828,6 +855,7 @@ fn assert_single_control_transfer_machine_behavior(
         control_transfer_cycle_count,
     );
     assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    assert_game_pak_prefetch_state(machine, None);
     if let Some(execution_mode) = expectation.post_control_transfer_execution_mode {
         assert_eq!(
             machine
@@ -855,10 +883,13 @@ fn assert_thumb_branch_with_link_control_transfer_machine_behavior(
     source_cycle_count: u32,
     branch_prefix_cycle_count: u32,
     branch_suffix_cycle_count: u32,
+    post_source_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    post_prefix_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     expectation: ThumbBranchWithLinkControlTransferPrefetchExpectation,
 ) {
     let expected_post_control_transfer_program_counter = expected_post_refill_program_counter(ArmExecutionMode::Thumb, expectation.target_instruction_address);
     assert_prefetch_source_step(machine, ArmExecutionMode::Thumb, THUMB_PREFETCH_SOURCE_OPCODE_BITS, source_cycle_count);
+    assert_game_pak_prefetch_state(machine, post_source_prefetch_state);
     assert_link_register_control_transfer_step(
         machine,
         THUMB_BRANCH_WITH_LINK_PREFIX_INSTRUCTION_ADDRESS,
@@ -866,6 +897,7 @@ fn assert_thumb_branch_with_link_control_transfer_machine_behavior(
         branch_prefix_cycle_count,
         expectation.branch_prefix_link_register_value,
     );
+    assert_game_pak_prefetch_state(machine, post_prefix_prefetch_state);
     assert_link_register_control_transfer_step(
         machine,
         THUMB_BRANCH_WITH_LINK_SUFFIX_INSTRUCTION_ADDRESS,
@@ -874,6 +906,7 @@ fn assert_thumb_branch_with_link_control_transfer_machine_behavior(
         expectation.branch_suffix_link_register_value,
     );
     assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    assert_game_pak_prefetch_state(machine, None);
     assert_target_step(
         machine,
         ArmExecutionMode::Thumb,
@@ -908,6 +941,7 @@ fn assert_rom_boundary_thumb_branch_with_link_control_transfer_machine_behavior(
         expectation.branch_suffix_link_register_value,
     );
     assert_program_counter(machine, expected_post_control_transfer_program_counter);
+    assert_game_pak_prefetch_state(machine, None);
     assert_target_step(
         machine,
         ArmExecutionMode::Thumb,

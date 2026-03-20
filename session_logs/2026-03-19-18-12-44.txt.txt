@@ -1,0 +1,43 @@
+Session: 2026-03-19 18:12:44
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active ARM7TDMI Game Pak prefetch seam.
+- Tighten the non-boundary control-transfer prefetch helpers so they assert direct Game Pak prefetch queue state instead of relying only on cycle counts, register values, and implicit refill clearing.
+
+Why this task was chosen:
+- The recent session logs kept the current milestone focus on ARM7TDMI Game Pak prefetch behavior inside `emulation/gba/*`.
+- The latest handoff identified `prefetch_control_transfer_assertions.rs` as the next remaining helper surface without the same level of direct queue-state coverage already added to literal-load, internal-wait, and block-transfer helpers.
+- The non-boundary control-transfer helpers were the smallest coherent slice in that file because they reuse shared source-step behavior and Thumb BL sequencing without requiring new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Imported `GbaMachineArm7tdmiGamePakPrefetchState` and the shared `assert_game_pak_prefetch_state` helper.
+  - Added calibrated direct queue-state assertions for prefetched non-boundary control-transfer source steps:
+    - ARM source-step control-transfer helpers now assert `next_instruction_address = 0x0800_0004` with `prefetched_halfword_count = 3`.
+    - Thumb source-step control-transfer helpers now assert `next_instruction_address = 0x0800_0002` with `prefetched_halfword_count = 3`.
+  - Added a calibrated direct queue-state assertion for the prefetched Thumb branch-with-link prefix step:
+    - After the prefix halfword, the queue now asserts `next_instruction_address = 0x0800_0004` with `prefetched_halfword_count = 2`.
+  - Added explicit queue-clear assertions after control-transfer refills in the shared helper paths for:
+    - Non-boundary single control transfers.
+    - Non-boundary status-restoring program-counter transfers.
+    - ROM-boundary single and status-restoring control transfers.
+    - Thumb branch-with-link helpers, including ROM-boundary variants.
+
+Verification:
+- `cargo test control_transfer --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The control-transfer prefetch helpers now prove the retained queue depth directly at the last point where prefetched credit still exists before the refill flush.
+- Failures in source-step banking, Thumb BL prefix retention, or refill clearing will now localize to the exact assertion instead of surfacing only as a later timing mismatch.
+- This closes another direct-state assertion gap in the active ARM7TDMI Game Pak prefetch seam without leaving `emulation/gba/*` or introducing new architecture.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules.
+- No ADR was needed because this session only strengthened assertions in an existing test seam.
+
+Next likely task:
+- Continue through the remaining queue-state gaps in `prefetch_control_transfer_assertions.rs`, most likely the ROM-boundary seeded control-transfer cases that still infer more of their pre-transfer queue shape than the non-boundary helpers now do.
