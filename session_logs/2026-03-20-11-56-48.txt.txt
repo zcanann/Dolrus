@@ -1,0 +1,54 @@
+Session: 2026-03-20 11:56:48
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA ARM7TDMI Game Pak block-transfer timing seam.
+- Add missing same-bank Thumb Game Pak block-transfer prefetch coverage in the GBA machine execution tests, then verify the Rust workspace.
+
+Why this task was chosen:
+- The recent logs closed the same-bank ARM block-transfer prefetch gap, but the same-bank Thumb variants were still absent even though the shared expectation surface already had Thumb-specific constants and the ROM-boundary Thumb cases were covered.
+- This was the next smallest enabling task in the current timing seam because it extends the regression matrix without inventing new architecture or leaving the active `emulation-gba-machine` test boundary.
+- Filling the same-bank Thumb gap gives future timing work measured baselines for both ARM and Thumb block-transfer queue rebuild behavior inside the same Game Pak region.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_prefetch_timing_test_machines/block_transfer_prefetch_test_machines.rs`.
+  - Added same-bank Thumb builders for empty `STMIA`, non-empty `STMIA`, and `LDMIA`.
+  - Added a same-bank Thumb block-transfer ROM setup helper so these fixtures stay aligned with the existing builder architecture instead of introducing another test style.
+- Updated export wiring in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions.rs`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_block_transfer_assertions/same_bank_block_transfer_assertions.rs`.
+  - Added same-bank Thumb empty-store prefetch assertions for source timing, stored empty-register-list `PC` value, queue rebuild, fallthrough timing, and final `PC` state.
+  - Added same-bank Thumb store-multiple prefetch assertions for source timing, queue rebuild, memory writes, buffered fallthrough timing, and preserved stored registers.
+  - Added same-bank Thumb load-multiple prefetch assertions for source timing, deeper same-bank queue rebuild, loaded registers, buffered fallthrough timing, and final `PC` state.
+  - Calibrated the new expectations to measured implementation behavior instead of reusing the ROM-boundary Thumb profiles.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/block_transfer_tests.rs`.
+  - Added same-bank Thumb block-transfer prefetch regression tests for empty store, store, and load multiple.
+
+Behavior calibrated this session:
+- A same-bank Thumb empty `STMIA r0!, {}` runs with `WAITCNT = 0x0414` in cycle counts `[20, 2, 2, 2, 2, 2]` and with prefetch-enabled `WAITCNT = 0x4414` in cycle counts `[18, 1, 1, 1, 1, 1]`.
+- After that same-bank Thumb empty `STMIA`, the Game Pak prefetch queue refills to eight halfwords, then drains to seven, six, five, four, and three across the next five fallthrough instructions.
+- The empty Thumb store writes `0x0800_0006` for the empty-register-list `PC` value in the same-bank case.
+- A same-bank Thumb `STMIA` runs with `WAITCNT = 0x0414` in cycle counts `[11, 2, 2, 2, 2, 2]` and with prefetch-enabled `WAITCNT = 0x4414` in cycle counts `[9, 1, 1, 1, 1, 1]`.
+- After that same-bank Thumb `STMIA`, the Game Pak prefetch queue refills to six halfwords, then drains to five, four, three, two, and one across the next five fallthrough instructions.
+- A same-bank Thumb `LDMIA` runs with `WAITCNT = 0x0414` in cycle counts `[12, 2, 2, 2, 2, 2]` and with prefetch-enabled `WAITCNT = 0x4414` in cycle counts `[10, 1, 1, 1, 1, 1]`.
+- After that same-bank Thumb `LDMIA`, the Game Pak prefetch queue refills to seven halfwords, then drains to six, five, four, three, and two across the next five fallthrough instructions.
+- The measured final visible `PC` after the last same-bank Thumb fallthrough in these fixtures is `0x0800_0010`.
+
+Why this helps:
+- The same-bank Game Pak block-transfer regression surface now covers Thumb as well as ARM, which reduces the chance of Thumb-prefetch regressions hiding behind ARM-only coverage.
+- Future same-bank timing or queue-consumption work can now build from measured Thumb queue-depth baselines instead of inferring behavior from the shallower ROM-boundary cases.
+- The new same-bank Thumb helper keeps future block-transfer fixtures in the same architectural lane instead of fragmenting the test setup strategy.
+
+Verification:
+- `cargo test -p emulation-gba-machine block_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended the existing GBA machine timing and prefetch regression surface inside the current crate boundary.
+
+Next likely task:
+- Continue the same-bank Game Pak timing seam by measuring the next Thumb or mixed ARM/Thumb control-flow interaction that consumes these deeper same-bank block-transfer queues, if that remains the most constraining unmeasured path.
