@@ -1,0 +1,37 @@
+Session: 2026-03-19 20:12:01
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from repo state after the recent ROM-boundary single-control-transfer and program-counter-load prefetch tightening work.
+- Tighten the remaining ROM-boundary Game Pak prefetch control-transfer helpers so they prove the directly seeded pre-step machine state before execution.
+
+Why this task was chosen:
+- The README and GBA porting order still keep the current milestone focused on GBA execution and timing validation rather than new architecture work.
+- The two most recent session logs explicitly pointed at the adjacent ROM-boundary helpers that still seeded queue state and executed immediately without a dedicated pre-step assertion.
+- Repo state showed `prefetch_control_transfer_assertions.rs` had already tightened ROM-boundary single-control-transfer helpers, but the ROM-boundary status-restoring and block-transfer program-counter control-transfer helpers still skipped direct seeded-state checks.
+- Tightening those remaining seams was the highest-leverage next unit because it completes the active regression-hardening sweep in one shared helper without widening scope or crossing the dependency guardrails.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions.rs`.
+  - Added direct seeded-state assertions for ROM-boundary status-restoring program-counter control transfers before the prefetched step executes.
+  - Added direct seeded-state assertions for ROM-boundary block-transfer program-counter control transfers before the prefetched step executes.
+  - Proved the seeded biased program counter and prefetch queue state through a shared helper instead of only indirectly through later control-transfer effects.
+  - Proved scenario-specific seeded register state:
+    - register `r2` for ROM-boundary status-restoring register-move targets,
+    - base register `r0` for ROM-boundary load-multiple variants,
+    - stack pointer `r13` for ROM-boundary Thumb pop variants.
+  - Proved seeded saved-program-status-register state for the ROM-boundary status-restoring and special load-multiple restore paths, and explicitly proved its absence for the other block-transfer paths.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test control_transfer --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The remaining ROM-boundary prefetch control-transfer helpers now fail at the seeded seam if the helper drifts the biased PC, queue state, saved status state, or source register setup, instead of only failing later after control-transfer side effects have already happened.
+- This completes the current tightening pattern across the nearby ROM-boundary prefetch helpers, keeping failure localization consistent for single-transfer, status-restoring, block-transfer, and program-counter-load paths.
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules, so no ADR was needed.
+
+Next likely task:
+- Scan the remaining Game Pak prefetch helpers outside control-transfer for any other directly seeded ROM-boundary setups that still lack a dedicated pre-step assertion, then move to the next uncovered timing seam once that scan is clean.
