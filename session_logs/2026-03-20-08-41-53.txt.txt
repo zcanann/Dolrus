@@ -1,0 +1,35 @@
+Session: 2026-03-20 08:41:53
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch assertion support surface.
+- Split `prefetch_assertion_support.rs` into smaller purpose-named modules without changing behavior, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README objectives, dependency rules, and GBA porting order still kept the work inside deterministic GBA emulation support under `emulation/gba/*`, so the next safe step remained in the active Game Pak prefetch seam rather than inventing new architecture.
+- The two most recent session logs showed an ongoing pass over monolithic Game Pak prefetch helpers, and repo inspection confirmed `prefetch_assertion_support.rs` was the largest remaining unsplit shared assertion helper used across nearly every prefetch assertion module.
+- There was no nearby `TODO`, `unimplemented!`, or failing verification target indicating a more urgent behavior gap in this seam, so a support split remained the highest-leverage enabling task.
+- This helper mixed cycle-count comparison, instruction-step validation, program status register assertions, register expectation checks, and prefetch state checks in one implementation-heavy module.
+
+What changed this session:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_assertion_support.rs` with a thin module surface that only declares child modules and re-exports the existing helper API.
+- Added `prefetch_assertion_support/cycle_count_assertions.rs` for baseline vs prefetched cycle-count verification.
+- Added `prefetch_assertion_support/instruction_step_assertions.rs` for executed-instruction assertions and post-refill program-counter expectations.
+- Added `prefetch_assertion_support/program_status_register_assertions.rs` for CPSR/SPSR reads and assertion helpers.
+- Added `prefetch_assertion_support/register_expectation_assertions.rs` for single-register and multi-register expectation checks.
+- Added `prefetch_assertion_support/prefetch_state_assertions.rs` for Game Pak prefetch state assertions.
+- During verification, corrected the first-pass child-module visibility from `pub(super)` to `pub(in super::super::super)` so the root helper could re-export the unchanged assertion API to the rest of the prefetch test support surface.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- First `cargo test --workspace` run from `C:\Projects\Dolrus\dolrus`: failed due to child helper visibility being too narrow for re-export.
+- Second `cargo test --workspace` run from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The shared assertion helper now matches the purpose-named split style already used by the surrounding Game Pak prefetch support modules.
+- Common assertion responsibilities are isolated from each other, which makes future prefetch behavior edits cheaper and reduces the chance of breaking unrelated checks.
+- The root helper no longer carries implementations, which keeps the active prefetch support surface aligned with the repo’s file and module rules.
+
+Next likely task:
+- Continue the same enabling cleanup pass only if it still meaningfully reduces friction in this seam; otherwise shift back to behavior-facing Game Pak prefetch work and use the newly split assertion helpers to tighten or extend concrete timing coverage instead of growing more monolithic support code.
