@@ -109,6 +109,25 @@ pub(in super::super::super) fn arm_load_multiple_program_counter_control_transfe
     )
 }
 
+pub(in super::super::super) fn arm_empty_load_multiple_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> BlockTransferProgramCounterControlTransferPrefetchExpectation<'static> {
+    block_transfer_program_counter_control_transfer_prefetch_expectation(
+        ArmExecutionMode::Arm,
+        0x0800_0000,
+        ARM_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        ArmExecutionMode::Arm,
+        ARM_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS,
+        GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
+        ARM_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        ARM_GAME_PAK_TARGET_CYCLE_COUNT,
+        ARM_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
 pub(in super::super::super) fn arm_rom0_to_rom1_branch_control_transfer_prefetch_expectation(
     baseline_control_transfer_cycles: u32,
     prefetched_control_transfer_cycles: u32,
@@ -535,6 +554,25 @@ pub(in super::super::super) fn thumb_rom0_to_rom1_pop_program_counter_control_tr
         THUMB_POP_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
         THUMB_GAME_PAK_ROM1_TARGET_CYCLE_COUNT,
         THUMB_POP_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
+    )
+}
+
+pub(in super::super::super) fn thumb_empty_load_multiple_program_counter_control_transfer_prefetch_expectation(
+    baseline_control_transfer_cycles: u32,
+    prefetched_control_transfer_cycles: u32,
+) -> BlockTransferProgramCounterControlTransferPrefetchExpectation<'static> {
+    block_transfer_program_counter_control_transfer_prefetch_expectation(
+        ArmExecutionMode::Thumb,
+        0x0800_0000,
+        THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_OPCODE_BITS,
+        baseline_control_transfer_cycles,
+        prefetched_control_transfer_cycles,
+        ArmExecutionMode::Thumb,
+        THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS,
+        GAME_PAK_PREFETCH_TARGET_INSTRUCTION_ADDRESS,
+        THUMB_POP_PROGRAM_COUNTER_TARGET_OPCODE_BITS,
+        THUMB_GAME_PAK_TARGET_CYCLE_COUNT,
+        THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_TARGET_REGISTER_EXPECTATION,
     )
 }
 

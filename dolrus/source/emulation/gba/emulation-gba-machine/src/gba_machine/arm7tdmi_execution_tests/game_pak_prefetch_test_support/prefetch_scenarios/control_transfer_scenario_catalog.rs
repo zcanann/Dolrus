@@ -269,8 +269,10 @@ pub(in super::super::super) enum GamePakRom1ToRom2SingleControlTransferPrefetchS
 
 #[derive(Clone, Copy)]
 pub(in super::super::super) enum GamePakBlockTransferControlTransferPrefetchScenario {
+    ArmEmptyLoadMultipleProgramCounter,
     ArmLoadMultipleProgramCounter,
     ArmSpecialLoadMultipleProgramCounter,
+    ThumbEmptyLoadMultipleProgramCounter,
     ThumbPopProgramCounter,
 }
 

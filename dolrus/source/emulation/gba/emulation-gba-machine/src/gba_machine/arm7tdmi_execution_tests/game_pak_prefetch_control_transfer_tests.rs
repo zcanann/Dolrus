@@ -191,6 +191,13 @@ fn arm_game_pak_prefetch_does_not_carry_across_load_multiple_program_counter_con
 }
 
 #[test]
+fn arm_game_pak_prefetch_does_not_carry_across_empty_load_multiple_program_counter_control_transfer() {
+    assert_game_pak_block_transfer_program_counter_control_transfer_prefetch_scenario(
+        GamePakBlockTransferControlTransferPrefetchScenario::ArmEmptyLoadMultipleProgramCounter,
+    );
+}
+
+#[test]
 fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_empty_load_multiple_control_transfer() {
     assert_game_pak_rom0_to_rom1_block_transfer_program_counter_control_transfer_prefetch_scenario(
         GamePakRom0ToRom1BlockTransferControlTransferPrefetchScenario::ArmEmptyLoadMultipleProgramCounter,
@@ -398,6 +405,13 @@ fn thumb_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_high_register_move
 fn thumb_game_pak_prefetch_does_not_carry_across_pop_program_counter_control_transfer() {
     assert_game_pak_block_transfer_program_counter_control_transfer_prefetch_scenario(
         GamePakBlockTransferControlTransferPrefetchScenario::ThumbPopProgramCounter,
+    );
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_empty_load_multiple_program_counter_control_transfer() {
+    assert_game_pak_block_transfer_program_counter_control_transfer_prefetch_scenario(
+        GamePakBlockTransferControlTransferPrefetchScenario::ThumbEmptyLoadMultipleProgramCounter,
     );
 }
 

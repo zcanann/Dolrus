@@ -22,6 +22,7 @@ use super::execution_test_support::{
     build_arm_game_pak_condition_failed_special_load_multiple_program_counter_direct_test_machine,
     build_arm_game_pak_condition_failed_status_restoring_immediate_program_counter_direct_test_machine,
     build_arm_game_pak_condition_failed_status_restoring_register_move_program_counter_direct_test_machine, build_arm_game_pak_control_transfer_test_machine,
+    build_arm_game_pak_empty_load_multiple_program_counter_control_transfer_test_machine,
     build_arm_game_pak_load_multiple_program_counter_control_transfer_test_machine, build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine,
     build_arm_game_pak_program_counter_load_prefetch_test_machine, build_arm_game_pak_special_load_multiple_program_counter_control_transfer_test_machine,
     build_arm_game_pak_status_restoring_immediate_program_counter_control_transfer_test_machine,
@@ -393,6 +394,25 @@ fn arm_game_pak_load_multiple_program_counter_load_refills_the_arm_pipeline_usin
         25,
         ArmExecutionMode::Arm,
         &[(0, 0x0800_0108), (1, 0xAAAA_0001)],
+        target_instruction_address,
+        0xE3A0_3003,
+        4,
+        3,
+        3,
+    );
+}
+
+#[test]
+fn arm_game_pak_empty_load_multiple_program_counter_load_refills_the_arm_pipeline_using_waitcnt_cycles() {
+    let target_instruction_address: u32 = 0x0800_0020;
+    assert_block_transfer_program_counter_control_transfer_refill(
+        build_arm_game_pak_empty_load_multiple_program_counter_control_transfer_test_machine(0x0414),
+        ArmExecutionMode::Arm,
+        0x0200_0840,
+        0xE8B0_0000,
+        81,
+        ArmExecutionMode::Arm,
+        &[(0, 0x0800_0140)],
         target_instruction_address,
         0xE3A0_3003,
         4,

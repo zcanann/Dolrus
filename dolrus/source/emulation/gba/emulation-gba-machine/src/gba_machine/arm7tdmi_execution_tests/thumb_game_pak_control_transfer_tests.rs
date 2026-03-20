@@ -6,7 +6,8 @@ use super::control_transfer_test_assertions::{
 };
 use super::execution_test_support::{
     GamePakPrefetchTargetOpcode, ThumbGamePakPrefetchControlTransferScenario, build_thumb_game_pak_condition_failed_branch_direct_test_machine,
-    build_thumb_game_pak_control_transfer_test_machine, build_thumb_game_pak_pop_program_counter_control_transfer_test_machine,
+    build_thumb_game_pak_control_transfer_test_machine, build_thumb_game_pak_empty_load_multiple_program_counter_control_transfer_test_machine,
+    build_thumb_game_pak_pop_program_counter_control_transfer_test_machine,
 };
 use super::game_pak_prefetch_test_support::{THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO};
 
@@ -115,6 +116,24 @@ fn thumb_game_pak_pop_program_counter_load_refills_the_thumb_pipeline_using_wait
         18,
         ArmExecutionMode::Thumb,
         &[(0, 0xCAFE_BABE), (13, 0x0800_0108)],
+        0x0800_0020,
+        0x0000_2105,
+        2,
+        1,
+        5,
+    );
+}
+
+#[test]
+fn thumb_game_pak_empty_load_multiple_program_counter_load_refills_the_thumb_pipeline_using_waitcnt_cycles() {
+    assert_block_transfer_program_counter_control_transfer_refill(
+        build_thumb_game_pak_empty_load_multiple_program_counter_control_transfer_test_machine(0x0414),
+        ArmExecutionMode::Thumb,
+        0x0200_0880,
+        0x0000_C800,
+        74,
+        ArmExecutionMode::Thumb,
+        &[(0, 0x0800_0140)],
         0x0800_0020,
         0x0000_2105,
         2,

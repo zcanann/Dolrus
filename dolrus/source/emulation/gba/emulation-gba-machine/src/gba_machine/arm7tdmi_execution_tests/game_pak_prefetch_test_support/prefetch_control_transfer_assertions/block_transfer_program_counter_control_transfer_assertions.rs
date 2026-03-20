@@ -4,13 +4,15 @@ use super::super::super::super::GbaMachine;
 use super::super::super::super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use super::super::super::control_transfer_test_assertions::assert_block_transfer_program_counter_control_transfer_refill;
 use super::super::super::execution_test_support::{
-    build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine, build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine,
+    build_arm_game_pak_empty_load_multiple_program_counter_prefetch_test_machine, build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_special_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_rom1_to_rom2_empty_load_multiple_prefetch_test_machine,
     build_arm_game_pak_rom1_to_rom2_load_multiple_program_counter_prefetch_test_machine,
     build_arm_game_pak_rom1_to_rom2_special_load_multiple_program_counter_prefetch_test_machine,
-    build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine, build_thumb_game_pak_pop_program_counter_prefetch_test_machine,
+    build_arm_game_pak_special_load_multiple_program_counter_prefetch_test_machine,
+    build_thumb_game_pak_empty_load_multiple_program_counter_prefetch_test_machine, build_thumb_game_pak_pop_program_counter_prefetch_test_machine,
     build_thumb_game_pak_rom0_to_rom1_empty_load_multiple_prefetch_test_machine, build_thumb_game_pak_rom0_to_rom1_pop_program_counter_prefetch_test_machine,
     build_thumb_game_pak_rom1_to_rom2_empty_load_multiple_prefetch_test_machine, build_thumb_game_pak_rom1_to_rom2_pop_program_counter_prefetch_test_machine,
 };
@@ -21,14 +23,15 @@ use super::super::prefetch_assertion_support::{
 use super::super::prefetch_scenarios::{
     BlockTransferProgramCounterControlTransferPrefetchExpectation, GamePakBlockTransferControlTransferPrefetchScenario,
     GamePakRom0ToRom1BlockTransferControlTransferPrefetchScenario, GamePakRom1ToRom2BlockTransferControlTransferPrefetchScenario, RegisterExpectation,
-    arm_load_multiple_program_counter_control_transfer_prefetch_expectation,
+    arm_empty_load_multiple_program_counter_control_transfer_prefetch_expectation, arm_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_rom0_to_rom1_empty_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_rom0_to_rom1_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_rom0_to_rom1_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_rom1_to_rom2_empty_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_rom1_to_rom2_load_multiple_program_counter_control_transfer_prefetch_expectation,
     arm_rom1_to_rom2_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
-    arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation, thumb_pop_program_counter_control_transfer_prefetch_expectation,
+    arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation,
+    thumb_empty_load_multiple_program_counter_control_transfer_prefetch_expectation, thumb_pop_program_counter_control_transfer_prefetch_expectation,
     thumb_rom0_to_rom1_empty_load_multiple_program_counter_control_transfer_prefetch_expectation,
     thumb_rom0_to_rom1_pop_program_counter_control_transfer_prefetch_expectation,
     thumb_rom1_to_rom2_empty_load_multiple_program_counter_control_transfer_prefetch_expectation,
@@ -52,6 +55,14 @@ pub(in super::super::super) fn assert_game_pak_block_transfer_program_counter_co
     scenario: GamePakBlockTransferControlTransferPrefetchScenario
 ) {
     match scenario {
+        GamePakBlockTransferControlTransferPrefetchScenario::ArmEmptyLoadMultipleProgramCounter => {
+            assert_block_transfer_program_counter_control_transfer_prefetch_behavior(
+                build_arm_game_pak_empty_load_multiple_program_counter_prefetch_test_machine,
+                GAME_PAK_BASELINE_WAITCNT,
+                GAME_PAK_PREFETCHED_WAITCNT,
+                arm_empty_load_multiple_program_counter_control_transfer_prefetch_expectation(37, 36),
+            )
+        }
         GamePakBlockTransferControlTransferPrefetchScenario::ArmLoadMultipleProgramCounter => {
             assert_block_transfer_program_counter_control_transfer_prefetch_behavior(
                 build_arm_game_pak_load_multiple_program_counter_prefetch_test_machine,
@@ -66,6 +77,14 @@ pub(in super::super::super) fn assert_game_pak_block_transfer_program_counter_co
                 GAME_PAK_BASELINE_WAITCNT,
                 GAME_PAK_PREFETCHED_WAITCNT,
                 arm_special_load_multiple_program_counter_control_transfer_prefetch_expectation(17, 16),
+            )
+        }
+        GamePakBlockTransferControlTransferPrefetchScenario::ThumbEmptyLoadMultipleProgramCounter => {
+            assert_block_transfer_program_counter_control_transfer_prefetch_behavior(
+                build_thumb_game_pak_empty_load_multiple_program_counter_prefetch_test_machine,
+                GAME_PAK_BASELINE_WAITCNT,
+                GAME_PAK_PREFETCHED_WAITCNT,
+                thumb_empty_load_multiple_program_counter_control_transfer_prefetch_expectation(28, 27),
             )
         }
         GamePakBlockTransferControlTransferPrefetchScenario::ThumbPopProgramCounter => {

@@ -1,0 +1,51 @@
+Session: 2026-03-20 10:12:45
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch control-transfer seam.
+- Add the missing same-bank empty load-multiple-to-program-counter coverage for both direct control-transfer timing and prefetch clearing behavior, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README and dependency rules still pointed to deterministic GBA emulation work inside `emulation/gba/*`, and the recent session logs showed the active seam remained Game Pak prefetch timing and control-transfer behavior in `emulation-gba-machine`.
+- Repo inspection showed both ROM-boundary prefetch suites already covered empty ARM and Thumb block-transfer control transfers, but the same-bank suite did not.
+- That left a behavioral gap in the current timing seam rather than just a structural cleanup task: empty register-list `LDM` / Thumb empty multiple-load-to-`PC` behavior existed in the core and in boundary tests, but not in same-bank direct or prefetch regressions.
+- Extending that matrix was the smallest coherent task that strengthened current GBA timing behavior without inventing new architecture or crossing crate boundaries.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/game_pak_control_transfer_test_machines.rs`.
+  - Added same-bank ARM empty load-multiple-to-`PC` builders for direct control-transfer and prefetch scenarios.
+  - Added same-bank Thumb empty load-multiple-to-`PC` builders for direct control-transfer and prefetch scenarios.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new same-bank empty block-transfer control-transfer builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/arm_game_pak_control_transfer_tests.rs`.
+  - Added a direct regression for same-bank ARM empty load-multiple-to-`PC` refill timing.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/thumb_game_pak_control_transfer_tests.rs`.
+  - Added a direct regression for same-bank Thumb empty load-multiple-to-`PC` refill timing.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_control_transfer_tests.rs`.
+  - Added prefetch regressions asserting that same-bank ARM and Thumb empty load-multiple-to-`PC` control transfers do not carry Game Pak prefetch state across the refill.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_control_transfer_assertions/block_transfer_program_counter_control_transfer_assertions.rs`.
+  - Wired the new same-bank scenarios into the block-transfer prefetch assertion dispatcher.
+  - Calibrated the observed baseline and prefetched cycle counts for the new ARM and Thumb scenarios.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/control_transfer_prefetch_expectations.rs`.
+  - Added expectation builders for same-bank ARM and Thumb empty load-multiple-to-`PC` prefetch scenarios.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios/control_transfer_scenario_catalog.rs`.
+  - Added enum variants for same-bank ARM and Thumb empty block-transfer control-transfer scenarios.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_scenarios.rs`.
+  - Re-exported the new same-bank empty-load expectation helpers.
+
+Why this helps:
+- The same-bank Game Pak control-transfer matrix now covers the same empty block-transfer edge cases that were already protected at the ROM0->ROM1 and ROM1->ROM2 boundaries.
+- Future work on ARM7TDMI block-transfer execution, Game Pak prefetch clearing, or refill timing is less likely to regress empty register-list control transfers silently when execution stays within the same ROM bank.
+- The work stays inside the current deterministic GBA timing seam and tightens behavior that later cartridge and machine-level timing work will rely on.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine empty_load_multiple_program_counter -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing GBA execution-test and test-support behavior inside the same crate and dependency boundaries.
+
+Next likely task:
+- Continue the same control-transfer seam by looking for another same-bank/boundary parity gap, or move back to the next missing Game Pak timing behavior now that empty block-transfer control transfers are covered uniformly.
