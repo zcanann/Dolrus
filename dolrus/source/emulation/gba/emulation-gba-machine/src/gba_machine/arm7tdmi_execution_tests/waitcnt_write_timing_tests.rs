@@ -245,6 +245,86 @@ fn thumb_waitcnt_high_byte_write_enabling_prefetch_accelerates_only_the_immediat
 }
 
 #[test]
+fn arm_waitcnt_high_byte_write_to_a_slower_prefetch_enabled_waitstate2_preserves_already_banked_rom2_straight_line_fetch_credit() {
+    assert_arm_waitcnt_write_updates_straight_line_fetches_in_region_with_builder(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WaitcntTestGamePakRegion::Rom2,
+        build_arm_waitcnt_prefetch_high_byte_write_test_machine_for_region,
+    );
+}
+
+#[test]
+fn thumb_waitcnt_high_byte_write_to_a_slower_prefetch_enabled_waitstate2_preserves_already_banked_rom2_straight_line_fetch_credit() {
+    assert_thumb_waitcnt_write_updates_straight_line_fetches_in_region_with_builder(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WaitcntTestGamePakRegion::Rom2,
+        build_thumb_waitcnt_prefetch_high_byte_write_test_machine_for_region,
+    );
+}
+
+#[test]
+fn arm_waitcnt_high_byte_write_to_a_slower_prefetch_enabled_waitstate2_slows_immediate_rom2_branch_refill_and_target_fetches() {
+    assert_arm_waitcnt_write_updates_control_transfer_fetches_in_region_with_builder(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WaitcntTestGamePakRegion::Rom2,
+        build_arm_waitcnt_prefetch_high_byte_control_transfer_test_machine_for_region,
+    );
+}
+
+#[test]
+fn thumb_waitcnt_high_byte_write_to_a_slower_prefetch_enabled_waitstate2_slows_immediate_rom2_branch_refill_and_target_fetches() {
+    assert_thumb_waitcnt_write_updates_control_transfer_fetches_in_region_with_builder(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WaitcntTestGamePakRegion::Rom2,
+        build_thumb_waitcnt_prefetch_high_byte_control_transfer_test_machine_for_region,
+    );
+}
+
+#[test]
+fn arm_waitcnt_high_byte_write_to_a_faster_prefetch_enabled_waitstate2_preserves_already_banked_rom2_straight_line_fetch_credit() {
+    assert_arm_waitcnt_write_updates_straight_line_fetches_in_region_with_builder(
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WaitcntTestGamePakRegion::Rom2,
+        build_arm_waitcnt_prefetch_high_byte_write_test_machine_for_region,
+    );
+}
+
+#[test]
+fn thumb_waitcnt_high_byte_write_to_a_faster_prefetch_enabled_waitstate2_preserves_already_banked_rom2_straight_line_fetch_credit() {
+    assert_thumb_waitcnt_write_updates_straight_line_fetches_in_region_with_builder(
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WaitcntTestGamePakRegion::Rom2,
+        build_thumb_waitcnt_prefetch_high_byte_write_test_machine_for_region,
+    );
+}
+
+#[test]
+fn arm_waitcnt_high_byte_write_to_a_faster_prefetch_enabled_waitstate2_speeds_immediate_rom2_branch_refill_and_target_fetches() {
+    assert_arm_waitcnt_write_updates_control_transfer_fetches_in_region_with_builder(
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WaitcntTestGamePakRegion::Rom2,
+        build_arm_waitcnt_prefetch_high_byte_control_transfer_test_machine_for_region,
+    );
+}
+
+#[test]
+fn thumb_waitcnt_high_byte_write_to_a_faster_prefetch_enabled_waitstate2_speeds_immediate_rom2_branch_refill_and_target_fetches() {
+    assert_thumb_waitcnt_write_updates_control_transfer_fetches_in_region_with_builder(
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WaitcntTestGamePakRegion::Rom2,
+        build_thumb_waitcnt_prefetch_high_byte_control_transfer_test_machine_for_region,
+    );
+}
+
+#[test]
 fn arm_waitcnt_low_byte_write_to_a_slower_prefetch_enabled_waitstate_preserves_already_banked_straight_line_fetch_credit() {
     assert_arm_waitcnt_write_updates_straight_line_fetches_in_region_with_builder(
         WAITCNT_PREFETCH_ENABLED_VALUE,

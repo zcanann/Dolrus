@@ -1,0 +1,35 @@
+Session: 2026-03-20 09:26:16
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA `WAITCNT` / Game Pak prefetch timing seam.
+- Add execution-level regression coverage for CPU high-byte `WAITCNT` byte writes that rewrite ROM2 waitstate timing through the byte MMIO path, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README objectives and dependency rules still kept the work inside deterministic GBA core timing under `emulation/gba/*`, specifically the active ARM7TDMI `WAITCNT` prefetch seam in `emulation-gba-machine`.
+- The two most recent session logs had already covered halfword `WAITCNT` rewrites, high-byte byte writes for prefetch enable toggling, and low-byte byte writes for ROM0 and ROM1 waitstate field rewrites.
+- Repo inspection showed the remaining uncovered CPU byte-write surface was the `WAITCNT` high byte when it changes ROM2 timing fields while leaving prefetch enabled, even though the fixture builders already supported high-byte byte writes for every Game Pak region.
+- ROM2 high-byte byte-write regressions were the smallest high-leverage next slice because they exercise an existing hardware-visible path without introducing new architecture and directly affect future Game Pak fetch/refill timing work.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+  - Added eight new ARM and Thumb execution regressions for high-byte `WAITCNT` byte writes in `WaitcntTestGamePakRegion::Rom2`.
+  - Covered slower and faster prefetch-enabled ROM2 waitstate rewrites through the CPU byte-store path.
+  - Covered both straight-line fetch credit preservation and immediate control-transfer refill/target-fetch timing changes.
+
+Why this helps:
+- The active `WAITCNT` seam now covers the remaining obvious CPU byte-write path where the high byte rewrites ROM2 timing fields instead of only toggling prefetch.
+- This reduces the chance that future interpreter or MMIO routing changes silently break ROM2 Game Pak timing only for `STRB` / Thumb byte stores.
+- The work stays entirely inside the current deterministic GBA machine timing seam and strengthens behavior that later Game Pak timing and cartridge work will rely on.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine waitcnt_write -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended execution-test coverage inside the existing `emulation-gba-machine` timing seam and did not change layer or crate boundaries.
+
+Next likely task:
+- Stay in the same `WAITCNT` / Game Pak prefetch seam and decide whether any remaining byte-write timing asymmetries still lack direct execution coverage, otherwise move one seam outward into adjacent Game Pak timing behavior that consumes these waitstate settings.
