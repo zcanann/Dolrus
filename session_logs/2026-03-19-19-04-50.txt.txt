@@ -1,0 +1,44 @@
+Session: 2026-03-19 19:04:50
+
+Task:
+- Follow the EXECUTION RUNBOOK from `AGENTS.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Determine the next highest-leverage GBA task from the active Game Pak prefetch control-transfer seam.
+- Tighten the remaining ROM-boundary ARM program-counter-load prefetch assertions so they prove the seeded pre-transfer Game Pak queue state directly.
+
+Why this task was chosen:
+- The README milestone focus still keeps this work inside current GBA bring-up and test-tightening rather than introducing new architecture.
+- The two most recent session logs left the active seam in `emulation-gba-machine` after tightening ROM-boundary status-restoring and block-transfer control transfers, and explicitly called out ROM-boundary program-counter-load paths as the next adjacent assertion gap.
+- ROM-boundary ARM program-counter loads were the next smallest coherent enabling task because they reused the same existing Game Pak queue model, stayed entirely in `emulation/gba/*`, and removed another timing-only blind spot before future prefetch work.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_program_counter_load_assertions.rs`.
+  - Added ROM0 -> ROM1 and ROM1 -> ROM2 helper functions that describe the expected seeded Game Pak queue state immediately before the boundary program-counter-load executes.
+  - Split ROM-boundary ARM program-counter-load assertions onto a dedicated helper that:
+    - seeds the prefetched machine with the expected pre-transfer queue state and sequential-fetch flag,
+    - asserts that seeded queue state directly before the boundary load executes,
+    - proves the queue is cleared after the control-transfer refill, and
+    - preserves the existing writeback and target-step assertions.
+  - Kept non-ROM program-counter-load assertions on the existing non-seeded path.
+  - Recalibrated the ROM-boundary prefetched ARM program-counter-load cycle expectations to the newly asserted seeded queue state:
+    - ROM0 -> ROM1 single-data-transfer PC load: `23` prefetched cycles.
+    - ROM0 -> ROM1 mode-three PC load to BIOS: `5` prefetched cycles.
+    - ROM1 -> ROM2 single-data-transfer PC load: `17` prefetched cycles.
+    - ROM1 -> ROM2 mode-three PC load to BIOS: `8` prefetched cycles.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test program_counter_load --package emulation-gba-machine` from `C:\Projects\Dolrus\dolrus`: passed after the new assertion path compiled cleanly.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: initially failed in sixteen ROM-boundary program-counter-load prefetch tests after the new pre-transfer queue assertions exposed stale prefetched timing expectations; passed after recalibrating those expectations.
+
+Why this helps:
+- The ROM-boundary ARM program-counter-load seam now proves the same directly seeded queue-state boundary that the recent ROM-boundary control-transfer seams already assert.
+- Future regressions in ROM-boundary program-counter-load prefetch setup will now fail at the pre-transfer seam instead of only surfacing as later timing mismatches.
+- The recalibrated cycle counts now explicitly correspond to the seeded queue state the assertions are proving.
+
+Residual notes:
+- The work stayed inside `emulation/gba/*` and followed the dependency and placement rules.
+- No ADR was needed because this session only tightened and recalibrated existing test assertions.
+
+Next likely task:
+- Continue through the remaining Game Pak prefetch assertion gaps adjacent to this seam, most likely any remaining ROM-boundary condition-failed or fallthrough-adjacent control-transfer paths that still rely more on indirect timing coverage than direct seeded queue-state assertions.

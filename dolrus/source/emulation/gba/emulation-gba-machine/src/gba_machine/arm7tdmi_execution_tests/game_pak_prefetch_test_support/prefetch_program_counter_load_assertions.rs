@@ -1,6 +1,7 @@
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::super::GbaMachine;
+use super::super::super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use super::super::execution_test_support::{
     build_arm_game_pak_mode_three_program_counter_load_prefetch_test_machine, build_arm_game_pak_program_counter_load_prefetch_test_machine,
     build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine,
@@ -37,6 +38,20 @@ const PROGRAM_COUNTER_LOAD_BASE_WRITEBACK_EXPECTATION: RegisterExpectation = Reg
 };
 const PROGRAM_COUNTER_LOAD_TARGET_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation { register_index: 3, value: 3 };
 
+fn expected_rom0_to_rom1_prefetch_source_state() -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(
+        GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
+        3,
+    ))
+}
+
+fn expected_rom1_to_rom2_prefetch_source_state() -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
+    Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(
+        GAME_PAK_ROM2_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
+        2,
+    ))
+}
+
 const SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION: ArmProgramCounterLoadPrefetchExpectation = ArmProgramCounterLoadPrefetchExpectation {
     baseline_load_cycle_count: 22,
     prefetched_load_cycle_count: 22,
@@ -56,7 +71,7 @@ const MODE_THREE_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION: ArmProgramCounterLoa
 const ROM0_TO_ROM1_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION: ArmProgramCounterLoadPrefetchExpectation =
     ArmProgramCounterLoadPrefetchExpectation {
         baseline_load_cycle_count: 28,
-        prefetched_load_cycle_count: 26,
+        prefetched_load_cycle_count: 23,
         target_instruction_address: GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
         target_opcode_bits: PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS,
         target_cycle_count: GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
@@ -64,7 +79,7 @@ const ROM0_TO_ROM1_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATIO
     };
 const ROM0_TO_ROM1_MODE_THREE_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION: ArmProgramCounterLoadPrefetchExpectation = ArmProgramCounterLoadPrefetchExpectation {
     baseline_load_cycle_count: 10,
-    prefetched_load_cycle_count: 8,
+    prefetched_load_cycle_count: 5,
     target_instruction_address: BIOS_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
     target_opcode_bits: PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS,
     target_cycle_count: BIOS_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
@@ -73,7 +88,7 @@ const ROM0_TO_ROM1_MODE_THREE_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION: ArmProg
 const ROM1_TO_ROM2_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION: ArmProgramCounterLoadPrefetchExpectation =
     ArmProgramCounterLoadPrefetchExpectation {
         baseline_load_cycle_count: 23,
-        prefetched_load_cycle_count: 26,
+        prefetched_load_cycle_count: 17,
         target_instruction_address: GAME_PAK_ROM2_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
         target_opcode_bits: PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS,
         target_cycle_count: GAME_PAK_ROM2_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
@@ -81,7 +96,7 @@ const ROM1_TO_ROM2_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATIO
     };
 const ROM1_TO_ROM2_MODE_THREE_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION: ArmProgramCounterLoadPrefetchExpectation = ArmProgramCounterLoadPrefetchExpectation {
     baseline_load_cycle_count: 14,
-    prefetched_load_cycle_count: 17,
+    prefetched_load_cycle_count: 8,
     target_instruction_address: BIOS_PROGRAM_COUNTER_LOAD_TARGET_INSTRUCTION_ADDRESS,
     target_opcode_bits: PROGRAM_COUNTER_LOAD_TARGET_OPCODE_BITS,
     target_cycle_count: BIOS_PROGRAM_COUNTER_LOAD_TARGET_CYCLE_COUNT,
@@ -130,10 +145,11 @@ pub(in super::super) fn assert_arm_program_counter_load_prefetch_scenario(scenar
             );
         }
         (ArmProgramCounterLoadPrefetchRegion::Rom0ToRom1, ArmProgramCounterLoadPrefetchTarget::GamePak) => {
-            assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
+            assert_arm_rom_boundary_program_counter_load_prefetch_behavior_with_optional_writeback(
                 |waitcnt| build_arm_game_pak_rom0_to_rom1_program_counter_load_prefetch_test_machine(scenario.opcode_bits, writeback_enabled, waitcnt),
                 ROM0_TO_ROM1_BASELINE_WAITCNT,
                 ROM0_TO_ROM1_PREFETCHED_WAITCNT,
+                expected_rom0_to_rom1_prefetch_source_state(),
                 GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
                 scenario.opcode_bits,
                 ROM0_TO_ROM1_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION,
@@ -141,12 +157,13 @@ pub(in super::super) fn assert_arm_program_counter_load_prefetch_scenario(scenar
             );
         }
         (ArmProgramCounterLoadPrefetchRegion::Rom0ToRom1, ArmProgramCounterLoadPrefetchTarget::Bios) => {
-            assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
+            assert_arm_rom_boundary_program_counter_load_prefetch_behavior_with_optional_writeback(
                 |waitcnt| {
                     build_arm_game_pak_rom0_to_rom1_mode_three_program_counter_load_prefetch_test_machine(scenario.opcode_bits, writeback_enabled, waitcnt)
                 },
                 ROM0_TO_ROM1_BASELINE_WAITCNT,
                 ROM0_TO_ROM1_PREFETCHED_WAITCNT,
+                expected_rom0_to_rom1_prefetch_source_state(),
                 GAME_PAK_ROM1_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
                 scenario.opcode_bits,
                 ROM0_TO_ROM1_MODE_THREE_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION,
@@ -154,10 +171,11 @@ pub(in super::super) fn assert_arm_program_counter_load_prefetch_scenario(scenar
             );
         }
         (ArmProgramCounterLoadPrefetchRegion::Rom1ToRom2, ArmProgramCounterLoadPrefetchTarget::GamePak) => {
-            assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
+            assert_arm_rom_boundary_program_counter_load_prefetch_behavior_with_optional_writeback(
                 |waitcnt| build_arm_game_pak_rom1_to_rom2_program_counter_load_prefetch_test_machine(scenario.opcode_bits, writeback_enabled, waitcnt),
                 ROM1_TO_ROM2_BASELINE_WAITCNT,
                 ROM1_TO_ROM2_PREFETCHED_WAITCNT,
+                expected_rom1_to_rom2_prefetch_source_state(),
                 GAME_PAK_ROM2_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
                 scenario.opcode_bits,
                 ROM1_TO_ROM2_SINGLE_DATA_TRANSFER_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION,
@@ -165,12 +183,13 @@ pub(in super::super) fn assert_arm_program_counter_load_prefetch_scenario(scenar
             );
         }
         (ArmProgramCounterLoadPrefetchRegion::Rom1ToRom2, ArmProgramCounterLoadPrefetchTarget::Bios) => {
-            assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
+            assert_arm_rom_boundary_program_counter_load_prefetch_behavior_with_optional_writeback(
                 |waitcnt| {
                     build_arm_game_pak_rom1_to_rom2_mode_three_program_counter_load_prefetch_test_machine(scenario.opcode_bits, writeback_enabled, waitcnt)
                 },
                 ROM1_TO_ROM2_BASELINE_WAITCNT,
                 ROM1_TO_ROM2_PREFETCHED_WAITCNT,
+                expected_rom1_to_rom2_prefetch_source_state(),
                 GAME_PAK_ROM2_PROGRAM_COUNTER_LOAD_INSTRUCTION_ADDRESS,
                 scenario.opcode_bits,
                 ROM1_TO_ROM2_MODE_THREE_PROGRAM_COUNTER_LOAD_PREFETCH_EXPECTATION,
@@ -216,6 +235,7 @@ fn assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
     let mut baseline_machine = build_machine(baseline_waitcnt);
     assert_arm_program_counter_load_machine_behavior(
         &mut baseline_machine,
+        None,
         instruction_address,
         opcode_bits,
         expectation.baseline_load_cycle_count,
@@ -225,6 +245,41 @@ fn assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
     let mut prefetched_machine = build_machine(prefetched_waitcnt);
     assert_arm_program_counter_load_machine_behavior(
         &mut prefetched_machine,
+        None,
+        instruction_address,
+        opcode_bits,
+        expectation.prefetched_load_cycle_count,
+        expectation,
+        base_writeback_expectation,
+    );
+}
+
+fn assert_arm_rom_boundary_program_counter_load_prefetch_behavior_with_optional_writeback(
+    build_machine: impl Fn(u16) -> GbaMachine,
+    baseline_waitcnt: u16,
+    prefetched_waitcnt: u16,
+    prefetched_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    instruction_address: u32,
+    opcode_bits: u32,
+    expectation: ArmProgramCounterLoadPrefetchExpectation,
+    base_writeback_expectation: Option<RegisterExpectation>,
+) {
+    let mut baseline_machine = build_machine(baseline_waitcnt);
+    assert_arm_program_counter_load_machine_behavior(
+        &mut baseline_machine,
+        None,
+        instruction_address,
+        opcode_bits,
+        expectation.baseline_load_cycle_count,
+        expectation,
+        base_writeback_expectation,
+    );
+
+    let mut prefetched_machine = build_machine(prefetched_waitcnt);
+    seed_rom_boundary_program_counter_load_prefetch_machine(&mut prefetched_machine, prefetched_prefetch_state);
+    assert_arm_program_counter_load_machine_behavior(
+        &mut prefetched_machine,
+        prefetched_prefetch_state,
         instruction_address,
         opcode_bits,
         expectation.prefetched_load_cycle_count,
@@ -235,12 +290,14 @@ fn assert_arm_program_counter_load_prefetch_behavior_with_optional_writeback(
 
 fn assert_arm_program_counter_load_machine_behavior(
     machine: &mut GbaMachine,
+    pre_load_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     instruction_address: u32,
     opcode_bits: u32,
     load_cycle_count: u32,
     expectation: ArmProgramCounterLoadPrefetchExpectation,
     base_writeback_expectation: Option<RegisterExpectation>,
 ) {
+    super::prefetch_assertion_support::assert_game_pak_prefetch_state(machine, pre_load_prefetch_state);
     assert_next_instruction_step(machine, ArmExecutionMode::Arm, instruction_address, opcode_bits, load_cycle_count);
     assert_eq!(
         machine
@@ -249,6 +306,7 @@ fn assert_arm_program_counter_load_machine_behavior(
             .unwrap(),
         expected_post_refill_program_counter(ArmExecutionMode::Arm, expectation.target_instruction_address)
     );
+    super::prefetch_assertion_support::assert_game_pak_prefetch_state(machine, None);
     if let Some(register_expectation) = base_writeback_expectation {
         assert_register_expectation(machine, register_expectation);
     }
@@ -261,4 +319,12 @@ fn assert_arm_program_counter_load_machine_behavior(
         expectation.target_cycle_count,
     );
     assert_register_expectation(machine, expectation.target_register_expectation);
+}
+
+fn seed_rom_boundary_program_counter_load_prefetch_machine(
+    machine: &mut GbaMachine,
+    pre_load_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+) {
+    machine.arm7tdmi_game_pak_prefetch_state = pre_load_prefetch_state;
+    machine.arm7tdmi_next_instruction_fetch_is_sequential = true;
 }
