@@ -1,0 +1,70 @@
+use super::super::execution_test_support::{
+    build_arm_game_pak_condition_failed_branch_exchange_prefetch_test_machine, build_arm_game_pak_condition_failed_branch_prefetch_test_machine,
+    build_arm_game_pak_condition_failed_branch_with_link_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_condition_failed_branch_exchange_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_condition_failed_branch_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_condition_failed_branch_with_link_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_branch_exchange_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_branch_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_branch_with_link_prefetch_test_machine,
+};
+use super::super::game_pak_prefetch_test_support::{
+    assert_arm_condition_failed_branch_exchange_prefetch_behavior, assert_arm_condition_failed_branch_prefetch_behavior,
+    assert_arm_condition_failed_branch_with_link_prefetch_behavior, assert_arm_rom0_to_rom1_condition_failed_branch_exchange_prefetch_behavior,
+    assert_arm_rom0_to_rom1_condition_failed_branch_prefetch_behavior, assert_arm_rom0_to_rom1_condition_failed_branch_with_link_prefetch_behavior,
+    assert_arm_rom1_to_rom2_condition_failed_branch_exchange_prefetch_behavior, assert_arm_rom1_to_rom2_condition_failed_branch_prefetch_behavior,
+    assert_arm_rom1_to_rom2_condition_failed_branch_with_link_prefetch_behavior,
+};
+
+#[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_branch_and_accelerates_the_fallthrough_fetches() {
+    assert_arm_condition_failed_branch_prefetch_behavior(build_arm_game_pak_condition_failed_branch_prefetch_test_machine);
+}
+
+#[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_branch_with_link_without_overwriting_the_link_register() {
+    assert_arm_condition_failed_branch_with_link_prefetch_behavior(build_arm_game_pak_condition_failed_branch_with_link_prefetch_test_machine);
+}
+
+#[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_branch_exchange_without_switching_execution_mode() {
+    assert_arm_condition_failed_branch_exchange_prefetch_behavior(build_arm_game_pak_condition_failed_branch_exchange_prefetch_test_machine);
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch() {
+    assert_arm_rom0_to_rom1_condition_failed_branch_prefetch_behavior(build_arm_game_pak_rom0_to_rom1_condition_failed_branch_prefetch_test_machine);
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch_with_link() {
+    assert_arm_rom0_to_rom1_condition_failed_branch_with_link_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_condition_failed_branch_with_link_prefetch_test_machine,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom0_to_rom1_fallthrough_credit_across_a_condition_failed_branch_exchange() {
+    assert_arm_rom0_to_rom1_condition_failed_branch_exchange_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_condition_failed_branch_exchange_prefetch_test_machine,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_branch() {
+    assert_arm_rom1_to_rom2_condition_failed_branch_prefetch_behavior(build_arm_game_pak_rom1_to_rom2_condition_failed_branch_prefetch_test_machine);
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_branch_with_link() {
+    assert_arm_rom1_to_rom2_condition_failed_branch_with_link_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_branch_with_link_prefetch_test_machine,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_fallthrough_credit_across_a_condition_failed_branch_exchange() {
+    assert_arm_rom1_to_rom2_condition_failed_branch_exchange_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_branch_exchange_prefetch_test_machine,
+    );
+}

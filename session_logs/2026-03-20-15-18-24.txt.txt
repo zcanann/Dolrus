@@ -1,0 +1,62 @@
+Session: 2026-03-20 15:18:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active ARM Game Pak prefetch seam inside `emulation-gba-machine`.
+- Add the missing ARM Game Pak prefetch regression coverage for condition-failed direct branch-family instructions (`B`, `BL`, and `BX`), then verify the Rust workspace.
+
+Why this task was chosen:
+- The recent session logs had been closing the adjacent mixed `condition-failed pc-touching instruction -> following BX` seam.
+- Repo state already had ARM builders for condition-failed `B`, `BL`, and `BX` in `execution_test_support/arm_condition_failed_branch_test_machines.rs`, but there was no matching ARM Game Pak prefetch regression module or ARM assertion surface for those instructions.
+- This was the next smallest architecture-safe task that closed a clear coverage gap in deterministic ARM timing behavior without inventing new abstractions or leaving `emulation-gba-machine`.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session stayed inside the existing `emulation-gba-machine` ARM Game Pak prefetch regression surface.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/branch_condition_failed_assertions.rs`.
+  - Added ARM Game Pak prefetch assertion helpers for condition-failed `B`, `BL`, and `BX`.
+  - Covered same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` paths.
+  - Verified that the failed instruction preserves CPSR, keeps saved-program-status state absent, preserves the expected registers (`r0`, `r1`, `lr`, or `r3` depending on opcode family), and falls through in ARM mode.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Registered and re-exported the new ARM branch-family assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new helpers through the crate-level prefetch support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Registered the new regression module.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_arm_branch_tests.rs`.
+  - Added nine focused regressions covering `B`, `BL`, and `BX` across same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2`.
+
+Measured behavior added this session:
+- Same-bank `ARM source load -> condition-failed branch-family instruction -> ARM fallthrough`:
+  - Baseline cycles: `[14, 6, 6, 6]`.
+  - Prefetched cycles: `[13, 1, 3, 6]`.
+- `ROM0 -> ROM1` variants:
+  - Baseline cycles: `[14, 6, 6, 10]`.
+  - Prefetched cycles: `[13, 1, 3, 10]`.
+- `ROM1 -> ROM2` variants:
+  - Baseline cycles: `[17, 10, 10, 4]`.
+  - Prefetched cycles: `[19, 1, 10, 4]`.
+- Across all nine new regressions:
+  - The failed `B` preserves the loaded source value and falls through with the expected Game Pak credit.
+  - The failed `BL` preserves the seeded link register instead of overwriting it.
+  - The failed `BX` preserves the seeded target register and does not switch out of ARM mode.
+  - There was no timing divergence between failed `B`, failed `BL`, and failed `BX` in this seam; the value added here is direct branch-family coverage rather than new timing differences.
+
+Why this helps:
+- ARM condition-failed direct control-transfer instructions now have the same Game Pak prefetch regression coverage shape that Thumb already had.
+- The ARM condition-failed surface no longer skips the non-`pc`-write branch family while adjacent `pc`-touching seams are already covered.
+- This keeps progress inside deterministic ARM timing and fetch behavior that later interrupt, DMA, and machine-composition work will depend on.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine condition_failed_arm_branch_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing ARM Game Pak prefetch regression coverage inside `emulation-gba-machine`.
+
+Next likely task:
+- Continue the ARM condition-failed control-transfer matrix into the next uncovered mixed seam if one remains, or move to the next smallest adjacent ARM timing gap once the direct and `pc`-touching condition-failed families are fully represented.
