@@ -1,0 +1,36 @@
+Session: 2026-03-20 08:53:54
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA ARM7TDMI Game Pak prefetch timing seam.
+- Add behavior-facing regression coverage for `WAITCNT` writes that keep Game Pak prefetch enabled while changing to faster ROM waitstates, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README objectives and GBA porting order still kept the work inside deterministic GBA core behavior under `emulation/gba/*`, specifically the active ARM7TDMI timing seam in `emulation-gba-machine`.
+- The two most recent session logs explicitly said the helper-splitting cleanup pass should end unless it still unblocked real behavior work, so the next step needed to shift back to concrete timing validation.
+- Repo inspection showed `waitcnt_write_timing_tests.rs` already covered disabling prefetch, enabling prefetch, and slower prefetch-enabled waitstate rewrites across ROM0/ROM1/ROM2, but it did not cover the symmetric faster prefetch-enabled rewrite path.
+- Tightening this seam with real regression coverage is a smaller and higher-leverage move than inventing new architecture or continuing more structural cleanup.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/waitcnt_write_timing_tests.rs`.
+- Added twelve new regressions covering faster prefetch-enabled `WAITCNT` rewrites:
+  - ARM and Thumb straight-line fetch preservation for ROM0, ROM1, and ROM2.
+  - ARM and Thumb control-transfer fetch updates for ROM0, ROM1, and ROM2.
+- Renamed the shared control-transfer helper from `assert_*_slows_control_transfer_fetches_in_region` to `assert_*_updates_control_transfer_fetches_in_region` because the helper now validates both slower and faster waitstate transitions.
+- Generalized the straight-line and control-transfer expectation helpers so they no longer assume the `WAITCNT`-write instruction fetch is always fully prefetched whenever prefetch is enabled.
+- Added `expected_waitcnt_write_instruction_consumed_prefetched_halfword_count(...)` and reused it to model partial prefetched fetch consumption before the `WAITCNT` write and before post-write fetch-state calculation.
+- Replaced the old hardcoded post-write straight-line fetch expectations with the existing generic `expected_*_post_waitcnt_write_straight_line_fetch_cycle_counts(...)` helpers so the same expectation model now covers slower and faster waitstate transitions consistently.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- First `cargo test --workspace` run from `C:\Projects\Dolrus\dolrus`: failed in the newly added faster-`WAITCNT` regressions, which exposed that the test oracle still assumed fully prefetched `WAITCNT` writes and fixed post-write fetch patterns.
+- Second `cargo test --workspace` run from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The `WAITCNT` rewrite regression surface now covers both directions of prefetch-enabled waitstate changes instead of only the slower direction.
+- The expectation model now matches the machine's halfword-granular Game Pak prefetch state more closely, which lowers the chance of writing misleading timing regressions in future prefetch work.
+- This gives later timer/DMA/serial timing validation a more reliable CPU-side regression surface without changing crate boundaries or introducing new architecture.
+
+Next likely task:
+- Stay in the same behavior-facing seam and extend `WAITCNT` rewrite validation or nearby Game Pak prefetch timing coverage only where there is still an asymmetric gap, rather than resuming more assertion-helper cleanup.

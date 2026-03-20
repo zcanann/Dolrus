@@ -156,7 +156,7 @@ fn thumb_waitcnt_write_to_a_slower_prefetch_enabled_waitstate_preserves_already_
 
 #[test]
 fn thumb_waitcnt_write_to_a_slower_prefetch_enabled_waitstate_slows_immediate_branch_refill_and_target_fetches() {
-    assert_thumb_waitcnt_write_slows_control_transfer_fetches_in_region(
+    assert_thumb_waitcnt_write_updates_control_transfer_fetches_in_region(
         WAITCNT_PREFETCH_ENABLED_VALUE,
         WAITCNT_PREFETCH_ENABLED_SLOW_VALUE,
         WaitcntTestGamePakRegion::Rom0,
@@ -165,7 +165,7 @@ fn thumb_waitcnt_write_to_a_slower_prefetch_enabled_waitstate_slows_immediate_br
 
 #[test]
 fn arm_waitcnt_write_to_a_slower_prefetch_enabled_waitstate_slows_immediate_branch_refill_and_target_fetches() {
-    assert_arm_waitcnt_write_slows_control_transfer_fetches_in_region(
+    assert_arm_waitcnt_write_updates_control_transfer_fetches_in_region(
         WAITCNT_PREFETCH_ENABLED_VALUE,
         WAITCNT_PREFETCH_ENABLED_SLOW_VALUE,
         WaitcntTestGamePakRegion::Rom0,
@@ -183,7 +183,7 @@ fn arm_waitcnt_write_to_a_slower_prefetch_enabled_waitstate1_preserves_already_b
 
 #[test]
 fn arm_waitcnt_write_to_a_slower_prefetch_enabled_waitstate1_slows_immediate_rom1_branch_refill_and_target_fetches() {
-    assert_arm_waitcnt_write_slows_control_transfer_fetches_in_region(
+    assert_arm_waitcnt_write_updates_control_transfer_fetches_in_region(
         WAITCNT_PREFETCH_ENABLED_WAITSTATE1_FAST_VALUE,
         WAITCNT_PREFETCH_ENABLED_VALUE,
         WaitcntTestGamePakRegion::Rom1,
@@ -201,7 +201,7 @@ fn thumb_waitcnt_write_to_a_slower_prefetch_enabled_waitstate1_preserves_already
 
 #[test]
 fn thumb_waitcnt_write_to_a_slower_prefetch_enabled_waitstate1_slows_immediate_rom1_branch_refill_and_target_fetches() {
-    assert_thumb_waitcnt_write_slows_control_transfer_fetches_in_region(
+    assert_thumb_waitcnt_write_updates_control_transfer_fetches_in_region(
         WAITCNT_PREFETCH_ENABLED_WAITSTATE1_FAST_VALUE,
         WAITCNT_PREFETCH_ENABLED_VALUE,
         WaitcntTestGamePakRegion::Rom1,
@@ -219,7 +219,7 @@ fn arm_waitcnt_write_to_a_slower_prefetch_enabled_waitstate2_preserves_already_b
 
 #[test]
 fn arm_waitcnt_write_to_a_slower_prefetch_enabled_waitstate2_slows_immediate_rom2_branch_refill_and_target_fetches() {
-    assert_arm_waitcnt_write_slows_control_transfer_fetches_in_region(
+    assert_arm_waitcnt_write_updates_control_transfer_fetches_in_region(
         WAITCNT_PREFETCH_ENABLED_VALUE,
         WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
         WaitcntTestGamePakRegion::Rom2,
@@ -237,9 +237,117 @@ fn thumb_waitcnt_write_to_a_slower_prefetch_enabled_waitstate2_preserves_already
 
 #[test]
 fn thumb_waitcnt_write_to_a_slower_prefetch_enabled_waitstate2_slows_immediate_rom2_branch_refill_and_target_fetches() {
-    assert_thumb_waitcnt_write_slows_control_transfer_fetches_in_region(
+    assert_thumb_waitcnt_write_updates_control_transfer_fetches_in_region(
         WAITCNT_PREFETCH_ENABLED_VALUE,
         WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WaitcntTestGamePakRegion::Rom2,
+    );
+}
+
+#[test]
+fn arm_waitcnt_write_to_a_faster_prefetch_enabled_waitstate_preserves_already_banked_straight_line_fetch_credit() {
+    assert_arm_waitcnt_write_preserves_banked_straight_line_fetch_credit_in_region(
+        WAITCNT_PREFETCH_ENABLED_SLOW_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WaitcntTestGamePakRegion::Rom0,
+    );
+}
+
+#[test]
+fn thumb_waitcnt_write_to_a_faster_prefetch_enabled_waitstate_preserves_already_banked_straight_line_fetch_credit() {
+    assert_thumb_waitcnt_write_preserves_banked_straight_line_fetch_credit_in_region(
+        WAITCNT_PREFETCH_ENABLED_SLOW_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WaitcntTestGamePakRegion::Rom0,
+    );
+}
+
+#[test]
+fn arm_waitcnt_write_to_a_faster_prefetch_enabled_waitstate_speeds_immediate_branch_refill_and_target_fetches() {
+    assert_arm_waitcnt_write_updates_control_transfer_fetches_in_region(
+        WAITCNT_PREFETCH_ENABLED_SLOW_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WaitcntTestGamePakRegion::Rom0,
+    );
+}
+
+#[test]
+fn thumb_waitcnt_write_to_a_faster_prefetch_enabled_waitstate_speeds_immediate_branch_refill_and_target_fetches() {
+    assert_thumb_waitcnt_write_updates_control_transfer_fetches_in_region(
+        WAITCNT_PREFETCH_ENABLED_SLOW_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WaitcntTestGamePakRegion::Rom0,
+    );
+}
+
+#[test]
+fn arm_waitcnt_write_to_a_faster_prefetch_enabled_waitstate1_preserves_already_banked_rom1_straight_line_fetch_credit() {
+    assert_arm_waitcnt_write_preserves_banked_straight_line_fetch_credit_in_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE1_FAST_VALUE,
+        WaitcntTestGamePakRegion::Rom1,
+    );
+}
+
+#[test]
+fn thumb_waitcnt_write_to_a_faster_prefetch_enabled_waitstate1_preserves_already_banked_rom1_straight_line_fetch_credit() {
+    assert_thumb_waitcnt_write_preserves_banked_straight_line_fetch_credit_in_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE1_FAST_VALUE,
+        WaitcntTestGamePakRegion::Rom1,
+    );
+}
+
+#[test]
+fn arm_waitcnt_write_to_a_faster_prefetch_enabled_waitstate1_speeds_immediate_rom1_branch_refill_and_target_fetches() {
+    assert_arm_waitcnt_write_updates_control_transfer_fetches_in_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE1_FAST_VALUE,
+        WaitcntTestGamePakRegion::Rom1,
+    );
+}
+
+#[test]
+fn thumb_waitcnt_write_to_a_faster_prefetch_enabled_waitstate1_speeds_immediate_rom1_branch_refill_and_target_fetches() {
+    assert_thumb_waitcnt_write_updates_control_transfer_fetches_in_region(
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE1_FAST_VALUE,
+        WaitcntTestGamePakRegion::Rom1,
+    );
+}
+
+#[test]
+fn arm_waitcnt_write_to_a_faster_prefetch_enabled_waitstate2_preserves_already_banked_rom2_straight_line_fetch_credit() {
+    assert_arm_waitcnt_write_preserves_banked_straight_line_fetch_credit_in_region(
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WaitcntTestGamePakRegion::Rom2,
+    );
+}
+
+#[test]
+fn thumb_waitcnt_write_to_a_faster_prefetch_enabled_waitstate2_preserves_already_banked_rom2_straight_line_fetch_credit() {
+    assert_thumb_waitcnt_write_preserves_banked_straight_line_fetch_credit_in_region(
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WaitcntTestGamePakRegion::Rom2,
+    );
+}
+
+#[test]
+fn arm_waitcnt_write_to_a_faster_prefetch_enabled_waitstate2_speeds_immediate_rom2_branch_refill_and_target_fetches() {
+    assert_arm_waitcnt_write_updates_control_transfer_fetches_in_region(
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
+        WaitcntTestGamePakRegion::Rom2,
+    );
+}
+
+#[test]
+fn thumb_waitcnt_write_to_a_faster_prefetch_enabled_waitstate2_speeds_immediate_rom2_branch_refill_and_target_fetches() {
+    assert_thumb_waitcnt_write_updates_control_transfer_fetches_in_region(
+        WAITCNT_PREFETCH_ENABLED_WAITSTATE2_SLOW_VALUE,
+        WAITCNT_PREFETCH_ENABLED_VALUE,
         WaitcntTestGamePakRegion::Rom2,
     );
 }
@@ -252,10 +360,6 @@ fn assert_arm_waitcnt_write_preserves_banked_straight_line_fetch_credit_in_regio
     let slow_cycle_counts = execute_instruction_cycle_counts::<8>(build_arm_waitcnt_prefetch_write_test_machine_for_region(fast_waitcnt, slow_waitcnt, region));
     let fast_cycle_counts = execute_instruction_cycle_counts::<8>(build_arm_waitcnt_prefetch_write_test_machine_for_region(fast_waitcnt, fast_waitcnt, region));
     let machine = execute_machine_instructions(build_arm_waitcnt_prefetch_write_test_machine_for_region(fast_waitcnt, slow_waitcnt, region), 2);
-    let expected_fast_partial_fetch_cycle_count = expected_arm_single_prefetched_fetch_cycle_count(fast_waitcnt, region);
-    let expected_slow_partial_fetch_cycle_count = expected_arm_single_prefetched_fetch_cycle_count(slow_waitcnt, region);
-    let expected_fast_sequential_fetch_cycle_count = expected_arm_sequential_fetch_cycle_count(fast_waitcnt, region);
-    let expected_slow_sequential_fetch_cycle_count = expected_arm_sequential_fetch_cycle_count(slow_waitcnt, region);
 
     assert_eq!(slow_cycle_counts[0], fast_cycle_counts[0]);
     assert_eq!(
@@ -266,14 +370,14 @@ fn assert_arm_waitcnt_write_preserves_banked_straight_line_fetch_credit_in_regio
         fast_cycle_counts[1],
         expected_arm_waitcnt_write_instruction_cycle_count(fast_waitcnt, fast_waitcnt, region)
     );
-    assert_eq!(slow_cycle_counts[2], 1);
-    assert_eq!(fast_cycle_counts[2], 1);
-    assert_eq!(slow_cycle_counts[3], 1);
-    assert_eq!(fast_cycle_counts[3], 1);
-    assert_eq!(slow_cycle_counts[4], expected_slow_partial_fetch_cycle_count);
-    assert_eq!(fast_cycle_counts[4], expected_fast_partial_fetch_cycle_count);
-    assert_eq!(slow_cycle_counts[5..], [expected_slow_sequential_fetch_cycle_count; 3]);
-    assert_eq!(fast_cycle_counts[5..], [expected_fast_sequential_fetch_cycle_count; 3]);
+    assert_eq!(
+        slow_cycle_counts[2..],
+        expected_arm_post_waitcnt_write_straight_line_fetch_cycle_counts(fast_waitcnt, slow_waitcnt, region)
+    );
+    assert_eq!(
+        fast_cycle_counts[2..],
+        expected_arm_post_waitcnt_write_straight_line_fetch_cycle_counts(fast_waitcnt, fast_waitcnt, region)
+    );
     assert_post_waitcnt_write_machine_state(&machine, fast_waitcnt, slow_waitcnt, region, ArmExecutionMode::Arm);
 }
 
@@ -300,12 +404,18 @@ fn assert_thumb_waitcnt_write_preserves_banked_straight_line_fetch_credit_in_reg
         fast_cycle_counts[1],
         expected_thumb_waitcnt_write_instruction_cycle_count(fast_waitcnt, fast_waitcnt, region)
     );
-    assert_eq!(slow_cycle_counts[2..], [1, 1, 1, 1, 1, 1]);
-    assert_eq!(fast_cycle_counts[2..], [1, 1, 1, 1, 1, 1]);
+    assert_eq!(
+        slow_cycle_counts[2..],
+        expected_thumb_post_waitcnt_write_straight_line_fetch_cycle_counts(fast_waitcnt, slow_waitcnt, region)
+    );
+    assert_eq!(
+        fast_cycle_counts[2..],
+        expected_thumb_post_waitcnt_write_straight_line_fetch_cycle_counts(fast_waitcnt, fast_waitcnt, region)
+    );
     assert_post_waitcnt_write_machine_state(&machine, fast_waitcnt, slow_waitcnt, region, ArmExecutionMode::Thumb);
 }
 
-fn assert_arm_waitcnt_write_slows_control_transfer_fetches_in_region(
+fn assert_arm_waitcnt_write_updates_control_transfer_fetches_in_region(
     fast_waitcnt: u16,
     slow_waitcnt: u16,
     region: WaitcntTestGamePakRegion,
@@ -345,7 +455,7 @@ fn assert_arm_waitcnt_write_slows_control_transfer_fetches_in_region(
     assert_post_waitcnt_write_machine_state(&machine, fast_waitcnt, slow_waitcnt, region, ArmExecutionMode::Arm);
 }
 
-fn assert_thumb_waitcnt_write_slows_control_transfer_fetches_in_region(
+fn assert_thumb_waitcnt_write_updates_control_transfer_fetches_in_region(
     fast_waitcnt: u16,
     slow_waitcnt: u16,
     region: WaitcntTestGamePakRegion,
@@ -728,16 +838,21 @@ fn expected_waitcnt_write_instruction_fetch_cycle_count(
     region: WaitcntTestGamePakRegion,
     arm_execution: bool,
 ) -> u32 {
-    if GbaWaitstateControl::new(initial_waitcnt).game_pak_prefetch_enabled() {
-        if arm_execution {
-            1
-        } else {
-            expected_thumb_single_prefetched_fetch_cycle_count()
+    let instruction_fetch_halfword_count = if arm_execution { 2 } else { 1 };
+    let consumed_prefetched_halfword_count =
+        expected_waitcnt_write_instruction_consumed_prefetched_halfword_count(initial_waitcnt, region, instruction_fetch_halfword_count);
+
+    if arm_execution {
+        match consumed_prefetched_halfword_count {
+            0 => expected_arm_sequential_fetch_cycle_count(initial_waitcnt, region),
+            1 => expected_arm_single_prefetched_fetch_cycle_count(initial_waitcnt, region),
+            _ => 1,
         }
-    } else if arm_execution {
-        expected_arm_sequential_fetch_cycle_count(initial_waitcnt, region)
     } else {
-        expected_thumb_sequential_fetch_cycle_count(initial_waitcnt, region)
+        match consumed_prefetched_halfword_count {
+            0 => expected_thumb_sequential_fetch_cycle_count(initial_waitcnt, region),
+            _ => expected_thumb_single_prefetched_fetch_cycle_count(),
+        }
     }
 }
 
@@ -823,8 +938,9 @@ fn expected_post_waitcnt_write_prefetched_halfword_count(
 ) -> u8 {
     let prefetched_halfword_count_after_first_data_load =
         expected_prefetched_halfword_count_from_overlap(NON_ROM_WORD_LOAD_OVERLAP_SOURCE_CYCLE_COUNT, initial_waitcnt, region, 0);
-    let remaining_prefetched_halfword_count_after_write_fetch =
-        prefetched_halfword_count_after_first_data_load.saturating_sub(write_instruction_fetch_halfword_count);
+    let remaining_prefetched_halfword_count_after_write_fetch = prefetched_halfword_count_after_first_data_load.saturating_sub(
+        expected_waitcnt_write_instruction_consumed_prefetched_halfword_count(initial_waitcnt, region, write_instruction_fetch_halfword_count),
+    );
 
     expected_prefetched_halfword_count_from_overlap(
         WAITCNT_WRITE_STORE_OVERLAP_SOURCE_CYCLE_COUNT,
@@ -832,6 +948,15 @@ fn expected_post_waitcnt_write_prefetched_halfword_count(
         region,
         remaining_prefetched_halfword_count_after_write_fetch,
     )
+}
+
+fn expected_waitcnt_write_instruction_consumed_prefetched_halfword_count(
+    initial_waitcnt: u16,
+    region: WaitcntTestGamePakRegion,
+    instruction_fetch_halfword_count: u8,
+) -> u8 {
+    expected_prefetched_halfword_count_from_overlap(NON_ROM_WORD_LOAD_OVERLAP_SOURCE_CYCLE_COUNT, initial_waitcnt, region, 0)
+        .min(instruction_fetch_halfword_count)
 }
 
 fn expected_prefetched_halfword_count_from_overlap(
