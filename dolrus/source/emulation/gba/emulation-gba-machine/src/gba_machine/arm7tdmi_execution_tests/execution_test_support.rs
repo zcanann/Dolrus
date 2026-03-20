@@ -2,6 +2,7 @@ use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
 
 use super::super::GbaMachine;
 
+mod arm_condition_failed_block_transfer_control_transfer_test_machines;
 mod arm_condition_failed_branch_test_machines;
 mod arm_condition_failed_program_counter_load_test_machines;
 mod arm_condition_failed_program_counter_write_test_machines;
@@ -14,6 +15,7 @@ mod game_pak_test_machine_builder;
 mod thumb_condition_failed_branch_test_machines;
 mod waitcnt_test_machines;
 
+pub(super) use arm_condition_failed_block_transfer_control_transfer_test_machines::*;
 pub(super) use arm_condition_failed_branch_test_machines::*;
 pub(super) use arm_condition_failed_program_counter_load_test_machines::*;
 pub(super) use arm_condition_failed_program_counter_write_test_machines::*;

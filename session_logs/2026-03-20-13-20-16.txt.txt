@@ -1,0 +1,74 @@
+Session: 2026-03-20 13:20:16
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA Game Pak prefetch/control-transfer seam.
+- Add the missing condition-failed ARM `LDM -> BX` Game Pak prefetch regression coverage for same-bank, ROM0->ROM1, and ROM1->ROM2 execution, including the privileged `LDM^` decode path, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two most recent logs stayed on the same mixed block-transfer/control-transfer seam and explicitly called out a remaining condition-failed variant as the next likely blind spot after covering plain and special `LDM -> BX`.
+- Repo state already covered condition-failed ARM program-counter writes and loads, and it already covered successful `LDM -> BX` queue rebuild/flush behavior, but there was no regression surface for the combination of a failed block transfer followed by a fallthrough `BX`.
+- This stays inside `emulation-gba-machine`, strengthens measured GBA timing behavior instead of inventing new architecture, and closes the next obvious matrix gap before later GBA machine work depends on this seam.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session only changed `emulation-gba-machine` execution-test support, prefetch assertions, and regressions inside the current crate boundary.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_block_transfer_control_transfer_test_machines.rs`.
+  - Added dedicated same-bank, ROM0->ROM1, and ROM1->ROM2 Game Pak prefetch test-machine builders for condition-failed ARM `LDMNE r0!, {r1-r7} -> BX r3`.
+  - Added matching privileged `LDMNE^ r0!, {r1-r7} -> BX r3` builders that preserve a seeded SPSR through the failed block transfer and the following `BX`.
+  - Reused the standard Game Pak source-step shape so these machines line up with the existing condition-failed prefetch profiles.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new condition-failed mixed block-transfer/control-transfer builders.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/block_transfer_single_control_transfer_condition_failed_assertions.rs`.
+  - Added assertion helpers for same-bank, ROM0->ROM1, and ROM1->ROM2 condition-failed `LDM -> BX` behavior.
+  - Added matching helpers for the privileged `LDM^` decode path.
+  - Verified that the failed block transfer preserves registers and status, that the following `BX` uses the surviving queue credit correctly, and that the queue is flushed before the Thumb target executes.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Re-exported the new assertion entry points.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new helpers through the top-level prefetch support surface.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_block_transfer_control_transfer_tests.rs`.
+  - Added six regressions for normal and privileged condition-failed `LDM -> BX` behavior across same-bank, ROM0->ROM1, and ROM1->ROM2 cases.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Registered the new regression module.
+
+Measured behavior added this session:
+- Same-bank ARM `LDMNE r0!, {r1-r7}` followed by `BX r3`:
+  - Source prefetch step remains 14 cycles with `WAITCNT = 0x0404` and 13 cycles with `WAITCNT = 0x4404`.
+  - The failed `LDMNE` step remains 6 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The fallthrough `BX r3` into Thumb mode takes 13 cycles without prefetched credit and 10 cycles with surviving prefetched credit.
+  - The Thumb target step takes 3 cycles after the queue flush.
+- Same-bank privileged ARM `LDMNE^ r0!, {r1-r7}` followed by `BX r3` matches the same cycle counts as the normal decode path.
+  - The failed `LDMNE^` leaves CPSR and SPSR unchanged.
+  - The following `BX` switches only the CPSR execution mode to Thumb; the seeded SPSR remains intact.
+- ROM0->ROM1 ARM `LDMNE r0!, {r1-r7}` followed by `BX r3`:
+  - Source prefetch step remains 14 cycles with `WAITCNT = 0x0414` and 13 cycles with `WAITCNT = 0x4414`.
+  - The failed `LDMNE` step remains 6 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The boundary `BX r3` into Thumb mode takes 16 cycles without prefetched credit and 13 cycles with prefetched credit.
+  - The Thumb ROM1 target step takes 5 cycles after the queue flush.
+- ROM0->ROM1 privileged ARM `LDMNE^ r0!, {r1-r7}` followed by `BX r3` matches the same timing and preserves the seeded SPSR across both instructions.
+- ROM1->ROM2 ARM `LDMNE r0!, {r1-r7}` followed by `BX r3`:
+  - Source prefetch step remains 17 cycles with `WAITCNT = 0x0414` and 19 cycles with `WAITCNT = 0x4414`.
+  - The failed `LDMNE` step remains 10 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - No useful queue credit survives into the ROM1->ROM2 `BX`: it takes 17 cycles with or without prefetch enabled.
+  - The Thumb ROM2 target step takes 2 cycles after the queue flush.
+- ROM1->ROM2 privileged ARM `LDMNE^ r0!, {r1-r7}` followed by `BX r3` matches the same timing and preserves the seeded SPSR across both instructions.
+
+Why this helps:
+- The active Game Pak prefetch/control-transfer seam now covers both outcomes around `LDM -> BX`: successful block transfers that rebuild and then flush the queue, and condition-failed block transfers that must preserve state while still handing the correct remaining credit to the following `BX`.
+- The new regressions explicitly document that the privileged `LDM^` decode path behaves identically to the normal failed path for timing, while still preserving SPSR state instead of accidentally restoring it.
+- Later GBA machine work that depends on Game Pak prefetch bookkeeping around mixed instruction sequences now has direct coverage for the condition-failed case instead of inferring it from simpler fallthrough instructions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine following_branch_exchange_to_thumb_mode -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing GBA machine execution-test support inside the current crate boundary.
+
+Next likely task:
+- Continue the same seam by covering the remaining condition-failed mixed control-transfer variants that still have no direct regression surface, most likely the Thumb-side fallthrough control-transfer case or the next ARM queue-consumption case after `BX`.

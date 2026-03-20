@@ -1,0 +1,58 @@
+use super::super::execution_test_support::{
+    build_arm_game_pak_condition_failed_load_multiple_branch_exchange_prefetch_test_machine,
+    build_arm_game_pak_condition_failed_special_load_multiple_branch_exchange_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_condition_failed_load_multiple_branch_exchange_prefetch_test_machine,
+    build_arm_game_pak_rom0_to_rom1_condition_failed_special_load_multiple_branch_exchange_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_load_multiple_branch_exchange_prefetch_test_machine,
+    build_arm_game_pak_rom1_to_rom2_condition_failed_special_load_multiple_branch_exchange_prefetch_test_machine,
+};
+use super::super::game_pak_prefetch_test_support::{
+    assert_arm_condition_failed_load_multiple_branch_exchange_prefetch_behavior,
+    assert_arm_condition_failed_special_load_multiple_branch_exchange_prefetch_behavior,
+    assert_arm_rom0_to_rom1_condition_failed_load_multiple_branch_exchange_prefetch_behavior,
+    assert_arm_rom0_to_rom1_condition_failed_special_load_multiple_branch_exchange_prefetch_behavior,
+    assert_arm_rom1_to_rom2_condition_failed_load_multiple_branch_exchange_prefetch_behavior,
+    assert_arm_rom1_to_rom2_condition_failed_special_load_multiple_branch_exchange_prefetch_behavior,
+};
+
+#[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_load_multiple_before_a_following_branch_exchange_to_thumb_mode() {
+    assert_arm_condition_failed_load_multiple_branch_exchange_prefetch_behavior(
+        build_arm_game_pak_condition_failed_load_multiple_branch_exchange_prefetch_test_machine,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_survives_a_condition_failed_special_load_multiple_before_a_following_branch_exchange_to_thumb_mode() {
+    assert_arm_condition_failed_special_load_multiple_branch_exchange_prefetch_behavior(
+        build_arm_game_pak_condition_failed_special_load_multiple_branch_exchange_prefetch_test_machine,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom0_to_rom1_credit_across_a_condition_failed_load_multiple_before_a_following_branch_exchange_to_thumb_mode() {
+    assert_arm_rom0_to_rom1_condition_failed_load_multiple_branch_exchange_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_condition_failed_load_multiple_branch_exchange_prefetch_test_machine,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom0_to_rom1_credit_across_a_condition_failed_special_load_multiple_before_a_following_branch_exchange_to_thumb_mode() {
+    assert_arm_rom0_to_rom1_condition_failed_special_load_multiple_branch_exchange_prefetch_behavior(
+        build_arm_game_pak_rom0_to_rom1_condition_failed_special_load_multiple_branch_exchange_prefetch_test_machine,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_credit_across_a_condition_failed_load_multiple_before_a_following_branch_exchange_to_thumb_mode() {
+    assert_arm_rom1_to_rom2_condition_failed_load_multiple_branch_exchange_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_load_multiple_branch_exchange_prefetch_test_machine,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_carries_rom1_to_rom2_credit_across_a_condition_failed_special_load_multiple_before_a_following_branch_exchange_to_thumb_mode() {
+    assert_arm_rom1_to_rom2_condition_failed_special_load_multiple_branch_exchange_prefetch_behavior(
+        build_arm_game_pak_rom1_to_rom2_condition_failed_special_load_multiple_branch_exchange_prefetch_test_machine,
+    );
+}
