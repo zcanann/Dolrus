@@ -113,8 +113,7 @@ fn assert_thumb_condition_failed_branch_prefetch_behavior_for_profile(
     assert_prefetched_thumb_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
     assert_condition_failed_zero_flag_still_set(&prefetched_machine);
 
-    assert_prefetched_thumb_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-    assert_prefetched_thumb_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
+    assert_prefetched_thumb_condition_failed_fallthrough_steps(&mut prefetched_machine, profile);
 }
 
 fn assert_thumb_rom_boundary_condition_failed_branch_prefetch_behavior_for_profile(
@@ -131,8 +130,7 @@ fn assert_thumb_rom_boundary_condition_failed_branch_prefetch_behavior_for_profi
     assert_prefetched_thumb_condition_failed_step(&mut prefetched_machine, condition_failed_opcode_bits, profile);
     assert_condition_failed_zero_flag_still_set(&prefetched_machine);
 
-    assert_prefetched_thumb_condition_failed_first_fallthrough_step(&mut prefetched_machine, profile);
-    assert_prefetched_thumb_condition_failed_second_fallthrough_step(&mut prefetched_machine, profile);
+    assert_prefetched_thumb_condition_failed_fallthrough_steps(&mut prefetched_machine, profile);
 }
 
 fn assert_thumb_condition_failed_prefetch_cycle_counts(
@@ -205,6 +203,14 @@ fn assert_prefetched_thumb_condition_failed_step(
         profile.prefetched_cycle_counts[1],
     );
     assert_game_pak_prefetch_state(machine, profile.post_condition_failed_prefetch_state);
+}
+
+fn assert_prefetched_thumb_condition_failed_fallthrough_steps(
+    machine: &mut GbaMachine,
+    profile: ThumbConditionFailedProfile,
+) {
+    assert_prefetched_thumb_condition_failed_first_fallthrough_step(machine, profile);
+    assert_prefetched_thumb_condition_failed_second_fallthrough_step(machine, profile);
 }
 
 fn assert_prefetched_thumb_condition_failed_first_fallthrough_step(
