@@ -1,0 +1,72 @@
+Session: 2026-03-20 14:06:13
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active Thumb Game Pak prefetch/control-transfer seam.
+- Add the missing Thumb mixed regression coverage for `condition-failed branch -> POP {r0, pc}`, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two most recent session logs had already closed the remaining Thumb mixed-control-transfer followers that do not consume memory for their transfer target: direct fallthrough, `BX`, high-register `MOV pc`, and `BL`.
+- Repo state still had direct Thumb program-counter-load coverage, but no focused mixed regression for a failed conditional branch handing surviving Game Pak credit into a following Thumb `POP {r0, pc}` control transfer.
+- This stays inside `emulation-gba-machine`, extends measured behavior inside the current timing seam, and avoids inventing architecture that conflicts with the docs.
+- I explicitly left the empty Thumb load-multiple-program-counter variant for a later pass because its fixed `r0` base register collides with the current Thumb prefetch source setup (`LDR r1, [r0]`), so it is not the smallest unblocked unit in this seam.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session only changed focused Thumb Game Pak prefetch test support and regressions inside the existing `emulation-gba-machine` crate boundary.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/thumb_condition_failed_program_counter_load_test_machines.rs`.
+  - Added same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` builders for `Thumb source load -> condition-failed branch -> POP {r0, pc}`.
+  - Seeded Thumb mode, forced the branch condition to fail via the zero flag, loaded the source read through `r0`, and placed the `POP` stack data in IWRAM so the transfer target remains explicit and stable across layouts.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions/program_counter_load_condition_failed_assertions.rs`.
+  - Added shared assertions for the new mixed `POP {r0, pc}` sequence.
+  - Verified surviving Game Pak credit across the failed branch, preserved source/stack state before the `POP`, the post-transfer register state (`r0` load result and stack-pointer writeback), and the flushed queue before the target Thumb instruction runs.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_thumb_program_counter_load_tests.rs`.
+  - Added three focused regressions for same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` `Thumb condition-failed branch -> POP {r0, pc}` behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new Thumb program-counter-load test builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions.rs`.
+  - Re-exported the new `POP {r0, pc}` assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new helpers through the crate’s top-level prefetch support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Registered the new focused regression module.
+
+Measured behavior added this session:
+- Same-bank `Thumb source load -> BNE (condition failed) -> POP {r0, pc}`:
+  - Source prefetch step remains 11 cycles with `WAITCNT = 0x0404` and 10 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 3 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The following `POP {r0, pc}` takes 13 cycles without prefetched credit and 11 cycles with surviving prefetched credit.
+  - The target Thumb step takes 3 cycles after the queue flush.
+- `ROM0 -> ROM1` `Thumb source load -> BNE (condition failed) -> POP {r0, pc}`:
+  - Source prefetch step remains 11 cycles with `WAITCNT = 0x0404` and 12 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 3 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The boundary `POP {r0, pc}` takes 16 cycles without prefetched credit and 18 cycles with surviving prefetched credit.
+  - The Thumb ROM1 target step takes 5 cycles after the queue flush.
+- `ROM1 -> ROM2` `Thumb source load -> BNE (condition failed) -> POP {r0, pc}`:
+  - Source prefetch step remains 12 cycles with `WAITCNT = 0x0404` and 14 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 5 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The boundary `POP {r0, pc}` takes 15 cycles without prefetched credit and 11 cycles with surviving prefetched credit.
+  - The Thumb ROM2 target step takes 2 cycles after the queue flush.
+- Across all three layouts:
+  - The failed Thumb conditional branch preserves the zero flag, the seeded source pointer in `r0`, the loaded source value in `r1`, and the seeded stack pointer before the `POP` begins.
+  - The following `POP {r0, pc}` writes back `r0 = 0xCAFE_BABE`, advances `sp` from `0x0300_0100` to `0x0300_0108`, and flushes the Game Pak prefetch queue before the target Thumb instruction executes.
+  - This path preserves Thumb execution-mode continuity through the control transfer; the regression asserts mode continuity plus explicit register state instead of a full CPSR snapshot after the `POP`.
+
+Why this helps:
+- The active Thumb failed-branch seam now covers the natural stack-based program-counter-load follower rather than relying on standalone `POP {r0, pc}` coverage as a proxy.
+- Future work on Thumb queue accounting or block-transfer control transfers now has direct regression coverage for a failed-branch follower that performs both register writeback and a program-counter transfer.
+- The remaining Thumb program-counter-load gap is now narrower and explicit: the empty load-multiple variant needs a deliberate way to avoid the fixed-`r0` collision with the current Thumb prefetch source setup.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine condition_failed_thumb_program_counter_load_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing `emulation-gba-machine` test support inside the current crate boundary.
+
+Next likely task:
+- Continue the same Thumb condition-failed mixed program-counter-load seam by deciding the smallest architecture-safe way to cover the empty load-multiple program-counter variant despite the fixed-`r0` conflict with the current Thumb prefetch source setup, or move to the next uncovered Thumb failed-branch follower if a smaller direct seam remains.
