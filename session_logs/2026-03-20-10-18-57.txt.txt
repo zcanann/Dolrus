@@ -1,0 +1,38 @@
+Session: 2026-03-20 10:18:57
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch and control-transfer timing seam.
+- Add the missing condition-failed empty ARM load-multiple-to-program-counter coverage for same-bank and ROM-boundary Game Pak timing behavior, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README and dependency rules still pointed to deterministic GBA emulation work inside `emulation/gba/*`, and the recent session logs showed the active seam remained Game Pak control-transfer and prefetch timing in `emulation-gba-machine`.
+- Repo inspection showed the executed control-transfer matrix now covered empty ARM and Thumb block-transfer-to-`PC` cases in same-bank and ROM-boundary scenarios, but the ARM condition-failed load-to-`PC` suites still only covered the non-empty `LDM` and status-restoring variants.
+- That left a concrete parity gap in the current timing seam: empty register-list ARM `LDM` to `PC` had no regression coverage for the condition-failed direct fallthrough path or the same-bank / boundary prefetch-carry behavior.
+- Extending that condition-failed matrix was the next smallest behavior task that tightened current GBA timing work without inventing new architecture or crossing crate boundaries.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_program_counter_load_test_machines.rs`.
+  - Added direct and prefetched same-bank builders for condition-failed empty ARM `LDM` to `PC`.
+  - Added ROM0->ROM1 and ROM1->ROM2 prefetched builders for the same empty-register-list condition-failed case.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/arm_game_pak_control_transfer_tests.rs`.
+  - Added a direct regression asserting that condition-failed empty ARM `LDM` to `PC` falls through without updating the base register.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_program_counter_load_tests.rs`.
+  - Added same-bank, ROM0->ROM1, and ROM1->ROM2 regressions asserting that Game Pak prefetch state survives a condition-failed empty ARM `LDM` to `PC` and that the base register remains unchanged.
+
+Why this helps:
+- The ARM condition-failed load-to-`PC` matrix now covers the empty register-list `LDM` edge case that was still missing after the executed control-transfer path gained empty block-transfer coverage.
+- Future work on ARM block-transfer execution, condition-failed fallthrough handling, or Game Pak prefetch carry behavior is less likely to regress empty-register-list semantics silently.
+- The work stays inside the current deterministic GBA timing seam and strengthens behavior that later cartridge and machine-level timing work will rely on.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine condition_failed_empty_load_multiple -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing GBA execution-test and test-support behavior inside the same crate and dependency boundaries.
+
+Next likely task:
+- Continue the same condition-failed parity pass by checking for any remaining empty-register-list or same-bank / ROM-boundary gaps in adjacent ARM block-transfer timing suites, or return to the next missing Game Pak timing behavior now that this condition-failed edge case is covered.

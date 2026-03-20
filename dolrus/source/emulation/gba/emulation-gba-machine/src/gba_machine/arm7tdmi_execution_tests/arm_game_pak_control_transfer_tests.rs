@@ -8,6 +8,7 @@ use super::control_transfer_test_assertions::{
 use super::execution_test_support::{
     ArmGamePakPrefetchControlTransferScenario, GamePakPrefetchTargetOpcode, build_arm_game_pak_condition_failed_branch_direct_test_machine,
     build_arm_game_pak_condition_failed_branch_exchange_direct_test_machine, build_arm_game_pak_condition_failed_branch_with_link_direct_test_machine,
+    build_arm_game_pak_condition_failed_empty_load_multiple_program_counter_direct_test_machine,
     build_arm_game_pak_condition_failed_halfword_load_program_counter_direct_test_machine,
     build_arm_game_pak_condition_failed_halfword_load_program_counter_writeback_direct_test_machine,
     build_arm_game_pak_condition_failed_immediate_program_counter_direct_test_machine,
@@ -274,6 +275,16 @@ fn arm_game_pak_condition_failed_load_multiple_program_counter_write_falls_throu
         0x18B2_8008,
         6,
         LOAD_MULTIPLE_REGISTER_EXPECTATIONS,
+    );
+}
+
+#[test]
+fn arm_game_pak_condition_failed_empty_load_multiple_program_counter_write_falls_through_without_updating_the_base_register() {
+    assert_arm_condition_failed_program_counter_load_fallthrough(
+        build_arm_game_pak_condition_failed_empty_load_multiple_program_counter_direct_test_machine(0x0414),
+        0x18B2_0000,
+        6,
+        BASE_REGISTER_UNCHANGED_EXPECTATIONS,
     );
 }
 
