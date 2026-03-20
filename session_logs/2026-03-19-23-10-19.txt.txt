@@ -1,0 +1,32 @@
+Session: 2026-03-19 23:10:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA Game Pak prefetch assertion support surface.
+- Split `prefetch_rom_boundary_fallthrough_assertions.rs` into smaller purpose-named modules without changing behavior, then verify the Rust workspace.
+
+Why this task was chosen:
+- The README objectives, dependency rules, and GBA porting order still kept the work inside deterministic GBA emulation support under `emulation/gba/*`, so the next safe step remained in the active Game Pak prefetch seam rather than inventing new architecture.
+- The two most recent session logs showed an ongoing split of large prefetch assertion helpers, and repo inspection confirmed `prefetch_rom_boundary_fallthrough_assertions.rs` had become the largest remaining unsplit helper in `game_pak_prefetch_test_support/`.
+- The file still mixed shared waitstate/opcode/register support with both ROM0->ROM1 and ROM1->ROM2 fallthrough and seeded queue-extension scenarios in one implementation-heavy module.
+- Splitting this helper is a small enabling task that reduces maintenance friction for future prefetch behavior work while preserving existing regression coverage.
+
+What changed this session:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_rom_boundary_fallthrough_assertions.rs` with a thin module surface that only declares child modules and re-exports the existing public entry points.
+- Added `prefetch_rom_boundary_fallthrough_assertions/shared_rom_boundary_fallthrough_assertion_support.rs` for shared waitstate constants, shared opcode bits, register expectations, and the common fallthrough-step assertion helper.
+- Added `prefetch_rom_boundary_fallthrough_assertions/rom0_to_rom1_fallthrough_assertions.rs` for the ARM and Thumb ROM0->ROM1 fallthrough and seeded queue-extension scenarios.
+- Added `prefetch_rom_boundary_fallthrough_assertions/rom1_to_rom2_fallthrough_assertions.rs` for the ARM and Thumb ROM1->ROM2 fallthrough and seeded queue-extension scenarios.
+- Kept the existing export surface intact while moving all implementations out of the root helper file to match the repo module rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The remaining large ROM-boundary fallthrough helper now matches the purpose-named structure already used for control-transfer, exception, internal-wait, block-transfer, and non-ROM fallthrough prefetch helpers.
+- Shared assertion mechanics are isolated from scenario catalogs, which makes future updates cheaper and reduces the chance of regressions while editing unrelated ROM-boundary cases.
+- The root ROM-boundary fallthrough helper no longer contains implementations, which matches the repo module rules and lowers the chance that it regrows into another monolith.
+
+Next likely task:
+- Continue the same enabling pass on the remaining large Game Pak prefetch helpers, with `prefetch_arm_condition_failed_assertions.rs` the most obvious next split candidate because it is now the largest unsplit helper in the active area.
