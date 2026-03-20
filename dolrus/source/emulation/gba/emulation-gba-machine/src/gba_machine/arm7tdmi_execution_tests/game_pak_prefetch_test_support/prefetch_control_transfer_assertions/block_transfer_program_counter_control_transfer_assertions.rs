@@ -20,8 +20,8 @@ use super::super::super::execution_test_support::{
     build_thumb_game_pak_rom1_to_rom2_empty_load_multiple_prefetch_test_machine, build_thumb_game_pak_rom1_to_rom2_pop_program_counter_prefetch_test_machine,
 };
 use super::super::prefetch_assertion_support::{
-    assert_game_pak_prefetch_state, assert_missing_saved_program_status_register, assert_next_instruction_step, assert_register_expectation,
-    assert_saved_program_status_register, expected_post_refill_program_counter,
+    assert_game_pak_prefetch_state, assert_missing_saved_program_status_register, assert_next_instruction_step, assert_program_status_register,
+    assert_register_expectation, assert_saved_program_status_register, expected_post_refill_program_counter,
 };
 use super::super::prefetch_scenarios::{
     BlockTransferProgramCounterControlTransferPrefetchExpectation, GamePakBlockTransferControlTransferPrefetchScenario,
@@ -362,7 +362,13 @@ fn assert_completed_block_transfer_program_counter_control_transfer_machine_beha
     expected_post_control_transfer_program_counter: u32,
     expectation: BlockTransferProgramCounterControlTransferPrefetchExpectation<'_>,
 ) {
+    let expected_restored_program_status_register = expected_status_restoring_block_transfer_program_status_register(expectation);
+
     assert_execution_mode(machine, expectation.post_control_transfer_execution_mode);
+    if let Some(expected_program_status_register) = expected_restored_program_status_register {
+        assert_program_status_register(machine, expected_program_status_register);
+        assert_missing_saved_program_status_register(machine);
+    }
     assert_program_counter(machine, expected_post_control_transfer_program_counter);
     for (register_index, register_value) in expectation.post_control_transfer_register_expectations {
         assert_register_expectation(
@@ -382,4 +388,17 @@ fn assert_completed_block_transfer_program_counter_control_transfer_machine_beha
         expectation.target_cycle_count,
         expectation.target_register_expectation,
     );
+}
+
+fn expected_status_restoring_block_transfer_program_status_register(
+    expectation: BlockTransferProgramCounterControlTransferPrefetchExpectation<'_>
+) -> Option<ArmProgramStatusRegister> {
+    if expectation.instruction_execution_mode == ArmExecutionMode::Arm
+        && expectation.post_control_transfer_execution_mode == ArmExecutionMode::Thumb
+        && expectation.target_register_expectation.register_index == 2
+    {
+        Some(expected_special_load_multiple_saved_program_status_register())
+    } else {
+        None
+    }
 }

@@ -58,19 +58,35 @@ pub(super) fn assert_block_transfer_program_counter_control_transfer_refill(
             ArmExecutionMode::Arm => 8,
             ArmExecutionMode::Thumb => 4,
         };
+    let expected_restored_program_status_register = expected_status_restoring_block_transfer_program_status_register(
+        &machine,
+        instruction_execution_mode,
+        post_control_transfer_execution_mode,
+        target_register_index,
+    );
     let block_transfer_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(block_transfer_step.execution_mode(), instruction_execution_mode);
     assert_eq!(block_transfer_step.instruction_address(), instruction_address);
     assert_eq!(block_transfer_step.opcode_bits(), opcode_bits);
     assert_eq!(block_transfer_step.cycle_count(), control_transfer_cycle_count);
-    assert_eq!(
-        machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .execution_mode(),
-        post_control_transfer_execution_mode
-    );
+    if let Some(expected_program_status_register) = expected_restored_program_status_register {
+        assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
+        assert!(
+            machine
+                .arm7tdmi_register_file()
+                .saved_program_status_register()
+                .is_err()
+        );
+    } else {
+        assert_eq!(
+            machine
+                .arm7tdmi_register_file()
+                .program_status_register()
+                .execution_mode(),
+            post_control_transfer_execution_mode
+        );
+    }
     assert_eq!(
         machine
             .arm7tdmi_register_file()
@@ -94,6 +110,24 @@ pub(super) fn assert_block_transfer_program_counter_control_transfer_refill(
             .unwrap(),
         target_register_value
     );
+}
+
+fn expected_status_restoring_block_transfer_program_status_register(
+    machine: &GbaMachine,
+    instruction_execution_mode: ArmExecutionMode,
+    post_control_transfer_execution_mode: ArmExecutionMode,
+    target_register_index: usize,
+) -> Option<emulation_arm_core::ArmProgramStatusRegister> {
+    if instruction_execution_mode == ArmExecutionMode::Arm && post_control_transfer_execution_mode == ArmExecutionMode::Thumb && target_register_index == 2 {
+        Some(
+            machine
+                .arm7tdmi_register_file()
+                .saved_program_status_register()
+                .unwrap(),
+        )
+    } else {
+        None
+    }
 }
 
 pub(super) fn assert_arm_status_restoring_program_counter_control_transfer_refill(
