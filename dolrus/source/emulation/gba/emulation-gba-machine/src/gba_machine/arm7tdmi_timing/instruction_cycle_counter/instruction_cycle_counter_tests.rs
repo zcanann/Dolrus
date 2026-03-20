@@ -270,6 +270,22 @@ fn assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch
     target_instruction_address: u32,
     target_execution_mode: ArmExecutionMode,
 ) {
+    assert_buffered_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        execution_mode,
+        instruction_address,
+        EMPTY_BLOCK_TRANSFER_EFFECTIVE_WORD_COUNT as u8,
+        target_instruction_address,
+        target_execution_mode,
+    );
+}
+
+fn assert_buffered_load_multiple_program_counter_control_transfer_prefetch_overlap(
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    transfer_word_count: u8,
+    target_instruction_address: u32,
+    target_execution_mode: ArmExecutionMode,
+) {
     let mut register_bank = GbaIoRegisterBank::new();
     register_bank
         .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), PREFETCHED_TEST_WAITCNT)
@@ -289,8 +305,13 @@ fn assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch
     cycle_counter
         .record_load(&register_bank, NON_ROM_BLOCK_TRANSFER_DATA_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)
         .unwrap();
+    if transfer_word_count > 1 {
+        cycle_counter
+            .record_load(&register_bank, NON_ROM_BLOCK_TRANSFER_DATA_ADDRESS + 4, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+    }
     cycle_counter
-        .record_block_data_transfer_timing_correction(&register_bank, true, EMPTY_BLOCK_TRANSFER_EFFECTIVE_WORD_COUNT as u8)
+        .record_block_data_transfer_timing_correction(&register_bank, true, transfer_word_count)
         .unwrap();
     cycle_counter
         .record_control_transfer_pipeline_refill(&register_bank, target_instruction_address, target_execution_mode)
@@ -300,10 +321,11 @@ fn assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch
 
     assert_eq!(
         timing_outcome.total_cycle_count(),
-        expected_buffered_empty_load_multiple_program_counter_control_transfer_cycle_count(
+        expected_buffered_load_multiple_program_counter_control_transfer_cycle_count(
             &register_bank,
             execution_mode,
             instruction_address,
+            transfer_word_count,
             target_instruction_address,
             target_execution_mode,
         )
@@ -311,10 +333,11 @@ fn assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch
     assert_eq!(timing_outcome.game_pak_prefetch_state(), None);
 }
 
-fn expected_buffered_empty_load_multiple_program_counter_control_transfer_cycle_count(
+fn expected_buffered_load_multiple_program_counter_control_transfer_cycle_count(
     register_bank: &GbaIoRegisterBank,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
+    transfer_word_count: u8,
     target_instruction_address: u32,
     target_execution_mode: ArmExecutionMode,
 ) -> u32 {
@@ -346,7 +369,7 @@ fn expected_buffered_empty_load_multiple_program_counter_control_transfer_cycle_
     let block_transfer_body_cycle_count = desired_block_data_transfer_body_cycle_count(
         nonsequential_data_access_cycle_count,
         sequential_data_access_cycle_count,
-        EMPTY_BLOCK_TRANSFER_EFFECTIVE_WORD_COUNT,
+        u32::from(transfer_word_count),
         true,
     )
     .unwrap();
@@ -1162,6 +1185,39 @@ fn buffers_thumb_rom1_to_rom2_empty_load_multiple_prefetch_overlap_until_program
     assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
         ArmExecutionMode::Thumb,
         0x0BFF_FFFC,
+        0x0C00_0000,
+        ArmExecutionMode::Thumb,
+    );
+}
+
+#[test]
+fn buffers_arm_same_bank_status_restoring_load_multiple_prefetch_overlap_until_thumb_refill_flushes_it() {
+    assert_buffered_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x0800_0000,
+        LOAD_MULTIPLE_TRANSFER_WORD_COUNT as u8,
+        0x0800_0020,
+        ArmExecutionMode::Thumb,
+    );
+}
+
+#[test]
+fn buffers_arm_rom0_to_rom1_status_restoring_load_multiple_prefetch_overlap_until_thumb_refill_flushes_it() {
+    assert_buffered_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x09FF_FFF8,
+        LOAD_MULTIPLE_TRANSFER_WORD_COUNT as u8,
+        0x0A00_0000,
+        ArmExecutionMode::Thumb,
+    );
+}
+
+#[test]
+fn buffers_arm_rom1_to_rom2_status_restoring_load_multiple_prefetch_overlap_until_thumb_refill_flushes_it() {
+    assert_buffered_load_multiple_program_counter_control_transfer_prefetch_overlap(
+        ArmExecutionMode::Arm,
+        0x0BFF_FFF8,
+        LOAD_MULTIPLE_TRANSFER_WORD_COUNT as u8,
         0x0C00_0000,
         ArmExecutionMode::Thumb,
     );
