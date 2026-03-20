@@ -14,6 +14,12 @@ use super::shared_arm_condition_failed_assertion_support::{
 
 const CONDITION_FAILED_LOAD_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0x1592_F000;
 const CONDITION_FAILED_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS: u32 = 0x15B2_F004;
+const CONDITION_FAILED_HALFWORD_LOAD_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0x11D2_F0B0;
+const CONDITION_FAILED_HALFWORD_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS: u32 = 0x11F2_F0B4;
+const CONDITION_FAILED_SIGNED_BYTE_LOAD_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0x11D2_F0D0;
+const CONDITION_FAILED_SIGNED_BYTE_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS: u32 = 0x11F2_F0D4;
+const CONDITION_FAILED_SIGNED_HALFWORD_LOAD_PROGRAM_COUNTER_OPCODE_BITS: u32 = 0x11D2_F0F0;
+const CONDITION_FAILED_SIGNED_HALFWORD_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS: u32 = 0x11F2_F0F4;
 const BRANCH_EXCHANGE_OPCODE_BITS: u32 = 0xE12F_FF13;
 const TARGET_OPCODE_BITS: u32 = 0x0000_2505;
 
@@ -84,66 +90,245 @@ struct ArmConditionFailedProgramCounterLoadBranchExchangeScenario {
 }
 
 pub(in super::super::super) fn assert_arm_condition_failed_load_program_counter_branch_exchange_prefetch_behavior(build_machine: fn(u16) -> GbaMachine) {
-    assert_arm_condition_failed_program_counter_load_branch_exchange_prefetch_behavior_for_scenario(
-        build_machine,
-        ArmConditionFailedProgramCounterLoadBranchExchangeScenario {
-            profile: ARM_CONDITION_FAILED_PROFILE,
-            source_preparation: ArmConditionFailedSourcePreparation::ExecuteSourceStep,
-            condition_failed_opcode_bits: CONDITION_FAILED_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
-            baseline_cycle_counts: [14, 6, 13, 3],
-            prefetched_cycle_counts: [13, 1, 10, 3],
-            branch_exchange_instruction_address: 0x0800_0008,
-            target_instruction_address: 0x0800_0020,
-            preserved_register_expectations: &SAME_BANK_PRESERVED_REGISTER_EXPECTATIONS,
-        },
-    );
+    assert_same_bank_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(build_machine, CONDITION_FAILED_LOAD_PROGRAM_COUNTER_OPCODE_BITS);
 }
 
 pub(in super::super::super) fn assert_arm_condition_failed_load_program_counter_writeback_branch_exchange_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine
 ) {
-    assert_arm_condition_failed_program_counter_load_branch_exchange_prefetch_behavior_for_scenario(
+    assert_same_bank_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
         build_machine,
-        ArmConditionFailedProgramCounterLoadBranchExchangeScenario {
-            profile: ARM_CONDITION_FAILED_PROFILE,
-            source_preparation: ArmConditionFailedSourcePreparation::ExecuteSourceStep,
-            condition_failed_opcode_bits: CONDITION_FAILED_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
-            baseline_cycle_counts: [14, 6, 13, 3],
-            prefetched_cycle_counts: [13, 1, 10, 3],
-            branch_exchange_instruction_address: 0x0800_0008,
-            target_instruction_address: 0x0800_0020,
-            preserved_register_expectations: &SAME_BANK_PRESERVED_REGISTER_EXPECTATIONS,
-        },
+        CONDITION_FAILED_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_condition_failed_halfword_load_program_counter_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_same_bank_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_HALFWORD_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_condition_failed_halfword_load_program_counter_writeback_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_same_bank_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_HALFWORD_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_condition_failed_signed_byte_load_program_counter_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_same_bank_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_SIGNED_BYTE_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_condition_failed_signed_byte_load_program_counter_writeback_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_same_bank_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_SIGNED_BYTE_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_condition_failed_signed_halfword_load_program_counter_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_same_bank_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_SIGNED_HALFWORD_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_condition_failed_signed_halfword_load_program_counter_writeback_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_same_bank_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_SIGNED_HALFWORD_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
     );
 }
 
 pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_load_program_counter_branch_exchange_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine
 ) {
-    assert_arm_condition_failed_program_counter_load_branch_exchange_prefetch_behavior_for_scenario(
+    assert_rom0_to_rom1_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
         build_machine,
-        ArmConditionFailedProgramCounterLoadBranchExchangeScenario {
-            profile: ARM_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
-            source_preparation: ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
-            condition_failed_opcode_bits: CONDITION_FAILED_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
-            baseline_cycle_counts: [14, 6, 16, 5],
-            prefetched_cycle_counts: [13, 1, 13, 5],
-            branch_exchange_instruction_address: 0x09FF_FFFC,
-            target_instruction_address: 0x0A00_0020,
-            preserved_register_expectations: &ROM0_TO_ROM1_PRESERVED_REGISTER_EXPECTATIONS,
-        },
+        CONDITION_FAILED_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
     );
 }
 
 pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_load_program_counter_writeback_branch_exchange_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine
 ) {
+    assert_rom0_to_rom1_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_halfword_load_program_counter_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom0_to_rom1_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_HALFWORD_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_halfword_load_program_counter_writeback_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom0_to_rom1_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_HALFWORD_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_signed_byte_load_program_counter_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom0_to_rom1_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_SIGNED_BYTE_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_signed_byte_load_program_counter_writeback_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom0_to_rom1_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_SIGNED_BYTE_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_signed_halfword_load_program_counter_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom0_to_rom1_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_SIGNED_HALFWORD_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_signed_halfword_load_program_counter_writeback_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom0_to_rom1_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_SIGNED_HALFWORD_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_load_program_counter_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom1_to_rom2_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_load_program_counter_writeback_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom1_to_rom2_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_halfword_load_program_counter_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom1_to_rom2_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_HALFWORD_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_halfword_load_program_counter_writeback_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom1_to_rom2_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_HALFWORD_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_signed_byte_load_program_counter_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom1_to_rom2_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_SIGNED_BYTE_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_signed_byte_load_program_counter_writeback_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom1_to_rom2_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_SIGNED_BYTE_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_signed_halfword_load_program_counter_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom1_to_rom2_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_SIGNED_HALFWORD_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
+    );
+}
+
+pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_signed_halfword_load_program_counter_writeback_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine
+) {
+    assert_rom1_to_rom2_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+        build_machine,
+        CONDITION_FAILED_SIGNED_HALFWORD_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+    );
+}
+
+fn assert_same_bank_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+) {
+    assert_arm_condition_failed_program_counter_load_branch_exchange_prefetch_behavior_for_scenario(
+        build_machine,
+        ArmConditionFailedProgramCounterLoadBranchExchangeScenario {
+            profile: ARM_CONDITION_FAILED_PROFILE,
+            source_preparation: ArmConditionFailedSourcePreparation::ExecuteSourceStep,
+            condition_failed_opcode_bits,
+            baseline_cycle_counts: [14, 6, 13, 3],
+            prefetched_cycle_counts: [13, 1, 10, 3],
+            branch_exchange_instruction_address: 0x0800_0008,
+            target_instruction_address: 0x0800_0020,
+            preserved_register_expectations: &SAME_BANK_PRESERVED_REGISTER_EXPECTATIONS,
+        },
+    );
+}
+
+fn assert_rom0_to_rom1_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
+) {
     assert_arm_condition_failed_program_counter_load_branch_exchange_prefetch_behavior_for_scenario(
         build_machine,
         ArmConditionFailedProgramCounterLoadBranchExchangeScenario {
             profile: ARM_ROM0_TO_ROM1_CONDITION_FAILED_PROFILE,
             source_preparation: ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
-            condition_failed_opcode_bits: CONDITION_FAILED_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+            condition_failed_opcode_bits,
             baseline_cycle_counts: [14, 6, 16, 5],
             prefetched_cycle_counts: [13, 1, 13, 5],
             branch_exchange_instruction_address: 0x09FF_FFFC,
@@ -153,33 +338,16 @@ pub(in super::super::super) fn assert_arm_rom0_to_rom1_condition_failed_load_pro
     );
 }
 
-pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_load_program_counter_branch_exchange_prefetch_behavior(
-    build_machine: fn(u16) -> GbaMachine
+fn assert_rom1_to_rom2_condition_failed_program_counter_load_branch_exchange_prefetch_behavior(
+    build_machine: fn(u16) -> GbaMachine,
+    condition_failed_opcode_bits: u32,
 ) {
     assert_arm_condition_failed_program_counter_load_branch_exchange_prefetch_behavior_for_scenario(
         build_machine,
         ArmConditionFailedProgramCounterLoadBranchExchangeScenario {
             profile: ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
             source_preparation: ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
-            condition_failed_opcode_bits: CONDITION_FAILED_LOAD_PROGRAM_COUNTER_OPCODE_BITS,
-            baseline_cycle_counts: [17, 10, 17, 2],
-            prefetched_cycle_counts: [19, 1, 17, 2],
-            branch_exchange_instruction_address: 0x0BFF_FFFC,
-            target_instruction_address: 0x0C00_0020,
-            preserved_register_expectations: &ROM1_TO_ROM2_PRESERVED_REGISTER_EXPECTATIONS,
-        },
-    );
-}
-
-pub(in super::super::super) fn assert_arm_rom1_to_rom2_condition_failed_load_program_counter_writeback_branch_exchange_prefetch_behavior(
-    build_machine: fn(u16) -> GbaMachine
-) {
-    assert_arm_condition_failed_program_counter_load_branch_exchange_prefetch_behavior_for_scenario(
-        build_machine,
-        ArmConditionFailedProgramCounterLoadBranchExchangeScenario {
-            profile: ARM_ROM1_TO_ROM2_CONDITION_FAILED_PROFILE,
-            source_preparation: ArmConditionFailedSourcePreparation::SeedAfterSourceStep,
-            condition_failed_opcode_bits: CONDITION_FAILED_LOAD_PROGRAM_COUNTER_WRITEBACK_OPCODE_BITS,
+            condition_failed_opcode_bits,
             baseline_cycle_counts: [17, 10, 17, 2],
             prefetched_cycle_counts: [19, 1, 17, 2],
             branch_exchange_instruction_address: 0x0BFF_FFFC,

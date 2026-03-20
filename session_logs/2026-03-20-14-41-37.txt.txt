@@ -1,0 +1,63 @@
+Session: 2026-03-20 14:41:37
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active ARM Game Pak prefetch/control-transfer seam.
+- Add the missing ARM mixed regression coverage for `condition-failed halfword/signed pc-load -> BX` and their writeback variants, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two most recent session logs stayed inside the same ARM failed `pc`-load follower seam and had only completed the base single-data-transfer `condition-failed LDR pc -> BX` coverage.
+- Repo state showed the adjacent fallthrough-only `condition_failed_program_counter_load_tests` already covered halfword, signed-byte, and signed-halfword failed `pc` loads across same-bank and ROM-boundary layouts, but the mixed `... -> BX` harness did not.
+- Extending the existing harness across the remaining mode-three/signed families was the next smallest architecture-safe step that closes another inference gap without inventing new placement or abstractions.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session stayed inside the existing `emulation-gba-machine` ARM Game Pak prefetch regression seam.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_program_counter_load_control_transfer_test_machines.rs`.
+  - Generalized the shared failed-`pc`-load `-> BX` builder to accept the suppressed would-have-loaded program counter value.
+  - Added same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` builders for failed halfword, signed-byte, and signed-halfword `pc` loads.
+  - Added matching writeback builders for those three families.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/program_counter_load_single_control_transfer_condition_failed_assertions.rs`.
+  - Added shared same-bank and ROM-boundary assertion entry points for halfword, signed-byte, and signed-halfword failed `pc` loads, with and without writeback.
+  - Reused the existing preserved-register, CPSR, `BX` mode-switch, and post-branch queue-flush assertion path so the only variable in the seam is the skipped opcode family.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Re-exported the new assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new helpers through the crate-level prefetch support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_program_counter_load_control_transfer_tests.rs`.
+  - Added eighteen focused regressions covering same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` for failed halfword, signed-byte, and signed-halfword `pc` loads, including writeback variants.
+
+Measured behavior added this session:
+- Same-bank halfword, signed-byte, and signed-halfword failed `pc` loads, with and without writeback:
+  - Baseline cycles: `[14, 6, 13, 3]`.
+  - Prefetched cycles: `[13, 1, 10, 3]`.
+- `ROM0 -> ROM1` halfword, signed-byte, and signed-halfword failed `pc` loads, with and without writeback:
+  - Baseline cycles: `[14, 6, 16, 5]`.
+  - Prefetched cycles: `[13, 1, 13, 5]`.
+- `ROM1 -> ROM2` halfword, signed-byte, and signed-halfword failed `pc` loads, with and without writeback:
+  - Baseline cycles: `[17, 10, 17, 2]`.
+  - Prefetched cycles: `[19, 1, 17, 2]`.
+- Across all eighteen new regressions:
+  - The failed mode-three/signed `pc` loads preserve the zero flag, the seeded source pointer in `r0`, the loaded source value in `r1`, the base register in `r2`, and the `BX` target in `r3`.
+  - The writeback variants keep `r2` unchanged, confirming the failed condition suppresses writeback for these families just as it does for the base single-data-transfer seam.
+  - The following `BX r3` still switches from ARM to Thumb, lands on the expected Thumb target, and flushes the Game Pak queue before the Thumb target executes.
+  - There was no measured timing divergence between the base single-data-transfer, halfword, signed-byte, and signed-halfword skipped `pc`-load families in this mixed seam; the value added here is explicit behavioral coverage.
+
+Why this helps:
+- The ARM failed `pc`-load follower seam no longer relies on fallthrough-only halfword/signed coverage as a proxy for what happens when surviving Game Pak credit is handed into a real following control transfer.
+- The remaining non-status-restoring mode-three/signed failed `pc`-load families now have the same explicit `... -> BX` regression shape as the base single-data-transfer path.
+- This keeps progress inside the active GBA timing seam and leaves the next adjacent gaps smaller and easier to isolate.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine condition_failed_program_counter_load_control_transfer_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing ARM Game Pak prefetch regression coverage inside `emulation-gba-machine`.
+
+Next likely task:
+- Continue the same mixed failed-`pc`-load seam into the remaining status-restoring/special `pc`-load follower cases, or move to the next smallest adjacent ARM failed-control-transfer gap if that seam is already fully represented elsewhere.
