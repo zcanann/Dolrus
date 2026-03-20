@@ -1,0 +1,48 @@
+use super::super::game_pak_prefetch_test_support::{
+    GamePakRom0ToRom1StatusRestoringControlTransferPrefetchScenario, GamePakRom1ToRom2StatusRestoringControlTransferPrefetchScenario,
+    GamePakStatusRestoringControlTransferPrefetchScenario, assert_game_pak_rom0_to_rom1_status_restoring_program_counter_control_transfer_prefetch_scenario,
+    assert_game_pak_rom1_to_rom2_status_restoring_program_counter_control_transfer_prefetch_scenario,
+    assert_game_pak_status_restoring_program_counter_control_transfer_prefetch_scenario,
+};
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_status_restoring_register_move_program_counter_control_transfer_when_restoring_thumb_mode() {
+    assert_game_pak_status_restoring_program_counter_control_transfer_prefetch_scenario(
+        GamePakStatusRestoringControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_status_restoring_register_move_program_counter_control_transfer_when_restoring_thumb_mode() {
+    assert_game_pak_rom0_to_rom1_status_restoring_program_counter_control_transfer_prefetch_scenario(
+        GamePakRom0ToRom1StatusRestoringControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_status_restoring_immediate_program_counter_control_transfer_when_restoring_thumb_mode() {
+    assert_game_pak_rom0_to_rom1_status_restoring_program_counter_control_transfer_prefetch_scenario(
+        GamePakRom0ToRom1StatusRestoringControlTransferPrefetchScenario::ArmImmediateProgramCounter,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_status_restoring_register_move_program_counter_control_transfer_when_restoring_thumb_mode() {
+    assert_game_pak_rom1_to_rom2_status_restoring_program_counter_control_transfer_prefetch_scenario(
+        GamePakRom1ToRom2StatusRestoringControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_status_restoring_immediate_program_counter_control_transfer_when_restoring_thumb_mode() {
+    assert_game_pak_status_restoring_program_counter_control_transfer_prefetch_scenario(
+        GamePakStatusRestoringControlTransferPrefetchScenario::ArmImmediateProgramCounter,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_status_restoring_immediate_program_counter_control_transfer_when_restoring_thumb_mode() {
+    assert_game_pak_rom1_to_rom2_status_restoring_program_counter_control_transfer_prefetch_scenario(
+        GamePakRom1ToRom2StatusRestoringControlTransferPrefetchScenario::ArmImmediateProgramCounter,
+    );
+}

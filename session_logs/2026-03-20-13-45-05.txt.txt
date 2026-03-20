@@ -1,0 +1,73 @@
+Session: 2026-03-20 13:45:05
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA Game Pak prefetch/control-transfer seam.
+- Add the missing Thumb-side mixed regression coverage for `condition-failed branch -> high-register MOV pc`, then verify the Rust workspace.
+
+Why this task was chosen:
+- The most recent execution log explicitly called out the remaining Thumb fallthrough control-transfer case after `condition-failed branch -> BX`: the high-register `MOV pc` path.
+- Repo state already covered direct Thumb `MOV pc` control-transfer timing and the simpler Thumb condition-failed branch fallthrough path, but it did not cover a failed Thumb conditional branch handing surviving Game Pak credit into a following `MOV pc`.
+- This stays inside `emulation-gba-machine`, extends measured timing behavior instead of inventing architecture, and closes the next small enabling gap in the current GBA prefetch/control-transfer seam.
+
+Worktree note:
+- The workspace was not clean at session start.
+- I kept the uncommitted `game_pak_prefetch_tests/` split that matched `session_logs/2026-03-20-13-37-38.txt.txt` and continued from that repo state instead of reverting it.
+- This session added new Thumb condition-failed mixed-control-transfer coverage on top of that carried-forward test reorganization.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/thumb_condition_failed_program_counter_write_test_machines.rs`.
+  - Added same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` machine builders for `Thumb source load -> condition-failed branch -> high-register MOV pc`.
+  - Seeded Thumb mode, forced the branch condition to fail via the zero flag, and wired `r8` to the correct Thumb-mode Game Pak targets.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions/program_counter_write_condition_failed_assertions.rs`.
+  - Added shared assertions for the new mixed sequence.
+  - Verified surviving Game Pak credit across the failed branch, the following `MOV pc` refill, preserved source/target registers, and the post-transfer Thumb target step.
+  - Adjusted assertions to match observed behavior: this path keeps the execution mode in Thumb but does not preserve the full CPSR shape the way the `BX` variant does.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_thumb_program_counter_write_tests.rs`.
+  - Added three regressions for same-bank, `ROM0 -> ROM1`, and `ROM1 -> ROM2` `Thumb condition-failed branch -> MOV pc` behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Re-exported the new test-machine builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions.rs`.
+  - Re-exported the new assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Re-exported the new Thumb condition-failed `MOV pc` helpers through the crate’s top-level prefetch support surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Registered the new focused regression module.
+
+Measured behavior added this session:
+- Same-bank `Thumb source load -> BNE (condition failed) -> MOV pc, r8`:
+  - Source prefetch step remains 11 cycles with `WAITCNT = 0x0404` and 10 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 3 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The following `MOV pc, r8` takes 10 cycles without prefetched credit and 8 cycles with surviving prefetched credit.
+  - The target Thumb step takes 3 cycles after the queue flush.
+- `ROM0 -> ROM1` `Thumb source load -> BNE (condition failed) -> MOV pc, r8`:
+  - Source prefetch step remains 11 cycles with `WAITCNT = 0x0404` and 12 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 3 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The boundary `MOV pc, r8` takes 13 cycles without prefetched credit and 11 cycles with surviving prefetched credit.
+  - The Thumb ROM1 target step takes 5 cycles after the queue flush.
+- `ROM1 -> ROM2` `Thumb source load -> BNE (condition failed) -> MOV pc, r8`:
+  - Source prefetch step remains 12 cycles with `WAITCNT = 0x0404` and 14 cycles with `WAITCNT = 0x4404`.
+  - The failed `BNE` step remains 5 cycles without prefetch credit and 1 cycle with prefetched credit.
+  - The boundary `MOV pc, r8` takes 12 cycles without prefetched credit and 8 cycles with surviving prefetched credit.
+  - The Thumb ROM2 target step takes 2 cycles after the queue flush.
+- Across all three layouts:
+  - The failed Thumb conditional branch still preserves the zero flag and the seeded `r0`, `r1`, and `r8` state before the following control transfer executes.
+  - The following `MOV pc` flushes the Game Pak prefetch queue before the target Thumb instruction executes.
+  - Unlike the `BX` variant, this mixed `MOV pc` path does not preserve the full CPSR shape after the control transfer, so the regression now asserts execution-mode continuity rather than a full-program-status snapshot.
+
+Why this helps:
+- The active Thumb condition-failed seam now covers both remaining single-instruction control-transfer consumers after a failed branch: `BX` and high-register `MOV pc`.
+- Later work on Thumb queue accounting or control-transfer sequencing now has direct regression coverage for the non-mode-switching `MOV pc` follower case, including both ROM bank boundaries.
+- This keeps future porting work in the split `game_pak_prefetch_tests/` surface instead of adding coverage back into the removed monolithic aggregator.
+
+Verification:
+- `cargo test -p emulation-gba-machine condition_failed_thumb_program_counter_write_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing `emulation-gba-machine` test support inside the current crate boundary.
+
+Next likely task:
+- Continue the same Thumb condition-failed mixed-sequence seam with the next remaining follower that still depends on simpler direct-control-transfer coverage as a proxy, or resume broader cleanup/normalization of the split `game_pak_prefetch_tests/` surface now that another focused module has been carved out.

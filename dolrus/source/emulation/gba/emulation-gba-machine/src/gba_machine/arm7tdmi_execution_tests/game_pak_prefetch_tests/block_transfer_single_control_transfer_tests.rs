@@ -1,0 +1,54 @@
+use super::super::game_pak_prefetch_test_support::{
+    assert_arm_load_multiple_branch_exchange_to_thumb_prefetch_behavior, assert_arm_rom0_to_rom1_load_multiple_branch_exchange_to_thumb_prefetch_behavior,
+    assert_arm_rom0_to_rom1_special_load_multiple_branch_exchange_to_thumb_prefetch_behavior,
+    assert_arm_rom1_to_rom2_load_multiple_branch_exchange_to_thumb_prefetch_behavior,
+    assert_arm_rom1_to_rom2_special_load_multiple_branch_exchange_to_thumb_prefetch_behavior,
+    assert_arm_special_load_multiple_branch_exchange_to_thumb_prefetch_behavior, assert_thumb_load_multiple_branch_exchange_to_arm_prefetch_behavior,
+    assert_thumb_rom0_to_rom1_load_multiple_branch_exchange_to_arm_prefetch_behavior,
+    assert_thumb_rom1_to_rom2_load_multiple_branch_exchange_to_arm_prefetch_behavior,
+};
+
+#[test]
+fn thumb_game_pak_prefetch_rebuilt_by_load_multiple_is_flushed_by_a_following_branch_exchange_to_arm_mode() {
+    assert_thumb_load_multiple_branch_exchange_to_arm_prefetch_behavior();
+}
+
+#[test]
+fn arm_game_pak_prefetch_rebuilt_by_load_multiple_is_flushed_by_a_following_branch_exchange_to_thumb_mode() {
+    assert_arm_load_multiple_branch_exchange_to_thumb_prefetch_behavior();
+}
+
+#[test]
+fn arm_game_pak_prefetch_rebuilt_by_special_load_multiple_is_flushed_by_a_following_branch_exchange_to_thumb_mode() {
+    assert_arm_special_load_multiple_branch_exchange_to_thumb_prefetch_behavior();
+}
+
+#[test]
+fn thumb_game_pak_prefetch_rebuilt_by_rom0_to_rom1_load_multiple_is_flushed_by_a_following_branch_exchange_to_arm_mode() {
+    assert_thumb_rom0_to_rom1_load_multiple_branch_exchange_to_arm_prefetch_behavior();
+}
+
+#[test]
+fn arm_game_pak_prefetch_rebuilt_by_rom0_to_rom1_load_multiple_is_flushed_by_a_following_branch_exchange_to_thumb_mode() {
+    assert_arm_rom0_to_rom1_load_multiple_branch_exchange_to_thumb_prefetch_behavior();
+}
+
+#[test]
+fn arm_game_pak_prefetch_rebuilt_by_rom0_to_rom1_special_load_multiple_is_flushed_by_a_following_branch_exchange_to_thumb_mode() {
+    assert_arm_rom0_to_rom1_special_load_multiple_branch_exchange_to_thumb_prefetch_behavior();
+}
+
+#[test]
+fn thumb_game_pak_prefetch_rebuilt_by_rom1_to_rom2_load_multiple_is_flushed_by_a_following_branch_exchange_to_arm_mode() {
+    assert_thumb_rom1_to_rom2_load_multiple_branch_exchange_to_arm_prefetch_behavior();
+}
+
+#[test]
+fn arm_game_pak_prefetch_rebuilt_by_rom1_to_rom2_load_multiple_is_flushed_by_a_following_branch_exchange_to_thumb_mode() {
+    assert_arm_rom1_to_rom2_load_multiple_branch_exchange_to_thumb_prefetch_behavior();
+}
+
+#[test]
+fn arm_game_pak_prefetch_rebuilt_by_rom1_to_rom2_special_load_multiple_is_flushed_by_a_following_branch_exchange_to_thumb_mode() {
+    assert_arm_rom1_to_rom2_special_load_multiple_branch_exchange_to_thumb_prefetch_behavior();
+}

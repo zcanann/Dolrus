@@ -1,0 +1,136 @@
+use super::super::game_pak_prefetch_test_support::{
+    GamePakRom0ToRom1SingleControlTransferPrefetchScenario, GamePakRom1ToRom2SingleControlTransferPrefetchScenario,
+    GamePakSingleControlTransferPrefetchScenario, assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario,
+    assert_game_pak_rom0_to_rom1_thumb_branch_with_link_control_transfer_prefetch_scenario,
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario,
+    assert_game_pak_rom1_to_rom2_thumb_branch_with_link_control_transfer_prefetch_scenario, assert_game_pak_single_control_transfer_prefetch_scenario,
+    assert_game_pak_thumb_branch_with_link_control_transfer_prefetch_scenario,
+};
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_branch_immediate_control_transfer() {
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ArmBranch);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_immediate_control_transfer() {
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmBranch);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_branch_immediate_control_transfer() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ArmBranch);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transfer() {
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ArmBranchWithLink);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_with_link_control_transfer() {
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmBranchWithLink);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_branch_with_link_control_transfer() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ArmBranchWithLink);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_register_move_program_counter_control_transfer() {
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_register_move_program_counter_control_transfer() {
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+        GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_register_move_program_counter_control_transfer() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(
+        GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ArmRegisterMoveProgramCounter,
+    );
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfer_when_switching_to_thumb_mode() {
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ArmBranchExchangeToThumb);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_exchange_control_transfer_when_switching_to_thumb_mode() {
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ArmBranchExchangeToThumb);
+}
+
+#[test]
+fn arm_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_branch_exchange_control_transfer_when_switching_to_thumb_mode() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ArmBranchExchangeToThumb);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_unconditional_branch_control_transfer() {
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ThumbBranch);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_unconditional_branch_control_transfer() {
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ThumbBranch);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_unconditional_branch_control_transfer() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ThumbBranch);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_branch_with_link_control_transfer() {
+    assert_game_pak_thumb_branch_with_link_control_transfer_prefetch_scenario();
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_with_link_control_transfer() {
+    assert_game_pak_rom0_to_rom1_thumb_branch_with_link_control_transfer_prefetch_scenario();
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_branch_with_link_control_transfer() {
+    assert_game_pak_rom1_to_rom2_thumb_branch_with_link_control_transfer_prefetch_scenario();
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_high_register_move_program_counter_control_transfer() {
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ThumbHighRegisterMoveProgramCounter);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_high_register_move_program_counter_control_transfer() {
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(
+        GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ThumbHighRegisterMoveProgramCounter,
+    );
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_high_register_move_program_counter_control_transfer() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(
+        GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ThumbHighRegisterMoveProgramCounter,
+    );
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_branch_exchange_control_transfer_when_switching_to_arm_mode() {
+    assert_game_pak_single_control_transfer_prefetch_scenario(GamePakSingleControlTransferPrefetchScenario::ThumbBranchExchangeToArm);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_branch_exchange_control_transfer_when_switching_to_arm_mode() {
+    assert_game_pak_rom0_to_rom1_single_control_transfer_prefetch_scenario(GamePakRom0ToRom1SingleControlTransferPrefetchScenario::ThumbBranchExchangeToArm);
+}
+
+#[test]
+fn thumb_game_pak_prefetch_does_not_carry_across_rom1_to_rom2_branch_exchange_control_transfer_when_switching_to_arm_mode() {
+    assert_game_pak_rom1_to_rom2_single_control_transfer_prefetch_scenario(GamePakRom1ToRom2SingleControlTransferPrefetchScenario::ThumbBranchExchangeToArm);
+}
