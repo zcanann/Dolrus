@@ -35,30 +35,46 @@ const SOURCE_REGISTER_EXPECTATION: RegisterExpectation = RegisterExpectation {
     value: 0xCAFE_BABE,
 };
 
+#[derive(Clone, Copy)]
+struct ExceptionPrefetchProfile {
+    instruction_execution_mode: ArmExecutionMode,
+    source_instruction_address: u32,
+    source_opcode_bits: u32,
+    exception_instruction_address: u32,
+    baseline_cycle_counts: [u32; 3],
+    prefetched_cycle_counts: [u32; 3],
+}
+
+const ARM_EXCEPTION_PREFETCH_PROFILE: ExceptionPrefetchProfile = ExceptionPrefetchProfile {
+    instruction_execution_mode: ArmExecutionMode::Arm,
+    source_instruction_address: 0x0800_0000,
+    source_opcode_bits: ARM_EXCEPTION_SOURCE_OPCODE_BITS,
+    exception_instruction_address: 0x0800_0004,
+    baseline_cycle_counts: ARM_EXCEPTION_BASELINE_CYCLE_COUNTS,
+    prefetched_cycle_counts: ARM_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
+};
+
+const THUMB_EXCEPTION_PREFETCH_PROFILE: ExceptionPrefetchProfile = ExceptionPrefetchProfile {
+    instruction_execution_mode: ArmExecutionMode::Thumb,
+    source_instruction_address: 0x0800_0000,
+    source_opcode_bits: THUMB_EXCEPTION_SOURCE_OPCODE_BITS,
+    exception_instruction_address: 0x0800_0002,
+    baseline_cycle_counts: THUMB_EXCEPTION_BASELINE_CYCLE_COUNTS,
+    prefetched_cycle_counts: THUMB_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
+};
+
 pub(in super::super) fn assert_arm_exception_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     expectation: ExceptionPrefetchExpectation,
 ) {
-    assert_arm_exception_prefetch_cycle_counts(build_machine);
-
-    let mut baseline_machine = build_machine(EXCEPTION_BASELINE_WAITCNT);
-    assert_arm_exception_machine_behavior(&mut baseline_machine, ARM_EXCEPTION_BASELINE_CYCLE_COUNTS, expectation);
-
-    let mut prefetched_machine = build_machine(EXCEPTION_PREFETCHED_WAITCNT);
-    assert_arm_exception_machine_behavior(&mut prefetched_machine, ARM_EXCEPTION_PREFETCHED_CYCLE_COUNTS, expectation);
+    assert_exception_prefetch_behavior_for_profile(build_machine, expectation, ARM_EXCEPTION_PREFETCH_PROFILE);
 }
 
 pub(in super::super) fn assert_thumb_exception_prefetch_behavior(
     build_machine: fn(u16) -> GbaMachine,
     expectation: ExceptionPrefetchExpectation,
 ) {
-    assert_thumb_exception_prefetch_cycle_counts(build_machine);
-
-    let mut baseline_machine = build_machine(EXCEPTION_BASELINE_WAITCNT);
-    assert_thumb_exception_machine_behavior(&mut baseline_machine, THUMB_EXCEPTION_BASELINE_CYCLE_COUNTS, expectation);
-
-    let mut prefetched_machine = build_machine(EXCEPTION_PREFETCHED_WAITCNT);
-    assert_thumb_exception_machine_behavior(&mut prefetched_machine, THUMB_EXCEPTION_PREFETCHED_CYCLE_COUNTS, expectation);
+    assert_exception_prefetch_behavior_for_profile(build_machine, expectation, THUMB_EXCEPTION_PREFETCH_PROFILE);
 }
 
 pub(in super::super) fn assert_arm_rom0_to_rom1_exception_prefetch_behavior(
@@ -117,61 +133,45 @@ pub(in super::super) fn assert_thumb_rom1_to_rom2_exception_prefetch_behavior(
     );
 }
 
-fn assert_arm_exception_machine_behavior(
-    machine: &mut GbaMachine,
-    expected_cycle_counts: [u32; 3],
+fn assert_exception_prefetch_behavior_for_profile(
+    build_machine: fn(u16) -> GbaMachine,
     expectation: ExceptionPrefetchExpectation,
+    profile: ExceptionPrefetchProfile,
 ) {
-    let expected_saved_program_status_register = read_program_status_register(machine);
-    let expected_post_exception_program_counter = expected_post_refill_program_counter(ArmExecutionMode::Arm, expectation.vector_instruction_address);
+    assert_exception_prefetch_cycle_counts(build_machine, profile);
 
-    assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Arm);
+    let mut baseline_machine = build_machine(EXCEPTION_BASELINE_WAITCNT);
+    assert_exception_machine_behavior(&mut baseline_machine, profile.baseline_cycle_counts, expectation, profile);
 
-    assert_exception_source_step(
-        machine,
-        ArmExecutionMode::Arm,
-        0x0800_0000,
-        ARM_EXCEPTION_SOURCE_OPCODE_BITS,
-        expected_cycle_counts[0],
-    );
-    assert_exception_step(
-        machine,
-        ArmExecutionMode::Arm,
-        0x0800_0004,
-        expectation.exception_opcode_bits,
-        expected_cycle_counts[1],
-    );
-    assert_exception_post_state(
-        machine,
-        expected_saved_program_status_register,
-        expectation.expected_privilege_mode,
-        0x0800_0008,
-        expected_post_exception_program_counter,
-    );
-    assert_exception_vector_target_step(machine, expectation);
+    let mut prefetched_machine = build_machine(EXCEPTION_PREFETCHED_WAITCNT);
+    assert_exception_machine_behavior(&mut prefetched_machine, profile.prefetched_cycle_counts, expectation, profile);
 }
 
-fn assert_thumb_exception_machine_behavior(
+fn assert_exception_machine_behavior(
     machine: &mut GbaMachine,
     expected_cycle_counts: [u32; 3],
     expectation: ExceptionPrefetchExpectation,
+    profile: ExceptionPrefetchProfile,
 ) {
     let expected_saved_program_status_register = read_program_status_register(machine);
     let expected_post_exception_program_counter = expected_post_refill_program_counter(ArmExecutionMode::Arm, expectation.vector_instruction_address);
+    let expected_link_register_value = profile
+        .exception_instruction_address
+        .wrapping_add(profile.instruction_execution_mode.instruction_width_bytes());
 
-    assert_program_status_register_execution_mode(expected_saved_program_status_register, ArmExecutionMode::Thumb);
+    assert_program_status_register_execution_mode(expected_saved_program_status_register, profile.instruction_execution_mode);
 
     assert_exception_source_step(
         machine,
-        ArmExecutionMode::Thumb,
-        0x0800_0000,
-        THUMB_EXCEPTION_SOURCE_OPCODE_BITS,
+        profile.instruction_execution_mode,
+        profile.source_instruction_address,
+        profile.source_opcode_bits,
         expected_cycle_counts[0],
     );
     assert_exception_step(
         machine,
-        ArmExecutionMode::Thumb,
-        0x0800_0002,
+        profile.instruction_execution_mode,
+        profile.exception_instruction_address,
         expectation.exception_opcode_bits,
         expected_cycle_counts[1],
     );
@@ -179,7 +179,7 @@ fn assert_thumb_exception_machine_behavior(
         machine,
         expected_saved_program_status_register,
         expectation.expected_privilege_mode,
-        0x0800_0004,
+        expected_link_register_value,
         expected_post_exception_program_counter,
     );
     assert_exception_vector_target_step(machine, expectation);
@@ -249,23 +249,16 @@ fn assert_rom_boundary_exception_machine_behavior(
     assert_exception_vector_target_step(machine, expectation);
 }
 
-fn assert_arm_exception_prefetch_cycle_counts(build_machine: fn(u16) -> GbaMachine) {
+fn assert_exception_prefetch_cycle_counts(
+    build_machine: fn(u16) -> GbaMachine,
+    profile: ExceptionPrefetchProfile,
+) {
     assert_prefetch_cycle_counts(
         build_machine,
         EXCEPTION_BASELINE_WAITCNT,
         EXCEPTION_PREFETCHED_WAITCNT,
-        ARM_EXCEPTION_BASELINE_CYCLE_COUNTS,
-        ARM_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
-    );
-}
-
-fn assert_thumb_exception_prefetch_cycle_counts(build_machine: fn(u16) -> GbaMachine) {
-    assert_prefetch_cycle_counts(
-        build_machine,
-        EXCEPTION_BASELINE_WAITCNT,
-        EXCEPTION_PREFETCHED_WAITCNT,
-        THUMB_EXCEPTION_BASELINE_CYCLE_COUNTS,
-        THUMB_EXCEPTION_PREFETCHED_CYCLE_COUNTS,
+        profile.baseline_cycle_counts,
+        profile.prefetched_cycle_counts,
     );
 }
 

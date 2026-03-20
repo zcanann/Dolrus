@@ -1,0 +1,33 @@
+Session: 2026-03-19 21:10:20
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from the active Game Pak prefetch regression support surface.
+- Move the duplicated non-ROM ARM/Thumb exception prefetch flow onto one shared profile/helper seam in `prefetch_exception_assertions.rs`.
+
+Why this task was chosen:
+- The README objectives, dependency rules, and GBA porting order still keep the active work inside deterministic GBA execution validation under `emulation/gba/*`.
+- The two reviewed session logs both continued the same prefetch regression-support cleanup series and explicitly pointed at `prefetch_exception_assertions.rs` as the next small seam after the condition-failed helper cleanup.
+- Repo inspection showed the non-ROM ARM and Thumb exception-prefetch helpers still duplicated the same baseline/prefetched execution flow with only execution mode, instruction addresses, opcode bits, and cycle-count tables differing.
+- Extracting that seam was the next smallest enabling implementation task because it reduces maintenance noise in an actively changing regression surface without changing emulator behavior or inventing new architecture.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_exception_assertions.rs`.
+  - Added `ExceptionPrefetchProfile` plus ARM/Thumb profile constants to capture the mode-specific exception prefetch inputs in one place.
+  - Added `assert_exception_prefetch_behavior_for_profile` to centralize the shared baseline/prefetched machine setup path.
+  - Added `assert_exception_machine_behavior` to centralize the shared non-ROM exception execution flow while keeping the scenario-specific post-exception assertions explicit.
+  - Repointed the public ARM and Thumb exception-prefetch assertion entry points at the shared helper seam.
+  - Replaced separate ARM/Thumb cycle-count helper functions with one profile-driven helper.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Why this helps:
+- The active exception-prefetch regression helpers now match the same shared-profile cleanup direction already used in the nearby condition-failed files.
+- Future tightening of the shared non-ROM exception execution path can update one helper instead of maintaining separate ARM and Thumb copies.
+- The change stayed inside GBA machine deterministic test support and followed the dependency/placement guardrails, so no ADR was needed.
+
+Next likely task:
+- Check whether the ROM-boundary exception helpers in `prefetch_exception_assertions.rs` still have a similarly small shared seam worth extracting without hiding the privilege-mode and link-register expectations.
