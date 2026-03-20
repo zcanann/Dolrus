@@ -1,0 +1,52 @@
+Session: 2026-03-20 15:43:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task after the recent ARM condition-failed Game Pak prefetch work.
+- Add lower-level regression coverage for ordinary ARM/Thumb Game Pak load-multiple timing across the untested ROM1 and ROM2 waitstate slots, then verify the Rust workspace.
+
+Why this task was chosen:
+- The recent machine-level condition-failed Game Pak prefetch matrix in `emulation-gba-machine` is now effectively saturated across the obvious ARM/Thumb mixed seams.
+- The next smaller enabling seam was the lower-level block-transfer timing correction path in `gba_machine::arm7tdmi_timing::instruction_cycle_counter`.
+- Repo state already had direct ROM0 coverage for ordinary Game Pak load-multiple timing correction, but no explicit regressions that proved the same correction selected the proper WAITCNT slot for ROM1 and ROM2.
+- Extending that lower layer is architecture-safe under the dependency rules and gives future prefetch/control-transfer work a firmer timing base.
+
+Worktree note:
+- The workspace was clean at session start.
+- This session only modified `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`.
+  - Added a small test helper that computes the expected total cycle count for ordinary Game Pak load-multiple timing correction from the local timing primitives already used by the cycle counter:
+    - non-sequential EWRAM instruction fetch cost,
+    - desired block-transfer body timing for two loaded words,
+    - post-data instruction-fetch penalty for the selected Game Pak waitstate slot.
+  - Added four new regressions that exercise the timing-correction path against Game Pak data in the previously untested waitstate regions:
+    - ARM load-multiple from ROM1 (`0x0A00_0100`).
+    - ARM load-multiple from ROM2 (`0x0C00_0100`).
+    - Thumb load-multiple from ROM1 (`0x0A00_0100`).
+    - Thumb load-multiple from ROM2 (`0x0C00_0100`).
+
+Measured behavior added this session:
+- The new regressions confirm that `record_block_data_transfer_timing_correction(..., load=true, transfer_word_count=2)` respects the representative Game Pak address when selecting the WAITCNT slot:
+  - ARM ordinary load-multiple timing now explicitly matches the derived waitstate-slot expectation for ROM1 and ROM2.
+  - Thumb ordinary load-multiple timing now explicitly matches the derived waitstate-slot expectation for ROM1 and ROM2.
+- This closes the region-selection gap without introducing new timing abstractions or touching higher machine layers.
+
+Why this helps:
+- Later Game Pak prefetch and control-transfer regressions depend on lower-level timing correction choosing the right Game Pak waitstate slot.
+- The timing layer now has direct coverage for ordinary load-multiple behavior across all three Game Pak waitstate regions instead of only ROM0.
+- This is a tighter and more reusable guarantee than adding another near-duplicate machine-level prefetch seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine corrects_arm_game_pak_load_multiple_cycles_to_the_waitstate -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine corrects_thumb_game_pak_load_multiple_cycles_to_the_waitstate -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing lower-level timing regressions inside the GBA machine timing layer.
+
+Next likely task:
+- Continue the same lower-level timing pass by extending direct waitstate-slot coverage to the remaining ordinary Game Pak block-transfer shapes that still only have ROM0-only timing correction tests, or return to machine-level prefetch work only if a new uncovered seam appears instead of another duplicate variant.

@@ -572,8 +572,108 @@ mod tests {
     use emulation_arm_core::ArmExecutionMode;
     use emulation_gba_io::{GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank};
 
-    use super::{GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter};
+    use super::{
+        GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter,
+        access_cycle_count, desired_block_data_transfer_body_cycle_count, instruction_fetch_waitstate_cycle_count,
+    };
     use crate::gba_machine::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
+
+    const EWRAM_INSTRUCTION_ADDRESS: u32 = 0x0200_0000;
+    const GAME_PAK_REGION_1_DATA_ADDRESS: u32 = 0x0A00_0100;
+    const GAME_PAK_REGION_2_DATA_ADDRESS: u32 = 0x0C00_0100;
+    const LOAD_MULTIPLE_TRANSFER_WORD_COUNT: u32 = 2;
+    const TEST_WAITCNT: u16 = 0x0414;
+
+    fn assert_game_pak_load_multiple_cycle_count_matches_waitstate_region(
+        execution_mode: ArmExecutionMode,
+        data_address: u32,
+    ) {
+        let mut register_bank = GbaIoRegisterBank::new();
+        register_bank
+            .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), TEST_WAITCNT)
+            .unwrap();
+
+        let instruction_access_width = match execution_mode {
+            ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
+            ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
+        };
+        let mut cycle_counter =
+            GbaMachineArm7tdmiInstructionCycleCounter::new(GbaMachineArm7tdmiFetchKind::NonSequential, EWRAM_INSTRUCTION_ADDRESS, execution_mode, None);
+
+        cycle_counter
+            .record_load(&register_bank, EWRAM_INSTRUCTION_ADDRESS, instruction_access_width)
+            .unwrap();
+        cycle_counter
+            .record_load(&register_bank, data_address, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_load(&register_bank, data_address + 4, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+        cycle_counter
+            .record_block_data_transfer_timing_correction(&register_bank, true, LOAD_MULTIPLE_TRANSFER_WORD_COUNT as u8)
+            .unwrap();
+        cycle_counter
+            .record_data_access_fetch_penalty(&register_bank)
+            .unwrap();
+
+        assert_eq!(
+            cycle_counter.finish().total_cycle_count(),
+            expected_game_pak_load_multiple_cycle_count(&register_bank, execution_mode, data_address)
+        );
+    }
+
+    fn expected_game_pak_load_multiple_cycle_count(
+        register_bank: &GbaIoRegisterBank,
+        execution_mode: ArmExecutionMode,
+        data_address: u32,
+    ) -> u32 {
+        let instruction_access_width = match execution_mode {
+            ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
+            ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
+        };
+        let instruction_fetch_cycle_count = access_cycle_count(
+            register_bank,
+            EWRAM_INSTRUCTION_ADDRESS,
+            instruction_access_width,
+            GbaMachineArm7tdmiAccessSource::InstructionFetch,
+            GbaMachineArm7tdmiAccessKind::NonSequential,
+        );
+        let nonsequential_data_access_cycle_count = access_cycle_count(
+            register_bank,
+            data_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiAccessSource::DataLoad,
+            GbaMachineArm7tdmiAccessKind::NonSequential,
+        );
+        let sequential_data_access_cycle_count = access_cycle_count(
+            register_bank,
+            data_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiAccessSource::DataLoad,
+            GbaMachineArm7tdmiAccessKind::Sequential,
+        );
+        let block_transfer_body_cycle_count = desired_block_data_transfer_body_cycle_count(
+            nonsequential_data_access_cycle_count,
+            sequential_data_access_cycle_count,
+            LOAD_MULTIPLE_TRANSFER_WORD_COUNT,
+            true,
+        )
+        .unwrap();
+        let post_data_fetch_penalty_cycle_count = instruction_fetch_waitstate_cycle_count(
+            register_bank,
+            data_address,
+            instruction_access_width,
+            GbaMachineArm7tdmiAccessKind::NonSequential,
+        )
+        .saturating_sub(instruction_fetch_waitstate_cycle_count(
+            register_bank,
+            data_address,
+            instruction_access_width,
+            GbaMachineArm7tdmiAccessKind::Sequential,
+        ));
+
+        instruction_fetch_cycle_count + block_transfer_body_cycle_count + post_data_fetch_penalty_cycle_count
+    }
 
     #[test]
     fn counts_default_ewram_instruction_fetch_cycles() {
@@ -1078,6 +1178,16 @@ mod tests {
     }
 
     #[test]
+    fn corrects_arm_game_pak_load_multiple_cycles_to_the_waitstate1_block_transfer_body() {
+        assert_game_pak_load_multiple_cycle_count_matches_waitstate_region(ArmExecutionMode::Arm, GAME_PAK_REGION_1_DATA_ADDRESS);
+    }
+
+    #[test]
+    fn corrects_arm_game_pak_load_multiple_cycles_to_the_waitstate2_block_transfer_body() {
+        assert_game_pak_load_multiple_cycle_count_matches_waitstate_region(ArmExecutionMode::Arm, GAME_PAK_REGION_2_DATA_ADDRESS);
+    }
+
+    #[test]
     fn corrects_thumb_game_pak_store_multiple_cycles_to_keep_the_thumb_post_penalty() {
         let mut register_bank = GbaIoRegisterBank::new();
         register_bank
@@ -1103,6 +1213,16 @@ mod tests {
             .unwrap();
 
         assert_eq!(cycle_counter.finish().total_cycle_count(), 11);
+    }
+
+    #[test]
+    fn corrects_thumb_game_pak_load_multiple_cycles_to_the_waitstate1_block_transfer_body() {
+        assert_game_pak_load_multiple_cycle_count_matches_waitstate_region(ArmExecutionMode::Thumb, GAME_PAK_REGION_1_DATA_ADDRESS);
+    }
+
+    #[test]
+    fn corrects_thumb_game_pak_load_multiple_cycles_to_the_waitstate2_block_transfer_body() {
+        assert_game_pak_load_multiple_cycle_count_matches_waitstate_region(ArmExecutionMode::Thumb, GAME_PAK_REGION_2_DATA_ADDRESS);
     }
 
     #[test]
