@@ -348,11 +348,13 @@ mod tests {
     use crate::headless_app_command::HeadlessAppOutputDetail;
     use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
+    use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
     use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
+    use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
     use crate::headless_gba_linked_session_runner::{
         HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread,
         run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_driver_on_emulation_thread_with_scripts,
-        run_gba_linked_session_on_emulation_thread,
+        run_gba_linked_session_on_emulation_thread, run_gba_linked_session_with_driver_and_owner_configuration,
     };
 
     #[test]
@@ -680,6 +682,113 @@ mod tests {
         assert!(blocked_console_0_line_index < blocked_console_1_line_index);
         assert!(blocked_console_1_line_index < serviced_console_0_line_index);
         assert!(serviced_console_0_line_index < serviced_console_1_line_index);
+    }
+
+    #[test]
+    fn detailed_output_keeps_multi_console_blocked_joybus_batches_ahead_of_same_step_frame_publications_for_bootstrap_runs() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-output-multi-console-blocked-joybus-frame-order-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let session_id = SessionId(97);
+                let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(3);
+                let input_script = HeadlessGbaLinkedSessionInputScript::default()
+                    .with_pressed_keys_step(1, 0, 0x0001)
+                    .unwrap();
+                let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
+                    .with_console(2)
+                    .unwrap();
+                let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+                    .with_joybus_packet_step(2, 0, GbaGameBoyPlayerJoybusCommand::Poll)
+                    .unwrap();
+                let mut owned_program_load_requests = vec![None, None, None];
+                joybus_bootstrap
+                    .apply_synthesized_program_load_requests(&mut owned_program_load_requests)
+                    .unwrap();
+
+                let borrowed_program_load_requests = owned_program_load_requests
+                    .iter()
+                    .map(|owned_program_load_request| {
+                        owned_program_load_request
+                            .as_ref()
+                            .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
+                    })
+                    .collect::<Vec<_>>();
+                let mut driver = HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(session_id, &borrowed_program_load_requests).unwrap();
+
+                driver
+                    .linked_session_mut()
+                    .machine_mut(0)
+                    .unwrap()
+                    .write_serial_mode_control(0xC000)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(0)
+                    .unwrap()
+                    .write_serial_joybus_transmit_data(0x1122_3344)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(1)
+                    .unwrap()
+                    .write_serial_mode_control(0xC000)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(1)
+                    .unwrap()
+                    .write_serial_joybus_control(0x0040)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(1)
+                    .unwrap()
+                    .write_serial_joybus_status(0x0030)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(1)
+                    .unwrap()
+                    .write_serial_joybus_transmit_data(0x5566_7788)
+                    .unwrap();
+
+                let run_outcome =
+                    run_gba_linked_session_with_driver_and_owner_configuration(configuration, driver, input_script, joybus_bootstrap, joybus_packet_script)
+                        .unwrap();
+                let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+                let blocked_console_0_line_index = formatted_output
+                    .find("\njoybus-blocked session=97 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
+                    .unwrap();
+                let blocked_console_1_line_index = formatted_output
+                    .find("\njoybus-blocked session=97 step=0 console=1 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x55667788")
+                    .unwrap();
+                let serviced_console_0_line_index = formatted_output
+                    .find("\njoybus-command session=97 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)")
+                    .unwrap();
+                let serviced_console_1_line_index = formatted_output
+                    .find("\njoybus-command session=97 step=0 console=1 kind=GameBoyAdvance command=Transfer response=TransferData(0x55667788,0x38)")
+                    .unwrap();
+                let first_frame_line_index = formatted_output
+                    .find("\nframe-publication session=97 step=0 console=")
+                    .unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Applied input updates: 1."));
+                assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
+                assert!(formatted_output.contains("Serviced JoyBus commands: 2."));
+                assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
+                assert!(formatted_output.contains("Session steps: 1."));
+                assert!(blocked_console_0_line_index < blocked_console_1_line_index);
+                assert!(blocked_console_1_line_index < serviced_console_0_line_index);
+                assert!(serviced_console_0_line_index < serviced_console_1_line_index);
+                assert!(serviced_console_1_line_index < first_frame_line_index);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]

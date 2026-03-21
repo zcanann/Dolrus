@@ -1,0 +1,69 @@
+Session: 2026-03-20 20:05:03
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active owner-facing GBA linked-session seam.
+- Harden same-step chronology when a multi-console blocked JoyBus host-work batch is serviced and the retried step then publishes frames.
+
+Why this task was chosen:
+- The two most recent logs had already covered:
+  - mixed explicit media loading,
+  - synthesized JoyBus bootstrap for blank consoles,
+  - multi-step input and JoyBus packet scripting,
+  - single-console blocked-then-frame chronology,
+  - and same-step multi-console blocked-batch ordering without frame publication.
+- The remaining nearby gap was the combined case where:
+  - more than one console blocks on JoyBus host work in the same session step,
+  - that blocked batch is serviced,
+  - and the retried step then publishes frames.
+- That is the smallest useful follow-up for future owner-facing Game Boy Player automation because it protects the retry chronology that frame-consuming tooling will rely on.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added runner-level coverage in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added a bootstrap-session regression proving:
+    - console 2 can be synthesized through the existing JoyBus bootstrap path,
+    - consoles 0 and 1 can both block on JoyBus host work in session step 0,
+    - the retry still publishes frame batches on step 0,
+    - owner input and JoyBus packet scripts are applied once,
+    - and detailed entry views stay ordered as input -> packet -> blocked batch -> frame batch for that same step.
+- Added formatter-level coverage in `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Verified detailed output preserves:
+    - blocked lines in console order,
+    - then serviced command lines in console order,
+    - then frame-publication lines after the serviced batch,
+    - while summary counts report one bootstrap load report, one input update, one JoyBus packet update, one blocked wait, and two serviced JoyBus commands.
+- Fixed a shared bus bug in `dolrus/source/emulation/emulation-common/emulation-common-bus/src/address_range.rs`.
+  - `AddressRange::translate_address()` used `then_some(address - self.start_address)`, which eagerly evaluated the subtraction even when the address was out of range.
+  - Changed it to `then(|| address - self.start_address)` so out-of-range addresses below the start return `None` instead of panicking.
+  - Added a regression test covering the below-range case.
+
+Important note discovered during the work:
+- The first version of the new frame-publication coverage tried to keep mixed explicit media on consoles 0 and 1 while running long enough to publish a frame.
+- That surfaced a separate unmapped-address failure at `0x00004000` from the tiny placeholder multiboot payloads reaching unmapped execution.
+- Rather than encode a misleading scenario with fake media behavior, I narrowed the new frame-order coverage to the still-relevant synthesized JoyBus bootstrap path for blank consoles.
+
+Why this helps:
+- Owner-facing linked-session reporting now explicitly protects the retry chronology that happens when:
+  - a same-step multi-console JoyBus host-work batch blocks,
+  - host responses are serviced,
+  - and the successful retry publishes frames immediately afterward.
+- The shared bus fix removes a real panic source from lower-layer address translation, which future MMIO/bus work will hit outside this headless seam as well.
+- The work respects `docs/architecture/dependency-rules.md`:
+  - owner-facing reporting changes stayed in `app/*`,
+  - and the reusable address-translation fix stayed in `emulation-common/*`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-common-bus` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session tightened existing reporting behavior and fixed a lower-layer helper bug without changing architecture boundaries.
+
+Next likely task:
+- If future owner-facing work needs mixed explicit media plus same-step frame publication, replace the placeholder multiboot payloads in that test seam with a stable program image that can run for a full frame without falling into unmapped space, then extend the same chronology assertions to that richer scenario.

@@ -45,7 +45,7 @@ impl AddressRange {
         self,
         address: u32,
     ) -> Option<u32> {
-        self.contains(address).then_some(address - self.start_address)
+        self.contains(address).then(|| address - self.start_address)
     }
 }
 
@@ -77,6 +77,13 @@ mod tests {
         assert_eq!(address_range.translate_address(0x0800), Some(0));
         assert_eq!(address_range.translate_address(0x0834), Some(0x34));
         assert_eq!(address_range.translate_address(0x0900), None);
+    }
+
+    #[test]
+    fn translate_address_returns_none_for_out_of_range_addresses_below_the_start_without_panicking() {
+        let address_range = AddressRange::new(0x0800, 0x08FF).unwrap();
+
+        assert_eq!(address_range.translate_address(0x07FF), None);
     }
 
     #[test]

@@ -1006,6 +1006,173 @@ mod tests {
     }
 
     #[test]
+    fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_console_blocked_joybus_batches_ahead_of_same_step_frame_publications_for_bootstrap_sessions()
+     {
+        std::thread::Builder::new()
+            .name("app-headless-gba-runner-multi-console-blocked-joybus-frame-order-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let session_id = SessionId(110);
+                let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(3);
+                let input_script = HeadlessGbaLinkedSessionInputScript::default()
+                    .with_pressed_keys_step(1, 0, 0x0001)
+                    .unwrap();
+                let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
+                    .with_console(2)
+                    .unwrap();
+                let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+                    .with_joybus_packet_step(2, 0, GbaGameBoyPlayerJoybusCommand::Poll)
+                    .unwrap();
+                let mut owned_program_load_requests = vec![None, None, None];
+                joybus_bootstrap
+                    .apply_synthesized_program_load_requests(&mut owned_program_load_requests)
+                    .unwrap();
+
+                let borrowed_program_load_requests = owned_program_load_requests
+                    .iter()
+                    .map(|owned_program_load_request| {
+                        owned_program_load_request
+                            .as_ref()
+                            .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
+                    })
+                    .collect::<Vec<_>>();
+                let mut driver = HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(session_id, &borrowed_program_load_requests).unwrap();
+
+                driver
+                    .linked_session_mut()
+                    .machine_mut(0)
+                    .unwrap()
+                    .write_serial_mode_control(0xC000)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(0)
+                    .unwrap()
+                    .write_serial_joybus_transmit_data(0x1122_3344)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(1)
+                    .unwrap()
+                    .write_serial_mode_control(0xC000)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(1)
+                    .unwrap()
+                    .write_serial_joybus_control(0x0040)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(1)
+                    .unwrap()
+                    .write_serial_joybus_status(0x0030)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(1)
+                    .unwrap()
+                    .write_serial_joybus_transmit_data(0x5566_7788)
+                    .unwrap();
+
+                let run_outcome =
+                    run_gba_linked_session_with_driver_and_owner_configuration(configuration, driver, input_script, joybus_bootstrap, joybus_packet_script)
+                        .unwrap();
+                let session_step_timeline_views = run_outcome.session_step_timeline_views();
+                let detailed_report_entry_summary = run_outcome
+                    .detailed_report_entry_views()
+                    .iter()
+                    .map(|detailed_report_entry_view| match detailed_report_entry_view {
+                        HeadlessGbaLinkedSessionDetailedReportEntryView::MachineLoadReport { console_index, .. } => format!("load:{console_index}"),
+                        HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedInputUpdate(applied_input_update) => {
+                            format!("input:{}:{}", applied_input_update.session_step_index(), applied_input_update.console_index())
+                        }
+                        HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusPacketUpdate(applied_joybus_packet_update) => format!(
+                            "packet:{}:{}",
+                            applied_joybus_packet_update.session_step_index(),
+                            applied_joybus_packet_update.console_index()
+                        ),
+                        HeadlessGbaLinkedSessionDetailedReportEntryView::BlockedJoybusHostWorkReport(blocked_joybus_host_work_report) => format!(
+                            "blocked:{}:{}",
+                            blocked_joybus_host_work_report.session_step_index(),
+                            blocked_joybus_host_work_report.pending_joybus_host_command_request_count()
+                        ),
+                        HeadlessGbaLinkedSessionDetailedReportEntryView::CompletedFramePublicationBatchReport(completed_frame_publication_batch_report) => {
+                            format!(
+                                "frame:{:?}:{}",
+                                completed_frame_publication_batch_report.session_step_index(),
+                                completed_frame_publication_batch_report.completed_frame_publication_count()
+                            )
+                        }
+                    })
+                    .collect::<Vec<_>>();
+
+                assert_eq!(run_outcome.machine_load_report_count(), 1);
+                assert!(run_outcome.machine_load_report(0).is_none());
+                assert!(run_outcome.machine_load_report(1).is_none());
+                assert_eq!(format!("{:?}", run_outcome.machine_load_report(2).unwrap().boot_path()), "Multiboot");
+                assert_eq!(
+                    run_outcome.applied_input_updates(),
+                    &[HeadlessGbaLinkedSessionAppliedInputUpdate::new(
+                        0, 1, 0x0001, false
+                    )]
+                );
+                assert_eq!(
+                    run_outcome.applied_joybus_packet_updates(),
+                    &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::new(
+                        0,
+                        2,
+                        GbaGameBoyPlayerJoybusCommand::Poll,
+                        GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
+                    )]
+                );
+                assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 1);
+                assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
+                assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_request_count(), 2);
+                assert_eq!(run_outcome.session_step_count(), 1);
+                assert_eq!(session_step_timeline_views.len(), 1);
+                assert_eq!(session_step_timeline_views[0].session_step_index(), 0);
+                assert_eq!(
+                    session_step_timeline_views[0].blocked_joybus_host_work_reports()[0]
+                        .pending_joybus_host_command_requests()
+                        .iter()
+                        .map(|pending_request| pending_request.console_index())
+                        .collect::<Vec<_>>(),
+                    vec![0, 1]
+                );
+                assert_eq!(
+                    session_step_timeline_views[0]
+                        .completed_frame_publication_batch_reports()
+                        .len(),
+                    1
+                );
+                assert_eq!(
+                    session_step_timeline_views[0].completed_frame_publication_batch_reports()[0].session_step_index(),
+                    Some(0)
+                );
+                assert!(session_step_timeline_views[0].completed_frame_publication_batch_reports()[0].completed_frame_publication_count() >= 1);
+                assert_eq!(
+                    detailed_report_entry_summary[1..5],
+                    [
+                        "input:0:1".to_owned(),
+                        "packet:0:2".to_owned(),
+                        "blocked:0:2".to_owned(),
+                        format!(
+                            "frame:Some(0):{}",
+                            session_step_timeline_views[0].completed_frame_publication_batch_reports()[0].completed_frame_publication_count()
+                        ),
+                    ]
+                );
+                assert_eq!(run_outcome.first_frame_index(), Some(0));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn run_gba_linked_session_with_driver_rejects_configuration_mismatches() {
         let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(92), 1).unwrap();
 
