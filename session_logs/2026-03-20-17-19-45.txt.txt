@@ -1,0 +1,51 @@
+Session: 2026-03-20 17:19:45
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA ARM7TDMI Game Pak prefetch timing hotspot.
+- Add lower-level regression coverage for the remaining condition-failed ARM program-counter-write carryover families at the `instruction_cycle_counter` seam, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two most recent sessions had already added seam-level coverage for condition-failed ARM block-transfer carryover, condition-failed ARM program-counter loads, and condition-failed ARM status-restoring program-counter loads.
+- Repo state still showed adjacent higher-level-only Game Pak prefetch coverage for condition-failed ARM program-counter-write control-transfer cases and their status-restoring variants.
+- At the timing seam, those higher-level cases collapse to the same three surviving-prefetch profiles already established in this hotspot:
+  - Same-bank fallthrough with surviving prefetch credit.
+  - `ROM0->ROM1` boundary fallthrough with surviving prefetch credit.
+  - `ROM1->ROM2` fallthrough where the queued credit is exhausted before the following control transfer.
+- Adding those direct seam regressions was the next smallest enabling task that tightened the hotspot without inventing new architecture or leaving `emulation-gba-machine`.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+  - Reused the existing generic condition-failed ARM carryover helper that models a skipped ARM fetch consuming only its prefetched instruction fetch and carrying any surviving Game Pak queue state into a following `BX`.
+  - Added direct seam-level regressions for condition-failed ARM program-counter-write carryover into a following branch exchange to Thumb mode:
+    - Same-bank.
+    - `ROM0->ROM1`.
+    - `ROM1->ROM2`.
+  - Added direct seam-level regressions for the matching condition-failed ARM status-restoring program-counter-write carryover profiles:
+    - Same-bank.
+    - `ROM0->ROM1`.
+    - `ROM1->ROM2`.
+
+Measured behavior added this session:
+- The `instruction_cycle_counter` seam now directly verifies that condition-failed ARM program-counter writes and condition-failed ARM status-restoring program-counter writes preserve the same surviving Game Pak prefetch state as the adjacent skipped ARM control-transfer families before a following `BX`.
+- Same-bank and `ROM0->ROM1` profiles now pin the reduced cycle count of the following `BX` when one prefetched ARM fetch survives the failed instruction.
+- The `ROM1->ROM2` profile now pins the exhausted-queue case for both write families, where the failed instruction consumes the last available queued credit before the following `BX`.
+
+Why this helps:
+- This closes the next asymmetry between the higher-level prefetch execution harness and the lower-level timing seam for skipped ARM control-transfer carryover behavior.
+- Future refactors around skipped ARM program-counter-write timing, sequential fetch credit consumption, or branch-exchange refill behavior now have direct seam-level protection for these write families instead of relying only on machine-level coverage.
+- The work stays inside `emulation-gba-machine` and respects the documented architecture and dependency boundaries.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only added regression coverage inside the existing GBA machine timing tests.
+
+Next likely task:
+- Continue the same seam-level pass for the remaining higher-level-only condition-failed ARM carryover family adjacent to this hotspot, especially the condition-failed ARM exception control-transfer profiles before a following `BX`.
