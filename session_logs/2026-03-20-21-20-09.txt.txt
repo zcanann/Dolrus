@@ -1,0 +1,48 @@
+Session: 2026-03-20 21:20:09
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active linked-session / JoyBus seam.
+- Close the remaining direct `app-headless` runner parity gap where JoyBus bootstrap worked through the CLI path but still required manual synthesized multiboot setup when calling the program-load runner directly.
+
+Why this task was chosen:
+- The two most recent session logs stayed in the `app-headless` linked-session seam and focused on owner-facing behavior, so the next execution task needed to keep improving that same boundary instead of jumping to unrelated cleanup.
+- The current direct `run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(...)` path accepted a JoyBus bootstrap configuration but did not synthesize the bootstrap multiboot payload itself. Callers had to perform hidden setup manually or they fell through to a lower-level zero-progress bootstrap failure.
+- Fixing that mismatch kept the work inside `app/*`, matched the README’s embeddable API goal, and removed friction for future linked-session automation without inventing new architecture.
+
+Worktree note:
+- The workspace was not clean at session start.
+- Existing uncommitted changes from the prior session were present in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`
+  - `session_logs/2026-03-20-21-13-50.txt.txt`
+- I kept those changes because they are in the same `app-headless` linked-session seam, they are coherent with this session’s work, and the full workspace test run still passed with both sets of changes together.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - The direct program-load runner path now validates JoyBus bootstrap targets against the configured attached-machine count before building the driver.
+  - The runner now pads sparse owned program-load slots up to `configuration.machine_count()` and applies JoyBus bootstrap synthesis itself before constructing the linked-session driver.
+  - This makes direct program-load execution behave like the CLI owner path instead of requiring hidden manual bootstrap preparation from callers.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_bootstrap.rs`.
+  - `apply_synthesized_program_load_requests(...)` is now idempotent for already-synthesized bootstrap payload slots.
+  - It still rejects explicit media conflicts for a bootstrap-targeted console with the same app-level error as the CLI path.
+  - Added regression coverage for idempotent reapplication and explicit-media conflict rejection.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`.
+  - Removed the manual bootstrap synthesis step from the direct program-load runner regression so the test now proves the runner performs that setup itself.
+  - Added a regression test proving direct program-load execution rejects JoyBus bootstrap media conflicts cleanly at the `app-headless` boundary.
+
+Why this helps:
+- Direct `app-headless` callers no longer need to know about the internal synthesized multiboot payload step just to use JoyBus bootstrap successfully.
+- JoyBus bootstrap behavior is now aligned across the CLI owner path and the direct program-load runner path, which makes the runner a more predictable automation surface.
+- Conflict handling stays owner-facing and app-level instead of degrading into lower-level bootstrap execution failures.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session tightened behavior inside the existing `app-headless` owner-facing runner seam and did not change layering or crate placement.
+
+Next likely task:
+- Continue the direct-vs-CLI parity pass in `app-headless` by finding the next owner-facing linked-session setup path that still requires hidden manual preparation, or move one layer down into `emulation-session-orchestrator` if the next smallest blocker is now in JoyBus host-work coordination rather than the app seam.

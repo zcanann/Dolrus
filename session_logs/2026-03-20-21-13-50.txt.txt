@@ -1,0 +1,39 @@
+Session: 2026-03-20 21:13:50
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage cleanup task from the recent linked-session seam.
+- Split the oversized `app-headless` GBA linked-session runner module so production code and runner tests stop living in the same monolithic file.
+
+Why this task was chosen:
+- The two most recent session logs finished owner-facing JoyBus validation cleanup in `app-headless`, so the next cleanup pass needed to stay in that same active seam.
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs` had become a 1,800+ line mixed production-and-test file that kept absorbing linked-session changes, which directly matched the CODE CLEANUP RUNBOOK guidance to split monolithic files/modules.
+- This cleanup stayed inside `app/*`, respected the dependency rules, and reduced friction for the next linked-session behavior changes without inventing new architecture.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Removed the inline `tests` module body.
+  - Kept the production runner surface focused on configuration, thread handoff, and exported run helpers.
+  - Replaced the inline test block with a path-based test module declaration.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`.
+  - Moved the full linked-session runner regression suite into a dedicated test file.
+  - Preserved the existing test coverage and helper functions without changing behavior.
+
+Why this helps:
+- Future linked-session runner changes now land in a production-focused file instead of competing with 1,600+ lines of tests.
+- The runner tests remain adjacent to the module they cover, but they now have a dedicated place to grow without turning the production module into a dumping ground.
+- This is a direct CODE CLEANUP RUNBOOK improvement: a monolithic file was split along a clear responsibility boundary.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only changed module organization inside `app-headless`.
+
+Next likely task:
+- Continue splitting large linked-session owner-surface modules in `app-headless` if another file is starting to mix unrelated responsibilities, or move one layer down into `emulation-session-orchestrator` if the next cleanup target that blocks GBA bring-up sits below the app seam.
