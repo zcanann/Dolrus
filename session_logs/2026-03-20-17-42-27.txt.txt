@@ -1,0 +1,46 @@
+Session: 2026-03-20 17:42:27
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA ARM7TDMI Game Pak prefetch hotspot after the new seam-level condition-failed ARM exception carryover regressions.
+- Remove the now-redundant machine-level condition-failed ARM exception-to-`BX` carryover suite, then verify the Rust workspace.
+
+Why this task was chosen:
+- The current work in this area has been converging on `instruction_cycle_counter` as the timing authority for condition-failed ARM carryover behavior.
+- The immediately previous EXECUTION session added direct seam-level regressions for the remaining exception carryover family, and the prior CONTROLLED BURN session had already removed the equivalent machine-level program-counter load/write suites once seam coverage existed.
+- Repo state still contained one adjacent higher-level-only exception branch-exchange harness plus dedicated support code whose only remaining unique responsibility was prefetch-credit timing across a skipped exception opcode.
+- Direct exception fallthrough tests already cover the semantic guardrail that condition-failed exception opcodes do not enter exception state, and the generic single-control-transfer suites already cover `BX` refill and Thumb-mode transition behavior. After the seam regressions landed, this remaining machine-level suite was redundant.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Removed the machine-level `condition_failed_exception_control_transfer_tests` module from the Game Pak prefetch suite list.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Removed re-exports for the deleted condition-failed exception branch-exchange assertion helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Removed the deleted exception single-control-transfer assertion module and its exports.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support.rs`.
+  - Removed re-exports for the deleted condition-failed exception branch-exchange test-machine builders.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/exception_test_machines.rs`.
+  - Removed the dedicated condition-failed exception branch-exchange builders and their now-unused `BX`/target-opcode ROM construction helpers.
+- Deleted the redundant machine-level suite and private assertion support:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_exception_control_transfer_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/exception_single_control_transfer_condition_failed_assertions.rs`
+
+Why this helps:
+- The condition-failed ARM exception carryover hotspot now follows the same layering as the adjacent load/write families: timing is pinned at the `instruction_cycle_counter` seam, while machine-level execution tests keep only non-redundant semantic coverage.
+- Removing the duplicate builders and assertion modules shrinks maintenance surface in the most actively churned GBA timing area without weakening architectural guardrails.
+- The cleanup stays entirely inside `emulation-gba-machine` and does not introduce any new cross-crate coupling, so it respects the dependency rules and placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only removed redundant test infrastructure inside the existing GBA machine timing/execution test layers.
+
+Next likely task:
+- Re-evaluate the remaining condition-failed ARM branch-family machine-level carryover suites only if a similarly clear seam-level replacement plus independent semantic coverage exists; otherwise move to the next smallest GBA bring-up task outside this now-normalized prefetch hotspot.
