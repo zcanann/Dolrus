@@ -1,0 +1,46 @@
+Session: 2026-03-20 17:54:26
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage cleanup task from the active GBA ARM7TDMI Game Pak prefetch hotspot.
+- Remove the now-redundant machine-level condition-failed ARM branch-family prefetch suite and its dead helper surface, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two recent sessions converged condition-failed ARM carryover timing onto the `instruction_cycle_counter` seam and already removed the adjacent machine-level exception carryover suite.
+- Repo state still contained one matching machine-level branch-family prefetch suite whose remaining responsibility was duplicated by two existing layers:
+  - direct control-transfer tests already pin the semantic guardrails that condition-failed ARM branch, branch-with-link, and branch-exchange opcodes fall through without mutating control-transfer state;
+  - new seam-level `instruction_cycle_counter` regressions already pin the surviving Game Pak queue-credit behavior for the same branch-family scenarios.
+- Removing that duplicate suite was the smallest cleanup that reduced maintenance surface in the current hotspot without inventing any new architecture or moving code across crate boundaries.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests.rs`.
+  - Removed the `condition_failed_arm_branch_tests` module from the Game Pak prefetch suite list.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support.rs`.
+  - Removed re-exports for the deleted ARM branch-family condition-failed prefetch assertions.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`.
+  - Removed the deleted branch-family assertion submodule and its exports.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/execution_test_support/arm_condition_failed_branch_test_machines.rs`.
+  - Removed the prefetch-only branch-family builders and simplified the file down to the direct semantic test builders that are still used by `arm_game_pak_control_transfer_tests.rs`.
+  - Dropped the now-unused ROM-boundary, prefetch-source, and source-data setup paths tied only to the deleted machine-level suite.
+- Deleted redundant machine-level coverage and private assertion support:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_arm_branch_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/branch_condition_failed_assertions.rs`
+
+Why this helps:
+- The condition-failed ARM branch-family hotspot now matches the layering already established for the adjacent exception family: machine-level tests keep only unique execution semantics, while prefetch-credit timing lives at the `instruction_cycle_counter` seam.
+- This removes 400+ lines of duplicate harness, assertion, and builder code from a heavily churned GBA timing area without weakening architectural guardrails.
+- The cleanup stays inside deterministic emulation tests in `emulation-gba-machine`, so it respects `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only removed redundant test infrastructure inside the existing GBA machine test layers.
+
+Next likely task:
+- Re-evaluate whether any remaining machine-level condition-failed prefetch suites in this hotspot still carry unique semantics or whether the next cleanup should move to a separate active area such as shared ARM test-machine responsibilities or another seam now fully covered by direct timing tests.

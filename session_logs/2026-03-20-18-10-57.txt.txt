@@ -1,0 +1,63 @@
+Session: 2026-03-20 18:10:57
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA ARM7TDMI Game Pak prefetch timing hotspot.
+- Normalize the remaining Thumb condition-failed branch-family coverage by moving timing guardrails down to `instruction_cycle_counter`, adding direct semantic tests for skipped Thumb `BL`/`BX`, and removing the redundant machine-level prefetch suites.
+
+Why this task was chosen:
+- The recent sessions had already normalized the matching ARM branch-family hotspot: direct control-transfer tests own condition-failed semantics, while `instruction_cycle_counter` owns surviving Game Pak queue-credit timing.
+- Repo state still had the Thumb condition-failed branch, branch-with-link, and branch-exchange families pinned mostly through machine-level prefetch suites, which mixed semantic fallthrough checks with lower-level timing assertions.
+- Splitting those responsibilities in the Thumb path was the next smallest enabling cleanup in the current hotspot without inventing new architecture or moving work outside `emulation-gba-machine`.
+
+Worktree note:
+- The workspace already contained uncommitted cleanup from the immediately prior ARM condition-failed branch-family pass, including removal of the machine-level ARM branch prefetch suite and related helpers.
+- This session kept those in-progress changes and extended the same cleanup pattern to the Thumb branch family instead of reverting or bypassing them.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/thumb_game_pak_control_transfer_tests.rs`.
+  - Added direct semantic tests for condition-failed Thumb `BL` and `BX` fallthrough.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_test_assertions.rs`.
+  - Added direct assertion helpers for skipped Thumb `BL` and `BX` behavior.
+  - Locked the observed direct-path carryover counts where a failed Thumb branch still gives the following `BL`/`BX` sequential fetch credit.
+- Updated Thumb direct test-machine builders:
+  - `.../execution_test_support/thumb_condition_failed_branch_test_machines.rs`
+  - `.../execution_test_support/thumb_condition_failed_branch_with_link_test_machines.rs`
+  - `.../execution_test_support/thumb_condition_failed_branch_exchange_test_machines.rs`
+  - Removed the now-dead machine-level prefetch builder paths and kept the direct builders used by semantic tests.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+  - Added seam-level regressions for Thumb condition-failed branch carryover in the three surviving Game Pak profiles:
+    - same-bank,
+    - `ROM0->ROM1`,
+    - `ROM1->ROM2`.
+  - Covered three follow-on behaviors:
+    - ordinary Thumb fallthrough fetches,
+    - a following Thumb `BL`,
+    - a following Thumb `BX` to Arm mode.
+- Removed redundant machine-level Thumb prefetch suites and their private assertion layers:
+  - `.../game_pak_prefetch_tests/condition_failed_thumb_branch_tests.rs`
+  - `.../game_pak_prefetch_tests/condition_failed_thumb_branch_with_link_tests.rs`
+  - `.../game_pak_prefetch_tests/condition_failed_thumb_branch_exchange_tests.rs`
+  - `.../prefetch_thumb_condition_failed_assertions/branch_with_link_condition_failed_assertions.rs`
+  - `.../prefetch_thumb_condition_failed_assertions/branch_exchange_condition_failed_assertions.rs`
+  - `.../prefetch_thumb_condition_failed_assertions/same_bank_thumb_condition_failed_assertions.rs`
+  - `.../prefetch_thumb_condition_failed_assertions/rom0_to_rom1_thumb_condition_failed_assertions.rs`
+  - `.../prefetch_thumb_condition_failed_assertions/rom1_to_rom2_thumb_condition_failed_assertions.rs`
+- Updated the remaining prefetch-support exports so only still-used Thumb condition-failed helpers remain.
+- Trimmed the shared Thumb condition-failed prefetch support file down to the pieces still used by program-counter load/write coverage, removing the dead branch-fallthrough helper surface left behind by the suite deletions.
+
+Why this helps:
+- Thumb condition-failed branch-family coverage now matches the ARM layering that the recent sessions were converging on.
+- Future timing refactors around skipped Thumb branch execution no longer need to preserve large machine-level prefetch harnesses just to keep queue-credit behavior covered.
+- The cleanup removes over 700 lines of duplicate Thumb-specific harness/assertion code from a high-churn GBA timing area while keeping both semantic guardrails and low-level timing regressions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only reorganized tests and helper seams inside the existing GBA machine layer.
+
+Next likely task:
+- Re-check the remaining Thumb condition-failed program-counter load/write machine-level prefetch suites in the same hotspot and decide whether their surviving timing coverage should also move down to `instruction_cycle_counter`, now that the branch-family normalization is complete.

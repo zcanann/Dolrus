@@ -2,10 +2,12 @@ use emulation_arm_core::ArmExecutionMode;
 
 use super::control_transfer_test_assertions::{
     assert_block_transfer_program_counter_control_transfer_refill, assert_thumb_branch_with_link_control_transfer_refill,
-    assert_thumb_condition_failed_branch_fallthrough, assert_thumb_single_control_transfer_refill,
+    assert_thumb_condition_failed_branch_exchange_fallthrough, assert_thumb_condition_failed_branch_fallthrough,
+    assert_thumb_condition_failed_branch_with_link_fallthrough, assert_thumb_single_control_transfer_refill,
 };
 use super::execution_test_support::{
     GamePakPrefetchTargetOpcode, ThumbGamePakPrefetchControlTransferScenario, build_thumb_game_pak_condition_failed_branch_direct_test_machine,
+    build_thumb_game_pak_condition_failed_branch_exchange_direct_test_machine, build_thumb_game_pak_condition_failed_branch_with_link_direct_test_machine,
     build_thumb_game_pak_control_transfer_test_machine, build_thumb_game_pak_empty_load_multiple_program_counter_control_transfer_test_machine,
     build_thumb_game_pak_pop_program_counter_control_transfer_test_machine,
 };
@@ -104,6 +106,25 @@ fn thumb_game_pak_branch_exchange_control_transfer_refills_the_arm_pipeline_usin
 #[test]
 fn thumb_game_pak_condition_failed_branch_falls_through_without_a_pipeline_refill() {
     assert_thumb_condition_failed_branch_fallthrough(build_thumb_game_pak_condition_failed_branch_direct_test_machine(0x0414), 0x0000_D10D, 4);
+}
+
+#[test]
+fn thumb_game_pak_condition_failed_branch_with_link_falls_through_before_executing_the_following_branch_with_link() {
+    assert_thumb_condition_failed_branch_with_link_fallthrough(
+        build_thumb_game_pak_condition_failed_branch_with_link_direct_test_machine(0x0414),
+        0x0000_D10D,
+        4,
+        0x1234_5678,
+    );
+}
+
+#[test]
+fn thumb_game_pak_condition_failed_branch_exchange_falls_through_without_switching_execution_mode() {
+    assert_thumb_condition_failed_branch_exchange_fallthrough(
+        build_thumb_game_pak_condition_failed_branch_exchange_direct_test_machine(0x0414),
+        0x0000_D10D,
+        4,
+    );
 }
 
 #[test]
