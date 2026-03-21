@@ -271,42 +271,6 @@ const ROM1_TO_ROM2_THUMB_CONDITION_FAILED_PROGRAM_COUNTER_WRITE_PREFETCH_PROFILE
         expected_program_counter_write_cycle_count: 8,
     };
 
-const SAME_BANK_THUMB_CONDITION_FAILED_POP_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterLoadPrefetchProfile =
-    ThumbConditionFailedProgramCounterLoadPrefetchProfile {
-        condition_failed_instruction_address: 0x0800_0002,
-        program_counter_load_instruction_address: 0x0800_0004,
-        post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0002, 3),
-        post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 2)),
-        target_instruction_address: 0x0800_0020,
-        transfer_word_count: LOAD_MULTIPLE_TRANSFER_WORD_COUNT as u8,
-        expected_condition_failed_cycle_count: 1,
-        expected_program_counter_load_cycle_count: 11,
-    };
-
-const ROM0_TO_ROM1_THUMB_CONDITION_FAILED_POP_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterLoadPrefetchProfile =
-    ThumbConditionFailedProgramCounterLoadPrefetchProfile {
-        condition_failed_instruction_address: 0x09FF_FFFC,
-        program_counter_load_instruction_address: 0x09FF_FFFE,
-        post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 3),
-        post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFE, 2)),
-        target_instruction_address: 0x0A00_0020,
-        transfer_word_count: LOAD_MULTIPLE_TRANSFER_WORD_COUNT as u8,
-        expected_condition_failed_cycle_count: 1,
-        expected_program_counter_load_cycle_count: 18,
-    };
-
-const ROM1_TO_ROM2_THUMB_CONDITION_FAILED_POP_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterLoadPrefetchProfile =
-    ThumbConditionFailedProgramCounterLoadPrefetchProfile {
-        condition_failed_instruction_address: 0x0BFF_FFFC,
-        program_counter_load_instruction_address: 0x0BFF_FFFE,
-        post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFC, 2),
-        post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFE, 1)),
-        target_instruction_address: 0x0C00_0020,
-        transfer_word_count: LOAD_MULTIPLE_TRANSFER_WORD_COUNT as u8,
-        expected_condition_failed_cycle_count: 1,
-        expected_program_counter_load_cycle_count: 11,
-    };
-
 const SAME_BANK_THUMB_CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterLoadPrefetchProfile =
     ThumbConditionFailedProgramCounterLoadPrefetchProfile {
         condition_failed_instruction_address: 0x0800_0002,
@@ -2037,27 +2001,6 @@ fn preserves_rom0_to_rom1_condition_failed_thumb_branch_prefetch_credit_for_a_fo
 fn preserves_rom1_to_rom2_condition_failed_thumb_branch_prefetch_credit_for_a_following_high_register_move_program_counter_write() {
     assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_write(
         ROM1_TO_ROM2_THUMB_CONDITION_FAILED_PROGRAM_COUNTER_WRITE_PREFETCH_PROFILE,
-    );
-}
-
-#[test]
-fn preserves_same_bank_condition_failed_thumb_branch_prefetch_credit_for_a_following_pop_program_counter_load() {
-    assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_load(
-        SAME_BANK_THUMB_CONDITION_FAILED_POP_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE,
-    );
-}
-
-#[test]
-fn preserves_rom0_to_rom1_condition_failed_thumb_branch_prefetch_credit_for_a_following_pop_program_counter_load() {
-    assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_load(
-        ROM0_TO_ROM1_THUMB_CONDITION_FAILED_POP_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE,
-    );
-}
-
-#[test]
-fn preserves_rom1_to_rom2_condition_failed_thumb_branch_prefetch_credit_for_a_following_pop_program_counter_load() {
-    assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_load(
-        ROM1_TO_ROM2_THUMB_CONDITION_FAILED_POP_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE,
     );
 }
 

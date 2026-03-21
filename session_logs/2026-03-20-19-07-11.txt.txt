@@ -1,0 +1,49 @@
+Session: 2026-03-20 19:07:11
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Inspect the recent GBA timing/test cleanup hotspot and remove the next redundant Thumb condition-failed timing aliases that no longer add distinct protection.
+
+Why this task was chosen:
+- The two most recent sessions had already trimmed redundant ARM condition-failed timing aliases and then explicitly hardened mixed-media boot precedence.
+- The remaining nearby cleanup candidate was the Thumb condition-failed carryover section in `instruction_cycle_counter_tests.rs`, which still had two program-counter-load families layered on top of the same carryover helper:
+  - non-empty `pop {pc}`,
+  - empty load-multiple `ldmia ..., {}` with the effective sixteen-word body.
+- Reviewing the surrounding direct execution tests showed:
+  - `thumb_game_pak_control_transfer_tests.rs` still owns `pop {pc}` fallthrough semantics and its same-bank cycle count,
+  - the timing harness only adds value where it protects a distinct prefetch carryover seam across ROM boundaries,
+  - within the Thumb program-counter-load carryover helper, the only extra timing dimension is `transfer_word_count`,
+  - the empty load-multiple path is the stronger seam because it preserves the block-transfer-overlap and effective-sixteen-word timing behavior that is more specialized than the non-empty `pop {pc}` case.
+- That made the `pop {pc}` carryover aliases the highest-leverage removal in the current hotspot: they duplicated coverage already owned by direct execution tests while the empty-load-multiple timing seam still protected the harder edge case.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Removed the non-empty Thumb condition-failed program-counter-load carryover profiles from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+  - Deleted the same-bank `pop {pc}` carryover profile.
+  - Deleted the `ROM0->ROM1` `pop {pc}` carryover profile.
+  - Deleted the `ROM1->ROM2` `pop {pc}` carryover profile.
+- Removed the matching three timing tests that asserted those `pop {pc}` carryover aliases.
+- Kept the empty-load-multiple Thumb carryover coverage intact for same-bank, `ROM0->ROM1`, and `ROM1->ROM2`.
+
+Why this helps:
+- The timing suite now keeps the more specialized Thumb block-transfer-overlap seam and drops the weaker alias that direct execution tests already cover.
+- This reduces churn and read-noise in a very hot GBA timing file without removing a distinct hardware behavior boundary.
+- The change stays entirely inside `emulation-gba-machine` deterministic timing tests, so it respects `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only tightened test ownership in existing GBA timing coverage.
+
+Next likely task:
+- Re-evaluate whether any remaining Thumb condition-failed timing aliases can be collapsed further by keeping one representative per distinct carryover seam category:
+  - fallthrough,
+  - branch-with-link split timing,
+  - branch exchange mode-switch refill,
+  - direct program-counter write refill,
+  - empty block-transfer program-counter load overlap.
