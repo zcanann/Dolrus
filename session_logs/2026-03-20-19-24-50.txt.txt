@@ -1,0 +1,65 @@
+Session: 2026-03-20 19:24:50
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state, the current owner-facing headless GBA bring-up work, and the recent mixed-media loader/session logs.
+- Extend owner-facing `app-headless` coverage so mixed boot media can coexist with synthesized JoyBus bootstrap media and packet scripting in one linked session without flattening per-console boot behavior.
+
+Why this task was chosen:
+- The two most recent logs had already pushed mixed-media boot-precedence coverage through:
+  - linked-session construction,
+  - file-backed headless load request assembly,
+  - headless runner ownership boundaries,
+  - CLI reporting.
+- The latest log explicitly pointed at the next likely seam: owner automation layered on top of file-loaded consoles, especially JoyBus bootstrap or scripted stepping.
+- Inspecting `app-headless` showed:
+  - `HeadlessGbaLinkedSessionJoybusBootstrap` already synthesizes multiboot payloads for blank consoles,
+  - `run_headless_app_with_arguments()` already combines explicit media loading and JoyBus bootstrap in the same owner-facing branch,
+  - existing tests covered mixed media and bootstrap separately, but not together in one session with packet scripting.
+- That made combined mixed-media plus JoyBus-bootstrap scripting coverage the smallest enabling task that hardens future Game Boy Player and owner-automation work without inventing new architecture.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added combined runner coverage in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added a test that builds a three-console owner-facing session with:
+    - console 0: BIOS + cartridge + multiboot media,
+    - console 1: cartridge + multiboot media,
+    - console 2: blank media slot filled by synthesized JoyBus bootstrap.
+  - Applied a JoyBus `Poll` packet script to the bootstrapped blank console and asserted:
+    - preserved `Bios`, `SkipBios`, and `Multiboot` boot paths across the three consoles,
+    - preserved firmware/cartridge metadata only on the consoles that actually loaded those media types,
+    - exactly one JoyBus packet update on the synthesized blank console with no blocked host-work retries.
+  - Recorded the actual bootstrapped Poll response as `Status { status: 0x30 }` for this synthesized path.
+- Added combined CLI coverage in `dolrus/source/app/app-headless/src/main.rs`.
+  - Added an end-to-end test driving `run_headless_app_with_arguments()` with:
+    - mixed explicit media on consoles 0 and 1,
+    - `--joybus-bootstrap-console 2`,
+    - `--joybus-packet-step 2=0=0x00`.
+  - Asserted the detailed output still reports:
+    - three load reports with `Bios`, `SkipBios`, and `Multiboot` boot paths,
+    - cartridge metadata only on the explicit cartridge consoles,
+    - one JoyBus packet update against console 2 after bootstrap.
+
+Why this helps:
+- The owner-facing headless path now explicitly protects the case where:
+  - some consoles load real BIOS/cartridge/multiboot media,
+  - another console is bootstrapped from synthesized JoyBus multiboot payload,
+  - owner scripts immediately send JoyBus traffic in the same run.
+- That lowers the risk of future Game Boy Player bootstrap work or CLI automation changes silently:
+  - breaking JoyBus bootstrap on sparse sessions,
+  - overwriting media-derived boot reports,
+  - or collapsing per-console boot semantics into a single path.
+- The work stays inside `app/*` and existing emulation surfaces and respects `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended owner-facing coverage for an existing mixed-media plus JoyBus-bootstrap behavior.
+
+Next likely task:
+- Extend the same owner-facing path one step further into multi-step automation coverage, likely by combining mixed media, JoyBus bootstrap, and scripted input or host-command servicing across multiple session steps so timeline ordering remains explicit when owner automation grows beyond a single Poll packet.

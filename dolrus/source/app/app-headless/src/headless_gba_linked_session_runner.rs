@@ -807,6 +807,129 @@ mod tests {
     }
 
     #[test]
+    fn run_gba_linked_session_program_load_requests_preserve_mixed_media_boot_precedence_while_bootstrapping_joybus_for_a_blank_console() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-runner-mixed-media-joybus-bootstrap-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("runner-mixed-media-joybus-bootstrap");
+                let console_0_bios_file_path = temporary_directory.join("console-0-bios.bin");
+                let console_0_cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+                let console_0_multiboot_file_path = temporary_directory.join("console-0.mb");
+                let console_1_cartridge_rom_file_path = temporary_directory.join("console-1.gba");
+                let console_1_multiboot_file_path = temporary_directory.join("console-1.mb");
+
+                fs::write(&console_0_bios_file_path, vec![0u8; 0x0000_4000]).unwrap();
+                fs::write(&console_0_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&console_0_multiboot_file_path, 0xE3A0_0001u32.to_le_bytes()).unwrap();
+                fs::write(&console_1_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&console_1_multiboot_file_path, 0xE3A0_0002u32.to_le_bytes()).unwrap();
+
+                let session_id = SessionId(108);
+                let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(3)
+                    .with_target_session_step_count(1)
+                    .with_elapsed_cycles_per_step(0);
+                let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
+                    .with_console(2)
+                    .unwrap();
+                let mut owned_program_load_requests = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                    .with_bios_file_path(0, console_0_bios_file_path.display().to_string())
+                    .unwrap()
+                    .with_cartridge_rom_file_path(0, console_0_cartridge_rom_file_path.display().to_string())
+                    .unwrap()
+                    .with_multiboot_ewram_payload_file_path(0, console_0_multiboot_file_path.display().to_string())
+                    .unwrap()
+                    .with_cartridge_rom_file_path(1, console_1_cartridge_rom_file_path.display().to_string())
+                    .unwrap()
+                    .with_multiboot_ewram_payload_file_path(1, console_1_multiboot_file_path.display().to_string())
+                    .unwrap()
+                    .load_program_request_slots(3)
+                    .unwrap();
+                joybus_bootstrap
+                    .apply_synthesized_program_load_requests(&mut owned_program_load_requests)
+                    .unwrap();
+
+                let run_outcome = run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(
+                    configuration,
+                    owned_program_load_requests,
+                    HeadlessGbaLinkedSessionInputScript::default(),
+                    joybus_bootstrap,
+                    HeadlessGbaLinkedSessionJoybusPacketScript::default()
+                        .with_joybus_packet_step(2, 0, GbaGameBoyPlayerJoybusCommand::Poll)
+                        .unwrap(),
+                )
+                .unwrap();
+
+                assert_eq!(run_outcome.machine_load_report_count(), 3);
+                assert_eq!(format!("{:?}", run_outcome.machine_load_report(0).unwrap().boot_path()), "Bios");
+                assert_eq!(format!("{:?}", run_outcome.machine_load_report(1).unwrap().boot_path()), "SkipBios");
+                assert_eq!(format!("{:?}", run_outcome.machine_load_report(2).unwrap().boot_path()), "Multiboot");
+                assert!(
+                    run_outcome
+                        .machine_load_report(0)
+                        .unwrap()
+                        .firmware_metadata()
+                        .is_some()
+                );
+                assert!(
+                    run_outcome
+                        .machine_load_report(0)
+                        .unwrap()
+                        .cartridge_metadata()
+                        .is_some()
+                );
+                assert!(
+                    run_outcome
+                        .machine_load_report(1)
+                        .unwrap()
+                        .firmware_metadata()
+                        .is_none()
+                );
+                assert!(
+                    run_outcome
+                        .machine_load_report(1)
+                        .unwrap()
+                        .cartridge_metadata()
+                        .is_some()
+                );
+                assert!(
+                    run_outcome
+                        .machine_load_report(2)
+                        .unwrap()
+                        .firmware_metadata()
+                        .is_none()
+                );
+                assert!(
+                    run_outcome
+                        .machine_load_report(2)
+                        .unwrap()
+                        .cartridge_metadata()
+                        .is_none()
+                );
+                assert_eq!(run_outcome.applied_input_update_count(), 0);
+                assert_eq!(run_outcome.applied_joybus_packet_update_count(), 1);
+                assert_eq!(
+                    run_outcome.applied_joybus_packet_updates(),
+                    &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::new(
+                        0,
+                        2,
+                        GbaGameBoyPlayerJoybusCommand::Poll,
+                        GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
+                    )]
+                );
+                assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 0);
+                assert_eq!(run_outcome.session_step_count(), 1);
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn run_gba_linked_session_with_driver_rejects_configuration_mismatches() {
         let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(92), 1).unwrap();
 

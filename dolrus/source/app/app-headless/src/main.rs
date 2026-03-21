@@ -284,6 +284,74 @@ mod tests {
             .unwrap();
     }
 
+    #[test]
+    fn run_headless_app_with_arguments_preserves_mixed_media_boot_precedence_while_bootstrapping_joybus_for_a_blank_console_packet_script() {
+        std::thread::Builder::new()
+            .name("app-headless-main-mixed-media-joybus-bootstrap-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("mixed-media-joybus-bootstrap");
+                let console_0_bios_file_path = temporary_directory.join("console-0-bios.bin");
+                let console_0_cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+                let console_0_multiboot_file_path = temporary_directory.join("console-0.mb");
+                let console_1_cartridge_rom_file_path = temporary_directory.join("console-1.gba");
+                let console_1_multiboot_file_path = temporary_directory.join("console-1.mb");
+
+                fs::write(&console_0_bios_file_path, vec![0u8; 0x0000_4000]).unwrap();
+                fs::write(&console_0_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&console_0_multiboot_file_path, 0xE3A0_0001u32.to_le_bytes()).unwrap();
+                fs::write(&console_1_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&console_1_multiboot_file_path, 0xE3A0_0002u32.to_le_bytes()).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-step-batch".to_owned(),
+                    "--cycles-per-step".to_owned(),
+                    "0".to_owned(),
+                    "--session-steps".to_owned(),
+                    "1".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--bios-file".to_owned(),
+                    format!("0={}", console_0_bios_file_path.display()),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", console_0_cartridge_rom_file_path.display()),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", console_0_multiboot_file_path.display()),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("1={}", console_1_cartridge_rom_file_path.display()),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("1={}", console_1_multiboot_file_path.display()),
+                    "--joybus-bootstrap-console".to_owned(),
+                    "2".to_owned(),
+                    "--joybus-packet-step".to_owned(),
+                    "2=0=0x00".to_owned(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains("GBA consoles: 3."));
+                assert!(formatted_output.contains("Program load reports: 3."));
+                assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
+                assert!(formatted_output.contains(
+                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(checksum=0x00000000) cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                ));
+                assert!(formatted_output.contains(
+                    "\nload-report session=0 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                ));
+                assert!(formatted_output.contains(
+                    "\nload-report session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"
+                ));
+                assert!(formatted_output.contains(
+                    "\njoybus-packet-update session=0 step=0 console=2 kind=GameBoyAdvance command=Poll command-packet=0x00"
+                ));
+                assert!(formatted_output.contains("response=Status("));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
     fn create_temporary_media_directory(test_name: &str) -> PathBuf {
         let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let temporary_directory = std::env::temp_dir().join(format!("dolrus-app-headless-{test_name}-{}-{unique_suffix}", std::process::id()));
