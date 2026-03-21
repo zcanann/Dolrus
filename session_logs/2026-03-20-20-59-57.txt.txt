@@ -1,0 +1,37 @@
+Session: 2026-03-20 20:59:57
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the current owner-facing GBA linked-session seam.
+- Remove the remaining raw JoyBus register mutation from the lower-level `app-headless` runner convenience-wrapper tests where existing driver priming helpers now cover the same setup more cleanly.
+
+Why this task was chosen:
+- Repo state contained the uncommitted carry-over cleanup described by `session_logs/2026-03-20-20-56-24.txt.txt`, and that log explicitly identified the remaining decision point: whether the lower-level convenience-wrapper tests still needed direct serial mutation.
+- The runner wrapper tests were the smallest unblocked follow-up because they still depended on `linked_session_mut().machine_mut(...).write_serial_*` even though `HeadlessGbaLinkedSessionDriver` already exposes focused JoyBus priming helpers.
+- Replacing that setup keeps the work inside `app/*`, aligns with the dependency rules, and reduces brittle owner-surface scaffolding without inventing new architecture.
+
+Worktree note:
+- The session started with uncommitted carry-over changes in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`, `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`, and an untracked `session_logs/2026-03-20-20-56-24.txt.txt`.
+- I reviewed those changes against the recorded log, confirmed they matched, and kept them as part of this coherent cleanup unit.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Replaced the remaining raw JoyBus host-transfer setup in `run_gba_linked_session_with_driver_and_input_script_does_not_reapply_step_updates_after_blocked_joybus_work` with `prime_game_boy_player_joybus_host_transfer_request(...)`.
+  - Replaced the remaining raw JoyBus mode setup in `run_gba_linked_session_with_driver_and_scripts_applies_joybus_packets_once_per_successful_step` with `prime_game_boy_player_joybus_mode(...)`.
+  - Replaced the remaining raw JoyBus host-transfer setup in `run_gba_linked_session_with_driver_and_scripts_does_not_reapply_joybus_packets_after_blocked_host_work` with `prime_game_boy_player_joybus_host_transfer_request(...)`.
+
+Why this helps:
+- The convenience-wrapper tests now rely on the same focused driver API that owners and higher-level tests already use conceptually, instead of reopening the linked-session internals just to seed JoyBus state.
+- This keeps wrapper coverage centered on wrapper behavior while preserving lower-level direct mutation only where it still adds distinct driver-unit coverage.
+- The cleanup reduces internal setup noise and makes the remaining separation between runner tests and driver tests clearer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only tightened existing `app-headless` test setup around an established driver seam.
+
+Next likely task:
+- Decide whether the remaining direct JoyBus serial mutation in `headless_gba_linked_session_driver.rs` tests is still justified as focused driver-unit coverage, and if not, replace the redundant cases with the same priming helpers while preserving the tests that genuinely need post-step state mutation.

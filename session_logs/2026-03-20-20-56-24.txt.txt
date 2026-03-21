@@ -1,0 +1,39 @@
+Session: 2026-03-20 20:56:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage removal task from the current owner-facing GBA linked-session seam.
+- Replace mutation-heavy owner-surface runner/formatter test setup with the newer JoyBus owner scripts and delete the now-unnecessary direct serial register scaffolding.
+
+Why this task was chosen:
+- The two most recent session logs had already added owner-facing `--joybus-host-transfer-step` and `--joybus-mode-step` support.
+- They explicitly called out the remaining burn target: runner and formatter tests that still depended on direct linked-session driver mutation only to seed JoyBus mode or blocked host work.
+- Removing that setup was the smallest concrete cleanup that reduced brittle Dolphin-style test mutation without inventing new architecture or crossing the placement rules.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Reworked owner-configuration chronology tests to use `HeadlessGbaLinkedSessionJoybusHostTransferScript` instead of direct `linked_session_mut().machine_mut(...).write_serial_*` setup.
+  - Reworked owner-report timeline tests to drive blocked JoyBus work through the same owner-facing script surface.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Reworked formatter coverage for JoyBus packet, blocked-host-work, and mixed-media chronology output to use owner-facing JoyBus mode/host-transfer scripts instead of direct serial register mutation.
+  - Removed an unused runner import that became unnecessary after the test cleanup.
+
+Why this helps:
+- The owner-surface tests now exercise the same public setup paths that recent CLI work exposed, instead of bypassing them with test-only serial register mutation.
+- This deletes a large amount of brittle setup noise from the highest-level `app-headless` coverage and makes the chronology assertions easier to read.
+- The cleanup stays inside `app/*` and respects `docs/architecture/dependency-rules.md`; it removes mutation-heavy scaffolding rather than pushing behavior downward.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only removed higher-level test scaffolding in favor of existing owner-facing surfaces.
+
+Next likely task:
+- Decide whether the remaining direct serial mutation in the lower-level convenience-wrapper tests should stay as focused wrapper coverage or be replaced by narrower driver helpers, then remove any leftover test-only mutation that no longer adds unique coverage.

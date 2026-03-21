@@ -359,8 +359,8 @@ mod tests {
     use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
     use crate::headless_gba_linked_session_runner::{
         HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread,
-        run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_driver_on_emulation_thread_with_scripts,
-        run_gba_linked_session_on_emulation_thread, run_gba_linked_session_with_driver_and_owner_configuration,
+        run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_on_emulation_thread,
+        run_gba_linked_session_with_driver_and_owner_configuration,
     };
     use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom};
 
@@ -497,32 +497,25 @@ mod tests {
     #[test]
     fn detailed_output_lists_applied_joybus_packet_update_lines() {
         let session_id = SessionId(93);
-        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+        let driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+        let joybus_mode_script = HeadlessGbaLinkedSessionJoybusModeScript::default()
+            .with_joybus_mode_step(0, 0, 0x0040, 0x0000)
+            .unwrap();
         let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
             .with_joybus_packet_step(0, 0, GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 })
-            .unwrap();
-
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
             .unwrap();
 
         let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
             .with_session_id(session_id)
             .with_target_session_step_count(1)
             .with_elapsed_cycles_per_step(0);
-        let run_outcome = run_gba_linked_session_driver_on_emulation_thread_with_scripts(
+        let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
             configuration,
             driver,
             HeadlessGbaLinkedSessionInputScript::default(),
+            HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script,
+            HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
             joybus_packet_script,
         )
         .unwrap();
@@ -539,26 +532,25 @@ mod tests {
     #[test]
     fn detailed_output_lists_blocked_joybus_host_work_lines() {
         let session_id = SessionId(94);
-        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
-
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x1122_3344)
+        let driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+        let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
+            .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
             .unwrap();
 
         let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
             .with_session_id(session_id)
             .with_target_session_step_count(1)
             .with_elapsed_cycles_per_step(0);
-        let run_outcome = run_gba_linked_session_driver_on_emulation_thread(configuration, driver).unwrap();
+        let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
+            configuration,
+            driver,
+            HeadlessGbaLinkedSessionInputScript::default(),
+            HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script,
+            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        )
+        .unwrap();
 
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
 
@@ -576,35 +568,22 @@ mod tests {
     #[test]
     fn detailed_output_preserves_step_chronology_between_blocked_joybus_work_and_frame_publications() {
         let session_id = SessionId(95);
-        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
-
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_status(0x0030)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x1122_3344)
+        let driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+        let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
+            .with_joybus_host_transfer_step(0, 0, 0x0040, 0x0030, 0x1122_3344)
             .unwrap();
 
         let configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_session_id(session_id);
-        let run_outcome = run_gba_linked_session_driver_on_emulation_thread(configuration, driver).unwrap();
+        let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
+            configuration,
+            driver,
+            HeadlessGbaLinkedSessionInputScript::default(),
+            HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script,
+            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        )
+        .unwrap();
 
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
         let blocked_line_index = formatted_output
@@ -624,43 +603,11 @@ mod tests {
     #[test]
     fn detailed_output_keeps_multi_console_blocked_joybus_batches_in_console_order() {
         let session_id = SessionId(96);
-        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
-
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
+        let driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+        let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
+            .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
             .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x1122_3344)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_joybus_status(0x0030)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x5566_7788)
+            .with_joybus_host_transfer_step(1, 0, 0x0040, 0x0030, 0x5566_7788)
             .unwrap();
 
         let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
@@ -668,7 +615,16 @@ mod tests {
             .with_machine_count(2)
             .with_target_session_step_count(1)
             .with_elapsed_cycles_per_step(0);
-        let run_outcome = run_gba_linked_session_driver_on_emulation_thread(configuration, driver).unwrap();
+        let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
+            configuration,
+            driver,
+            HeadlessGbaLinkedSessionInputScript::default(),
+            HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script,
+            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        )
+        .unwrap();
 
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
         let blocked_console_0_line_index = formatted_output
@@ -707,6 +663,11 @@ mod tests {
                 let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
                     .with_console(2)
                     .unwrap();
+                let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
+                    .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
+                    .unwrap()
+                    .with_joybus_host_transfer_step(1, 0, 0x0040, 0x0030, 0x5566_7788)
+                    .unwrap();
                 let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
                     .with_joybus_packet_step(2, 0, GbaGameBoyPlayerJoybusCommand::Poll)
                     .unwrap();
@@ -723,44 +684,7 @@ mod tests {
                             .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
                     })
                     .collect::<Vec<_>>();
-                let mut driver = HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(session_id, &borrowed_program_load_requests).unwrap();
-
-                driver
-                    .linked_session_mut()
-                    .machine_mut(0)
-                    .unwrap()
-                    .write_serial_mode_control(0xC000)
-                    .unwrap();
-                driver
-                    .linked_session_mut()
-                    .machine_mut(0)
-                    .unwrap()
-                    .write_serial_joybus_transmit_data(0x1122_3344)
-                    .unwrap();
-                driver
-                    .linked_session_mut()
-                    .machine_mut(1)
-                    .unwrap()
-                    .write_serial_mode_control(0xC000)
-                    .unwrap();
-                driver
-                    .linked_session_mut()
-                    .machine_mut(1)
-                    .unwrap()
-                    .write_serial_joybus_control(0x0040)
-                    .unwrap();
-                driver
-                    .linked_session_mut()
-                    .machine_mut(1)
-                    .unwrap()
-                    .write_serial_joybus_status(0x0030)
-                    .unwrap();
-                driver
-                    .linked_session_mut()
-                    .machine_mut(1)
-                    .unwrap()
-                    .write_serial_joybus_transmit_data(0x5566_7788)
-                    .unwrap();
+                let driver = HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(session_id, &borrowed_program_load_requests).unwrap();
 
                 let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
                     configuration,
@@ -768,7 +692,7 @@ mod tests {
                     input_script,
                     joybus_bootstrap,
                     HeadlessGbaLinkedSessionJoybusModeScript::default(),
-                    HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                    joybus_host_transfer_script,
                     joybus_packet_script,
                 )
                 .unwrap();
@@ -834,6 +758,11 @@ mod tests {
                 let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
                     .with_console(2)
                     .unwrap();
+                let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
+                    .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
+                    .unwrap()
+                    .with_joybus_host_transfer_step(1, 0, 0x0040, 0x0030, 0x5566_7788)
+                    .unwrap();
                 let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
                     .with_joybus_packet_step(2, 0, GbaGameBoyPlayerJoybusCommand::Poll)
                     .unwrap();
@@ -862,44 +791,7 @@ mod tests {
                             .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
                     })
                     .collect::<Vec<_>>();
-                let mut driver = HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(session_id, &borrowed_program_load_requests).unwrap();
-
-                driver
-                    .linked_session_mut()
-                    .machine_mut(0)
-                    .unwrap()
-                    .write_serial_mode_control(0xC000)
-                    .unwrap();
-                driver
-                    .linked_session_mut()
-                    .machine_mut(0)
-                    .unwrap()
-                    .write_serial_joybus_transmit_data(0x1122_3344)
-                    .unwrap();
-                driver
-                    .linked_session_mut()
-                    .machine_mut(1)
-                    .unwrap()
-                    .write_serial_mode_control(0xC000)
-                    .unwrap();
-                driver
-                    .linked_session_mut()
-                    .machine_mut(1)
-                    .unwrap()
-                    .write_serial_joybus_control(0x0040)
-                    .unwrap();
-                driver
-                    .linked_session_mut()
-                    .machine_mut(1)
-                    .unwrap()
-                    .write_serial_joybus_status(0x0030)
-                    .unwrap();
-                driver
-                    .linked_session_mut()
-                    .machine_mut(1)
-                    .unwrap()
-                    .write_serial_joybus_transmit_data(0x5566_7788)
-                    .unwrap();
+                let driver = HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(session_id, &borrowed_program_load_requests).unwrap();
 
                 let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
                     configuration,
@@ -907,7 +799,7 @@ mod tests {
                     input_script,
                     joybus_bootstrap,
                     HeadlessGbaLinkedSessionJoybusModeScript::default(),
-                    HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                    joybus_host_transfer_script,
                     joybus_packet_script,
                 )
                 .unwrap();
