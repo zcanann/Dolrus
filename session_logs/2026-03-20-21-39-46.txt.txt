@@ -1,0 +1,43 @@
+Session: 2026-03-20 21:39:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage linked-session task after the recent JoyBus bootstrap owner-path parity work.
+- Add a direct `app-headless` program-load owner runner so callers no longer need to manually synthesize JoyBus bootstrap media and reconstruct drivers just to reach the same owner execution path.
+
+Why this task was chosen:
+- The two most recent session logs stayed on the `app-headless` linked-session owner seam and explicitly called for continuing the direct-vs-owner parity pass until the remaining hidden caller-side preparation was gone.
+- After the CLI path was simplified, the biggest remaining gap was the lack of a direct program-load owner helper. The only canonical program-load owner entry point still lived behind the emulation-thread wrapper, so direct tests/helpers had to manually pad request slots, synthesize JoyBus bootstrap multiboot media, convert owned requests into borrowed requests, build a driver, and only then call the direct owner runner.
+- That duplication was still inside `app/*`, fit the existing dependency rules, and removing it keeps future owner-surface work focused on one canonical preparation boundary instead of several ad hoc reconstructions.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Added `run_gba_linked_session_program_load_requests_with_owner_configuration(...)` as the direct program-load owner helper.
+  - Moved JoyBus bootstrap machine-count validation into the direct execution seam so both direct and on-thread program-load paths share the same validation and preparation logic.
+  - The new helper now owns request-slot padding, bootstrap media synthesis, borrowed-request conversion, driver construction, and delegation into `run_gba_linked_session_with_driver_and_owner_configuration(...)`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Re-exported the new direct helper.
+  - Simplified `run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(...)` so it only wraps the direct helper on the emulation thread instead of duplicating the preparation logic itself.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`.
+  - Replaced the remaining direct mixed-media/bootstrap tests that manually synthesized bootstrap media and built drivers by hand with calls to the new direct program-load owner helper.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Replaced the remaining formatter tests that manually rebuilt the program-load owner path with the new direct helper.
+
+Why this helps:
+- `app-headless` now has one canonical direct program-load owner seam and one thin emulation-thread wrapper around it.
+- Direct callers/tests no longer depend on hidden knowledge about how JoyBus bootstrap media synthesis and optional program-load driver construction must be staged.
+- This keeps the owner-preparation boundary coherent inside `app/*` and makes the next linked-session owner changes less likely to drift across entry points.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. The change stays inside `app-headless` and respects the existing placement/dependency rules.
+
+Next likely task:
+- Continue the owner-surface parity audit for any remaining linked-session helpers that still require manual caller-side construction, or move one layer down into `emulation-session-orchestrator` if the next smallest duplication is now in optional loaded-machine/session construction rather than `app-headless`.

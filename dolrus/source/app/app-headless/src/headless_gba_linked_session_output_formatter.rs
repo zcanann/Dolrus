@@ -356,11 +356,11 @@ mod tests {
     use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
     use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
     use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
-    use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
+    use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
     use crate::headless_gba_linked_session_runner::{
         HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread,
         run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_on_emulation_thread,
-        run_gba_linked_session_with_driver_and_owner_configuration,
+        run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_driver_and_owner_configuration,
     };
     use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom};
 
@@ -671,24 +671,9 @@ mod tests {
                 let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
                     .with_joybus_packet_step(2, 0, GbaGameBoyPlayerJoybusCommand::Poll)
                     .unwrap();
-                let mut owned_program_load_requests = vec![None, None, None];
-                joybus_bootstrap
-                    .apply_synthesized_program_load_requests(&mut owned_program_load_requests)
-                    .unwrap();
-
-                let borrowed_program_load_requests = owned_program_load_requests
-                    .iter()
-                    .map(|owned_program_load_request| {
-                        owned_program_load_request
-                            .as_ref()
-                            .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
-                    })
-                    .collect::<Vec<_>>();
-                let driver = HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(session_id, &borrowed_program_load_requests).unwrap();
-
-                let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
+                let run_outcome = run_gba_linked_session_program_load_requests_with_owner_configuration(
                     configuration,
-                    driver,
+                    vec![None, None, None],
                     input_script,
                     joybus_bootstrap,
                     HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -766,7 +751,7 @@ mod tests {
                 let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
                     .with_joybus_packet_step(2, 0, GbaGameBoyPlayerJoybusCommand::Poll)
                     .unwrap();
-                let mut owned_program_load_requests = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                let owned_program_load_requests = HeadlessGbaLinkedSessionProgramLoadFiles::default()
                     .with_bios_file_path(0, console_0_bios_file_path.display().to_string())
                     .unwrap()
                     .with_cartridge_rom_file_path(0, console_0_cartridge_rom_file_path.display().to_string())
@@ -779,23 +764,9 @@ mod tests {
                     .unwrap()
                     .load_program_request_slots(3)
                     .unwrap();
-                joybus_bootstrap
-                    .apply_synthesized_program_load_requests(&mut owned_program_load_requests)
-                    .unwrap();
-
-                let borrowed_program_load_requests = owned_program_load_requests
-                    .iter()
-                    .map(|owned_program_load_request| {
-                        owned_program_load_request
-                            .as_ref()
-                            .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
-                    })
-                    .collect::<Vec<_>>();
-                let driver = HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(session_id, &borrowed_program_load_requests).unwrap();
-
-                let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
+                let run_outcome = run_gba_linked_session_program_load_requests_with_owner_configuration(
                     configuration,
-                    driver,
+                    owned_program_load_requests,
                     input_script,
                     joybus_bootstrap,
                     HeadlessGbaLinkedSessionJoybusModeScript::default(),

@@ -11,8 +11,9 @@ use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSess
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 pub(crate) use crate::headless_gba_linked_session_run_execution::{
-    run_gba_linked_session, run_gba_linked_session_with_driver, run_gba_linked_session_with_driver_and_input_script,
-    run_gba_linked_session_with_driver_and_owner_configuration, run_gba_linked_session_with_driver_and_scripts,
+    run_gba_linked_session, run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_driver,
+    run_gba_linked_session_with_driver_and_input_script, run_gba_linked_session_with_driver_and_owner_configuration,
+    run_gba_linked_session_with_driver_and_scripts,
 };
 pub use crate::headless_gba_linked_session_run_outcome::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
@@ -206,27 +207,9 @@ pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread_w
     joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
     run_on_gba_emulation_thread(move || {
-        validate_joybus_bootstrap_machine_count(configuration, &joybus_bootstrap)?;
-        let mut owned_program_load_requests = owned_program_load_requests;
-        while owned_program_load_requests.len() < configuration.machine_count() {
-            owned_program_load_requests.push(None);
-        }
-        joybus_bootstrap.apply_synthesized_program_load_requests(&mut owned_program_load_requests)?;
-
-        let borrowed_program_load_requests = owned_program_load_requests
-            .iter()
-            .map(|owned_program_load_request| {
-                owned_program_load_request
-                    .as_ref()
-                    .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
-            })
-            .collect::<Vec<_>>();
-        let linked_session_driver =
-            HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(configuration.session_id(), &borrowed_program_load_requests)?;
-
-        run_gba_linked_session_with_driver_and_owner_configuration(
+        run_gba_linked_session_program_load_requests_with_owner_configuration(
             configuration,
-            linked_session_driver,
+            owned_program_load_requests,
             input_script,
             joybus_bootstrap,
             joybus_mode_script,
@@ -234,25 +217,6 @@ pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread_w
             joybus_packet_script,
         )
     })
-}
-
-fn validate_joybus_bootstrap_machine_count(
-    configuration: HeadlessGbaLinkedSessionRunConfiguration,
-    joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
-) -> Result<(), DolrusError> {
-    let Some(highest_bootstrap_console_index) = joybus_bootstrap.highest_configured_console_index() else {
-        return Ok(());
-    };
-
-    if highest_bootstrap_console_index < configuration.machine_count() {
-        return Ok(());
-    }
-
-    Err(DolrusError::new(format!(
-        "app-headless expected owner configuration to stay within {} attached GBA consoles, but it targeted GBA console {}",
-        configuration.machine_count(),
-        highest_bootstrap_console_index
-    )))
 }
 
 fn join_panic_to_dolrus_error(panic_payload: Box<dyn std::any::Any + Send>) -> DolrusError {

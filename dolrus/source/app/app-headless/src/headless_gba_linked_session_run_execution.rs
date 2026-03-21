@@ -12,6 +12,7 @@ use crate::headless_gba_linked_session_joybus_host_transfer_script::{
 };
 use crate::headless_gba_linked_session_joybus_mode_script::{HeadlessGbaLinkedSessionJoybusModeScript, HeadlessGbaLinkedSessionJoybusModeStep};
 use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
+use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_run_outcome::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunOutcome,
 };
@@ -60,6 +61,44 @@ pub(crate) fn run_gba_linked_session_with_driver_and_scripts(
         HeadlessGbaLinkedSessionJoybusBootstrap::default(),
         HeadlessGbaLinkedSessionJoybusModeScript::default(),
         HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+        joybus_packet_script,
+    )
+}
+
+pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configuration(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
+    input_script: HeadlessGbaLinkedSessionInputScript,
+    joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
+    joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
+    joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    validate_joybus_bootstrap_machine_count(configuration, &joybus_bootstrap)?;
+    let mut owned_program_load_requests = owned_program_load_requests;
+    while owned_program_load_requests.len() < configuration.machine_count() {
+        owned_program_load_requests.push(None);
+    }
+    joybus_bootstrap.apply_synthesized_program_load_requests(&mut owned_program_load_requests)?;
+
+    let borrowed_program_load_requests = owned_program_load_requests
+        .iter()
+        .map(|owned_program_load_request| {
+            owned_program_load_request
+                .as_ref()
+                .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
+        })
+        .collect::<Vec<_>>();
+    let linked_session_driver =
+        HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(configuration.session_id(), &borrowed_program_load_requests)?;
+
+    run_gba_linked_session_with_driver_and_owner_configuration(
+        configuration,
+        linked_session_driver,
+        input_script,
+        joybus_bootstrap,
+        joybus_mode_script,
+        joybus_host_transfer_script,
         joybus_packet_script,
     )
 }
@@ -518,6 +557,25 @@ fn validate_owner_configuration_targets(
 
     Err(DolrusError::new(format!(
         "app-headless expected owner configuration to stay within {attached_console_count} attached GBA consoles, but it targeted GBA console {highest_configured_console_index}"
+    )))
+}
+
+fn validate_joybus_bootstrap_machine_count(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
+) -> Result<(), DolrusError> {
+    let Some(highest_bootstrap_console_index) = joybus_bootstrap.highest_configured_console_index() else {
+        return Ok(());
+    };
+
+    if highest_bootstrap_console_index < configuration.machine_count() {
+        return Ok(());
+    }
+
+    Err(DolrusError::new(format!(
+        "app-headless expected owner configuration to stay within {} attached GBA consoles, but it targeted GBA console {}",
+        configuration.machine_count(),
+        highest_bootstrap_console_index
     )))
 }
 
