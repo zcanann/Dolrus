@@ -1,0 +1,51 @@
+Session: 2026-03-20 19:01:04
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state, the current GBA machine/loader integration milestone, and the recent ARM7TDMI cleanup work.
+- Add missing coverage for GBA boot-media precedence so future loader and boot-path work cannot silently reorder `BIOS > cartridge skip-BIOS > multiboot`.
+
+Why this task was chosen:
+- The two most recent sessions finished trimming redundant ARM condition-failed prefetch coverage and explicitly suggested re-evaluating the neighboring Thumb timing aliases.
+- Reviewing the Thumb timing seams showed they are still distinct:
+  - fallthrough retains queue credit across two sequential Thumb fetches,
+  - branch-with-link splits timing across prefix and suffix halfwords,
+  - branch exchange refills into ARM timing,
+  - program-counter writes refill directly,
+  - program-counter loads also exercise block-transfer overlap.
+- That meant more deletion in the same hotspot would risk removing distinct coverage instead of reducing duplication.
+- Repo state still had an unguarded behavioral seam in the GBA machine/loader bring-up path:
+  - `initialize_loaded_program_entry()` and `GbaProgramLoader::load_machine()` already encode a precedence order of BIOS first, then cartridge skip-BIOS, then explicit multiboot,
+  - but tests only covered BIOS over cartridge and the single-medium paths,
+  - there was no direct protection for mixed-media cases involving staged multiboot payloads.
+- Locking that precedence is a small, architecture-safe unit of work in `emulation-gba-machine` and `emulation-gba-loader` that protects future bring-up work more directly than speculative test cleanup.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added mixed-media boot precedence coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs`.
+  - Added a test proving a loaded BIOS still boots from address `0x0000_0000` even when a multiboot payload has also been staged.
+  - Added a test proving a loaded cartridge still takes the skip-BIOS path from address `0x0800_0000` when multiboot bytes are also staged and no BIOS is present.
+- Added matching loader-level precedence coverage in `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`.
+  - Added a test covering BIOS + cartridge + multiboot together and asserting the loader reports `GbaMachineBootPath::Bios`.
+  - Added a test covering cartridge + multiboot without BIOS and asserting the loader reports `GbaMachineBootPath::SkipBios`.
+  - Verified the load-report metadata remains coherent in those mixed-media cases.
+
+Why this helps:
+- The boot-order contract is now explicit at both layers that own it:
+  - `emulation-gba-machine` protects the runtime entry-point selection,
+  - `emulation-gba-loader` protects the public loading surface that stages those media inputs.
+- This reduces the chance of future loader/multiboot integration work accidentally changing precedence when more boot flows or session-level tooling are added.
+- The work stays inside deterministic GBA emulation/loader tests, so it respects `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only locked down already-implemented boot precedence behavior with tests.
+
+Next likely task:
+- Continue hardening GBA loader/session integration around mixed media by checking whether headless linked-session program-load flows need similarly explicit coverage for per-console BIOS/cartridge/multiboot precedence when sparse configurations are combined.

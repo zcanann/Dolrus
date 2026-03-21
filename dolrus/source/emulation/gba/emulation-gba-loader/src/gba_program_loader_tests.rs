@@ -41,6 +41,34 @@ fn loads_a_ready_to_run_machine_with_firmware_and_cartridge_metadata() {
 }
 
 #[test]
+fn prefers_bios_boot_when_bios_cartridge_and_multiboot_media_are_all_present() {
+    let mut bios_bytes = [0u8; GBA_FIRMWARE_BIOS_BYTE_COUNT];
+    bios_bytes[0x0000..0x0004].copy_from_slice(&GBA_OFFICIAL_BIOS_CHECKSUM.to_le_bytes());
+    let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, Some((0x0100, b"FLASH1M_V")));
+    let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+
+    let loaded_machine = GbaProgramLoader::load_machine(
+        GbaProgramLoadRequest::new()
+            .with_bios_bytes(&bios_bytes)
+            .with_cartridge_rom_bytes(&cartridge_rom_bytes)
+            .with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes),
+    )
+    .unwrap();
+
+    assert_eq!(loaded_machine.load_report().boot_path(), GbaMachineBootPath::Bios);
+    assert!(loaded_machine.load_report().firmware_metadata().is_some());
+    assert!(loaded_machine.load_report().cartridge_metadata().is_some());
+    assert_eq!(
+        loaded_machine
+            .machine()
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0000_0008
+    );
+}
+
+#[test]
 fn loads_a_skip_bios_machine_when_only_a_cartridge_is_present() {
     let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, None);
 
@@ -48,6 +76,31 @@ fn loads_a_skip_bios_machine_when_only_a_cartridge_is_present() {
 
     assert_eq!(loaded_machine.load_report().boot_path(), GbaMachineBootPath::SkipBios);
     assert!(loaded_machine.load_report().firmware_metadata().is_none());
+    assert_eq!(
+        loaded_machine
+            .machine()
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_0008
+    );
+}
+
+#[test]
+fn prefers_skip_bios_cartridge_boot_when_cartridge_and_multiboot_media_are_present_without_bios() {
+    let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, None);
+    let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+
+    let loaded_machine = GbaProgramLoader::load_machine(
+        GbaProgramLoadRequest::new()
+            .with_cartridge_rom_bytes(&cartridge_rom_bytes)
+            .with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes),
+    )
+    .unwrap();
+
+    assert_eq!(loaded_machine.load_report().boot_path(), GbaMachineBootPath::SkipBios);
+    assert!(loaded_machine.load_report().firmware_metadata().is_none());
+    assert!(loaded_machine.load_report().cartridge_metadata().is_some());
     assert_eq!(
         loaded_machine
             .machine()

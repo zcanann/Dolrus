@@ -109,6 +109,27 @@ fn loaded_program_entry_prefers_bios_boot_and_resets_machine_owned_runtime_state
 }
 
 #[test]
+fn loaded_program_entry_prefers_bios_boot_over_a_staged_multiboot_payload() {
+    let mut bios_bytes = [0u8; GBA_BIOS_BYTE_COUNT];
+    bios_bytes[0x0000..0x0004].copy_from_slice(&0xE3A0_0001u32.to_le_bytes());
+    let multiboot_payload_bytes = 0xE3A0_0002u32.to_le_bytes();
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_bios_bytes(&bios_bytes).unwrap();
+    machine
+        .load_multiboot_payload_bytes(&multiboot_payload_bytes)
+        .unwrap();
+
+    let boot_path = machine.initialize_loaded_program_entry().unwrap();
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(boot_path, GbaMachineBootPath::Bios);
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), 0x0000_0000);
+    assert_eq!(instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 1);
+}
+
+#[test]
 fn loaded_program_entry_uses_skip_bios_state_when_only_a_cartridge_is_loaded() {
     let mut machine = GbaMachine::new().unwrap();
     machine
@@ -140,6 +161,26 @@ fn loaded_program_entry_uses_skip_bios_state_when_only_a_cartridge_is_loaded() {
 
     assert_eq!(pre_hblank_outcome.ppu_step_outcome().hblank_start_count(), 0);
     assert_eq!(hblank_outcome.ppu_step_outcome().hblank_start_count(), 1);
+}
+
+#[test]
+fn loaded_program_entry_prefers_skip_bios_cartridge_boot_over_a_staged_multiboot_payload() {
+    let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom(0x0002_0000))
+        .unwrap();
+    machine
+        .load_multiboot_payload_bytes(&multiboot_payload_bytes)
+        .unwrap();
+
+    let boot_path = machine.initialize_loaded_program_entry().unwrap();
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(boot_path, GbaMachineBootPath::SkipBios);
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(instruction_step.opcode_bits(), 0xEA00_002E);
 }
 
 #[test]
