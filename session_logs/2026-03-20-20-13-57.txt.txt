@@ -1,0 +1,58 @@
+Session: 2026-03-20 20:13:57
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active owner-facing GBA linked-session seam.
+- Replace fragile placeholder boot media in `app-headless` tests with stable bootable fixtures, then add the mixed-media same-step blocked-JoyBus-plus-frame-publication regression that the previous session left open.
+
+Why this task was chosen:
+- The two most recent logs had already tightened:
+  - mixed explicit media loading,
+  - JoyBus bootstrap synthesis,
+  - multi-step owner script chronology,
+  - same-step multi-console blocked JoyBus batches,
+  - and bootstrap-only blocked-before-frame ordering.
+- The remaining nearby gap was the richer mixed-media case the last session explicitly called out:
+  - consoles with explicit BIOS/cartridge media,
+  - a blank JoyBus-bootstrap console,
+  - more than one console blocked on JoyBus host work in the same step,
+  - and that retried step also publishing frames.
+- The obvious blocker was not architecture but test media quality: `app-headless` file-backed tests still used placeholder one-word BIOS/multiboot inputs that were not safe to execute for a full frame.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added shared `app-headless` test media helpers in `dolrus/source/app/app-headless/src/headless_gba_test_media.rs`.
+  - Added a branch-to-self BIOS fixture.
+  - Added a branch-to-self explicit multiboot fixture.
+  - Added a cartridge fixture with a valid GBA header and a branch-to-self entry opcode.
+- Updated `dolrus/source/app/app-headless/src/main.rs` tests to use the stable shared boot media helpers instead of zero-filled BIOS files and one-word placeholder multiboot payloads.
+  - Relaxed BIOS checksum assertions so the CLI coverage keeps validating boot precedence rather than pinning an irrelevant literal checksum value.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs` tests to use the same stable shared boot media helpers for mixed-media file-backed coverage.
+- Added a new runner regression in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Built a three-console mixed-media session:
+    - console 0: BIOS + cartridge + explicit multiboot media,
+    - console 1: cartridge + explicit multiboot media,
+    - console 2: synthesized JoyBus bootstrap multiboot media.
+  - Forced consoles 0 and 1 to block on JoyBus host work in session step 0.
+  - Applied a JoyBus packet script to console 2 in that same step.
+  - Verified the retried step publishes three completed frame handoffs on step 0.
+  - Verified detailed entry order stays `load -> load -> load -> input -> packet -> blocked -> frame` for that same step.
+
+Why this helps:
+- `app-headless` now has stable file-backed boot media fixtures that can run long enough to support richer owner-facing session coverage.
+- The mixed-media chronology gap called out by the previous session is now covered directly, so future Game Boy Player and linked-session automation work can rely on stable blocked-before-frame ordering even when explicit media and bootstrap media are combined.
+- The work stays in `app/*` test surfaces and does not invent new architecture, so it respects `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only hardened owner-facing test media and linked-session chronology coverage.
+
+Next likely task:
+- Extend formatter or CLI-level detailed-output coverage for the same mixed-media blocked-before-frame scenario so the exact printed report order is locked down end to end, not only the runner-level detailed entry views.

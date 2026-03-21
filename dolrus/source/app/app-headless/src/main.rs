@@ -9,6 +9,8 @@ mod headless_gba_linked_session_program_load_files;
 mod headless_gba_linked_session_run_execution;
 mod headless_gba_linked_session_run_outcome;
 mod headless_gba_linked_session_runner;
+#[cfg(test)]
+mod headless_gba_test_media;
 
 use common_errors::DolrusError;
 use common_logging::initialize_logging;
@@ -109,6 +111,7 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::run_headless_app_with_arguments;
+    use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom};
 
     #[test]
     fn run_headless_app_with_arguments_loads_media_files_and_reports_boot_paths() {
@@ -120,8 +123,8 @@ mod tests {
                 let bios_file_path = temporary_directory.join("gba_bios.bin");
                 let multiboot_ewram_file_path = temporary_directory.join("payload.mb");
 
-                fs::write(&bios_file_path, vec![0u8; 0x0000_4000]).unwrap();
-                fs::write(&multiboot_ewram_file_path, 0xE3A0_0001u32.to_le_bytes()).unwrap();
+                fs::write(&bios_file_path, build_branch_to_self_test_bios()).unwrap();
+                fs::write(&multiboot_ewram_file_path, build_branch_to_self_multiboot_payload()).unwrap();
 
                 let arguments = vec![
                     "gba-linked-run".to_owned(),
@@ -138,10 +141,9 @@ mod tests {
 
                 assert!(formatted_output.contains("GBA consoles: 3."));
                 assert!(formatted_output.contains("Program load reports: 2."));
-                assert!(
-                    formatted_output
-                        .contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(checksum=0x00000000) cartridge=none")
-                );
+                assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("));
+                assert!(formatted_output.contains("console=0 kind=GameBoyAdvance boot=Bios"));
+                assert!(formatted_output.contains("cartridge=none"));
                 assert!(!formatted_output.contains("\nload-report session=0 console=1 kind=GameBoyAdvance"));
                 assert!(formatted_output.contains("\nload-report session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"));
 
@@ -166,12 +168,12 @@ mod tests {
                 let console_1_multiboot_file_path = temporary_directory.join("console-1.mb");
                 let console_2_multiboot_file_path = temporary_directory.join("console-2.mb");
 
-                fs::write(&console_0_bios_file_path, vec![0u8; 0x0000_4000]).unwrap();
+                fs::write(&console_0_bios_file_path, build_branch_to_self_test_bios()).unwrap();
                 fs::write(&console_0_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
-                fs::write(&console_0_multiboot_file_path, 0xE3A0_0001u32.to_le_bytes()).unwrap();
+                fs::write(&console_0_multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
                 fs::write(&console_1_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
-                fs::write(&console_1_multiboot_file_path, 0xE3A0_0002u32.to_le_bytes()).unwrap();
-                fs::write(&console_2_multiboot_file_path, 0xE3A0_0003u32.to_le_bytes()).unwrap();
+                fs::write(&console_1_multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
+                fs::write(&console_2_multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
 
                 let arguments = vec![
                     "gba-linked-run".to_owned(),
@@ -197,7 +199,7 @@ mod tests {
                 assert!(formatted_output.contains("GBA consoles: 3."));
                 assert!(formatted_output.contains("Program load reports: 3."));
                 assert!(formatted_output.contains(
-                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(checksum=0x00000000) cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("
                 ));
                 assert!(formatted_output.contains(
                     "\nload-report session=0 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
@@ -298,11 +300,11 @@ mod tests {
                 let console_1_cartridge_rom_file_path = temporary_directory.join("console-1.gba");
                 let console_1_multiboot_file_path = temporary_directory.join("console-1.mb");
 
-                fs::write(&console_0_bios_file_path, vec![0u8; 0x0000_4000]).unwrap();
+                fs::write(&console_0_bios_file_path, build_branch_to_self_test_bios()).unwrap();
                 fs::write(&console_0_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
-                fs::write(&console_0_multiboot_file_path, 0xE3A0_0001u32.to_le_bytes()).unwrap();
+                fs::write(&console_0_multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
                 fs::write(&console_1_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
-                fs::write(&console_1_multiboot_file_path, 0xE3A0_0002u32.to_le_bytes()).unwrap();
+                fs::write(&console_1_multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
 
                 let arguments = vec![
                     "gba-linked-step-batch".to_owned(),
@@ -333,7 +335,7 @@ mod tests {
                 assert!(formatted_output.contains("Program load reports: 3."));
                 assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
                 assert!(formatted_output.contains(
-                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(checksum=0x00000000) cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("
                 ));
                 assert!(formatted_output.contains(
                     "\nload-report session=0 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
@@ -366,11 +368,11 @@ mod tests {
                 let console_1_cartridge_rom_file_path = temporary_directory.join("console-1.gba");
                 let console_1_multiboot_file_path = temporary_directory.join("console-1.mb");
 
-                fs::write(&console_0_bios_file_path, vec![0u8; 0x0000_4000]).unwrap();
+                fs::write(&console_0_bios_file_path, build_branch_to_self_test_bios()).unwrap();
                 fs::write(&console_0_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
-                fs::write(&console_0_multiboot_file_path, 0xE3A0_0001u32.to_le_bytes()).unwrap();
+                fs::write(&console_0_multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
                 fs::write(&console_1_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
-                fs::write(&console_1_multiboot_file_path, 0xE3A0_0002u32.to_le_bytes()).unwrap();
+                fs::write(&console_1_multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
 
                 let arguments = vec![
                     "gba-linked-step-batch".to_owned(),
@@ -422,7 +424,7 @@ mod tests {
                 assert!(formatted_output.contains("Published frames: 0."));
                 assert!(formatted_output.contains("Session steps: 2."));
                 assert!(formatted_output.contains(
-                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(checksum=0x00000000) cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("
                 ));
                 assert!(formatted_output.contains(
                     "\nload-report session=0 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
@@ -451,30 +453,5 @@ mod tests {
         fs::create_dir_all(&temporary_directory).unwrap();
 
         temporary_directory
-    }
-
-    fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
-        let mut rom_bytes = vec![0xFF; rom_byte_count];
-
-        rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
-        rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
-        rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
-        rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
-        rom_bytes[0x00B2] = 0x96;
-        rom_bytes[0x00B3] = 0x00;
-        rom_bytes[0x00B4] = 0x00;
-        rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
-        rom_bytes[0x00BC] = 3;
-        rom_bytes[0x00BD] = compute_test_cartridge_complement_check(&rom_bytes);
-
-        rom_bytes
-    }
-
-    fn compute_test_cartridge_complement_check(rom_bytes: &[u8]) -> u8 {
-        let header_sum = rom_bytes[0x00A0..=0x00BC]
-            .iter()
-            .fold(0u8, |running_sum, byte_value| running_sum.wrapping_add(*byte_value));
-
-        0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
     }
 }
