@@ -514,16 +514,7 @@ mod tests {
         let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
         driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x1122_3344)
+            .prime_game_boy_player_joybus_host_transfer_request(0, 0x0000, 0x0000, 0x1122_3344)
             .unwrap();
 
         let step_report = driver.step(0).unwrap();
@@ -553,28 +544,7 @@ mod tests {
         let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
         driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_status(0x0030)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x1122_3344)
+            .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
             .unwrap();
 
         let serviced_commands = driver
@@ -615,22 +585,7 @@ mod tests {
         let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
         driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x1122_3344)
+            .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0000, 0x1122_3344)
             .unwrap();
 
         let step_report = driver.step(0).unwrap();
@@ -682,46 +637,10 @@ mod tests {
         let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
         driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
+            .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0000, 0x1122_3344)
             .unwrap();
         driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x1122_3344)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_joybus_status(0x0030)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x5566_7788)
+            .prime_game_boy_player_joybus_host_transfer_request(1, 0x0040, 0x0030, 0x5566_7788)
             .unwrap();
 
         let step_report = driver.step(0).unwrap();
@@ -783,46 +702,10 @@ mod tests {
         let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
         driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
+            .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0000, 0x1122_3344)
             .unwrap();
         driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x1122_3344)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_joybus_status(0x0030)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x5566_7788)
+            .prime_game_boy_player_joybus_host_transfer_request(1, 0x0040, 0x0030, 0x5566_7788)
             .unwrap();
 
         let blocked_step_report = driver.step(0).unwrap();
@@ -883,40 +766,10 @@ mod tests {
         let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
         driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
+            .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0000, 0x1122_3344)
             .unwrap();
         driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x1122_3344)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(1)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x5566_7788)
+            .prime_game_boy_player_joybus_host_transfer_request(1, 0x0040, 0x0000, 0x5566_7788)
             .unwrap();
 
         let step_report = driver.step(0).unwrap();
@@ -993,28 +846,7 @@ mod tests {
         let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
 
         driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_status(0x0030)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x1122_3344)
+            .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
             .unwrap();
 
         let run_report = driver
@@ -1136,28 +968,7 @@ mod tests {
         let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
 
         driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_mode_control(0xC000)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_control(0x0040)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_status(0x0030)
-            .unwrap();
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_serial_joybus_transmit_data(0x1122_3344)
+            .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
             .unwrap();
 
         let run_report = driver.run_for_session_step_count(0, 1).unwrap();
