@@ -143,15 +143,6 @@ pub(super) fn assert_condition_failed_zero_flag_still_set(machine: &GbaMachine) 
     );
 }
 
-pub(super) fn assert_optional_register_expectation(
-    machine: &GbaMachine,
-    register_expectation: Option<RegisterExpectation>,
-) {
-    if let Some(register_expectation) = register_expectation {
-        assert_register_expectation(machine, register_expectation);
-    }
-}
-
 fn assert_prefetched_arm_condition_failed_source_step(
     machine: &mut GbaMachine,
     profile: ArmConditionFailedProfile,

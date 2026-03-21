@@ -1,0 +1,61 @@
+Session: 2026-03-20 18:37:37
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA ARM7TDMI Game Pak prefetch cleanup hotspot.
+- Remove the remaining redundant ARM condition-failed program-counter load/write machine-level prefetch suites now that direct semantic tests and `instruction_cycle_counter` already cover the same behavior at the intended seams.
+
+Why this task was chosen:
+- The two most recent sessions had already normalized the matching Thumb hotspot, and the recent logs explicitly pointed at the remaining ARM condition-failed program-counter load/write suites as the next likely cleanup target.
+- Repo state already had direct ARM semantic coverage in `arm_game_pak_control_transfer_tests.rs` for:
+  - condition-failed program-counter writes,
+  - condition-failed program-counter loads,
+  - condition-failed status-restoring program-counter writes,
+  - condition-failed status-restoring program-counter loads.
+- `instruction_cycle_counter_tests.rs` already had seam-level regressions for ARM condition-failed program-counter load/write carryover into a following branch exchange across:
+  - same-bank,
+  - `ROM0->ROM1`,
+  - `ROM1->ROM2`.
+- That made the machine-level prefetch suites redundant rather than protective, so deleting them was the next smallest enabling cleanup that reduced churn in `emulation-gba-machine` without changing architecture.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Removed redundant machine-level ARM condition-failed prefetch suites:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_program_counter_load_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_program_counter_write_tests.rs`
+- Removed the private assertion layer that only existed to support those suites:
+  - `.../game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/program_counter_load_condition_failed_assertions.rs`
+  - `.../game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/program_counter_write_condition_failed_assertions.rs`
+  - `.../game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/status_restoring_program_counter_condition_failed_assertions.rs`
+- Updated prefetch test module/export wiring so the deleted ARM condition-failed program-counter suites are no longer referenced:
+  - `.../game_pak_prefetch_tests.rs`
+  - `.../game_pak_prefetch_test_support.rs`
+  - `.../game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`
+- Simplified ARM direct test-machine builders down to the direct semantic path that remains in use:
+  - `.../execution_test_support/arm_condition_failed_program_counter_write_test_machines.rs`
+  - `.../execution_test_support/arm_condition_failed_program_counter_load_test_machines.rs`
+  - `.../execution_test_support/arm_condition_failed_status_restoring_test_machines.rs`
+  - Removed the prefetch-only and ROM-boundary builder surface that those files no longer needed.
+- Trimmed now-dead shared helper code left behind by the deletion:
+  - `.../execution_test_support/arm_condition_failed_rom_boundary_test_machine_support.rs`
+  - `.../game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/shared_arm_condition_failed_assertion_support.rs`
+
+Why this helps:
+- ARM condition-failed program-counter load/write coverage now matches the layering already established by the recent Thumb cleanup:
+  - direct control-transfer tests own semantic fallthrough and state-preservation behavior,
+  - `instruction_cycle_counter` owns the queue-credit timing seam that must survive refactors.
+- This removes over 1,600 lines of duplicate machine-level harness and assertion code from a high-churn GBA timing area while preserving meaningful coverage.
+- The cleanup stays entirely inside deterministic emulation tests under `emulation-gba-machine`, so it respects the placement rules in `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only removed redundant test ownership inside the existing GBA machine/timing seams.
+
+Next likely task:
+- Re-evaluate whether the remaining machine-level ARM condition-failed exception prefetch suite should follow the same cleanup path now that ARM and Thumb condition-failed program-counter coverage has been normalized to direct semantics plus `instruction_cycle_counter` timing.
