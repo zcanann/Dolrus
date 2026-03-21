@@ -6,6 +6,7 @@ mod headless_gba_linked_session_joybus_bootstrap;
 mod headless_gba_linked_session_joybus_packet_script;
 mod headless_gba_linked_session_output_formatter;
 mod headless_gba_linked_session_program_load_files;
+mod headless_gba_linked_session_run_execution;
 mod headless_gba_linked_session_run_outcome;
 mod headless_gba_linked_session_runner;
 
@@ -344,6 +345,94 @@ mod tests {
                     "\njoybus-packet-update session=0 step=0 console=2 kind=GameBoyAdvance command=Poll command-packet=0x00"
                 ));
                 assert!(formatted_output.contains("response=Status("));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_preserves_multi_step_output_chronology_for_mixed_media_bootstrap_scripts() {
+        std::thread::Builder::new()
+            .name("app-headless-main-multi-step-mixed-media-joybus-bootstrap-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("multi-step-mixed-media-joybus-bootstrap");
+                let console_0_bios_file_path = temporary_directory.join("console-0-bios.bin");
+                let console_0_cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+                let console_0_multiboot_file_path = temporary_directory.join("console-0.mb");
+                let console_1_cartridge_rom_file_path = temporary_directory.join("console-1.gba");
+                let console_1_multiboot_file_path = temporary_directory.join("console-1.mb");
+
+                fs::write(&console_0_bios_file_path, vec![0u8; 0x0000_4000]).unwrap();
+                fs::write(&console_0_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&console_0_multiboot_file_path, 0xE3A0_0001u32.to_le_bytes()).unwrap();
+                fs::write(&console_1_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&console_1_multiboot_file_path, 0xE3A0_0002u32.to_le_bytes()).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-step-batch".to_owned(),
+                    "--cycles-per-step".to_owned(),
+                    "0".to_owned(),
+                    "--session-steps".to_owned(),
+                    "2".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--bios-file".to_owned(),
+                    format!("0={}", console_0_bios_file_path.display()),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", console_0_cartridge_rom_file_path.display()),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", console_0_multiboot_file_path.display()),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("1={}", console_1_cartridge_rom_file_path.display()),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("1={}", console_1_multiboot_file_path.display()),
+                    "--joybus-bootstrap-console".to_owned(),
+                    "2".to_owned(),
+                    "--pressed-keys-step".to_owned(),
+                    "1=0=0x0001".to_owned(),
+                    "--pressed-keys-step".to_owned(),
+                    "1=1=0x0000".to_owned(),
+                    "--joybus-packet-step".to_owned(),
+                    "2=0=0x00".to_owned(),
+                    "--joybus-packet-step".to_owned(),
+                    "2=1=0x00".to_owned(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let step_0_input_line_index = formatted_output
+                    .find("\ninput-update session=0 step=0 console=1 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=false")
+                    .unwrap();
+                let step_0_packet_line_index = formatted_output
+                    .find("\njoybus-packet-update session=0 step=0 console=2 kind=GameBoyAdvance command=Poll command-packet=0x00")
+                    .unwrap();
+                let step_1_input_line_index = formatted_output
+                    .find("\ninput-update session=0 step=1 console=1 kind=GameBoyAdvance pressed-keys=0x0000 keypad-irq-requested=false")
+                    .unwrap();
+                let step_1_packet_line_index = formatted_output
+                    .rfind("\njoybus-packet-update session=0 step=1 console=2 kind=GameBoyAdvance command=Poll command-packet=0x00")
+                    .unwrap();
+
+                assert!(formatted_output.contains("GBA consoles: 3."));
+                assert!(formatted_output.contains("Program load reports: 3."));
+                assert!(formatted_output.contains("Applied input updates: 2."));
+                assert!(formatted_output.contains("Applied JoyBus packet updates: 2."));
+                assert!(formatted_output.contains("Published frames: 0."));
+                assert!(formatted_output.contains("Session steps: 2."));
+                assert!(formatted_output.contains(
+                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(checksum=0x00000000) cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                ));
+                assert!(formatted_output.contains(
+                    "\nload-report session=0 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                ));
+                assert!(formatted_output.contains(
+                    "\nload-report session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"
+                ));
+                assert!(step_0_input_line_index < step_0_packet_line_index);
+                assert!(step_0_packet_line_index < step_1_input_line_index);
+                assert!(step_1_input_line_index < step_1_packet_line_index);
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

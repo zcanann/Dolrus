@@ -1,0 +1,53 @@
+Session: 2026-03-20 19:37:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage cleanup task from the recent `app-headless` mixed-media/JoyBus work without drifting outside current GBA bring-up priorities.
+- Split the overloaded headless linked-session runner so thread orchestration and run execution no longer live in the same production file.
+
+Why this task was chosen:
+- The last two sessions both extended owner-facing `app-headless` coverage around mixed media, JoyBus bootstrap, and scripted packet stepping.
+- Inspecting the touched area showed `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs` had become the main cleanup hotspot:
+  - configuration types,
+  - emulation-thread bootstrap wrappers,
+  - full linked-session execution flow,
+  - owner update application,
+  - and a large test body
+  were all co-located.
+- That made the runner split the highest-leverage cleanup unit because it improves responsibility boundaries in the exact area being actively extended, without inventing new architecture or moving code across forbidden layer boundaries.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Moved the pure run-execution path there:
+    - `run_gba_linked_session`,
+    - `run_gba_linked_session_with_driver*`,
+    - JoyBus bootstrap-before-run handling,
+    - owner step-update application,
+    - per-step execution and blocked-host-work servicing,
+    - machine load report collection.
+- Simplified `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Kept configuration and emulation-thread entry points there.
+  - Re-exported the crate-private execution helpers for existing intra-crate tests.
+  - Replaced three repeated `thread::Builder` blocks with one focused `run_on_gba_emulation_thread()` helper.
+- Updated `dolrus/source/app/app-headless/src/main.rs` to register the new execution module.
+
+Why this helps:
+- `app-headless` now has a clearer split between:
+  - runner concerns: thread launch / owner-facing entry points,
+  - execution concerns: deterministic linked-session stepping and report assembly.
+- Future owner-facing work in mixed-media or JoyBus scripting can extend execution logic without further inflating the thread-wrapper file.
+- The change stays entirely within `app/*`, respects `docs/architecture/dependency-rules.md`, and does not alter placement across layers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only split responsibilities inside an existing `app-headless` module boundary.
+
+Next likely task:
+- Continue the same cleanup seam by moving the large runner test module into a dedicated test file, or split another nearby hotspot such as `headless_gba_linked_session_output_formatter.rs` or `headless_app_command.rs` if `app-headless` remains the active owner-facing GBA bring-up surface.

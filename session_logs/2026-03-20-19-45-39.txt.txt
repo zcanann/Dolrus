@@ -1,0 +1,77 @@
+Session: 2026-03-20 19:45:39
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active owner-facing GBA linked-session work.
+- Harden the mixed-media plus JoyBus-bootstrap path with multi-step owner-automation coverage so future Game Boy Player bring-up can rely on stable per-step reporting.
+
+Why this task was chosen:
+- The two most recent logs had already established:
+  - mixed explicit media loading,
+  - synthesized JoyBus bootstrap for blank consoles,
+  - runner/execution responsibility split,
+  - and single-step JoyBus packet scripting coverage.
+- The remaining gap in the active seam was a combined multi-step scenario proving those pieces still compose correctly when:
+  - per-step input updates,
+  - per-step JoyBus packets,
+  - mixed boot media,
+  - and blocked JoyBus host-work servicing
+  all occur in the same linked session.
+- That is the smallest useful hardening step for future owner-facing Game Boy Player automation without inventing new architecture or crossing layer boundaries.
+
+Worktree note:
+- The workspace was not clean at session start.
+- I continued on top of the prior uncommitted runner split and its session log:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`
+  - `session_logs/2026-03-20-19-37-24.txt.txt`
+
+What changed this session:
+- Added runner-level combined coverage in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added a multi-step test that builds a three-console session with:
+    - console 0: BIOS + cartridge + multiboot media,
+    - console 1: cartridge + multiboot media,
+    - console 2: synthesized JoyBus bootstrap media.
+  - The test applies:
+    - two input-script updates on console 1,
+    - two JoyBus `Poll` packet steps on console 2,
+    - and a blocked JoyBus host-work retry on console 0.
+  - It asserts:
+    - preserved `Bios`, `SkipBios`, and `Multiboot` boot paths,
+    - per-step input and packet updates remain grouped to the intended session step,
+    - blocked JoyBus host-work remains attached to step 0 only,
+    - and zero-cycle step batches still produce a stable two-step owner timeline.
+- Added CLI-level combined chronology coverage in `dolrus/source/app/app-headless/src/main.rs`.
+  - Added an end-to-end test for `run_headless_app_with_arguments()` using:
+    - mixed explicit media on consoles 0 and 1,
+    - `--joybus-bootstrap-console 2`,
+    - `--pressed-keys-step 1=0=0x0001`,
+    - `--pressed-keys-step 1=1=0x0000`,
+    - `--joybus-packet-step 2=0=0x00`,
+    - `--joybus-packet-step 2=1=0x00`.
+  - The test asserts:
+    - summary counts report three load reports, two input updates, two JoyBus packet updates, zero frames, and two session steps,
+    - mixed-media boot paths remain intact,
+    - detailed output preserves step chronology as:
+      - step 0 input,
+      - step 0 JoyBus packet,
+      - step 1 input,
+      - step 1 JoyBus packet.
+
+Why this helps:
+- The owner-facing linked-session path now has explicit protection for multi-step automation layered on top of mixed boot media and synthesized JoyBus bootstrap.
+- This reduces the risk that future Game Boy Player bootstrap or packet-scripting work silently:
+  - collapses per-step ordering,
+  - loses blocked-host-work attribution,
+  - or overwrites per-console boot semantics.
+- The work stays inside `app/*` and uses existing emulation/session surfaces, which respects `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only hardened behavior in the existing owner-facing `app-headless` seam.
+
+Next likely task:
+- Extend the same owner-facing automation seam one step further by covering multi-console blocked JoyBus host-work batches together with mixed media and bootstrap, so detailed reporting stays stable when more than one console requests host service in the same session step.
