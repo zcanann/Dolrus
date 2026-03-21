@@ -353,6 +353,7 @@ mod tests {
     use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
     use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
+    use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
     use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
     use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
     use crate::headless_gba_linked_session_runner::{
@@ -760,9 +761,15 @@ mod tests {
                     .write_serial_joybus_transmit_data(0x5566_7788)
                     .unwrap();
 
-                let run_outcome =
-                    run_gba_linked_session_with_driver_and_owner_configuration(configuration, driver, input_script, joybus_bootstrap, joybus_packet_script)
-                        .unwrap();
+                let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
+                    configuration,
+                    driver,
+                    input_script,
+                    joybus_bootstrap,
+                    HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                    joybus_packet_script,
+                )
+                .unwrap();
                 let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
                 let blocked_console_0_line_index = formatted_output
                     .find("\njoybus-blocked session=97 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
@@ -892,9 +899,15 @@ mod tests {
                     .write_serial_joybus_transmit_data(0x5566_7788)
                     .unwrap();
 
-                let run_outcome =
-                    run_gba_linked_session_with_driver_and_owner_configuration(configuration, driver, input_script, joybus_bootstrap, joybus_packet_script)
-                        .unwrap();
+                let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
+                    configuration,
+                    driver,
+                    input_script,
+                    joybus_bootstrap,
+                    HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                    joybus_packet_script,
+                )
+                .unwrap();
                 let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
                 let load_console_0_line_index = formatted_output
                     .find("\nload-report session=98 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(")

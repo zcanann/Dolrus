@@ -3,6 +3,7 @@ mod headless_gba_linked_session_driver;
 mod headless_gba_linked_session_driver_reporting;
 mod headless_gba_linked_session_input_script;
 mod headless_gba_linked_session_joybus_bootstrap;
+mod headless_gba_linked_session_joybus_host_transfer_script;
 mod headless_gba_linked_session_joybus_packet_script;
 mod headless_gba_linked_session_output_formatter;
 mod headless_gba_linked_session_program_load_files;
@@ -19,6 +20,7 @@ use crate::headless_app_command::{HeadlessAppCommand, HeadlessAppOutputDetail};
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
+use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
 use crate::headless_gba_linked_session_output_formatter::format_gba_linked_session_run_output;
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
@@ -56,6 +58,7 @@ fn run_headless_app_with_arguments(arguments: &[String]) -> Result<Option<String
             program_load_files,
             input_script,
             joybus_bootstrap,
+            joybus_host_transfer_script,
             joybus_packet_script,
         } => run_gba_linked_session_command(
             configuration,
@@ -63,6 +66,7 @@ fn run_headless_app_with_arguments(arguments: &[String]) -> Result<Option<String
             &program_load_files,
             &input_script,
             &joybus_bootstrap,
+            &joybus_host_transfer_script,
             &joybus_packet_script,
         ),
     }
@@ -74,6 +78,7 @@ fn run_gba_linked_session_command(
     program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
     input_script: &HeadlessGbaLinkedSessionInputScript,
     joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_host_transfer_script: &HeadlessGbaLinkedSessionJoybusHostTransferScript,
     joybus_packet_script: &HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<Option<String>, DolrusError> {
     let run_mode = configuration.run_mode();
@@ -85,9 +90,13 @@ fn run_gba_linked_session_command(
             owned_program_load_requests,
             input_script.clone(),
             joybus_bootstrap.clone(),
+            joybus_host_transfer_script.clone(),
             joybus_packet_script.clone(),
         )?
-    } else if input_script.has_pressed_keys_steps() || joybus_packet_script.has_joybus_packet_steps() {
+    } else if input_script.has_pressed_keys_steps()
+        || joybus_host_transfer_script.has_joybus_host_transfer_steps()
+        || joybus_packet_script.has_joybus_packet_steps()
+    {
         let linked_session_driver = HeadlessGbaLinkedSessionDriver::new(configuration.session_id(), configuration.machine_count())?;
 
         run_gba_linked_session_driver_on_emulation_thread_with_owner_configuration(
@@ -95,6 +104,7 @@ fn run_gba_linked_session_command(
             linked_session_driver,
             input_script.clone(),
             joybus_bootstrap.clone(),
+            joybus_host_transfer_script.clone(),
             joybus_packet_script.clone(),
         )?
     } else {
@@ -435,6 +445,112 @@ mod tests {
                 assert!(step_0_input_line_index < step_0_packet_line_index);
                 assert!(step_0_packet_line_index < step_1_input_line_index);
                 assert!(step_1_input_line_index < step_1_packet_line_index);
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_preserves_mixed_media_blocked_joybus_chronology_through_the_cli_surface() {
+        std::thread::Builder::new()
+            .name("app-headless-main-mixed-media-blocked-joybus-chronology-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("mixed-media-blocked-joybus-chronology");
+                let console_0_bios_file_path = temporary_directory.join("console-0-bios.bin");
+                let console_0_cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+                let console_0_multiboot_file_path = temporary_directory.join("console-0.mb");
+                let console_1_cartridge_rom_file_path = temporary_directory.join("console-1.gba");
+                let console_1_multiboot_file_path = temporary_directory.join("console-1.mb");
+
+                fs::write(&console_0_bios_file_path, build_branch_to_self_test_bios()).unwrap();
+                fs::write(&console_0_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&console_0_multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
+                fs::write(&console_1_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&console_1_multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--completed-frame-publications".to_owned(),
+                    "3".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--bios-file".to_owned(),
+                    format!("0={}", console_0_bios_file_path.display()),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", console_0_cartridge_rom_file_path.display()),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", console_0_multiboot_file_path.display()),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("1={}", console_1_cartridge_rom_file_path.display()),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("1={}", console_1_multiboot_file_path.display()),
+                    "--joybus-bootstrap-console".to_owned(),
+                    "2".to_owned(),
+                    "--pressed-keys-step".to_owned(),
+                    "1=0=0x0001".to_owned(),
+                    "--joybus-host-transfer-step".to_owned(),
+                    "0=0=0x0000=0x0000=0x11223344".to_owned(),
+                    "--joybus-host-transfer-step".to_owned(),
+                    "1=0=0x0040=0x0030=0x55667788".to_owned(),
+                    "--joybus-packet-step".to_owned(),
+                    "2=0=0x00".to_owned(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                let load_0_line_index = formatted_output
+                    .find("\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(")
+                    .unwrap();
+                let load_1_line_index = formatted_output
+                    .find(
+                        "\nload-report session=0 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)",
+                    )
+                    .unwrap();
+                let load_2_line_index = formatted_output
+                    .find("\nload-report session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none")
+                    .unwrap();
+                let input_line_index = formatted_output
+                    .find("\ninput-update session=0 step=0 console=1 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=false")
+                    .unwrap();
+                let packet_line_index = formatted_output
+                    .find("\njoybus-packet-update session=0 step=0 console=2 kind=GameBoyAdvance command=Poll command-packet=0x00")
+                    .unwrap();
+                let blocked_console_0_line_index = formatted_output
+                    .find("\njoybus-blocked session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
+                    .unwrap();
+                let blocked_console_1_line_index = formatted_output
+                    .find("\njoybus-blocked session=0 step=0 console=1 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x55667788")
+                    .unwrap();
+                let serviced_console_0_line_index = formatted_output
+                    .find("\njoybus-command session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)")
+                    .unwrap();
+                let serviced_console_1_line_index = formatted_output
+                    .find("\njoybus-command session=0 step=0 console=1 kind=GameBoyAdvance command=Transfer response=TransferData(0x55667788,0x38)")
+                    .unwrap();
+                let first_frame_line_index = formatted_output
+                    .find("\nframe-publication session=0 step=0 console=0 kind=GameBoyAdvance")
+                    .unwrap();
+
+                assert!(formatted_output.contains("GBA consoles: 3."));
+                assert!(formatted_output.contains("Program load reports: 3."));
+                assert!(formatted_output.contains("Applied input updates: 1."));
+                assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
+                assert!(formatted_output.contains("Published frames: 3."));
+                assert!(formatted_output.contains("Serviced JoyBus commands: 2."));
+                assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
+                assert!(formatted_output.contains("Session steps: 1."));
+                assert!(load_0_line_index < load_1_line_index);
+                assert!(load_1_line_index < load_2_line_index);
+                assert!(load_2_line_index < input_line_index);
+                assert!(input_line_index < packet_line_index);
+                assert!(packet_line_index < blocked_console_0_line_index);
+                assert!(blocked_console_0_line_index < blocked_console_1_line_index);
+                assert!(blocked_console_1_line_index < serviced_console_0_line_index);
+                assert!(serviced_console_0_line_index < serviced_console_1_line_index);
+                assert!(serviced_console_1_line_index < first_frame_line_index);
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

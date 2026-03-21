@@ -1,0 +1,64 @@
+Session: 2026-03-20 20:33:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next task from the active owner-facing GBA linked-session seam.
+- Expose blocked JoyBus host-work setup through the real `app-headless` command surface, then lock down the mixed-media blocked-before-frame chronology end to end.
+
+Why this task was chosen:
+- The two most recent logs had already covered:
+  - stable mixed-media load fixtures,
+  - runner-level blocked-before-frame ordering,
+  - and formatter-level blocked-before-frame ordering.
+- The remaining gap they both called out was the actual CLI surface: there was still no owner-facing argument path that could reproduce a blocked JoyBus host-work step without test-only driver mutation.
+- Adding that smallest setup hook unblocks future linked-session automation and lets the command surface prove the same chronology guarantees as the lower layers.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_host_transfer_script.rs`.
+  - Introduced a step-ordered owner script for priming Game Boy Player JoyBus host-transfer requests by console and session step.
+  - Added duplicate-rejection and ordering tests for that script surface.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added a focused driver helper that primes the JoyBus serial registers needed to surface pending host work without exposing broader mutable internals.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Threaded the new host-transfer script through owner-configuration execution.
+  - Applied host-transfer setup during the same per-step owner update phase as keypad and JoyBus packet scripts.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Threaded the new owner script through the emulation-thread entry points.
+  - Updated runner tests and helper invocations to carry the new owner configuration surface.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Added `--joybus-host-transfer-step CONSOLE=STEP=CONTROLHEX=STATUSHEX=TRANSMITHEX`.
+  - Included the new script in machine-count inference.
+  - Added parser coverage for accepted host-transfer steps and too-small explicit `--gba-count`.
+  - Documented the new flag in `help_text()`.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Threaded the parsed host-transfer script into command execution.
+  - Routed host-transfer-only runs through the owner-configured driver path.
+  - Added a new end-to-end CLI regression covering:
+    - console 0 loaded with BIOS + cartridge + explicit multiboot media,
+    - console 1 loaded with cartridge + explicit multiboot media,
+    - console 2 synthesized via JoyBus bootstrap,
+    - consoles 0 and 1 both primed to block on JoyBus host work in step 0,
+    - console 2 receiving a JoyBus packet script in that same step,
+    - and the CLI detailed report preserving `load -> input -> packet -> blocked -> serviced -> frame` order.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Adjusted owner-configuration test calls to include the new default host-transfer script so formatter coverage still compiles against the owner surface.
+
+Why this helps:
+- Owners can now reproduce blocked JoyBus host-work retries directly from `app-headless` arguments instead of relying on test-only state mutation.
+- The public command surface now protects the same mixed-media blocked-before-frame chronology that runner and formatter tests already enforced separately.
+- The work stayed inside `app/*` and owner-facing orchestration, so it respected `docs/architecture/dependency-rules.md` without inventing new lower-layer architecture.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only added an owner-facing setup hook and tests within the existing `app-headless` linked-session surface.
+
+Next likely task:
+- Replace the remaining test-only linked-session driver mutations in runner and formatter coverage with the new owner-facing JoyBus host-transfer script where that improves readability, then decide whether any of those helper seams can be simplified now that the CLI can reproduce blocked host-work setup directly.
