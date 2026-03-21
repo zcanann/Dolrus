@@ -1,0 +1,52 @@
+Session: 2026-03-20 18:54:33
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA ARM7TDMI Game Pak prefetch cleanup hotspot.
+- Remove the remaining redundant ARM condition-failed `instruction_cycle_counter` alias tests now that direct execution tests own instruction-family semantics and the timing harness only needs one carryover seam per ROM-boundary case.
+
+Why this task was chosen:
+- The two most recent sessions removed the matching machine-level ARM condition-failed prefetch suites for exceptions and block-transfer control-transfer cases because they duplicated:
+  - direct execution tests for semantic fallthrough and preserved state, and
+  - `instruction_cycle_counter_tests.rs` for the queue-credit carryover seam.
+- Repo state still had a second layer of redundancy inside `instruction_cycle_counter_tests.rs` itself:
+  - the ARM condition-failed timing section repeated the exact same helper and the exact same three profiles under multiple skipped instruction-family labels,
+  - every one of those ARM aliases called `assert_condition_failed_arm_prefetch_carries_into_following_branch_exchange(...)`,
+  - and all of them used the same same-bank, `ROM0->ROM1`, and `ROM1->ROM2` profiles.
+- Because the timing seam is only “condition-failed ARM sequential fetch preserves credit into a following branch exchange to Thumb,” the per-family aliases no longer added distinct protection once the direct tests retained semantic ownership.
+- Trimming those aliases was the next smallest cleanup that reduced churn in this hotspot without changing any emulation behavior or crossing architecture boundaries.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Simplified the ARM condition-failed carryover coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+  - Kept one generic same-bank seam test.
+  - Kept one generic `ROM0->ROM1` seam test.
+  - Kept one generic `ROM1->ROM2` seam test.
+  - Removed the redundant alias tests for the same three profiles under these skipped ARM instruction-family labels:
+    - branch with link,
+    - branch exchange,
+    - block transfer,
+    - program-counter load,
+    - status-restoring program-counter load,
+    - program-counter write,
+    - status-restoring program-counter write,
+    - exception.
+- Renamed the three surviving tests from family-specific names to generic ARM condition-failed carryover names so the timing suite now matches the seam it actually owns.
+
+Why this helps:
+- The timing harness now has one clear ownership boundary for the ARM condition-failed carryover seam instead of repeating the same assertion under many semantic families.
+- This reduces maintenance noise in a high-churn GBA timing area while preserving the three meaningful address-boundary regressions.
+- The cleanup stays entirely inside deterministic emulation tests under `emulation-gba-machine`, so it respects `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only tightened test ownership inside the existing GBA timing seam.
+
+Next likely task:
+- Re-evaluate whether any remaining condition-failed timing aliases in the Thumb carryover section are truly distinct by following-operation timing profile or whether any of them have become equivalent after the recent ownership cleanup.
