@@ -1,0 +1,44 @@
+Session: 2026-03-20 21:08:49
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task after the completed JoyBus test-scaffolding cleanup.
+- Tighten the direct `app-headless` linked-session runner seam so owner-facing configuration mistakes fail early with a clear app-level error instead of lower-level out-of-range machine access failures.
+
+Why this task was chosen:
+- The two most recent session logs closed out the remaining low-value JoyBus test setup cleanup and explicitly pointed to moving on to the next owner-facing behavior gap.
+- Repo state was clean at session start, so there was no higher-priority carry-over work to preserve or resolve.
+- The CLI already validates owner-targeted console indexes against `--gba-count`, but the direct `app-headless` runner APIs did not. That inconsistency made library-style callers fall through to lower-level machine index errors, which is a poor seam for future linked-session bring-up and tooling.
+- This work stayed inside `app/*`, matched the dependency guardrails, and improved an existing owner-facing API without inventing new architecture.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Added `validate_owner_configuration_targets(...)` and invoked it before JoyBus bootstrap or any step-time owner mutation.
+  - The new validation scans input script, JoyBus bootstrap, JoyBus mode script, JoyBus host-transfer script, and JoyBus packet script targets and rejects configurations that reference a console index outside the configured attached machine count.
+  - The error stays at the `app-headless` level: `app-headless expected owner configuration to stay within N attached GBA consoles, but it targeted GBA console X`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added regression tests proving that each direct owner-facing surface now rejects out-of-range console targets early:
+    - input script wrapper
+    - JoyBus bootstrap
+    - JoyBus mode script
+    - JoyBus host-transfer script
+    - JoyBus packet script wrapper
+
+Why this helps:
+- Direct callers of the `app-headless` runner now get the same class of owner-facing configuration guardrail that the CLI already had, instead of a lower-level `machine_mut(...)` range failure.
+- This makes the linked-session seam more predictable for future automation and library consumers, which fits the README’s embeddable API objective.
+- The change is small but unblocks future owner-surface work by keeping configuration validation at the runner boundary where it belongs.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session tightened an existing `app-headless` boundary and did not change layering or crate placement.
+
+Next likely task:
+- Continue strengthening the owner-facing linked-session surface by finding the next mismatch between CLI behavior and direct runner APIs, or move down one layer into `emulation-session-orchestrator` if a newly exposed JoyBus or linked-session coordination behavior gap becomes the smallest unblocked seam.

@@ -1336,6 +1336,119 @@ mod tests {
     }
 
     #[test]
+    fn run_gba_linked_session_with_driver_and_input_script_rejects_out_of_range_console_targets() {
+        let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(94), 1).unwrap();
+        let input_script = HeadlessGbaLinkedSessionInputScript::default()
+            .with_pressed_keys_step(1, 0, 0x0001)
+            .unwrap();
+
+        let run_error = run_gba_linked_session_with_driver_and_input_script(
+            HeadlessGbaLinkedSessionRunConfiguration::default().with_session_id(SessionId(94)),
+            driver,
+            input_script,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            run_error.message(),
+            "app-headless expected owner configuration to stay within 1 attached GBA consoles, but it targeted GBA console 1"
+        );
+    }
+
+    #[test]
+    fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_out_of_range_joybus_bootstrap_targets() {
+        let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(95), 1).unwrap();
+        let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
+            .with_console(1)
+            .unwrap();
+
+        let run_error = run_gba_linked_session_with_driver_and_owner_configuration(
+            HeadlessGbaLinkedSessionRunConfiguration::default().with_session_id(SessionId(95)),
+            driver,
+            HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap,
+            HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            run_error.message(),
+            "app-headless expected owner configuration to stay within 1 attached GBA consoles, but it targeted GBA console 1"
+        );
+    }
+
+    #[test]
+    fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_out_of_range_joybus_mode_targets() {
+        let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(96), 1).unwrap();
+        let joybus_mode_script = HeadlessGbaLinkedSessionJoybusModeScript::default()
+            .with_joybus_mode_step(1, 0, 0x0040, 0x0030)
+            .unwrap();
+
+        let run_error = run_gba_linked_session_with_driver_and_owner_configuration(
+            HeadlessGbaLinkedSessionRunConfiguration::default().with_session_id(SessionId(96)),
+            driver,
+            HeadlessGbaLinkedSessionInputScript::default(),
+            HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script,
+            HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            run_error.message(),
+            "app-headless expected owner configuration to stay within 1 attached GBA consoles, but it targeted GBA console 1"
+        );
+    }
+
+    #[test]
+    fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_out_of_range_joybus_host_transfer_targets() {
+        let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(97), 1).unwrap();
+        let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
+            .with_joybus_host_transfer_step(1, 0, 0x0000, 0x0000, 0x1122_3344)
+            .unwrap();
+
+        let run_error = run_gba_linked_session_with_driver_and_owner_configuration(
+            HeadlessGbaLinkedSessionRunConfiguration::default().with_session_id(SessionId(97)),
+            driver,
+            HeadlessGbaLinkedSessionInputScript::default(),
+            HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script,
+            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            run_error.message(),
+            "app-headless expected owner configuration to stay within 1 attached GBA consoles, but it targeted GBA console 1"
+        );
+    }
+
+    #[test]
+    fn run_gba_linked_session_with_driver_and_scripts_rejects_out_of_range_joybus_packet_targets() {
+        let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(98), 1).unwrap();
+        let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+            .with_joybus_packet_step(1, 0, GbaGameBoyPlayerJoybusCommand::Poll)
+            .unwrap();
+
+        let run_error = run_gba_linked_session_with_driver_and_scripts(
+            HeadlessGbaLinkedSessionRunConfiguration::default().with_session_id(SessionId(98)),
+            driver,
+            HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_packet_script,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            run_error.message(),
+            "app-headless expected owner configuration to stay within 1 attached GBA consoles, but it targeted GBA console 1"
+        );
+    }
+
+    #[test]
     fn run_gba_linked_session_with_driver_and_input_script_applies_updates_once_per_successful_step() {
         let session_id = SessionId(97);
         let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();

@@ -73,6 +73,14 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration(
     joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
     validate_driver_matches_run_configuration(configuration, &linked_session_driver)?;
+    validate_owner_configuration_targets(
+        configuration,
+        &input_script,
+        &joybus_bootstrap,
+        &joybus_mode_script,
+        &joybus_host_transfer_script,
+        &joybus_packet_script,
+    )?;
     apply_joybus_bootstrap_before_run(&mut linked_session_driver, &joybus_bootstrap)?;
 
     let mut run_report = HeadlessGbaLinkedSessionRunReport::default();
@@ -454,6 +462,39 @@ fn validate_driver_matches_run_configuration(
     }
 
     Ok(())
+}
+
+fn validate_owner_configuration_targets(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    input_script: &HeadlessGbaLinkedSessionInputScript,
+    joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_mode_script: &HeadlessGbaLinkedSessionJoybusModeScript,
+    joybus_host_transfer_script: &HeadlessGbaLinkedSessionJoybusHostTransferScript,
+    joybus_packet_script: &HeadlessGbaLinkedSessionJoybusPacketScript,
+) -> Result<(), DolrusError> {
+    let highest_configured_console_index = [
+        input_script.highest_configured_console_index(),
+        joybus_bootstrap.highest_configured_console_index(),
+        joybus_mode_script.highest_configured_console_index(),
+        joybus_host_transfer_script.highest_configured_console_index(),
+        joybus_packet_script.highest_configured_console_index(),
+    ]
+    .into_iter()
+    .flatten()
+    .max();
+
+    let Some(highest_configured_console_index) = highest_configured_console_index else {
+        return Ok(());
+    };
+
+    let attached_console_count = configuration.machine_count();
+    if highest_configured_console_index < attached_console_count {
+        return Ok(());
+    }
+
+    Err(DolrusError::new(format!(
+        "app-headless expected owner configuration to stay within {attached_console_count} attached GBA consoles, but it targeted GBA console {highest_configured_console_index}"
+    )))
 }
 
 fn collect_machine_load_reports(linked_session_driver: &HeadlessGbaLinkedSessionDriver) -> Result<Vec<Option<GbaProgramLoadReport>>, DolrusError> {
