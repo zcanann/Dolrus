@@ -3,17 +3,26 @@ use emulation_arm_core::ArmExecutionMode;
 use super::control_transfer_test_assertions::{
     assert_block_transfer_program_counter_control_transfer_refill, assert_thumb_branch_with_link_control_transfer_refill,
     assert_thumb_condition_failed_branch_exchange_fallthrough, assert_thumb_condition_failed_branch_fallthrough,
-    assert_thumb_condition_failed_branch_with_link_fallthrough, assert_thumb_single_control_transfer_refill,
+    assert_thumb_condition_failed_branch_with_link_fallthrough, assert_thumb_condition_failed_program_counter_load_fallthrough,
+    assert_thumb_condition_failed_program_counter_write_fallthrough, assert_thumb_single_control_transfer_refill,
 };
 use super::execution_test_support::{
     GamePakPrefetchTargetOpcode, ThumbGamePakPrefetchControlTransferScenario, build_thumb_game_pak_condition_failed_branch_direct_test_machine,
     build_thumb_game_pak_condition_failed_branch_exchange_direct_test_machine, build_thumb_game_pak_condition_failed_branch_with_link_direct_test_machine,
-    build_thumb_game_pak_control_transfer_test_machine, build_thumb_game_pak_empty_load_multiple_program_counter_control_transfer_test_machine,
+    build_thumb_game_pak_condition_failed_empty_load_multiple_program_counter_direct_test_machine,
+    build_thumb_game_pak_condition_failed_high_register_move_program_counter_direct_test_machine,
+    build_thumb_game_pak_condition_failed_pop_program_counter_direct_test_machine, build_thumb_game_pak_control_transfer_test_machine,
+    build_thumb_game_pak_empty_load_multiple_program_counter_control_transfer_test_machine,
     build_thumb_game_pak_pop_program_counter_control_transfer_test_machine,
 };
 use super::game_pak_prefetch_test_support::{THUMB_BRANCH_EXCHANGE_TO_ARM_PREFETCH_SCENARIO, THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PREFETCH_SCENARIO};
 
 const EMPTY_REGISTER_WRITES: &[(usize, u32)] = &[];
+const THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_PRESERVED_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(2, 0x0300_0100)];
+const THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(2, 0x0300_0140)];
+const THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PRESERVED_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(8, 0x0800_0021)];
+const THUMB_POP_PROGRAM_COUNTER_PRESERVED_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(13, 0x0300_0100)];
+const THUMB_POP_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS: &[(usize, u32)] = &[(0, 0xCAFE_BABE), (13, 0x0300_0108)];
 const THUMB_BRANCH_DIRECT_CONTROL_TRANSFER_OPCODES: &[u16] = &[0xE00E];
 const THUMB_BRANCH_WITH_LINK_DIRECT_CONTROL_TRANSFER_OPCODES: &[u16] = &[0xF000, 0xF80E];
 
@@ -124,6 +133,43 @@ fn thumb_game_pak_condition_failed_branch_exchange_falls_through_without_switchi
         build_thumb_game_pak_condition_failed_branch_exchange_direct_test_machine(0x0414),
         0x0000_D10D,
         4,
+    );
+}
+
+#[test]
+fn thumb_game_pak_condition_failed_high_register_move_program_counter_write_falls_through_before_refilling_the_thumb_pipeline() {
+    assert_thumb_condition_failed_program_counter_write_fallthrough(
+        build_thumb_game_pak_condition_failed_high_register_move_program_counter_direct_test_machine(0x0414),
+        0x0000_D10D,
+        4,
+        8,
+        THUMB_HIGH_REGISTER_MOVE_PROGRAM_COUNTER_PRESERVED_REGISTER_EXPECTATIONS,
+    );
+}
+
+#[test]
+fn thumb_game_pak_condition_failed_pop_program_counter_load_falls_through_before_loading_registers() {
+    assert_thumb_condition_failed_program_counter_load_fallthrough(
+        build_thumb_game_pak_condition_failed_pop_program_counter_direct_test_machine(0x0414),
+        0x0000_D10D,
+        4,
+        0x0000_BD01,
+        11,
+        THUMB_POP_PROGRAM_COUNTER_PRESERVED_REGISTER_EXPECTATIONS,
+        THUMB_POP_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS,
+    );
+}
+
+#[test]
+fn thumb_game_pak_condition_failed_empty_load_multiple_program_counter_load_falls_through_without_updating_the_base_register() {
+    assert_thumb_condition_failed_program_counter_load_fallthrough(
+        build_thumb_game_pak_condition_failed_empty_load_multiple_program_counter_direct_test_machine(0x0414),
+        0x0000_D10D,
+        4,
+        0x0000_CA00,
+        25,
+        THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_PRESERVED_REGISTER_EXPECTATIONS,
+        THUMB_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_POST_CONTROL_TRANSFER_REGISTER_EXPECTATIONS,
     );
 }
 

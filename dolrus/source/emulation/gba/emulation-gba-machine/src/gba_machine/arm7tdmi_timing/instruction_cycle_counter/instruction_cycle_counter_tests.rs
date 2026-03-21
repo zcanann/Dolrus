@@ -68,6 +68,29 @@ struct ThumbConditionFailedBranchExchangePrefetchProfile {
     expected_branch_exchange_cycle_count: u32,
 }
 
+#[derive(Clone, Copy)]
+struct ThumbConditionFailedProgramCounterWritePrefetchProfile {
+    condition_failed_instruction_address: u32,
+    program_counter_write_instruction_address: u32,
+    post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState,
+    post_condition_failed_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    target_instruction_address: u32,
+    expected_condition_failed_cycle_count: u32,
+    expected_program_counter_write_cycle_count: u32,
+}
+
+#[derive(Clone, Copy)]
+struct ThumbConditionFailedProgramCounterLoadPrefetchProfile {
+    condition_failed_instruction_address: u32,
+    program_counter_load_instruction_address: u32,
+    post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState,
+    post_condition_failed_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    target_instruction_address: u32,
+    transfer_word_count: u8,
+    expected_condition_failed_cycle_count: u32,
+    expected_program_counter_load_cycle_count: u32,
+}
+
 const SAME_BANK_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE: ArmConditionFailedBranchExchangePrefetchProfile =
     ArmConditionFailedBranchExchangePrefetchProfile {
         branch_exchange_instruction_address: 0x0800_0008,
@@ -213,6 +236,111 @@ const ROM1_TO_ROM2_THUMB_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE: Thum
         target_instruction_address: 0x0C00_0020,
         expected_condition_failed_cycle_count: 1,
         expected_branch_exchange_cycle_count: 12,
+    };
+
+const SAME_BANK_THUMB_CONDITION_FAILED_PROGRAM_COUNTER_WRITE_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterWritePrefetchProfile =
+    ThumbConditionFailedProgramCounterWritePrefetchProfile {
+        condition_failed_instruction_address: 0x0800_0002,
+        program_counter_write_instruction_address: 0x0800_0004,
+        post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0002, 3),
+        post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 2)),
+        target_instruction_address: 0x0800_0020,
+        expected_condition_failed_cycle_count: 1,
+        expected_program_counter_write_cycle_count: 8,
+    };
+
+const ROM0_TO_ROM1_THUMB_CONDITION_FAILED_PROGRAM_COUNTER_WRITE_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterWritePrefetchProfile =
+    ThumbConditionFailedProgramCounterWritePrefetchProfile {
+        condition_failed_instruction_address: 0x09FF_FFFC,
+        program_counter_write_instruction_address: 0x09FF_FFFE,
+        post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 3),
+        post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFE, 2)),
+        target_instruction_address: 0x0A00_0020,
+        expected_condition_failed_cycle_count: 1,
+        expected_program_counter_write_cycle_count: 11,
+    };
+
+const ROM1_TO_ROM2_THUMB_CONDITION_FAILED_PROGRAM_COUNTER_WRITE_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterWritePrefetchProfile =
+    ThumbConditionFailedProgramCounterWritePrefetchProfile {
+        condition_failed_instruction_address: 0x0BFF_FFFC,
+        program_counter_write_instruction_address: 0x0BFF_FFFE,
+        post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFC, 2),
+        post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFE, 1)),
+        target_instruction_address: 0x0C00_0020,
+        expected_condition_failed_cycle_count: 1,
+        expected_program_counter_write_cycle_count: 8,
+    };
+
+const SAME_BANK_THUMB_CONDITION_FAILED_POP_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterLoadPrefetchProfile =
+    ThumbConditionFailedProgramCounterLoadPrefetchProfile {
+        condition_failed_instruction_address: 0x0800_0002,
+        program_counter_load_instruction_address: 0x0800_0004,
+        post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0002, 3),
+        post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 2)),
+        target_instruction_address: 0x0800_0020,
+        transfer_word_count: LOAD_MULTIPLE_TRANSFER_WORD_COUNT as u8,
+        expected_condition_failed_cycle_count: 1,
+        expected_program_counter_load_cycle_count: 11,
+    };
+
+const ROM0_TO_ROM1_THUMB_CONDITION_FAILED_POP_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterLoadPrefetchProfile =
+    ThumbConditionFailedProgramCounterLoadPrefetchProfile {
+        condition_failed_instruction_address: 0x09FF_FFFC,
+        program_counter_load_instruction_address: 0x09FF_FFFE,
+        post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 3),
+        post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFE, 2)),
+        target_instruction_address: 0x0A00_0020,
+        transfer_word_count: LOAD_MULTIPLE_TRANSFER_WORD_COUNT as u8,
+        expected_condition_failed_cycle_count: 1,
+        expected_program_counter_load_cycle_count: 18,
+    };
+
+const ROM1_TO_ROM2_THUMB_CONDITION_FAILED_POP_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterLoadPrefetchProfile =
+    ThumbConditionFailedProgramCounterLoadPrefetchProfile {
+        condition_failed_instruction_address: 0x0BFF_FFFC,
+        program_counter_load_instruction_address: 0x0BFF_FFFE,
+        post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFC, 2),
+        post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFE, 1)),
+        target_instruction_address: 0x0C00_0020,
+        transfer_word_count: LOAD_MULTIPLE_TRANSFER_WORD_COUNT as u8,
+        expected_condition_failed_cycle_count: 1,
+        expected_program_counter_load_cycle_count: 11,
+    };
+
+const SAME_BANK_THUMB_CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterLoadPrefetchProfile =
+    ThumbConditionFailedProgramCounterLoadPrefetchProfile {
+        condition_failed_instruction_address: 0x0800_0002,
+        program_counter_load_instruction_address: 0x0800_0004,
+        post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0002, 3),
+        post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0004, 2)),
+        target_instruction_address: 0x0800_0020,
+        transfer_word_count: EMPTY_BLOCK_TRANSFER_EFFECTIVE_WORD_COUNT as u8,
+        expected_condition_failed_cycle_count: 1,
+        expected_program_counter_load_cycle_count: 25,
+    };
+
+const ROM0_TO_ROM1_THUMB_CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterLoadPrefetchProfile =
+    ThumbConditionFailedProgramCounterLoadPrefetchProfile {
+        condition_failed_instruction_address: 0x09FF_FFFC,
+        program_counter_load_instruction_address: 0x09FF_FFFE,
+        post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 3),
+        post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFE, 2)),
+        target_instruction_address: 0x0A00_0020,
+        transfer_word_count: EMPTY_BLOCK_TRANSFER_EFFECTIVE_WORD_COUNT as u8,
+        expected_condition_failed_cycle_count: 1,
+        expected_program_counter_load_cycle_count: 28,
+    };
+
+const ROM1_TO_ROM2_THUMB_CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE: ThumbConditionFailedProgramCounterLoadPrefetchProfile =
+    ThumbConditionFailedProgramCounterLoadPrefetchProfile {
+        condition_failed_instruction_address: 0x0BFF_FFFC,
+        program_counter_load_instruction_address: 0x0BFF_FFFE,
+        post_source_prefetch_state: GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFC, 2),
+        post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0BFF_FFFE, 1)),
+        target_instruction_address: 0x0C00_0020,
+        transfer_word_count: EMPTY_BLOCK_TRANSFER_EFFECTIVE_WORD_COUNT as u8,
+        expected_condition_failed_cycle_count: 1,
+        expected_program_counter_load_cycle_count: 25,
     };
 
 fn assert_game_pak_block_transfer_cycle_count_matches_waitstate_region(
@@ -702,6 +830,132 @@ fn assert_condition_failed_thumb_prefetch_carries_into_following_branch_exchange
 
     assert_eq!(branch_exchange_timing_outcome.total_cycle_count(), profile.expected_branch_exchange_cycle_count);
     assert_eq!(branch_exchange_timing_outcome.game_pak_prefetch_state(), None);
+}
+
+fn assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_write(profile: ThumbConditionFailedProgramCounterWritePrefetchProfile) {
+    let mut register_bank = GbaIoRegisterBank::new();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), CONDITION_FAILED_PREFETCHED_TEST_WAITCNT)
+        .unwrap();
+
+    let mut condition_failed_cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new(
+        GbaMachineArm7tdmiFetchKind::Sequential,
+        profile.condition_failed_instruction_address,
+        ArmExecutionMode::Thumb,
+        Some(profile.post_source_prefetch_state),
+    );
+    condition_failed_cycle_counter
+        .record_load(
+            &register_bank,
+            profile.condition_failed_instruction_address,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+        )
+        .unwrap();
+
+    let condition_failed_timing_outcome = condition_failed_cycle_counter.finish();
+
+    assert_eq!(
+        condition_failed_timing_outcome.total_cycle_count(),
+        profile.expected_condition_failed_cycle_count
+    );
+    assert_eq!(
+        condition_failed_timing_outcome.game_pak_prefetch_state(),
+        profile.post_condition_failed_prefetch_state
+    );
+
+    let mut program_counter_write_cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new(
+        GbaMachineArm7tdmiFetchKind::Sequential,
+        profile.program_counter_write_instruction_address,
+        ArmExecutionMode::Thumb,
+        profile.post_condition_failed_prefetch_state,
+    );
+    program_counter_write_cycle_counter
+        .record_load(
+            &register_bank,
+            profile.program_counter_write_instruction_address,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+        )
+        .unwrap();
+    program_counter_write_cycle_counter
+        .record_control_transfer_pipeline_refill(&register_bank, profile.target_instruction_address, ArmExecutionMode::Thumb)
+        .unwrap();
+
+    let program_counter_write_timing_outcome = program_counter_write_cycle_counter.finish();
+
+    assert_eq!(
+        program_counter_write_timing_outcome.total_cycle_count(),
+        profile.expected_program_counter_write_cycle_count
+    );
+    assert_eq!(program_counter_write_timing_outcome.game_pak_prefetch_state(), None);
+}
+
+fn assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_load(profile: ThumbConditionFailedProgramCounterLoadPrefetchProfile) {
+    let mut register_bank = GbaIoRegisterBank::new();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), CONDITION_FAILED_PREFETCHED_TEST_WAITCNT)
+        .unwrap();
+
+    let mut condition_failed_cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new(
+        GbaMachineArm7tdmiFetchKind::Sequential,
+        profile.condition_failed_instruction_address,
+        ArmExecutionMode::Thumb,
+        Some(profile.post_source_prefetch_state),
+    );
+    condition_failed_cycle_counter
+        .record_load(
+            &register_bank,
+            profile.condition_failed_instruction_address,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+        )
+        .unwrap();
+
+    let condition_failed_timing_outcome = condition_failed_cycle_counter.finish();
+
+    assert_eq!(
+        condition_failed_timing_outcome.total_cycle_count(),
+        profile.expected_condition_failed_cycle_count
+    );
+    assert_eq!(
+        condition_failed_timing_outcome.game_pak_prefetch_state(),
+        profile.post_condition_failed_prefetch_state
+    );
+
+    let mut program_counter_load_cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new(
+        GbaMachineArm7tdmiFetchKind::Sequential,
+        profile.program_counter_load_instruction_address,
+        ArmExecutionMode::Thumb,
+        profile.post_condition_failed_prefetch_state,
+    );
+    program_counter_load_cycle_counter.buffer_block_transfer_prefetch_overlap();
+    program_counter_load_cycle_counter
+        .record_load(
+            &register_bank,
+            profile.program_counter_load_instruction_address,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+        )
+        .unwrap();
+    program_counter_load_cycle_counter
+        .record_load(&register_bank, NON_ROM_BLOCK_TRANSFER_DATA_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)
+        .unwrap();
+    if profile.transfer_word_count > 1 {
+        program_counter_load_cycle_counter
+            .record_load(&register_bank, NON_ROM_BLOCK_TRANSFER_DATA_ADDRESS + 4, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap();
+    }
+    program_counter_load_cycle_counter
+        .record_block_data_transfer_timing_correction(&register_bank, true, profile.transfer_word_count)
+        .unwrap();
+    program_counter_load_cycle_counter
+        .record_control_transfer_pipeline_refill(&register_bank, profile.target_instruction_address, ArmExecutionMode::Thumb)
+        .unwrap();
+
+    let program_counter_load_timing_outcome = program_counter_load_cycle_counter.finish();
+
+    assert_eq!(
+        program_counter_load_timing_outcome.total_cycle_count(),
+        profile.expected_program_counter_load_cycle_count
+    );
+    assert_eq!(program_counter_load_timing_outcome.game_pak_prefetch_state(), None);
 }
 
 fn assert_buffered_empty_load_multiple_program_counter_control_transfer_prefetch_overlap(
@@ -1883,6 +2137,69 @@ fn preserves_rom0_to_rom1_condition_failed_thumb_branch_prefetch_credit_for_a_fo
 #[test]
 fn preserves_rom1_to_rom2_condition_failed_thumb_branch_prefetch_credit_for_a_following_branch_exchange_to_arm() {
     assert_condition_failed_thumb_prefetch_carries_into_following_branch_exchange(ROM1_TO_ROM2_THUMB_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE);
+}
+
+#[test]
+fn preserves_same_bank_condition_failed_thumb_branch_prefetch_credit_for_a_following_high_register_move_program_counter_write() {
+    assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_write(
+        SAME_BANK_THUMB_CONDITION_FAILED_PROGRAM_COUNTER_WRITE_PREFETCH_PROFILE,
+    );
+}
+
+#[test]
+fn preserves_rom0_to_rom1_condition_failed_thumb_branch_prefetch_credit_for_a_following_high_register_move_program_counter_write() {
+    assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_write(
+        ROM0_TO_ROM1_THUMB_CONDITION_FAILED_PROGRAM_COUNTER_WRITE_PREFETCH_PROFILE,
+    );
+}
+
+#[test]
+fn preserves_rom1_to_rom2_condition_failed_thumb_branch_prefetch_credit_for_a_following_high_register_move_program_counter_write() {
+    assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_write(
+        ROM1_TO_ROM2_THUMB_CONDITION_FAILED_PROGRAM_COUNTER_WRITE_PREFETCH_PROFILE,
+    );
+}
+
+#[test]
+fn preserves_same_bank_condition_failed_thumb_branch_prefetch_credit_for_a_following_pop_program_counter_load() {
+    assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_load(
+        SAME_BANK_THUMB_CONDITION_FAILED_POP_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE,
+    );
+}
+
+#[test]
+fn preserves_rom0_to_rom1_condition_failed_thumb_branch_prefetch_credit_for_a_following_pop_program_counter_load() {
+    assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_load(
+        ROM0_TO_ROM1_THUMB_CONDITION_FAILED_POP_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE,
+    );
+}
+
+#[test]
+fn preserves_rom1_to_rom2_condition_failed_thumb_branch_prefetch_credit_for_a_following_pop_program_counter_load() {
+    assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_load(
+        ROM1_TO_ROM2_THUMB_CONDITION_FAILED_POP_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE,
+    );
+}
+
+#[test]
+fn preserves_same_bank_condition_failed_thumb_branch_prefetch_credit_for_a_following_empty_load_multiple_program_counter_load() {
+    assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_load(
+        SAME_BANK_THUMB_CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE,
+    );
+}
+
+#[test]
+fn preserves_rom0_to_rom1_condition_failed_thumb_branch_prefetch_credit_for_a_following_empty_load_multiple_program_counter_load() {
+    assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_load(
+        ROM0_TO_ROM1_THUMB_CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE,
+    );
+}
+
+#[test]
+fn preserves_rom1_to_rom2_condition_failed_thumb_branch_prefetch_credit_for_a_following_empty_load_multiple_program_counter_load() {
+    assert_condition_failed_thumb_prefetch_carries_into_following_program_counter_load(
+        ROM1_TO_ROM2_THUMB_CONDITION_FAILED_EMPTY_LOAD_MULTIPLE_PROGRAM_COUNTER_LOAD_PREFETCH_PROFILE,
+    );
 }
 
 #[test]

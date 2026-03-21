@@ -704,3 +704,105 @@ pub(super) fn assert_thumb_condition_failed_branch_exchange_fallthrough(
     assert_eq!(target_step.cycle_count(), 4);
     assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
 }
+
+pub(super) fn assert_thumb_condition_failed_program_counter_write_fallthrough(
+    mut machine: GbaMachine,
+    opcode_bits: u32,
+    instruction_cycle_count: u32,
+    control_transfer_cycle_count: u32,
+    preserved_register_expectations: &[(usize, u32)],
+) {
+    let expected_program_status_register = machine.arm7tdmi_register_file().program_status_register();
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(instruction_step.opcode_bits(), opcode_bits);
+    assert_eq!(instruction_step.cycle_count(), instruction_cycle_count);
+    assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_0006
+    );
+    assert_register_expectations(&machine, preserved_register_expectations);
+
+    let program_counter_write_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(program_counter_write_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(program_counter_write_step.instruction_address(), 0x0800_0002);
+    assert_eq!(program_counter_write_step.opcode_bits(), 0x0000_46C7);
+    assert_eq!(program_counter_write_step.cycle_count(), control_transfer_cycle_count);
+    assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_0024
+    );
+    assert_register_expectations(&machine, preserved_register_expectations);
+    assert_prefetch_state_cleared(&machine);
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(target_step.instruction_address(), 0x0800_0020);
+    assert_eq!(target_step.opcode_bits(), 0x0000_2606);
+    assert_eq!(target_step.cycle_count(), 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 6);
+}
+
+pub(super) fn assert_thumb_condition_failed_program_counter_load_fallthrough(
+    mut machine: GbaMachine,
+    opcode_bits: u32,
+    instruction_cycle_count: u32,
+    program_counter_load_opcode_bits: u32,
+    control_transfer_cycle_count: u32,
+    preserved_register_expectations: &[(usize, u32)],
+    post_control_transfer_register_expectations: &[(usize, u32)],
+) {
+    let expected_program_status_register = machine.arm7tdmi_register_file().program_status_register();
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(instruction_step.opcode_bits(), opcode_bits);
+    assert_eq!(instruction_step.cycle_count(), instruction_cycle_count);
+    assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_0006
+    );
+    assert_register_expectations(&machine, preserved_register_expectations);
+
+    let program_counter_load_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(program_counter_load_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(program_counter_load_step.instruction_address(), 0x0800_0002);
+    assert_eq!(program_counter_load_step.opcode_bits(), program_counter_load_opcode_bits);
+    assert_eq!(program_counter_load_step.cycle_count(), control_transfer_cycle_count);
+    assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_0024
+    );
+    assert_register_expectations(&machine, post_control_transfer_register_expectations);
+    assert_prefetch_state_cleared(&machine);
+
+    let target_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(target_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(target_step.instruction_address(), 0x0800_0020);
+    assert_eq!(target_step.opcode_bits(), 0x0000_2105);
+    assert_eq!(target_step.cycle_count(), 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 5);
+}

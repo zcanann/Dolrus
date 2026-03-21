@@ -1,0 +1,67 @@
+Session: 2026-03-20 18:25:06
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the remaining GBA ARM7TDMI Game Pak prefetch hotspot.
+- Normalize the remaining Thumb condition-failed program-counter load/write coverage by moving Game Pak queue-credit timing down to `instruction_cycle_counter`, adding direct semantic tests for skipped Thumb PC load/write control transfers, and removing the redundant machine-level prefetch suites.
+
+Why this task was chosen:
+- The two most recent sessions had already finished the matching ARM and Thumb branch-family cleanup pattern in this hotspot: direct execution tests own the condition-failed semantics, while `instruction_cycle_counter` owns the surviving Game Pak queue-credit timing.
+- Repo state still had two machine-level Thumb prefetch suites that mixed timing assertions with semantic expectations for three follow-on control transfers:
+  - high-register `MOV pc`,
+  - `POP {.., pc}`,
+  - empty Thumb `LDMIA ..., {}` program-counter loads.
+- Removing that duplication was the next smallest enabling cleanup that reduced churn in `emulation-gba-machine` without inventing new architecture or crossing the placement rules in `docs/architecture/dependency-rules.md`.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/thumb_game_pak_control_transfer_tests.rs`.
+  - Added direct semantic tests for:
+    - skipped Thumb high-register `MOV pc`,
+    - skipped Thumb `POP {.., pc}`,
+    - skipped Thumb empty `LDMIA` program-counter loads.
+  - Locked the observed direct-path cycle counts where the failed Thumb branch leaves sequential-fetch credit available to the following control transfer.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/control_transfer_test_assertions.rs`.
+  - Added direct assertion helpers for the skipped Thumb program-counter write/load path.
+  - Kept the helpers focused on semantic guardrails plus the observed carryover timing that the direct path now exercises.
+- Updated Thumb direct test-machine builders:
+  - `.../execution_test_support/thumb_condition_failed_program_counter_write_test_machines.rs`
+  - `.../execution_test_support/thumb_condition_failed_program_counter_load_test_machines.rs`
+  - Removed the prefetch-only ROM-boundary builders and simplified the surviving builders down to the direct same-bank semantic test cases.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+  - Added seam-level regressions for Thumb condition-failed branch carryover into:
+    - following high-register `MOV pc`,
+    - following `POP {.., pc}`,
+    - following empty Thumb `LDMIA` program-counter loads.
+  - Covered the same three surviving Game Pak profiles used in the earlier branch-family cleanup:
+    - same-bank,
+    - `ROM0->ROM1`,
+    - `ROM1->ROM2`.
+- Removed redundant machine-level Thumb prefetch suites and their private assertion layer:
+  - `.../game_pak_prefetch_tests/condition_failed_thumb_program_counter_load_tests.rs`
+  - `.../game_pak_prefetch_tests/condition_failed_thumb_program_counter_write_tests.rs`
+  - `.../game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions.rs`
+  - `.../game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions/program_counter_load_condition_failed_assertions.rs`
+  - `.../game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions/program_counter_write_condition_failed_assertions.rs`
+  - `.../game_pak_prefetch_test_support/prefetch_thumb_condition_failed_assertions/shared_thumb_condition_failed_assertion_support.rs`
+- Updated the remaining prefetch suite wiring so the deleted Thumb condition-failed program-counter modules are no longer exported.
+
+Why this helps:
+- The remaining Thumb condition-failed PC load/write coverage now matches the layering already established elsewhere in the hotspot:
+  - direct control-transfer tests own semantic fallthrough and state-mutation guardrails,
+  - `instruction_cycle_counter` owns the queue-credit timing that must survive refactors.
+- This removes over 800 lines of duplicate machine-level harness and assertion code from a high-churn GBA timing area while preserving both semantic and seam-level timing protection.
+- The cleanup stays entirely inside deterministic emulation tests in `emulation-gba-machine`, so it respects the current architecture and placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only reorganized test ownership within the existing GBA machine/timing seams.
+
+Next likely task:
+- Re-evaluate whether the remaining machine-level ARM condition-failed program-counter load/write prefetch suites should follow the same cleanup path now that the Thumb PC load/write cases have been normalized to direct semantics plus `instruction_cycle_counter` timing.
