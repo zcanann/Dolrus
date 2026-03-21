@@ -1,0 +1,60 @@
+Session: 2026-03-20 19:55:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active owner-facing linked GBA session seam.
+- Harden mixed-media plus JoyBus-bootstrap reporting for the next missing case: more than one console blocking on JoyBus host work in the same session step.
+
+Why this task was chosen:
+- The two most recent session logs had already covered:
+  - mixed explicit media loading,
+  - synthesized JoyBus bootstrap for blank consoles,
+  - multi-step input and JoyBus packet scripting,
+  - and single-console blocked JoyBus host-work retries.
+- The remaining nearby gap was same-step multi-console blocked JoyBus host-work reporting.
+- That is the smallest useful follow-up for future Game Boy Player automation because it proves owner-facing reporting stays stable when more than one console needs host service at once, without inventing new architecture or crossing layer boundaries.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added a runner-level mixed-media regression in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Built a three-console session with:
+    - console 0: BIOS + cartridge + multiboot media,
+    - console 1: cartridge + multiboot media,
+    - console 2: synthesized JoyBus bootstrap media.
+  - Kept the prior multi-step owner automation shape:
+    - console 1 receives two input updates across two steps,
+    - console 2 receives two JoyBus `Poll` packet steps,
+    - and now consoles 0 and 1 both request blocked JoyBus host work in step 0.
+  - Asserted:
+    - boot-path precedence stays `Bios` / `SkipBios` / `Multiboot`,
+    - the blocked host-work batch stays attached to step 0 only,
+    - both pending requests remain grouped into one blocked report,
+    - serviced responses preserve console order,
+    - and later step-1 input/packet updates still land on step 1 without reapplication.
+- Added a formatter-level regression in `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Verified detailed output for a two-console blocked batch reports:
+    - `Serviced JoyBus commands: 2.`,
+    - `Blocked JoyBus waits: 1.`,
+    - blocked lines in console order,
+    - then serviced command lines in the matching console order.
+
+Why this helps:
+- The owner-facing headless seam now explicitly protects the case where multiple consoles stall on JoyBus host service in the same session step.
+- That reduces the risk that future Game Boy Player or linked-session automation work silently:
+  - splits one blocked batch into unstable per-console reports,
+  - reorders serviced responses,
+  - or breaks mixed-media/bootstrap chronology while retrying the same session step.
+- The work stays inside `app/*` and uses existing linked-session/reporting surfaces, so it respects `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only hardened tests around an existing owner-facing reporting seam.
+
+Next likely task:
+- Extend the same owner-facing seam one step further by covering detailed-report chronology when a same-step multi-console blocked JoyBus batch and completed frame publication occur together, so future frame-consuming automation can rely on stable blocked-before-frame ordering under mixed media and bootstrap.

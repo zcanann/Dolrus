@@ -613,6 +613,76 @@ mod tests {
     }
 
     #[test]
+    fn detailed_output_keeps_multi_console_blocked_joybus_batches_in_console_order() {
+        let session_id = SessionId(96);
+        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_mode_control(0xC000)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(0)
+            .unwrap()
+            .write_serial_joybus_transmit_data(0x1122_3344)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(1)
+            .unwrap()
+            .write_serial_mode_control(0xC000)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(1)
+            .unwrap()
+            .write_serial_joybus_control(0x0040)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(1)
+            .unwrap()
+            .write_serial_joybus_status(0x0030)
+            .unwrap();
+        driver
+            .linked_session_mut()
+            .machine_mut(1)
+            .unwrap()
+            .write_serial_joybus_transmit_data(0x5566_7788)
+            .unwrap();
+
+        let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_machine_count(2)
+            .with_target_session_step_count(1)
+            .with_elapsed_cycles_per_step(0);
+        let run_outcome = run_gba_linked_session_driver_on_emulation_thread(configuration, driver).unwrap();
+
+        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+        let blocked_console_0_line_index = formatted_output
+            .find("\njoybus-blocked session=96 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
+            .unwrap();
+        let blocked_console_1_line_index = formatted_output
+            .find("\njoybus-blocked session=96 step=0 console=1 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x55667788")
+            .unwrap();
+        let serviced_console_0_line_index = formatted_output
+            .find("\njoybus-command session=96 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)")
+            .unwrap();
+        let serviced_console_1_line_index = formatted_output
+            .find("\njoybus-command session=96 step=0 console=1 kind=GameBoyAdvance command=Transfer response=TransferData(0x55667788,0x38)")
+            .unwrap();
+
+        assert!(formatted_output.contains("Serviced JoyBus commands: 2."));
+        assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
+        assert!(blocked_console_0_line_index < blocked_console_1_line_index);
+        assert!(blocked_console_1_line_index < serviced_console_0_line_index);
+        assert!(serviced_console_0_line_index < serviced_console_1_line_index);
+    }
+
+    #[test]
     fn joybus_command_and_response_formatters_are_compact_and_diffable() {
         assert_eq!(
             format_joybus_command(GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 }),
