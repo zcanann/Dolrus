@@ -88,8 +88,7 @@ fn run_gba_linked_session_command(
 ) -> Result<Option<String>, DolrusError> {
     let run_mode = configuration.run_mode();
     let run_outcome = if program_load_files.has_program_load_files() || joybus_bootstrap.has_bootstrap_consoles() {
-        let mut owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
-        joybus_bootstrap.apply_synthesized_program_load_requests(&mut owned_program_load_requests)?;
+        let owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
         run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(
             configuration,
             owned_program_load_requests,

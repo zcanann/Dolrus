@@ -1,0 +1,34 @@
+Session: 2026-03-20 21:31:04
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage linked-session task after the recent direct JoyBus bootstrap parity work.
+- Remove the remaining hidden JoyBus bootstrap media synthesis from the CLI owner path now that the program-load runner owns that preparation itself.
+
+Why this task was chosen:
+- The two most recent session logs stayed in the `app-headless` linked-session JoyBus owner seam and explicitly called for continuing the parity pass by finding the next entry point that still depended on hidden preparation.
+- `run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(...)` now pads sparse slots and synthesizes JoyBus bootstrap payloads itself, but `app-headless/src/main.rs` still performed that synthesis before calling the runner.
+- That duplication was small, but it kept the CLI path on a separate hidden-preparation branch instead of using the same single owner-preparation boundary as the direct program-load path.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Removed the redundant `joybus_bootstrap.apply_synthesized_program_load_requests(...)` call from the CLI program-load branch.
+  - The CLI owner path now passes raw loaded request slots into `run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(...)` and relies on that runner as the single synthesis point.
+
+Why this helps:
+- CLI and direct owner program-load paths now share the same bootstrap media preparation boundary instead of duplicating it in `main.rs`.
+- This removes one more hidden caller-side setup step from the owner surface, which keeps the linked-session automation seam easier to reason about and reduces drift risk between entry points.
+- The change stays inside `app/*` and respects the existing dependency rules.
+
+Verification:
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This was an owner-path simplification inside the existing `app-headless` boundary.
+
+Next likely task:
+- Continue the parity audit for any remaining owner-facing linked-session entry points that still duplicate setup already owned by the runner, or move one layer down into `emulation-session-orchestrator` if the next smallest blocker is now below the `app-headless` surface.
