@@ -1,0 +1,51 @@
+Session: 2026-03-20 18:45:13
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the remaining GBA ARM7TDMI Game Pak prefetch cleanup hotspot.
+- Remove the remaining redundant ARM condition-failed exception prefetch suite now that direct exception semantics and `instruction_cycle_counter` already cover the intended seams.
+
+Why this task was chosen:
+- The two most recent sessions had already normalized the matching Thumb and ARM condition-failed program-counter suites to the same ownership pattern: direct execution tests own semantics, while `instruction_cycle_counter` owns the surviving queue-credit timing seam.
+- Repo state still had a machine-level ARM condition-failed exception prefetch suite in `emulation-gba-machine` even though:
+  - `arm_game_pak_exception_tests.rs` already covered skipped ARM software-interrupt and undefined-instruction semantics directly, and
+  - `instruction_cycle_counter_tests.rs` already carried the same-bank, `ROM0->ROM1`, and `ROM1->ROM2` condition-failed exception queue-credit regressions through a following branch exchange.
+- That made the machine-level failed-exception prefetch harness redundant rather than protective, so deleting it was the next smallest enabling cleanup that reduced churn in this high-change GBA timing area without inventing new architecture.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Removed redundant ARM condition-failed exception machine-level prefetch coverage from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_exception_tests.rs`.
+  - Deleted the same-bank, `ROM0->ROM1`, and `ROM1->ROM2` condition-failed software-interrupt and undefined-instruction prefetch tests.
+  - Kept the non-redundant ARM and Thumb exception transfer/refill prefetch tests intact.
+- Removed the private assertion layer that only existed to support that deleted suite:
+  - `.../game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/exception_condition_failed_assertions.rs`
+  - Updated `.../game_pak_prefetch_test_support.rs`
+  - Updated `.../game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`
+- Simplified exception test-machine exports and builders down to the direct semantic path and the still-used non-failed prefetch builders:
+  - `.../execution_test_support.rs`
+  - `.../execution_test_support/exception_test_machines.rs`
+- Removed the now-dead ROM-boundary helper module that only existed for the deleted failed-exception prefetch builders:
+  - `.../execution_test_support/arm_condition_failed_rom_boundary_test_machine_support.rs`
+- Trimmed dead shared helper surface left behind after the deletion:
+  - `.../game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/shared_arm_condition_failed_assertion_support.rs`
+  - Kept only the state and cycle-count fields still required by the surviving block-transfer condition-failed assertions.
+
+Why this helps:
+- ARM condition-failed exception coverage now follows the same test ownership boundary as the rest of this hotspot:
+  - direct exception tests own semantic fallthrough and state-preservation behavior,
+  - `instruction_cycle_counter` owns the queue-credit timing seam that must survive refactors.
+- This removes another redundant machine-level test slice and its bespoke builder/assertion code from `emulation-gba-machine` while preserving meaningful coverage.
+- The cleanup stays entirely inside deterministic emulation tests under `emulation-gba-machine`, so it respects the placement rules in `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only tightened test ownership inside existing GBA machine/timing seams.
+
+Next likely task:
+- Re-evaluate whether any remaining machine-level Game Pak prefetch suites in this hotspot still duplicate direct semantic tests plus `instruction_cycle_counter`, especially outside the exception/control-transfer families already normalized in the recent sessions.

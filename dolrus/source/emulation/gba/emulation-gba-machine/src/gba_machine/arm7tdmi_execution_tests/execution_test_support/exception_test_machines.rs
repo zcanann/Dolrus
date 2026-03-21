@@ -1,9 +1,6 @@
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::super::GbaMachine;
-use super::arm_condition_failed_rom_boundary_test_machine_support::{
-    build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine, build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine,
-};
 use super::{
     ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE, GAME_PAK_PREFETCH_BOUNDARY_TEST_ROM_BYTE_COUNT,
     GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_ARM_SOURCE_INSTRUCTION_ADDRESS, GAME_PAK_PREFETCH_ROM0_TO_ROM1_BOUNDARY_SOURCE_INSTRUCTION_ADDRESS,
@@ -98,50 +95,11 @@ fn build_arm_game_pak_boundary_exception_prefetch_test_machine(
     machine
 }
 
-pub(in super::super) fn build_arm_game_pak_condition_failed_exception_prefetch_test_machine(
-    waitcnt: u16,
-    exception_opcode: u32,
-) -> GbaMachine {
-    build_arm_game_pak_condition_failed_exception_test_machine(waitcnt, Some(ARM_GAME_PAK_PREFETCH_SOURCE_OPCODE), exception_opcode)
-}
-
 pub(in super::super) fn build_arm_game_pak_condition_failed_exception_direct_test_machine(
     waitcnt: u16,
     exception_opcode: u32,
 ) -> GbaMachine {
     build_arm_game_pak_condition_failed_exception_test_machine(waitcnt, None, exception_opcode)
-}
-
-pub(in super::super) fn build_arm_game_pak_rom0_to_rom1_condition_failed_exception_prefetch_test_machine(
-    waitcnt: u16,
-    exception_opcode: u32,
-) -> GbaMachine {
-    let mut machine = build_arm_condition_failed_rom0_to_rom1_prefetch_test_machine(waitcnt, exception_opcode, &[], &[]);
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| {
-            let mut program_status_register = register_file.program_status_register();
-            program_status_register.set_carry(true);
-            register_file.apply_cpsr(program_status_register)
-        })
-        .unwrap();
-
-    machine
-}
-
-pub(in super::super) fn build_arm_game_pak_rom1_to_rom2_condition_failed_exception_prefetch_test_machine(
-    waitcnt: u16,
-    exception_opcode: u32,
-) -> GbaMachine {
-    let mut machine = build_arm_condition_failed_rom1_to_rom2_prefetch_test_machine(waitcnt, exception_opcode, &[], &[]);
-    machine
-        .with_arm7tdmi_register_file_mut(|register_file| {
-            let mut program_status_register = register_file.program_status_register();
-            program_status_register.set_carry(true);
-            register_file.apply_cpsr(program_status_register)
-        })
-        .unwrap();
-
-    machine
 }
 
 pub(in super::super) fn build_thumb_game_pak_exception_prefetch_test_machine(
