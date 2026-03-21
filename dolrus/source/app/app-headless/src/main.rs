@@ -4,6 +4,7 @@ mod headless_gba_linked_session_driver_reporting;
 mod headless_gba_linked_session_input_script;
 mod headless_gba_linked_session_joybus_bootstrap;
 mod headless_gba_linked_session_joybus_host_transfer_script;
+mod headless_gba_linked_session_joybus_mode_script;
 mod headless_gba_linked_session_joybus_packet_script;
 mod headless_gba_linked_session_output_formatter;
 mod headless_gba_linked_session_program_load_files;
@@ -21,6 +22,7 @@ use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
 use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
+use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
 use crate::headless_gba_linked_session_output_formatter::format_gba_linked_session_run_output;
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
@@ -58,6 +60,7 @@ fn run_headless_app_with_arguments(arguments: &[String]) -> Result<Option<String
             program_load_files,
             input_script,
             joybus_bootstrap,
+            joybus_mode_script,
             joybus_host_transfer_script,
             joybus_packet_script,
         } => run_gba_linked_session_command(
@@ -66,6 +69,7 @@ fn run_headless_app_with_arguments(arguments: &[String]) -> Result<Option<String
             &program_load_files,
             &input_script,
             &joybus_bootstrap,
+            &joybus_mode_script,
             &joybus_host_transfer_script,
             &joybus_packet_script,
         ),
@@ -78,6 +82,7 @@ fn run_gba_linked_session_command(
     program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
     input_script: &HeadlessGbaLinkedSessionInputScript,
     joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_mode_script: &HeadlessGbaLinkedSessionJoybusModeScript,
     joybus_host_transfer_script: &HeadlessGbaLinkedSessionJoybusHostTransferScript,
     joybus_packet_script: &HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<Option<String>, DolrusError> {
@@ -90,10 +95,12 @@ fn run_gba_linked_session_command(
             owned_program_load_requests,
             input_script.clone(),
             joybus_bootstrap.clone(),
+            joybus_mode_script.clone(),
             joybus_host_transfer_script.clone(),
             joybus_packet_script.clone(),
         )?
     } else if input_script.has_pressed_keys_steps()
+        || joybus_mode_script.has_joybus_mode_steps()
         || joybus_host_transfer_script.has_joybus_host_transfer_steps()
         || joybus_packet_script.has_joybus_packet_steps()
     {
@@ -104,6 +111,7 @@ fn run_gba_linked_session_command(
             linked_session_driver,
             input_script.clone(),
             joybus_bootstrap.clone(),
+            joybus_mode_script.clone(),
             joybus_host_transfer_script.clone(),
             joybus_packet_script.clone(),
         )?
@@ -291,6 +299,50 @@ mod tests {
                 assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"));
                 assert!(formatted_output.contains("\njoybus-packet-update session=0 step=0 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00"));
                 assert!(formatted_output.contains("response=Status("));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_applies_joybus_mode_steps_for_media_backed_packet_scripts() {
+        std::thread::Builder::new()
+            .name("app-headless-main-joybus-mode-step-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("joybus-mode-step");
+                let cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+
+                fs::write(&cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-step-batch".to_owned(),
+                    "--cycles-per-step".to_owned(),
+                    "0".to_owned(),
+                    "--session-steps".to_owned(),
+                    "1".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", cartridge_rom_file_path.display()),
+                    "--joybus-mode-step".to_owned(),
+                    "0=0=0x0040=0x0030".to_owned(),
+                    "--joybus-packet-step".to_owned(),
+                    "0=0=0x00".to_owned(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
+                assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
+                assert!(
+                    formatted_output.contains(
+                        "\njoybus-packet-update session=0 step=0 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00 response=Status(0x30)"
+                    )
+                );
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
             })
             .unwrap()
             .join()

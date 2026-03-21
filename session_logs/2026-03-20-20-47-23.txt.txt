@@ -1,0 +1,56 @@
+Session: 2026-03-20 20:47:23
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active owner-facing GBA linked-session seam.
+- Add an owner-facing JoyBus mode setup path so packet scripts can target media-backed consoles without test-only driver mutation.
+
+Why this task was chosen:
+- The two most recent session logs closed the blocked-host-work CLI gap with `--joybus-host-transfer-step`.
+- Repo state still showed a real owner-facing hole immediately next to that work: packet scripts could reach blank consoles through bootstrap and blocked transfers through host-transfer priming, but media-backed consoles still needed direct driver mutation to enter JoyBus mode before owner packet scripts would run.
+- Adding a narrow JoyBus mode script in `app-headless` was the smallest useful follow-up that unblocks richer Game Boy Player bring-up and lets more coverage stop depending on test-only serial register writes.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_mode_script.rs`.
+  - Introduced a step-ordered owner script for priming JoyBus mode/control/status by console and session step.
+  - Added ordering and duplicate-rejection tests for the new script surface.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added a focused helper for priming Game Boy Player JoyBus mode without forcing a pending transfer.
+  - Reused that helper inside the existing host-transfer priming path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Threaded the new JoyBus mode script through owner-configured execution.
+  - Applied JoyBus mode updates during the per-step owner update phase before host-transfer and packet scripts.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Threaded the new owner script through emulation-thread entry points.
+  - Added a runner regression proving a loaded cartridge-backed console can accept a `Poll` packet through owner configuration once a same-step JoyBus mode update is applied.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Added `--joybus-mode-step CONSOLE=STEP=CONTROLHEX=STATUSHEX`.
+  - Included JoyBus mode steps in machine-count inference.
+  - Added parser coverage for accepted JoyBus mode steps and too-small explicit `--gba-count`.
+  - Documented the new flag in `help_text()`.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Threaded the new script through parsed command execution.
+  - Routed JoyBus-mode-only runs through the owner-configured driver path.
+  - Added a CLI regression proving a file-backed cartridge console can now accept a same-step `Poll` packet through `--joybus-mode-step` without bootstrap or test-only mutation.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Updated owner-configuration test calls to carry the new default JoyBus mode script.
+
+Why this helps:
+- Owners can now reproduce JoyBus packet traffic against media-backed consoles directly from `app-headless` arguments instead of relying on test-only serial register mutation.
+- The public command surface now covers the missing setup seam between blank-console bootstrap and blocked host-transfer priming.
+- The work stayed inside `app/*` owner orchestration and respected `docs/architecture/dependency-rules.md` without inventing new lower-layer ownership.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended the existing owner-facing `app-headless` linked-session surface.
+
+Next likely task:
+- Replace the remaining mutation-heavy runner and formatter tests that only exist to seed JoyBus mode with the new owner-facing JoyBus mode script where that improves readability, then see whether any test-only driver seams can be narrowed without losing lower-level coverage.

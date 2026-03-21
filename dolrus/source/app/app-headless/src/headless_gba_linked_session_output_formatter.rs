@@ -354,6 +354,7 @@ mod tests {
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
     use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
     use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
+    use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
     use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
     use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
     use crate::headless_gba_linked_session_runner::{
@@ -766,6 +767,7 @@ mod tests {
                     driver,
                     input_script,
                     joybus_bootstrap,
+                    HeadlessGbaLinkedSessionJoybusModeScript::default(),
                     HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
                     joybus_packet_script,
                 )
@@ -904,6 +906,7 @@ mod tests {
                     driver,
                     input_script,
                     joybus_bootstrap,
+                    HeadlessGbaLinkedSessionJoybusModeScript::default(),
                     HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
                     joybus_packet_script,
                 )

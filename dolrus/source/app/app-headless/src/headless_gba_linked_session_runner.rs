@@ -7,6 +7,7 @@ use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
 use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
+use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 pub(crate) use crate::headless_gba_linked_session_run_execution::{
@@ -167,6 +168,7 @@ pub fn run_gba_linked_session_driver_on_emulation_thread_with_scripts(
         linked_session_driver,
         input_script,
         HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+        HeadlessGbaLinkedSessionJoybusModeScript::default(),
         HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
         joybus_packet_script,
     )
@@ -177,6 +179,7 @@ pub(crate) fn run_gba_linked_session_driver_on_emulation_thread_with_owner_confi
     linked_session_driver: HeadlessGbaLinkedSessionDriver,
     input_script: HeadlessGbaLinkedSessionInputScript,
     joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
     joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
     joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
@@ -186,6 +189,7 @@ pub(crate) fn run_gba_linked_session_driver_on_emulation_thread_with_owner_confi
             linked_session_driver,
             input_script,
             joybus_bootstrap,
+            joybus_mode_script,
             joybus_host_transfer_script,
             joybus_packet_script,
         )
@@ -197,6 +201,7 @@ pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread_w
     owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
     input_script: HeadlessGbaLinkedSessionInputScript,
     joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
     joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
     joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
@@ -217,6 +222,7 @@ pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread_w
             linked_session_driver,
             input_script,
             joybus_bootstrap,
+            joybus_mode_script,
             joybus_host_transfer_script,
             joybus_packet_script,
         )
@@ -255,6 +261,7 @@ mod tests {
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
     use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
     use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
+    use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
     use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
     use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
     use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom};
@@ -425,6 +432,7 @@ mod tests {
                     owned_program_load_requests,
                     HeadlessGbaLinkedSessionInputScript::default(),
                     HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                    HeadlessGbaLinkedSessionJoybusModeScript::default(),
                     HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
                     HeadlessGbaLinkedSessionJoybusPacketScript::default(),
                 )
@@ -527,6 +535,7 @@ mod tests {
                     owned_program_load_requests,
                     HeadlessGbaLinkedSessionInputScript::default(),
                     joybus_bootstrap,
+                    HeadlessGbaLinkedSessionJoybusModeScript::default(),
                     HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
                     HeadlessGbaLinkedSessionJoybusPacketScript::default()
                         .with_joybus_packet_step(2, 0, GbaGameBoyPlayerJoybusCommand::Poll)
@@ -684,6 +693,7 @@ mod tests {
                     driver,
                     input_script,
                     joybus_bootstrap,
+                    HeadlessGbaLinkedSessionJoybusModeScript::default(),
                     HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
                     joybus_packet_script,
                 )
@@ -897,6 +907,7 @@ mod tests {
                     driver,
                     input_script,
                     joybus_bootstrap,
+                    HeadlessGbaLinkedSessionJoybusModeScript::default(),
                     HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
                     joybus_packet_script,
                 )
@@ -1116,6 +1127,7 @@ mod tests {
                     driver,
                     input_script,
                     joybus_bootstrap,
+                    HeadlessGbaLinkedSessionJoybusModeScript::default(),
                     HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
                     joybus_packet_script,
                 )
@@ -1313,6 +1325,7 @@ mod tests {
                     driver,
                     input_script,
                     joybus_bootstrap,
+                    HeadlessGbaLinkedSessionJoybusModeScript::default(),
                     HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
                     joybus_packet_script,
                 )
@@ -1573,6 +1586,61 @@ mod tests {
         );
         assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 0);
         assert_eq!(run_outcome.session_step_count(), 2);
+    }
+
+    #[test]
+    fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_mode_steps_before_packets_for_loaded_consoles() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-runner-joybus-mode-step-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let session_id = SessionId(109);
+                let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+                let driver = HeadlessGbaLinkedSessionDriver::from_program_load_requests(
+                    session_id,
+                    &[GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)],
+                )
+                .unwrap();
+                let joybus_mode_script = HeadlessGbaLinkedSessionJoybusModeScript::default()
+                    .with_joybus_mode_step(0, 0, 0x0040, 0x0030)
+                    .unwrap();
+                let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+                    .with_joybus_packet_step(0, 0, GbaGameBoyPlayerJoybusCommand::Poll)
+                    .unwrap();
+
+                let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
+                    HeadlessGbaLinkedSessionRunConfiguration::default()
+                        .with_session_id(session_id)
+                        .with_target_session_step_count(1)
+                        .with_elapsed_cycles_per_step(0),
+                    driver,
+                    HeadlessGbaLinkedSessionInputScript::default(),
+                    HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                    joybus_mode_script,
+                    HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                    joybus_packet_script,
+                )
+                .unwrap();
+
+                assert_eq!(run_outcome.machine_load_report_count(), 1);
+                assert_eq!(format!("{:?}", run_outcome.machine_load_report(0).unwrap().boot_path()), "SkipBios");
+                assert_eq!(run_outcome.applied_input_update_count(), 0);
+                assert_eq!(run_outcome.applied_joybus_packet_update_count(), 1);
+                assert_eq!(
+                    run_outcome.applied_joybus_packet_updates(),
+                    &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::new(
+                        0,
+                        0,
+                        GbaGameBoyPlayerJoybusCommand::Poll,
+                        GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
+                    )]
+                );
+                assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 0);
+                assert_eq!(run_outcome.session_step_count(), 1);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]

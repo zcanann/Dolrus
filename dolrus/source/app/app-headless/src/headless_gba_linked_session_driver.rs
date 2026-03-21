@@ -144,6 +144,19 @@ impl HeadlessGbaLinkedSessionDriver {
             .execute_game_boy_player_joybus_command_packet(console_index, command_packet)
     }
 
+    pub fn prime_game_boy_player_joybus_mode(
+        &mut self,
+        console_index: usize,
+        joybus_control: u16,
+        joybus_status: u16,
+    ) -> Result<(), DolrusError> {
+        let machine = self.linked_session.machine_mut(console_index)?;
+        machine.write_serial_mode_control(0xC000)?;
+        machine.write_serial_joybus_control(joybus_control)?;
+        machine.write_serial_joybus_status(joybus_status)?;
+        Ok(())
+    }
+
     pub fn prime_game_boy_player_joybus_host_transfer_request(
         &mut self,
         console_index: usize,
@@ -151,10 +164,8 @@ impl HeadlessGbaLinkedSessionDriver {
         joybus_status: u16,
         joybus_transmit_data: u32,
     ) -> Result<(), DolrusError> {
+        self.prime_game_boy_player_joybus_mode(console_index, joybus_control, joybus_status)?;
         let machine = self.linked_session.machine_mut(console_index)?;
-        machine.write_serial_mode_control(0xC000)?;
-        machine.write_serial_joybus_control(joybus_control)?;
-        machine.write_serial_joybus_status(joybus_status)?;
         machine.write_serial_joybus_transmit_data(joybus_transmit_data)?;
         Ok(())
     }
