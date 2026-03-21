@@ -8,13 +8,13 @@ rust-version.workspace = true
 [dependencies]
 common-errors.workspace = true
 common-logging.workspace = true
+emulation-gba-machine.workspace = true
 emulation-gba-loader.workspace = true
 emulation-gba-link.workspace = true
 emulation-session-orchestrator.workspace = true
 emulation-session-types.workspace = true
 
 [dev-dependencies]
-emulation-gba-machine.workspace = true
 
 [[bin]]
 name = "app-headless"

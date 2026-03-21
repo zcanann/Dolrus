@@ -1163,6 +1163,67 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_out_of_ran
 }
 
 #[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_blank_driver_joybus_bootstrap_targets() {
+    let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(108), 1).unwrap();
+    let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
+        .with_console(0)
+        .unwrap();
+
+    let run_error = run_gba_linked_session_with_driver_and_owner_configuration(
+        HeadlessGbaLinkedSessionRunConfiguration::default().with_session_id(SessionId(108)),
+        driver,
+        HeadlessGbaLinkedSessionInputScript::default(),
+        joybus_bootstrap,
+        HeadlessGbaLinkedSessionJoybusModeScript::default(),
+        HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+        HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        run_error.message(),
+        "app-headless cannot apply --joybus-bootstrap-console for GBA console 0 to a direct driver run because that console has no preloaded program media; direct driver bootstrap requires multiboot-backed media"
+    );
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_non_multiboot_driver_joybus_bootstrap_targets() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-non-multiboot-bootstrap-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+            let driver = HeadlessGbaLinkedSessionDriver::from_program_load_requests(
+                SessionId(109),
+                &[GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)],
+            )
+            .unwrap();
+            let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
+                .with_console(0)
+                .unwrap();
+
+            let run_error = run_gba_linked_session_with_driver_and_owner_configuration(
+                HeadlessGbaLinkedSessionRunConfiguration::default().with_session_id(SessionId(109)),
+                driver,
+                HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_bootstrap,
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap_err();
+
+            assert_eq!(
+                run_error.message(),
+                "app-headless cannot apply --joybus-bootstrap-console for GBA console 0 to a direct driver run because that console booted via SkipBios instead of Multiboot"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_out_of_range_joybus_mode_targets() {
     let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(96), 1).unwrap();
     let joybus_mode_script = HeadlessGbaLinkedSessionJoybusModeScript::default()

@@ -1,0 +1,42 @@
+Session: 2026-03-20 21:26:16
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage linked-session owner-surface task after the recent JoyBus bootstrap parity work.
+- Tighten the direct `app-headless` driver+owner-configuration JoyBus bootstrap path so it fails with clear app-level validation instead of falling through to low-level bootstrap stepping failures when callers supply the wrong preloaded driver state.
+
+Why this task was chosen:
+- The two most recent session logs stayed in the `app-headless` linked-session owner seam and had just aligned CLI and direct program-load bootstrap behavior, so the next concrete task was the remaining direct-driver mismatch in the same surface.
+- `run_gba_linked_session_with_driver_and_owner_configuration(...)` still accepted `joybus_bootstrap`, but unlike the CLI/program-load path it had no check that the provided driver already carried multiboot-backed media for those consoles.
+- That gap forced hidden manual preparation from direct callers and degraded into lower-level ARM bootstrap failures on blank or cartridge-backed drivers, which is exactly the sort of owner-facing friction the recent sessions were trying to remove.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Added direct-driver validation that checks every `joybus_bootstrap` target before stepping begins.
+  - Direct owner runs now reject bootstrap targets that have no preloaded program media in the supplied driver.
+  - Direct owner runs also reject bootstrap targets whose existing boot path is not `Multiboot`, with an explicit error that reports the incompatible boot path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`.
+  - Added a regression covering blank-driver bootstrap rejection.
+  - Added a regression covering cartridge-backed / `SkipBios` bootstrap rejection for direct driver runs.
+  - Kept the new non-multiboot regression on the large-stack harness used elsewhere in this file so it remains stable under the existing test environment.
+- Updated `dolrus/source/app/app-headless/Cargo.toml`.
+  - Promoted `emulation-gba-machine` to a normal dependency so the owner execution path can validate `GbaMachineBootPath` directly instead of relying on stringly checks.
+
+Why this helps:
+- Direct `app-headless` callers now get deterministic owner-facing validation when they attempt JoyBus bootstrap against an incompatible supplied driver.
+- The direct-driver path no longer silently assumes hidden multiboot preparation that only exists in other owner entry points.
+- This keeps the linked-session automation surface more predictable while staying inside `app/*` and respecting the existing layering rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. The change stays inside the existing `app-headless` owner-validation boundary and does not alter crate placement or dependency direction beyond a valid app->emulation dependency.
+
+Next likely task:
+- Continue the direct-vs-owner parity pass in `app-headless` by finding the next remaining linked-session entry point that still depends on hidden caller-side preparation, or move one layer down into the linked-session/orchestrator seam if the next blocker is now below the app surface.
