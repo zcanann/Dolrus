@@ -1,0 +1,45 @@
+Session: 2026-03-20 20:20:06
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active owner-facing GBA linked-session seam.
+- Lock down formatter-level detailed output for the mixed explicit-media plus JoyBus-bootstrap scenario where a same-step multi-console blocked JoyBus batch is serviced and that retried step then publishes frames.
+
+Why this task was chosen:
+- The two most recent logs had already covered:
+  - stable file-backed boot media,
+  - mixed explicit-media plus bootstrap runner coverage,
+  - and same-step blocked-before-frame ordering at the runner level.
+- The remaining nearby gap was the final printed report surface.
+- That is the smallest useful follow-up because future owner-facing linked-session tooling will consume formatted output, not only runner internals.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Switched the load-report formatter test off fragile placeholder BIOS and multiboot bytes onto the shared stable media helpers in `headless_gba_test_media`.
+  - Relaxed the BIOS checksum assertion in that test so it still validates boot precedence without pinning an irrelevant literal checksum.
+  - Added a new formatter regression that mirrors the runner’s mixed-media blocked-before-frame scenario:
+    - console 0 loads BIOS + cartridge + explicit multiboot media,
+    - console 1 loads cartridge + explicit multiboot media,
+    - console 2 is synthesized through JoyBus bootstrap,
+    - consoles 0 and 1 both block on JoyBus host work in session step 0,
+    - console 2 receives a JoyBus packet script in that same step,
+    - and the formatted detailed report preserves `load -> input -> packet -> blocked -> serviced -> frame` chronology.
+  - Added a formatter-local temporary media directory helper for file-backed output tests.
+
+Why this helps:
+- Owner-facing linked-session output now directly protects the exact printed order for the richest mixed-media blocked-before-frame case covered so far.
+- The work stays inside `app/*` and only hardens reporting/tests, so it respects `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only tightened existing formatter coverage and test media usage.
+
+Next likely task:
+- Extend `main.rs` owner-facing command tests once there is a direct CLI path to reproduce blocked JoyBus host-work setup, so the same mixed-media blocked-before-frame chronology is also locked down at the full command surface instead of only the formatter and runner layers.

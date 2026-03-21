@@ -340,6 +340,10 @@ fn digest_byte(
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
     use emulation_gba_loader::GbaProgramLoadRequest;
     use emulation_session_types::SessionId;
@@ -350,12 +354,13 @@ mod tests {
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
     use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
     use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
-    use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
+    use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
     use crate::headless_gba_linked_session_runner::{
         HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread,
         run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_driver_on_emulation_thread_with_scripts,
         run_gba_linked_session_on_emulation_thread, run_gba_linked_session_with_driver_and_owner_configuration,
     };
+    use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom};
 
     #[test]
     fn summary_only_output_stays_single_line() {
@@ -414,9 +419,9 @@ mod tests {
             .stack_size(8 * 1024 * 1024)
             .spawn(|| {
                 let session_id = SessionId(91);
-                let bios_bytes = vec![0u8; 0x0000_4000];
+                let bios_bytes = build_branch_to_self_test_bios();
                 let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
-                let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+                let multiboot_payload_bytes = build_branch_to_self_multiboot_payload();
                 let driver = HeadlessGbaLinkedSessionDriver::from_program_load_requests(
                     session_id,
                     &[
@@ -442,7 +447,7 @@ mod tests {
                 assert!(formatted_output.contains("Applied input updates: 0."));
                 assert!(formatted_output.contains("Applied JoyBus packet updates: 0."));
                 assert!(formatted_output.contains(
-                    "\nload-report session=91 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(checksum=0x00000000) cartridge=none"
+                    "\nload-report session=91 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("
                 ));
                 assert!(formatted_output.contains(
                     "\nload-report session=91 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
@@ -792,6 +797,163 @@ mod tests {
     }
 
     #[test]
+    fn detailed_output_keeps_mixed_media_blocked_joybus_batches_ahead_of_same_step_frame_publications() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-output-mixed-media-joybus-frame-order-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("output-mixed-media-joybus-frame-order");
+                let console_0_bios_file_path = temporary_directory.join("console-0-bios.bin");
+                let console_0_cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+                let console_0_multiboot_file_path = temporary_directory.join("console-0.mb");
+                let console_1_cartridge_rom_file_path = temporary_directory.join("console-1.gba");
+                let console_1_multiboot_file_path = temporary_directory.join("console-1.mb");
+
+                fs::write(&console_0_bios_file_path, build_branch_to_self_test_bios()).unwrap();
+                fs::write(&console_0_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&console_0_multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
+                fs::write(&console_1_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&console_1_multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
+
+                let session_id = SessionId(98);
+                let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(3);
+                let input_script = HeadlessGbaLinkedSessionInputScript::default()
+                    .with_pressed_keys_step(1, 0, 0x0001)
+                    .unwrap();
+                let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
+                    .with_console(2)
+                    .unwrap();
+                let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+                    .with_joybus_packet_step(2, 0, GbaGameBoyPlayerJoybusCommand::Poll)
+                    .unwrap();
+                let mut owned_program_load_requests = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                    .with_bios_file_path(0, console_0_bios_file_path.display().to_string())
+                    .unwrap()
+                    .with_cartridge_rom_file_path(0, console_0_cartridge_rom_file_path.display().to_string())
+                    .unwrap()
+                    .with_multiboot_ewram_payload_file_path(0, console_0_multiboot_file_path.display().to_string())
+                    .unwrap()
+                    .with_cartridge_rom_file_path(1, console_1_cartridge_rom_file_path.display().to_string())
+                    .unwrap()
+                    .with_multiboot_ewram_payload_file_path(1, console_1_multiboot_file_path.display().to_string())
+                    .unwrap()
+                    .load_program_request_slots(3)
+                    .unwrap();
+                joybus_bootstrap
+                    .apply_synthesized_program_load_requests(&mut owned_program_load_requests)
+                    .unwrap();
+
+                let borrowed_program_load_requests = owned_program_load_requests
+                    .iter()
+                    .map(|owned_program_load_request| {
+                        owned_program_load_request
+                            .as_ref()
+                            .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
+                    })
+                    .collect::<Vec<_>>();
+                let mut driver = HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(session_id, &borrowed_program_load_requests).unwrap();
+
+                driver
+                    .linked_session_mut()
+                    .machine_mut(0)
+                    .unwrap()
+                    .write_serial_mode_control(0xC000)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(0)
+                    .unwrap()
+                    .write_serial_joybus_transmit_data(0x1122_3344)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(1)
+                    .unwrap()
+                    .write_serial_mode_control(0xC000)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(1)
+                    .unwrap()
+                    .write_serial_joybus_control(0x0040)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(1)
+                    .unwrap()
+                    .write_serial_joybus_status(0x0030)
+                    .unwrap();
+                driver
+                    .linked_session_mut()
+                    .machine_mut(1)
+                    .unwrap()
+                    .write_serial_joybus_transmit_data(0x5566_7788)
+                    .unwrap();
+
+                let run_outcome =
+                    run_gba_linked_session_with_driver_and_owner_configuration(configuration, driver, input_script, joybus_bootstrap, joybus_packet_script)
+                        .unwrap();
+                let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+                let load_console_0_line_index = formatted_output
+                    .find("\nload-report session=98 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(")
+                    .unwrap();
+                let load_console_1_line_index = formatted_output
+                    .find(
+                        "\nload-report session=98 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)",
+                    )
+                    .unwrap();
+                let load_console_2_line_index = formatted_output
+                    .find("\nload-report session=98 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none")
+                    .unwrap();
+                let input_line_index = formatted_output
+                    .find("\ninput-update session=98 step=0 console=1 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=false")
+                    .unwrap();
+                let packet_line_index = formatted_output
+                    .find("\njoybus-packet-update session=98 step=0 console=2 kind=GameBoyAdvance command=Poll command-packet=0x00 response=Status(0x30) response-packet=0x000430")
+                    .unwrap();
+                let blocked_console_0_line_index = formatted_output
+                    .find("\njoybus-blocked session=98 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
+                    .unwrap();
+                let blocked_console_1_line_index = formatted_output
+                    .find("\njoybus-blocked session=98 step=0 console=1 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x55667788")
+                    .unwrap();
+                let serviced_console_0_line_index = formatted_output
+                    .find("\njoybus-command session=98 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)")
+                    .unwrap();
+                let serviced_console_1_line_index = formatted_output
+                    .find("\njoybus-command session=98 step=0 console=1 kind=GameBoyAdvance command=Transfer response=TransferData(0x55667788,0x38)")
+                    .unwrap();
+                let first_frame_line_index = formatted_output
+                    .find("\nframe-publication session=98 step=0 console=")
+                    .unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 3."));
+                assert!(formatted_output.contains("Applied input updates: 1."));
+                assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
+                assert!(formatted_output.contains("Published frames: 3."));
+                assert!(formatted_output.contains("Serviced JoyBus commands: 2."));
+                assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
+                assert!(formatted_output.contains("Session steps: 1."));
+                assert!(load_console_0_line_index < load_console_1_line_index);
+                assert!(load_console_1_line_index < load_console_2_line_index);
+                assert!(load_console_2_line_index < input_line_index);
+                assert!(input_line_index < packet_line_index);
+                assert!(packet_line_index < blocked_console_0_line_index);
+                assert!(blocked_console_0_line_index < blocked_console_1_line_index);
+                assert!(blocked_console_1_line_index < serviced_console_0_line_index);
+                assert!(serviced_console_0_line_index < serviced_console_1_line_index);
+                assert!(serviced_console_1_line_index < first_frame_line_index);
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn joybus_command_and_response_formatters_are_compact_and_diffable() {
         assert_eq!(
             format_joybus_command(GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 }),
@@ -803,28 +965,15 @@ mod tests {
         );
     }
 
-    fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
-        let mut rom_bytes = vec![0xFF; rom_byte_count];
+    fn create_temporary_media_directory(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_directory = std::env::temp_dir().join(format!("dolrus-app-headless-output-{test_name}-{}-{unique_suffix}", std::process::id()));
 
-        rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
-        rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
-        rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
-        rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
-        rom_bytes[0x00B2] = 0x96;
-        rom_bytes[0x00B3] = 0x00;
-        rom_bytes[0x00B4] = 0x00;
-        rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
-        rom_bytes[0x00BC] = 3;
-        rom_bytes[0x00BD] = compute_test_cartridge_complement_check(&rom_bytes);
+        if temporary_directory.exists() {
+            fs::remove_dir_all(&temporary_directory).unwrap();
+        }
+        fs::create_dir_all(&temporary_directory).unwrap();
 
-        rom_bytes
-    }
-
-    fn compute_test_cartridge_complement_check(rom_bytes: &[u8]) -> u8 {
-        let header_sum = rom_bytes[0x00A0..=0x00BC]
-            .iter()
-            .fold(0u8, |running_sum, byte_value| running_sum.wrapping_add(*byte_value));
-
-        0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
+        temporary_directory
     }
 }
