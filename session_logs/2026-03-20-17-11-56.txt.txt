@@ -1,0 +1,54 @@
+Session: 2026-03-20 17:11:56
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage timing task from the active GBA ARM7TDMI Game Pak prefetch hotspot.
+- Add lower-level regression coverage for the remaining condition-failed ARM program-counter-load carryover families at the `instruction_cycle_counter` seam, then verify the Rust workspace.
+
+Why this task was chosen:
+- The two most recent sessions had already added seam-level coverage for ordinary non-empty block-transfer program-counter refills and for condition-failed block-transfer carryover into a following `BX`.
+- Repo state still showed adjacent higher-level-only carryover coverage for condition-failed ARM program-counter loads and status-restoring program-counter loads in the Game Pak prefetch harness.
+- At the timing seam, those families collapse to the same three surviving-prefetch profiles as the earlier block-transfer carryover work:
+  - Same-bank fallthrough with surviving prefetch credit.
+  - `ROM0->ROM1` boundary fallthrough with surviving prefetch credit.
+  - `ROM1->ROM2` fallthrough where the queued credit is exhausted before the following control transfer.
+- Adding those direct seam regressions was the next smallest enabling task that tightened the hotspot without inventing new architecture or leaving `emulation-gba-machine`.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+  - Renamed the condition-failed carryover timing profile/helper to cover the generic ARM case where the skipped instruction only consumes its prefetched fetch and leaves any surviving queue state for a following `BX`.
+  - Kept the existing condition-failed block-transfer carryover tests on top of the generalized helper.
+  - Added direct seam-level regressions for condition-failed ARM program-counter load carryover into a following branch exchange to Thumb mode:
+    - Same-bank.
+    - `ROM0->ROM1`.
+    - `ROM1->ROM2`.
+  - Added direct seam-level regressions for the matching condition-failed ARM status-restoring program-counter load carryover profiles:
+    - Same-bank.
+    - `ROM0->ROM1`.
+    - `ROM1->ROM2`.
+
+Measured behavior added this session:
+- The `instruction_cycle_counter` seam now directly verifies that condition-failed ARM program-counter loads and condition-failed status-restoring program-counter loads preserve the same surviving Game Pak prefetch state as other skipped ARM control-transfer instructions before a following `BX`.
+- Same-bank and `ROM0->ROM1` profiles now pin the reduced cycle count of the following `BX` when one prefetched ARM fetch survives the failed instruction.
+- The `ROM1->ROM2` profile now pins the exhausted-queue case for both load families, where the failed instruction consumes the last available queued credit before the following `BX`.
+
+Why this helps:
+- This closes the next asymmetry between the higher-level prefetch execution harness and the lower-level timing seam for condition-failed ARM control-transfer carryover behavior.
+- Future refactors around skipped ARM control-transfer timing, sequential fetch credit consumption, or branch-exchange refill behavior now have direct seam-level protection for these load families instead of relying only on machine-level coverage.
+- The work stays inside `emulation-gba-machine` and respects the documented architecture and dependency boundaries.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine preserves_same_bank_condition_failed_arm_program_counter_load_prefetch_credit_for_a_following_branch_exchange_to_thumb -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine preserves_same_bank_condition_failed_arm_status_restoring_program_counter_load_prefetch_credit_for_a_following_branch_exchange_to_thumb -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only added regression coverage inside the existing GBA machine timing tests.
+
+Next likely task:
+- Continue the same seam-level pass for the remaining higher-level-only condition-failed ARM single-control-transfer carryover families adjacent to this hotspot, especially the program-counter-write and status-restoring program-counter-write variants that also collapse to shared surviving-prefetch profiles before a following `BX`.

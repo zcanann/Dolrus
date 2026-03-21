@@ -20,7 +20,7 @@ const PREFETCHED_TEST_WAITCNT: u16 = 0x4414;
 const CONDITION_FAILED_PREFETCHED_TEST_WAITCNT: u16 = 0x4404;
 
 #[derive(Clone, Copy)]
-struct ArmConditionFailedBlockTransferBranchExchangePrefetchProfile {
+struct ArmConditionFailedBranchExchangePrefetchProfile {
     branch_exchange_instruction_address: u32,
     condition_failed_instruction_address: u32,
     post_condition_failed_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
@@ -30,8 +30,8 @@ struct ArmConditionFailedBlockTransferBranchExchangePrefetchProfile {
     expected_condition_failed_cycle_count: u32,
 }
 
-const SAME_BANK_ARM_CONDITION_FAILED_BLOCK_TRANSFER_BRANCH_EXCHANGE_PREFETCH_PROFILE: ArmConditionFailedBlockTransferBranchExchangePrefetchProfile =
-    ArmConditionFailedBlockTransferBranchExchangePrefetchProfile {
+const SAME_BANK_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE: ArmConditionFailedBranchExchangePrefetchProfile =
+    ArmConditionFailedBranchExchangePrefetchProfile {
         branch_exchange_instruction_address: 0x0800_0008,
         condition_failed_instruction_address: 0x0800_0004,
         post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x0800_0008, 1)),
@@ -41,8 +41,8 @@ const SAME_BANK_ARM_CONDITION_FAILED_BLOCK_TRANSFER_BRANCH_EXCHANGE_PREFETCH_PRO
         expected_condition_failed_cycle_count: 1,
     };
 
-const ROM0_TO_ROM1_ARM_CONDITION_FAILED_BLOCK_TRANSFER_BRANCH_EXCHANGE_PREFETCH_PROFILE: ArmConditionFailedBlockTransferBranchExchangePrefetchProfile =
-    ArmConditionFailedBlockTransferBranchExchangePrefetchProfile {
+const ROM0_TO_ROM1_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE: ArmConditionFailedBranchExchangePrefetchProfile =
+    ArmConditionFailedBranchExchangePrefetchProfile {
         branch_exchange_instruction_address: 0x09FF_FFFC,
         condition_failed_instruction_address: 0x09FF_FFF8,
         post_condition_failed_prefetch_state: Some(GbaMachineArm7tdmiGamePakPrefetchState::new_for_test(0x09FF_FFFC, 1)),
@@ -52,8 +52,8 @@ const ROM0_TO_ROM1_ARM_CONDITION_FAILED_BLOCK_TRANSFER_BRANCH_EXCHANGE_PREFETCH_
         expected_condition_failed_cycle_count: 1,
     };
 
-const ROM1_TO_ROM2_ARM_CONDITION_FAILED_BLOCK_TRANSFER_BRANCH_EXCHANGE_PREFETCH_PROFILE: ArmConditionFailedBlockTransferBranchExchangePrefetchProfile =
-    ArmConditionFailedBlockTransferBranchExchangePrefetchProfile {
+const ROM1_TO_ROM2_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE: ArmConditionFailedBranchExchangePrefetchProfile =
+    ArmConditionFailedBranchExchangePrefetchProfile {
         branch_exchange_instruction_address: 0x0BFF_FFFC,
         condition_failed_instruction_address: 0x0BFF_FFF8,
         post_condition_failed_prefetch_state: None,
@@ -309,9 +309,7 @@ fn assert_buffered_empty_store_multiple_prefetch_overlap(
     assert_eq!(timing_outcome.game_pak_prefetch_state(), expected_prefetch_state);
 }
 
-fn assert_condition_failed_arm_block_transfer_prefetch_carries_into_following_branch_exchange(
-    profile: ArmConditionFailedBlockTransferBranchExchangePrefetchProfile
-) {
+fn assert_condition_failed_arm_prefetch_carries_into_following_branch_exchange(profile: ArmConditionFailedBranchExchangePrefetchProfile) {
     let mut register_bank = GbaIoRegisterBank::new();
     register_bank
         .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), CONDITION_FAILED_PREFETCHED_TEST_WAITCNT)
@@ -1360,23 +1358,47 @@ fn buffers_thumb_rom1_to_rom2_pop_program_counter_prefetch_overlap_until_program
 
 #[test]
 fn preserves_same_bank_condition_failed_arm_block_transfer_prefetch_credit_for_a_following_branch_exchange_to_thumb() {
-    assert_condition_failed_arm_block_transfer_prefetch_carries_into_following_branch_exchange(
-        SAME_BANK_ARM_CONDITION_FAILED_BLOCK_TRANSFER_BRANCH_EXCHANGE_PREFETCH_PROFILE,
-    );
+    assert_condition_failed_arm_prefetch_carries_into_following_branch_exchange(SAME_BANK_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE);
 }
 
 #[test]
 fn preserves_rom0_to_rom1_condition_failed_arm_block_transfer_prefetch_credit_for_a_following_branch_exchange_to_thumb() {
-    assert_condition_failed_arm_block_transfer_prefetch_carries_into_following_branch_exchange(
-        ROM0_TO_ROM1_ARM_CONDITION_FAILED_BLOCK_TRANSFER_BRANCH_EXCHANGE_PREFETCH_PROFILE,
-    );
+    assert_condition_failed_arm_prefetch_carries_into_following_branch_exchange(ROM0_TO_ROM1_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE);
 }
 
 #[test]
 fn preserves_rom1_to_rom2_condition_failed_arm_block_transfer_prefetch_credit_for_a_following_branch_exchange_to_thumb() {
-    assert_condition_failed_arm_block_transfer_prefetch_carries_into_following_branch_exchange(
-        ROM1_TO_ROM2_ARM_CONDITION_FAILED_BLOCK_TRANSFER_BRANCH_EXCHANGE_PREFETCH_PROFILE,
-    );
+    assert_condition_failed_arm_prefetch_carries_into_following_branch_exchange(ROM1_TO_ROM2_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE);
+}
+
+#[test]
+fn preserves_same_bank_condition_failed_arm_program_counter_load_prefetch_credit_for_a_following_branch_exchange_to_thumb() {
+    assert_condition_failed_arm_prefetch_carries_into_following_branch_exchange(SAME_BANK_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE);
+}
+
+#[test]
+fn preserves_rom0_to_rom1_condition_failed_arm_program_counter_load_prefetch_credit_for_a_following_branch_exchange_to_thumb() {
+    assert_condition_failed_arm_prefetch_carries_into_following_branch_exchange(ROM0_TO_ROM1_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE);
+}
+
+#[test]
+fn preserves_rom1_to_rom2_condition_failed_arm_program_counter_load_prefetch_credit_for_a_following_branch_exchange_to_thumb() {
+    assert_condition_failed_arm_prefetch_carries_into_following_branch_exchange(ROM1_TO_ROM2_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE);
+}
+
+#[test]
+fn preserves_same_bank_condition_failed_arm_status_restoring_program_counter_load_prefetch_credit_for_a_following_branch_exchange_to_thumb() {
+    assert_condition_failed_arm_prefetch_carries_into_following_branch_exchange(SAME_BANK_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE);
+}
+
+#[test]
+fn preserves_rom0_to_rom1_condition_failed_arm_status_restoring_program_counter_load_prefetch_credit_for_a_following_branch_exchange_to_thumb() {
+    assert_condition_failed_arm_prefetch_carries_into_following_branch_exchange(ROM0_TO_ROM1_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE);
+}
+
+#[test]
+fn preserves_rom1_to_rom2_condition_failed_arm_status_restoring_program_counter_load_prefetch_credit_for_a_following_branch_exchange_to_thumb() {
+    assert_condition_failed_arm_prefetch_carries_into_following_branch_exchange(ROM1_TO_ROM2_ARM_CONDITION_FAILED_BRANCH_EXCHANGE_PREFETCH_PROFILE);
 }
 
 #[test]
