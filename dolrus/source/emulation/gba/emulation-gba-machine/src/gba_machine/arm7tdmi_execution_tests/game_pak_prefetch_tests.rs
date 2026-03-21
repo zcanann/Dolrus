@@ -1,7 +1,6 @@
 mod block_transfer_program_counter_control_transfer_tests;
 mod block_transfer_single_control_transfer_tests;
 mod block_transfer_tests;
-mod condition_failed_block_transfer_control_transfer_tests;
 mod fallthrough_tests;
 mod internal_wait_tests;
 mod literal_load_tests;

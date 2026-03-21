@@ -1,0 +1,55 @@
+Session: 2026-03-20 18:49:38
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA ARM7TDMI Game Pak prefetch cleanup hotspot.
+- Remove the remaining redundant ARM condition-failed block-transfer machine-level prefetch suite now that direct semantic tests and `instruction_cycle_counter` already cover the intended seams.
+
+Why this task was chosen:
+- The two most recent sessions had already normalized the neighboring ARM condition-failed program-counter and exception suites to the same ownership boundary: direct execution tests own semantic fallthrough/state preservation, while `instruction_cycle_counter` owns the queue-credit carryover seam.
+- Repo state still had one remaining ARM condition-failed machine-level Game Pak prefetch suite in `emulation-gba-machine` for block-transfer-before-branch-exchange cases.
+- Direct semantic coverage already existed in `arm_game_pak_control_transfer_tests.rs` for:
+  - condition-failed `LDM` program-counter fallthrough,
+  - condition-failed empty `LDM` program-counter fallthrough,
+  - condition-failed status-restoring `LDM^` program-counter fallthrough,
+  - condition-failed empty status-restoring `LDM^` program-counter fallthrough.
+- `instruction_cycle_counter_tests.rs` already owned the same-bank, `ROM0->ROM1`, and `ROM1->ROM2` queue-credit seam for the same ARM condition-failed family through the shared branch-exchange carryover profile used by the other removed condition-failed categories.
+- That made the machine-level block-transfer prefetch suite redundant rather than protective, so deleting it was the next smallest enabling cleanup in this hotspot without changing architecture.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Removed the redundant ARM condition-failed block-transfer prefetch suite from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/game_pak_prefetch_tests/condition_failed_block_transfer_control_transfer_tests.rs`.
+  - Deleted the same-bank, `ROM0->ROM1`, and `ROM1->ROM2` variants for:
+    - condition-failed `LDM` before branch exchange,
+    - condition-failed special `LDM^` before branch exchange,
+    - condition-failed empty `LDM` before branch exchange,
+    - condition-failed empty special `LDM^` before branch exchange.
+- Removed the private builder layer that only existed to support that suite:
+  - `.../execution_test_support/arm_condition_failed_block_transfer_control_transfer_test_machines.rs`
+  - Updated `.../execution_test_support.rs`
+- Removed the private assertion layer that only existed to support that suite:
+  - `.../game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions.rs`
+  - `.../game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/block_transfer_single_control_transfer_condition_failed_assertions.rs`
+  - `.../game_pak_prefetch_test_support/prefetch_arm_condition_failed_assertions/shared_arm_condition_failed_assertion_support.rs`
+  - Updated `.../game_pak_prefetch_test_support.rs`
+- Updated `.../game_pak_prefetch_tests.rs` so the deleted suite is no longer referenced.
+
+Why this helps:
+- ARM condition-failed block-transfer coverage now matches the ownership boundary established by the previous cleanup sessions:
+  - direct control-transfer tests own semantic fallthrough and preserved register/state behavior,
+  - `instruction_cycle_counter` owns the timing seam where prefetch credit must survive into a following branch exchange.
+- This removes another redundant slice of machine-level harness code from a high-churn GBA timing area while preserving meaningful coverage.
+- The cleanup stays entirely inside deterministic emulation tests under `emulation-gba-machine`, so it respects the placement rules in `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only tightened test ownership inside existing GBA machine/timing seams.
+
+Next likely task:
+- Re-evaluate whether any remaining machine-level Game Pak prefetch suites still duplicate direct semantic tests plus `instruction_cycle_counter`, especially around other prefetch/control-transfer combinations that may still carry bespoke harness code without unique coverage.
