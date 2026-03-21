@@ -1,0 +1,51 @@
+Session: 2026-03-20 19:19:25
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state, the current linked-session/headless GBA bring-up work, and the recent mixed-media loader/session logs.
+- Extend owner-facing `app-headless` coverage so mixed BIOS/cartridge/multiboot file-loading paths preserve the same per-console boot precedence already protected in loader, machine, and linked-session construction tests.
+
+Why this task was chosen:
+- The two most recent logs had already:
+  - removed the last redundant Thumb condition-failed `pop {pc}` timing aliases in the nearby GBA timing hotspot,
+  - added mixed-media boot-precedence protection at the linked-session construction layer.
+- The latest session log explicitly identified the next likely gap: headless linked-session driver/runner coverage for per-console media-file loading paths.
+- Inspecting `app-headless` showed:
+  - `HeadlessGbaLinkedSessionProgramLoadFiles` already supports BIOS, cartridge ROM, and multiboot payload inputs on the same console,
+  - `HeadlessGbaLinkedSessionRunner` already routes those owned requests through `HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests`,
+  - existing tests only covered BIOS-only, cartridge-only, multiboot-only, or sparse blank-slot cases in that owner-facing path.
+- That made mixed-media file-loading coverage the smallest enabling task that hardens the public headless entry point without inventing new architecture or moving work outside the current emulation/app layering.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added mixed-media file-loading preservation coverage in `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`.
+  - Added a test that writes BIOS, cartridge, and multiboot files for one console, loads them through `HeadlessGbaLinkedSessionProgramLoadFiles`, and asserts the resulting `GbaProgramLoadRequest` retains all three byte sources.
+  - Added a local cartridge-ROM test helper so file-based tests can use stable metadata-bearing ROM headers.
+- Added mixed-media runner coverage in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added a test that constructs owned program-load requests from on-disk media for three consoles:
+    - console 0: BIOS + cartridge + multiboot,
+    - console 1: cartridge + multiboot,
+    - console 2: multiboot only.
+  - Asserted the resulting run outcome preserves `Bios`, `SkipBios`, and `Multiboot` boot paths respectively, along with the expected firmware/cartridge metadata presence per console.
+  - Added local temporary-directory and cartridge-ROM helpers for that runner test module.
+- Added end-to-end CLI coverage in `dolrus/source/app/app-headless/src/main.rs`.
+  - Added a test that drives `run_headless_app_with_arguments()` with mixed-media `--bios-file`, `--cartridge-rom-file`, and `--multiboot-ewram-file` flags across three consoles.
+  - Asserted the formatted detailed report emits the expected `load-report` lines for `Bios`, `SkipBios`, and `Multiboot`, including cartridge metadata on the consoles where cartridge media was present.
+
+Why this helps:
+- The owner-facing headless path now explicitly protects the same mixed-media precedence contract already covered deeper in the stack.
+- Future changes to CLI media parsing, owned request assembly, or headless runner wiring are less likely to silently flatten per-console loader choices.
+- The work stays within existing `app/*` and `emulation/*` boundaries and does not introduce any architecture drift relative to `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended coverage for an existing mixed-media loader contract through the owner-facing headless path.
+
+Next likely task:
+- Extend the owner-facing headless path one level further into scripted/session orchestration coverage, likely by combining mixed-media loading with JoyBus bootstrap or scripted linked-session stepping so boot-precedence guarantees remain explicit even when owner automation features are layered on top of file-loaded consoles.

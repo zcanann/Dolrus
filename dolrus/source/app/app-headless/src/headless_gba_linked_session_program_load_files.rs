@@ -326,6 +326,47 @@ mod tests {
         fs::remove_dir_all(&temporary_directory).unwrap();
     }
 
+    #[test]
+    fn load_program_request_slots_preserves_all_mixed_media_for_a_console() {
+        let temporary_directory = create_temporary_media_directory("program-load-mixed-media");
+        let bios_file_path = temporary_directory.join("gba_bios.bin");
+        let cartridge_rom_file_path = temporary_directory.join("test.gba");
+        let multiboot_ewram_file_path = temporary_directory.join("payload.mb");
+
+        let bios_bytes = vec![0u8; 0x0000_4000];
+        let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        let multiboot_ewram_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+
+        fs::write(&bios_file_path, &bios_bytes).unwrap();
+        fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+        fs::write(&multiboot_ewram_file_path, multiboot_ewram_payload_bytes).unwrap();
+
+        let program_load_slots = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+            .with_bios_file_path(0, bios_file_path.display().to_string())
+            .unwrap()
+            .with_cartridge_rom_file_path(0, cartridge_rom_file_path.display().to_string())
+            .unwrap()
+            .with_multiboot_ewram_payload_file_path(0, multiboot_ewram_file_path.display().to_string())
+            .unwrap()
+            .load_program_request_slots(1)
+            .unwrap();
+
+        let mixed_media_load_request = program_load_slots[0]
+            .as_ref()
+            .unwrap()
+            .as_program_load_request();
+
+        assert_eq!(program_load_slots.len(), 1);
+        assert_eq!(mixed_media_load_request.bios_bytes(), Some(bios_bytes.as_slice()));
+        assert_eq!(mixed_media_load_request.cartridge_rom_bytes(), Some(cartridge_rom_bytes.as_slice()));
+        assert_eq!(
+            mixed_media_load_request.multiboot_ewram_payload_bytes(),
+            Some(multiboot_ewram_payload_bytes.as_slice())
+        );
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
     fn create_temporary_media_directory(test_name: &str) -> PathBuf {
         let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let temporary_directory = std::env::temp_dir().join(format!("dolrus-app-headless-program-files-{test_name}-{}-{unique_suffix}", std::process::id()));
@@ -336,5 +377,30 @@ mod tests {
         fs::create_dir_all(&temporary_directory).unwrap();
 
         temporary_directory
+    }
+
+    fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+        let mut rom_bytes = vec![0xFF; rom_byte_count];
+
+        rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
+        rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+        rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+        rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+        rom_bytes[0x00B2] = 0x96;
+        rom_bytes[0x00B3] = 0x00;
+        rom_bytes[0x00B4] = 0x00;
+        rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
+        rom_bytes[0x00BC] = 3;
+        rom_bytes[0x00BD] = compute_test_cartridge_complement_check(&rom_bytes);
+
+        rom_bytes
+    }
+
+    fn compute_test_cartridge_complement_check(rom_bytes: &[u8]) -> u8 {
+        let header_sum = rom_bytes[0x00A0..=0x00BC]
+            .iter()
+            .fold(0u8, |running_sum, byte_value| running_sum.wrapping_add(*byte_value));
+
+        0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
     }
 }

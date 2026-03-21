@@ -569,18 +569,25 @@ fn join_panic_to_dolrus_error(panic_payload: Box<dyn std::any::Any + Send>) -> D
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
     use emulation_gba_loader::GbaProgramLoadRequest;
     use emulation_session_types::SessionId;
 
     use super::{
         HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
-        HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, run_gba_linked_session, run_gba_linked_session_with_driver,
+        HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, run_gba_linked_session,
+        run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration, run_gba_linked_session_with_driver,
         run_gba_linked_session_with_driver_and_input_script, run_gba_linked_session_with_driver_and_scripts,
     };
     use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
+    use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
     use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
+    use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
 
     #[test]
     fn run_gba_linked_session_returns_frame_details_when_publications_are_requested() {
@@ -695,6 +702,104 @@ mod tests {
                         .cartridge_metadata()
                         .is_none()
                 );
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_gba_linked_session_program_load_requests_preserve_mixed_media_boot_precedence() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-runner-mixed-media-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("runner-mixed-media");
+                let console_0_bios_file_path = temporary_directory.join("console-0-bios.bin");
+                let console_0_cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+                let console_0_multiboot_file_path = temporary_directory.join("console-0.mb");
+                let console_1_cartridge_rom_file_path = temporary_directory.join("console-1.gba");
+                let console_1_multiboot_file_path = temporary_directory.join("console-1.mb");
+                let console_2_multiboot_file_path = temporary_directory.join("console-2.mb");
+
+                fs::write(&console_0_bios_file_path, vec![0u8; 0x0000_4000]).unwrap();
+                fs::write(&console_0_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&console_0_multiboot_file_path, 0xE3A0_0001u32.to_le_bytes()).unwrap();
+                fs::write(&console_1_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&console_1_multiboot_file_path, 0xE3A0_0002u32.to_le_bytes()).unwrap();
+                fs::write(&console_2_multiboot_file_path, 0xE3A0_0003u32.to_le_bytes()).unwrap();
+
+                let session_id = SessionId(104);
+                let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(3)
+                    .with_target_completed_frame_publication_count(0);
+                let owned_program_load_requests = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                    .with_bios_file_path(0, console_0_bios_file_path.display().to_string())
+                    .unwrap()
+                    .with_cartridge_rom_file_path(0, console_0_cartridge_rom_file_path.display().to_string())
+                    .unwrap()
+                    .with_multiboot_ewram_payload_file_path(0, console_0_multiboot_file_path.display().to_string())
+                    .unwrap()
+                    .with_cartridge_rom_file_path(1, console_1_cartridge_rom_file_path.display().to_string())
+                    .unwrap()
+                    .with_multiboot_ewram_payload_file_path(1, console_1_multiboot_file_path.display().to_string())
+                    .unwrap()
+                    .with_multiboot_ewram_payload_file_path(2, console_2_multiboot_file_path.display().to_string())
+                    .unwrap()
+                    .load_program_request_slots(3)
+                    .unwrap();
+
+                let run_outcome = run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(
+                    configuration,
+                    owned_program_load_requests,
+                    HeadlessGbaLinkedSessionInputScript::default(),
+                    HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                    HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+                )
+                .unwrap();
+
+                assert_eq!(run_outcome.machine_load_report_count(), 3);
+                assert_eq!(format!("{:?}", run_outcome.machine_load_report(0).unwrap().boot_path()), "Bios");
+                assert_eq!(format!("{:?}", run_outcome.machine_load_report(1).unwrap().boot_path()), "SkipBios");
+                assert_eq!(format!("{:?}", run_outcome.machine_load_report(2).unwrap().boot_path()), "Multiboot");
+                assert!(
+                    run_outcome
+                        .machine_load_report(0)
+                        .unwrap()
+                        .firmware_metadata()
+                        .is_some()
+                );
+                assert!(
+                    run_outcome
+                        .machine_load_report(0)
+                        .unwrap()
+                        .cartridge_metadata()
+                        .is_some()
+                );
+                assert!(
+                    run_outcome
+                        .machine_load_report(1)
+                        .unwrap()
+                        .firmware_metadata()
+                        .is_none()
+                );
+                assert!(
+                    run_outcome
+                        .machine_load_report(1)
+                        .unwrap()
+                        .cartridge_metadata()
+                        .is_some()
+                );
+                assert!(
+                    run_outcome
+                        .machine_load_report(2)
+                        .unwrap()
+                        .cartridge_metadata()
+                        .is_none()
+                );
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
             })
             .unwrap()
             .join()
@@ -1121,5 +1226,42 @@ mod tests {
                 "frame:Some(1):1",
             ]
         );
+    }
+
+    fn create_temporary_media_directory(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_directory = std::env::temp_dir().join(format!("dolrus-app-headless-runner-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+        if temporary_directory.exists() {
+            fs::remove_dir_all(&temporary_directory).unwrap();
+        }
+        fs::create_dir_all(&temporary_directory).unwrap();
+
+        temporary_directory
+    }
+
+    fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+        let mut rom_bytes = vec![0xFF; rom_byte_count];
+
+        rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
+        rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+        rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+        rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+        rom_bytes[0x00B2] = 0x96;
+        rom_bytes[0x00B3] = 0x00;
+        rom_bytes[0x00B4] = 0x00;
+        rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
+        rom_bytes[0x00BC] = 3;
+        rom_bytes[0x00BD] = compute_test_cartridge_complement_check(&rom_bytes);
+
+        rom_bytes
+    }
+
+    fn compute_test_cartridge_complement_check(rom_bytes: &[u8]) -> u8 {
+        let header_sum = rom_bytes[0x00A0..=0x00BC]
+            .iter()
+            .fold(0u8, |running_sum, byte_value| running_sum.wrapping_add(*byte_value));
+
+        0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
     }
 }
