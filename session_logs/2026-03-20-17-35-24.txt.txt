@@ -1,0 +1,44 @@
+Session: 2026-03-20 17:35:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active GBA ARM7TDMI Game Pak prefetch timing hotspot.
+- Add lower-level regression coverage for the remaining condition-failed ARM exception carryover family at the `instruction_cycle_counter` seam, then verify the Rust workspace.
+
+Why this task was chosen:
+- The current milestone is still bring-up and correctness scaffolding inside the emulation layer, and the recent session history was focused on tightening the GBA ARM7TDMI Game Pak prefetch hotspot without crossing architecture boundaries.
+- The immediately previous EXECUTION session added seam-level coverage for condition-failed ARM program-counter-write carryover, and the following CONTROLLED BURN session removed the now-redundant higher-level program-counter load/write carryover harnesses.
+- Repo state still retained one adjacent higher-level-only carryover family: condition-failed ARM exception opcodes before a following `BX`.
+- The machine-level exception carryover tests already collapsed to the same three surviving-prefetch profiles as the surrounding condition-failed ARM families, so adding seam-level timing regressions was the smallest enabling step before any future cleanup of that higher-level suite.
+
+Worktree note:
+- The workspace was not clean at session start.
+- I kept the prior uncommitted cleanup from the 2026-03-20 17:28:47 session in place and built on top of it.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter/instruction_cycle_counter_tests.rs`.
+  - Added direct seam-level regressions that pin condition-failed ARM exception carryover into a following branch exchange to Thumb mode for the three surviving Game Pak prefetch profiles:
+    - Same-bank.
+    - `ROM0->ROM1`.
+    - `ROM1->ROM2`.
+
+Measured behavior added this session:
+- The `instruction_cycle_counter` seam now directly verifies that a condition-failed ARM exception opcode consumes only its prefetched instruction fetch and preserves any surviving Game Pak queue state for the following `BX`.
+- Same-bank and `ROM0->ROM1` profiles pin the reduced cycle count of the following `BX` when one prefetched ARM fetch survives the skipped exception opcode.
+- The `ROM1->ROM2` profile pins the exhausted-queue case where the failed exception consumes the final queued credit before the following `BX`.
+
+Why this helps:
+- This closes the remaining seam-coverage gap in the active condition-failed ARM carryover hotspot that the recent sessions have been normalizing.
+- Future refactors around skipped ARM exception timing, sequential fetch credit consumption, or branch-exchange refill behavior now have direct lower-level regression protection instead of relying only on machine-level coverage.
+- The work stays inside `emulation-gba-machine` and respects the dependency rules by avoiding any new cross-crate coupling or machine-layer architecture invention.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only added regression coverage inside the existing GBA machine timing tests.
+
+Next likely task:
+- Use this new seam coverage as the prerequisite for a smaller follow-up cleanup that removes the now-redundant higher-level condition-failed ARM exception control-transfer harness, if review of the remaining exception-specific assertions confirms no extra non-timing behavior would be lost.
