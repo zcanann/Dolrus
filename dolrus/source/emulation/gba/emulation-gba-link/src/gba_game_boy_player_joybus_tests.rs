@@ -187,7 +187,7 @@ fn game_boy_player_command_execution_propagates_serial_executor_failures() {
 #[test]
 fn game_boy_player_pending_command_execution_validates_the_snapshot_then_bridges_serial_outcomes() {
     let pending_command = GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0040, 0x0008, 0x1122_3344);
-    let response = execute_pending_game_boy_player_joybus_command(pending_command, 1, GbaGameBoyPlayerJoybusCommand::Transfer, |serial_command| {
+    let response = execute_pending_game_boy_player_joybus_command(pending_command, GbaGameBoyPlayerJoybusCommand::Transfer, |serial_command| {
         assert_eq!(serial_command, GbaSerialJoybusCommand::Transfer);
         execute_test_serial_joybus_command(serial_command)
     })
@@ -206,7 +206,7 @@ fn game_boy_player_pending_command_execution_validates_the_snapshot_then_bridges
 fn game_boy_player_pending_command_packet_execution_rejects_mismatched_packets_without_calling_the_executor() {
     let executor_was_called = Cell::new(false);
     let pending_command = GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0040, 0x0008, 0x1122_3344);
-    let packet_error = execute_pending_game_boy_player_joybus_command_packet(pending_command, 4, &[0x00], |_serial_command| {
+    let packet_error = execute_pending_game_boy_player_joybus_command_packet(pending_command, &[0x00], |_serial_command| {
         executor_was_called.set(true);
         execute_test_serial_joybus_command(GbaSerialJoybusCommand::Poll)
     })
@@ -214,7 +214,7 @@ fn game_boy_player_pending_command_packet_execution_rejects_mismatched_packets_w
 
     assert_eq!(
         packet_error.message(),
-        "gba linked session expected pending Game Boy Player JoyBus command Transfer for console 4, but received Poll"
+        "expected pending Game Boy Player JoyBus command Transfer, but received Poll"
     );
     assert!(!executor_was_called.get());
 }
@@ -229,10 +229,10 @@ fn game_boy_player_pending_joybus_host_command_snapshots_pending_transfer_state(
     assert_eq!(pending_command.joybus_status(), 0x0008);
     assert_eq!(pending_command.joybus_transmit_data(), 0x1122_3344);
     pending_command
-        .validate_command(GbaGameBoyPlayerJoybusCommand::Transfer, 0)
+        .validate_command(GbaGameBoyPlayerJoybusCommand::Transfer)
         .unwrap();
     pending_command
-        .validate_serial_port_state(&serial_port_state, 0)
+        .validate_serial_port_state(&serial_port_state)
         .unwrap();
 }
 
@@ -241,12 +241,12 @@ fn game_boy_player_pending_joybus_host_command_rejects_mismatched_wire_commands(
     let pending_command = GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0040, 0x0008, 0x1122_3344);
 
     let command_error = pending_command
-        .validate_command(GbaGameBoyPlayerJoybusCommand::Poll, 2)
+        .validate_command(GbaGameBoyPlayerJoybusCommand::Poll)
         .unwrap_err();
 
     assert_eq!(
         command_error.message(),
-        "gba linked session expected pending Game Boy Player JoyBus command Transfer for console 2, but received Poll"
+        "expected pending Game Boy Player JoyBus command Transfer, but received Poll"
     );
 }
 
@@ -256,12 +256,12 @@ fn game_boy_player_pending_joybus_host_command_rejects_changed_transfer_payload(
     let changed_serial_port_state = build_pending_transfer_serial_port_state(0x0040, None, 0x5566_7788);
 
     let validation_error = pending_command
-        .validate_serial_port_state(&changed_serial_port_state, 1)
+        .validate_serial_port_state(&changed_serial_port_state)
         .unwrap_err();
 
     assert_eq!(
         validation_error.message(),
-        "gba linked session pending JoyBus host command for console 1 changed JoyBus transfer payload from 0x11223344 to 0x55667788 before the request was serviced"
+        "changed JoyBus transfer payload from 0x11223344 to 0x55667788 before the request was serviced"
     );
 }
 
@@ -271,13 +271,10 @@ fn game_boy_player_pending_joybus_host_command_rejects_cleared_pending_host_work
     let cleared_serial_port_state = build_serviced_transfer_serial_port_state();
 
     let validation_error = pending_command
-        .validate_serial_port_state(&cleared_serial_port_state, 3)
+        .validate_serial_port_state(&cleared_serial_port_state)
         .unwrap_err();
 
-    assert_eq!(
-        validation_error.message(),
-        "gba linked session no longer has a pending JoyBus host command for console 3 while servicing Transfer"
-    );
+    assert_eq!(validation_error.message(), "was cleared while servicing Transfer");
 }
 
 fn build_pending_transfer_serial_port_state(

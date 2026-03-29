@@ -1,0 +1,47 @@
+Session: 2026-03-29 16:00:49
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active Game Boy Player JoyBus seam.
+- Remove session-specific pending-request error context from `emulation-gba-link` so the link crate can validate Game Boy Player pending-command snapshots without assuming an `emulation-session` caller, while keeping session-owned console context at the session boundary.
+
+Why this task was chosen:
+- The two most recent session logs kept moving Game Boy Player JoyBus behavior out of `emulation-session-orchestrator`, but `emulation-gba-link` still exposed a pending-command API that required `console_index` only for `gba linked session` error text.
+- That made the link crate less reusable for future callers and still leaked session concepts downward across the dependency boundary.
+- This was the smallest coherent follow-up that improved crate ownership without inventing new architecture and kept the active JoyBus seam moving toward clearer protocol/session separation.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-link/src/gba_game_boy_player_pending_joybus_host_command.rs`.
+  - Removed the `console_index` argument from `validate_command`.
+  - Removed the `console_index` argument from `validate_serial_port_state`.
+  - Reworded pending-command validation errors to be link-layer generic instead of `gba linked session` specific.
+- Updated `dolrus/source/emulation/gba/emulation-gba-link/src/gba_game_boy_player_joybus_command_execution.rs`.
+  - Removed the `console_index` parameter from the pending-command execution helpers.
+  - Kept pending-command validation inside the link-layer execution path, but without session-specific diagnostics.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_joybus_host_command_request.rs`.
+  - Wrapped stale pending-serial-state validation failures with session-owned console context so the session boundary still reports which console request went stale.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Switched session pending-command execution to the slimmer link-layer API without `console_index`.
+- Updated tests:
+  - `dolrus/source/emulation/gba/emulation-gba-link/src/gba_game_boy_player_joybus_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`
+  - Adjusted assertions to match the new layering: generic protocol mismatches in the link crate, session-prefixed stale-state errors in the session crate.
+
+Why this helps:
+- `emulation-gba-link` now exposes a pending-command validation/execution surface that is generic to the Game Boy Player protocol instead of implicitly bound to `GbaLinkedSession`.
+- `emulation-session-orchestrator` remains the owner of session identity and live-machine-state diagnostics, which fits `dependency-rules.md`.
+- Future JoyBus callers can reuse link-layer pending-command helpers without carrying session-only concepts through the API.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This was a boundary-tightening change already supported by the current architecture docs.
+
+Next likely task:
+- Continue reviewing the remaining Game Boy Player JoyBus request/reporting surface for session wrappers that can stay session-owned for identity while exposing only link-layer protocol data and behavior underneath.

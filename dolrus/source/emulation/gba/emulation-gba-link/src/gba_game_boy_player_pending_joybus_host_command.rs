@@ -70,12 +70,11 @@ impl GbaGameBoyPlayerPendingJoybusHostCommand {
     pub fn validate_command(
         self,
         command: GbaGameBoyPlayerJoybusCommand,
-        console_index: usize,
     ) -> Result<(), DolrusError> {
         if command != self.command {
             return Err(DolrusError::new(format!(
-                "gba linked session expected pending Game Boy Player JoyBus command {:?} for console {}, but received {:?}",
-                self.command, console_index, command
+                "expected pending Game Boy Player JoyBus command {:?}, but received {:?}",
+                self.command, command
             )));
         }
 
@@ -85,7 +84,6 @@ impl GbaGameBoyPlayerPendingJoybusHostCommand {
     pub fn validate_serial_port_state(
         self,
         current_serial_port_state: &GbaSerialPortState,
-        console_index: usize,
     ) -> Result<(), DolrusError> {
         match current_serial_port_state
             .pending_joybus_host_command()
@@ -94,22 +92,18 @@ impl GbaGameBoyPlayerPendingJoybusHostCommand {
             Some(current_command) if current_command == self.command => {}
             Some(current_command) => {
                 return Err(DolrusError::new(format!(
-                    "gba linked session pending JoyBus host command for console {} changed from {:?} to {:?} before the request was serviced",
-                    console_index, self.command, current_command
+                    "changed from {:?} to {:?} before the request was serviced",
+                    self.command, current_command
                 )));
             }
             None => {
-                return Err(DolrusError::new(format!(
-                    "gba linked session no longer has a pending JoyBus host command for console {} while servicing {:?}",
-                    console_index, self.command
-                )));
+                return Err(DolrusError::new(format!("was cleared while servicing {:?}", self.command)));
             }
         }
 
         if current_serial_port_state.joybus_control() != self.joybus_control {
             return Err(DolrusError::new(format!(
-                "gba linked session pending JoyBus host command for console {} changed JoyBus control from 0x{:04X} to 0x{:04X} before the request was serviced",
-                console_index,
+                "changed JoyBus control from 0x{:04X} to 0x{:04X} before the request was serviced",
                 self.joybus_control,
                 current_serial_port_state.joybus_control()
             )));
@@ -117,8 +111,7 @@ impl GbaGameBoyPlayerPendingJoybusHostCommand {
 
         if current_serial_port_state.joybus_status() != self.joybus_status {
             return Err(DolrusError::new(format!(
-                "gba linked session pending JoyBus host command for console {} changed JoyBus status from 0x{:04X} to 0x{:04X} before the request was serviced",
-                console_index,
+                "changed JoyBus status from 0x{:04X} to 0x{:04X} before the request was serviced",
                 self.joybus_status,
                 current_serial_port_state.joybus_status()
             )));
@@ -126,8 +119,7 @@ impl GbaGameBoyPlayerPendingJoybusHostCommand {
 
         if current_serial_port_state.joybus_transmit_data() != self.joybus_transmit_data {
             return Err(DolrusError::new(format!(
-                "gba linked session pending JoyBus host command for console {} changed JoyBus transfer payload from 0x{:08X} to 0x{:08X} before the request was serviced",
-                console_index,
+                "changed JoyBus transfer payload from 0x{:08X} to 0x{:08X} before the request was serviced",
                 self.joybus_transmit_data,
                 current_serial_port_state.joybus_transmit_data()
             )));

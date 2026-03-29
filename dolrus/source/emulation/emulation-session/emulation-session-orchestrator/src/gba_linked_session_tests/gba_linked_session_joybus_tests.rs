@@ -304,7 +304,7 @@ fn session_rejects_mismatched_pending_game_boy_player_joybus_packets_without_con
 
     assert_eq!(
         packet_error.message(),
-        "gba linked session expected pending Game Boy Player JoyBus command Transfer for console 0, but received Poll"
+        "expected pending Game Boy Player JoyBus command Transfer, but received Poll"
     );
     assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
     assert!(joybus_state.joybus_activity_pending());
@@ -340,7 +340,7 @@ fn session_rejects_stale_pending_game_boy_player_joybus_requests_after_host_work
 
     assert_eq!(
         request_error.message(),
-        "gba linked session no longer has a pending JoyBus host command for console 0 while servicing Transfer"
+        "gba linked session pending JoyBus host command for console 0 was cleared while servicing Transfer"
     );
     assert!(
         session

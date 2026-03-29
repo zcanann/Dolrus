@@ -32,7 +32,7 @@ impl GbaLinkedSession {
         command: GbaGameBoyPlayerJoybusCommand,
     ) -> Result<GbaGameBoyPlayerJoybusResponse, DolrusError> {
         self.validate_pending_game_boy_player_joybus_request(request)?;
-        execute_pending_game_boy_player_joybus_command(request.pending_command(), request.console_index(), command, |serial_command| {
+        execute_pending_game_boy_player_joybus_command(request.pending_command(), command, |serial_command| {
             self.machine_mut(request.console_index())?
                 .execute_serial_joybus_command(serial_command)
         })
@@ -44,7 +44,7 @@ impl GbaLinkedSession {
         command_packet: &[u8],
     ) -> Result<([u8; 5], usize), DolrusError> {
         self.validate_pending_game_boy_player_joybus_request(request)?;
-        execute_pending_game_boy_player_joybus_command_packet(request.pending_command(), request.console_index(), command_packet, |serial_command| {
+        execute_pending_game_boy_player_joybus_command_packet(request.pending_command(), command_packet, |serial_command| {
             self.machine_mut(request.console_index())?
                 .execute_serial_joybus_command(serial_command)
         })

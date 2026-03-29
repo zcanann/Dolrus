@@ -64,6 +64,13 @@ impl GbaLinkedSessionJoybusHostCommandRequest {
         current_serial_port_state: &GbaSerialPortState,
     ) -> Result<(), DolrusError> {
         self.pending_command
-            .validate_serial_port_state(current_serial_port_state, self.console_index())
+            .validate_serial_port_state(current_serial_port_state)
+            .map_err(|validation_error| {
+                DolrusError::new(format!(
+                    "gba linked session pending JoyBus host command for console {} {}",
+                    self.console_index(),
+                    validation_error.message()
+                ))
+            })
     }
 }
