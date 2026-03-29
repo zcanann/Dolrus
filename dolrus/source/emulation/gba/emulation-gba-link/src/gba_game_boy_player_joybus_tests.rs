@@ -1,6 +1,8 @@
+use std::cell::Cell;
+
 use emulation_gba_serial::GbaSerialJoybusCommand;
 
-use crate::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
+use crate::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse, execute_game_boy_player_joybus_command_packet};
 
 #[test]
 fn game_boy_player_commands_round_trip_through_serial_commands_and_wire_bytes() {
@@ -110,4 +112,47 @@ fn game_boy_player_command_conversions_match_serial_joybus_variants() {
         GbaGameBoyPlayerJoybusCommand::from_serial_joybus_command(GbaSerialJoybusCommand::Transfer),
         GbaGameBoyPlayerJoybusCommand::Transfer
     );
+}
+
+#[test]
+fn game_boy_player_packet_exchange_decodes_commands_and_reencodes_responses() {
+    let (response_packet, response_len) = execute_game_boy_player_joybus_command_packet(&[0x15, 0x44, 0x33, 0x22, 0x11], |command| {
+        assert_eq!(
+            command,
+            GbaGameBoyPlayerJoybusCommand::Receive {
+                received_data: 0x1122_3344,
+            }
+        );
+        Ok(GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status: 0x02 })
+    })
+    .unwrap();
+
+    assert_eq!(&response_packet[..response_len], &[0x02]);
+}
+
+#[test]
+fn game_boy_player_packet_exchange_rejects_invalid_packets_without_calling_the_executor() {
+    let executor_was_called = Cell::new(false);
+    let packet_error = execute_game_boy_player_joybus_command_packet(&[0x15, 0x44], |_command| {
+        executor_was_called.set(true);
+        Ok(GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status: 0x02 })
+    })
+    .unwrap_err();
+
+    assert_eq!(
+        packet_error.message(),
+        "game boy player receive packets must contain 5 bytes, but 2 were provided"
+    );
+    assert!(!executor_was_called.get());
+}
+
+#[test]
+fn game_boy_player_packet_exchange_propagates_executor_failures_after_decoding() {
+    let executor_error = execute_game_boy_player_joybus_command_packet(&[0x14], |command| {
+        assert_eq!(command, GbaGameBoyPlayerJoybusCommand::Transfer);
+        Err(common_errors::DolrusError::new("test packet exchange executor failure"))
+    })
+    .unwrap_err();
+
+    assert_eq!(executor_error.message(), "test packet exchange executor failure");
 }

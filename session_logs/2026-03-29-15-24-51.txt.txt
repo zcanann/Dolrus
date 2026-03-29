@@ -1,0 +1,37 @@
+Session: 2026-03-29 15:24:51
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, milestone direction, and the recent JoyBus-heavy `app-headless` work.
+- Remove redundant top-level CLI regression tests in `app-headless` that duplicate lower-level mixed-media and JoyBus chronology coverage already enforced in runner and formatter tests.
+
+Why this task was chosen:
+- Recent sessions kept extending the owner-facing JoyBus reporting surface in `app-headless`, and the current test pyramid had drifted into asserting the same chronology rules at three layers: runner, formatter, and CLI entrypoint.
+- The top-level CLI tests were the least focused and most expensive place to keep repeating mixed-media bootstrap and blocked-JoyBus ordering assertions, while the lower-level suites already covered the same semantics with tighter failure signals.
+- Removing that duplication fits the controlled burn runbook because it reduces maintenance drag and future churn without weakening the architectural seam that actually matters.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Removed `run_headless_app_with_arguments_preserves_mixed_media_boot_precedence_while_bootstrapping_joybus_for_a_blank_console_packet_script`.
+  - Removed `run_headless_app_with_arguments_preserves_multi_step_output_chronology_for_mixed_media_bootstrap_scripts`.
+  - Removed `run_headless_app_with_arguments_preserves_mixed_media_blocked_joybus_chronology_through_the_cli_surface`.
+  - Kept the CLI smoke tests that still validate argument-to-runner wiring for media loading, simple mixed-media precedence, JoyBus bootstrap, JoyBus mode application, and error handling.
+
+Why this helps:
+- The CLI surface still has smoke coverage for command parsing and top-level wiring, but it no longer re-tests chronology and detailed report ordering that are already enforced in `headless_gba_linked_session_runner_tests.rs` and `headless_gba_linked_session_output_formatter.rs`.
+- That keeps `main.rs` focused on the app-layer seam instead of becoming a second copy of the runner/formatter regression suite.
+- It also trims one obvious source of friction in a file that had already accumulated a large amount of owner-facing JoyBus test scaffolding.
+
+Verification:
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `app-headless` crate test count dropped from 105 to 102 in the workspace run.
+
+ADR / architecture notes:
+- No ADR was needed. This session only removed duplicate app-layer tests and did not change behavior or crate boundaries.
+
+Next likely task:
+- Continue the controlled burn in `app-headless` by inspecting `headless_gba_linked_session_runner_tests.rs` for chronology/mixed-media cases that are now duplicated by `headless_gba_linked_session_output_formatter.rs`, and trim only the ones that no longer protect a unique runner responsibility.

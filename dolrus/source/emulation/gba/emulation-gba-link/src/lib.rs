@@ -1,8 +1,10 @@
 mod gba_game_boy_player_joybus_command;
+mod gba_game_boy_player_joybus_packet_exchange;
 mod gba_game_boy_player_joybus_response;
 
 #[cfg(test)]
 mod gba_game_boy_player_joybus_tests;
 
 pub use gba_game_boy_player_joybus_command::GbaGameBoyPlayerJoybusCommand;
+pub use gba_game_boy_player_joybus_packet_exchange::execute_game_boy_player_joybus_command_packet;
 pub use gba_game_boy_player_joybus_response::GbaGameBoyPlayerJoybusResponse;

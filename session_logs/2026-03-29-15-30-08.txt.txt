@@ -1,0 +1,41 @@
+Session: 2026-03-29 15:30:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active GBA Game Boy Player / JoyBus seam.
+- Move Game Boy Player JoyBus packet exchange behavior into `emulation-gba-link` so wire-packet decode/encode lives in the link layer instead of being hand-assembled inside `emulation-session-orchestrator`.
+
+Why this task was chosen:
+- The requested recent logs showed the owner-facing `app-headless` JoyBus reporting seam had already been extended and then trimmed, while the lower emulation-side Game Boy Player packet path was still split awkwardly between `emulation-gba-link` and `emulation-session-orchestrator`.
+- The architecture docs and `mgba-to-dolrus-map.md` place GBA single-console serial state in `emulation-gba-serial` and cross-console / protocol adaptation in `emulation-gba-link`, so packet-level Game Boy Player wire behavior belongs in the link crate.
+- Consolidating that seam is a small enabling task that reduces future duplication for Game Boy Player callers without inventing new architecture or drifting back into app-layer-only work.
+
+Worktree note:
+- The workspace was not clean at session start.
+- Pre-existing changes were present in `dolrus/source/app/app-headless/src/main.rs` and an untracked prior session log `session_logs/2026-03-29-15-24-51.txt.txt`.
+- I preserved those prior changes and worked around them rather than reverting them.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-link/src/gba_game_boy_player_joybus_packet_exchange.rs`.
+  - Introduced `execute_game_boy_player_joybus_command_packet`, a link-layer helper that decodes a Game Boy Player command packet, invokes a typed command executor, and re-encodes the response packet.
+- Updated `dolrus/source/emulation/gba/emulation-gba-link/src/lib.rs`.
+  - Re-exported the new packet-exchange helper from the link crate.
+- Updated `dolrus/source/emulation/gba/emulation-gba-link/src/gba_game_boy_player_joybus_tests.rs`.
+  - Added focused tests covering successful packet exchange, invalid-packet rejection without invoking the executor, and executor-error propagation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Switched direct and pending Game Boy Player packet execution to the new `emulation-gba-link` helper so the session layer now only owns session-specific request validation and machine dispatch.
+
+Why this helps:
+- Game Boy Player JoyBus wire-packet behavior now lives in the GBA link protocol crate that is meant to own protocol adaptation, rather than being partially duplicated in the session orchestrator.
+- Future callers can reuse the same packet-exchange helper without reimplementing decode/execute/encode glue.
+- The session layer stays narrower and more obviously responsible for session validation and machine access, which matches the dependency rules and crate placement guidance.
+
+Verification:
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only moved existing Game Boy Player packet-bridging behavior to the correct crate boundary and kept the public behavior the same.
+
+Next likely task:
+- Continue tightening the Game Boy Player seam by lifting any remaining Game Boy Player-specific packet/request shaping out of `emulation-session-orchestrator` and into `emulation-gba-link`, but only where the move reflects a real protocol boundary rather than session ownership rules.
