@@ -1,0 +1,43 @@
+Session: 2026-03-29 16:38:01
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active Game Boy Player JoyBus seam.
+- Remove the last raw orchestrator JoyBus request exposure from the `app-headless` step-level owner report surface.
+
+Why this task was chosen:
+- The last two sessions made the persisted blocked-work and serviced-command report surfaces variant-shaped, but `HeadlessGbaLinkedSessionStepReport` still exposed raw `GbaLinkedSessionJoybusHostCommandRequest` values.
+- That left an owner-facing `app-headless` boundary inconsistent: blocked run reports were protocol-shaped while per-step blocked state still leaked orchestrator request types directly.
+- The smallest coherent follow-up was to make the step report use the same explicit blocked-request wrapper pattern and then thread that type through the internal run-report handoff.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Changed `HeadlessGbaLinkedSessionStepReport` to store `HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest` values instead of raw orchestrator requests.
+  - Updated `HeadlessGbaLinkedSessionRunReport::record_blocked_on_joybus_host_work` to accept the already-converted blocked-request wrapper vector.
+  - Adjusted reporting tests to construct and assert step-level blocked requests through the explicit wrapper variant.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Converted orchestrator step outcomes into the explicit blocked-request wrapper before constructing the step report.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Reused the step report's blocked-request wrapper vector when recording blocked JoyBus work, while using the step report count to drive host servicing.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Replaced direct raw-request step assertions with wrapper-aware comparisons and helper extraction.
+  - Kept stale-versus-refreshed request checks by comparing the wrapped step snapshot against refreshed orchestrator requests only where needed for behavior validation.
+
+Why this helps:
+- `app-headless` no longer exposes raw orchestrator JoyBus request types from either its persisted blocked-work reports or its immediate step-level blocked state.
+- The step report now follows the same variant-shaped boundary as the blocked-work report, which reduces churn when future non-Game Boy Player JoyBus protocols are introduced.
+- Internal `app-headless` code now converts raw JoyBus requests once at the driver boundary and carries the explicit app-facing wrapper through the rest of the owner reporting flow.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This was a local `app-headless` reporting-boundary cleanup that stayed within the existing dependency rules and JoyBus seam.
+
+Next likely task:
+- Continue the JoyBus owner-surface cleanup by deciding whether the host-service entrypoints themselves should stop naming Game Boy Player explicitly, or move to the next enabling JoyBus protocol seam that still assumes only Game Boy Player traffic exists.

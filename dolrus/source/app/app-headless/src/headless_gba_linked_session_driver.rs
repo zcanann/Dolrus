@@ -6,7 +6,8 @@ use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionCompleted
 use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_driver_reporting::{
-    HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport,
+    HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand,
+    HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport,
 };
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 
@@ -184,7 +185,12 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<HeadlessGbaLinkedSessionStepReport, DolrusError> {
         let step_outcome = self.linked_session.step(elapsed_cycles)?;
         let completed_frame_publication_count = step_outcome.completed_frame_publications().len();
-        let pending_joybus_host_command_requests = step_outcome.pending_joybus_host_command_requests().to_vec();
+        let pending_joybus_host_command_requests = step_outcome
+            .pending_joybus_host_command_requests()
+            .iter()
+            .copied()
+            .map(HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::from)
+            .collect();
 
         self.queued_completed_frame_publications
             .extend(step_outcome.completed_frame_publications().iter().cloned());
