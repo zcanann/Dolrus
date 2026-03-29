@@ -1,0 +1,45 @@
+Session: 2026-03-29 12:32:40
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage removal task from the current linked-session work and recent logs.
+- Remove the stale `GbaLoadedMachine`-based linked-session construction seam from `emulation-session-orchestrator` and keep the canonical construction path on `GbaProgramLoadRequest`.
+
+Why this task was chosen:
+- The two most recent session logs both moved linked-session assembly toward program-load requests and machine counts owned by `emulation-session-orchestrator`.
+- After that work, `GbaLinkedSession` still exposed older `from_loaded_machines(...)` and `from_optional_loaded_machines(...)` constructors plus a `GbaLoadedMachine` re-export, even though current callers had already moved away from that seam.
+- Keeping both construction surfaces was unnecessary duplication in the same layer and kept tests anchored to a legacy path instead of the canonical request-driven API.
+- Removing that redundant seam stays within the dependency rules, shrinks the session-orchestrator surface area, and makes future GBA session work converge on one construction path.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs`.
+  - Removed `GbaLinkedSession::from_loaded_machines(...)`.
+  - Removed `GbaLinkedSession::from_optional_loaded_machines(...)`.
+  - Reworked `from_program_load_requests(...)` and `from_optional_program_load_requests(...)` to load machines directly and feed `from_machine_parts(...)` without the extra loaded-machine session seam.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`.
+  - Removed the orchestrator-layer re-export of `GbaLoadedMachine`; only `GbaProgramLoadReport` remains exported from the loader boundary.
+- Updated linked-session orchestrator tests under `src/gba_linked_session_tests/`.
+  - Deleted duplicate construction coverage that existed only for the removed loaded-machine constructors.
+  - Switched JoyBus, normal-transfer, and multiplayer-transfer BIOS-backed tests to use `from_program_load_requests(...)` or `from_optional_program_load_requests(...)`.
+  - Added explicit 8 MB thread-stack wrappers to the converted BIOS-backed mutation tests that overflowed the default test harness stack during full-workspace verification.
+- Updated `src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Removed the now-unused `GbaProgramLoader` test support re-export.
+
+Why this helps:
+- `emulation-session-orchestrator` now exposes one clear media-backed construction seam instead of parallel request-based and loaded-machine-based entry points.
+- The orchestrator tests now validate the request-driven API that real callers are expected to use, instead of preserving coverage for a redundant translation layer.
+- Removing the extra export and duplicate tests reduces noise around ongoing linked-session work and keeps future porting centered on the current architecture.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This was a controlled removal that narrows the orchestrator surface to the already-established request-driven session-construction path.
+
+Next likely task:
+- Continue the linked-session surface audit for other redundant APIs or test-only seams around session construction, or return to the next GBA behavior primitive once the construction surface is fully trimmed.

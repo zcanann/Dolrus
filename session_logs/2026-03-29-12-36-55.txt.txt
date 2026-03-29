@@ -1,0 +1,52 @@
+Session: 2026-03-29 12:36:55
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current linked-session cleanup work and repo state.
+- Finish narrowing the request-driven GBA linked-session construction seam by removing the remaining public `GbaLoadedMachine` wrapper from `emulation-gba-loader`.
+
+Why this task was chosen:
+- The two most recent session logs both moved linked-session construction toward `GbaProgramLoadRequest` ownership inside `emulation-session-orchestrator`.
+- After those changes, the orchestrator no longer needed a public loaded-machine construction seam, but `emulation-gba-loader` still exported `GbaLoadedMachine` and made callers consume an intermediate wrapper type.
+- That wrapper was no longer used outside the loader crate, so keeping it public preserved an unnecessary cross-crate surface and left the request-driven construction cleanup unfinished one layer lower.
+- Returning machine parts directly keeps the deterministic emulation construction path in the emulation layer, reduces API surface, and makes future GBA session callers depend on load requests plus reports instead of a now-redundant carrier type.
+
+Worktree note:
+- The workspace was dirty at session start.
+- The existing uncommitted changes in `emulation-session-orchestrator` matched the immediately previous session log at `session_logs/2026-03-29-12-32-40.txt.txt` and formed a coherent unfinished unit, so I kept them and completed the next compatible cleanup on top of them instead of discarding or splitting them.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`.
+  - Changed `GbaProgramLoader::load_machine(...)` to return `(GbaMachine, GbaProgramLoadReport)` directly instead of `GbaLoadedMachine`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/lib.rs`.
+  - Removed the public `GbaLoadedMachine` re-export and the module declaration.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_loaded_machine.rs`.
+  - Removed the now-unused wrapper type entirely.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`.
+  - Reworked loader tests to destructure machine/report parts directly while preserving boot-path and metadata coverage.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs`.
+  - Switched linked-session construction to consume the narrowed loader return type directly.
+
+Carried-forward changes that were already present and were kept:
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs`
+  - Removed `from_loaded_machines(...)` and `from_optional_loaded_machines(...)`.
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`
+  - Removed the orchestrator-layer `GbaLoadedMachine` re-export.
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/*`
+  - Deleted duplicate loaded-machine construction tests, converted BIOS-backed linked-session tests to request-driven constructors, and kept the explicit large-stack wrappers needed for those BIOS-backed cases during workspace verification.
+
+Why this helps:
+- The request-driven linked-session construction cleanup now reaches through the loader boundary instead of stopping at the orchestrator crate edge.
+- Future callers only need `GbaProgramLoadRequest` inputs and `GbaProgramLoadReport` outputs; they no longer need a separate loaded-machine carrier API that was specific to an older construction seam.
+- This keeps the GBA bring-up surface smaller and makes future loader/session work converge on one media-backed construction path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This was a surface-area reduction within existing emulation-layer boundaries and did not change placement or dependency direction.
+
+Next likely task:
+- Continue the linked-session surface audit in `app-headless` and `emulation-session-orchestrator` for any remaining duplicated request-construction helpers, or return to the next GBA behavior primitive once the construction API is fully converged.

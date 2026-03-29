@@ -1,6 +1,6 @@
 pub(super) use common_types::FrameIndex;
 pub(super) use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
-pub(super) use emulation_gba_loader::{GbaProgramLoadRequest, GbaProgramLoader};
+pub(super) use emulation_gba_loader::GbaProgramLoadRequest;
 pub(super) use emulation_gba_machine::{GbaMachine, GbaMachineBootPath};
 pub(super) use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 pub(super) use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};

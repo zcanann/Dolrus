@@ -204,11 +204,11 @@ fn run_linked_normal_serial_irq_timing_test(
         .stack_size(8 * 1024 * 1024)
         .spawn(move || {
             let bios_bytes = build_serial_irq_timing_test_bios();
-            let mut session = GbaLinkedSession::from_loaded_machines(
+            let mut session = GbaLinkedSession::from_program_load_requests(
                 session_id,
-                vec![
-                    GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)).unwrap(),
-                    GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)).unwrap(),
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes),
                 ],
             )
             .unwrap();

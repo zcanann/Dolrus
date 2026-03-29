@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_gba_loader::{GbaLoadedMachine, GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
+use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
 use emulation_gba_machine::GbaMachine;
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId, SessionTopologySummary};
 
@@ -26,15 +26,15 @@ impl GbaLinkedSession {
         Self::from_machine_parts(session_id, machines, machine_load_reports)
     }
 
-    pub fn from_loaded_machines(
+    pub fn from_program_load_requests(
         session_id: SessionId,
-        loaded_machines: Vec<GbaLoadedMachine>,
+        machine_load_requests: &[GbaProgramLoadRequest<'_>],
     ) -> Result<Self, DolrusError> {
-        let mut machines = Vec::with_capacity(loaded_machines.len());
-        let mut machine_load_reports = Vec::with_capacity(loaded_machines.len());
+        let mut machines = Vec::with_capacity(machine_load_requests.len());
+        let mut machine_load_reports = Vec::with_capacity(machine_load_requests.len());
 
-        for loaded_machine in loaded_machines {
-            let (machine, load_report) = loaded_machine.into_parts();
+        for machine_load_request in machine_load_requests {
+            let (machine, load_report) = GbaProgramLoader::load_machine(*machine_load_request)?;
             machines.push(machine);
             machine_load_reports.push(Some(load_report));
         }
@@ -42,29 +42,17 @@ impl GbaLinkedSession {
         Self::from_machine_parts(session_id, machines, machine_load_reports)
     }
 
-    pub fn from_program_load_requests(
+    pub fn from_optional_program_load_requests(
         session_id: SessionId,
-        machine_load_requests: &[GbaProgramLoadRequest<'_>],
+        optional_machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
     ) -> Result<Self, DolrusError> {
-        let loaded_machines = machine_load_requests
-            .iter()
-            .map(|machine_load_request| GbaProgramLoader::load_machine(*machine_load_request))
-            .collect::<Result<Vec<_>, DolrusError>>()?;
+        let mut machines = Vec::with_capacity(optional_machine_load_requests.len());
+        let mut machine_load_reports = Vec::with_capacity(optional_machine_load_requests.len());
 
-        Self::from_loaded_machines(session_id, loaded_machines)
-    }
-
-    pub fn from_optional_loaded_machines(
-        session_id: SessionId,
-        optional_loaded_machines: Vec<Option<GbaLoadedMachine>>,
-    ) -> Result<Self, DolrusError> {
-        let mut machines = Vec::with_capacity(optional_loaded_machines.len());
-        let mut machine_load_reports = Vec::with_capacity(optional_loaded_machines.len());
-
-        for optional_loaded_machine in optional_loaded_machines {
-            match optional_loaded_machine {
-                Some(loaded_machine) => {
-                    let (machine, load_report) = loaded_machine.into_parts();
+        for machine_load_request in optional_machine_load_requests {
+            match machine_load_request {
+                Some(machine_load_request) => {
+                    let (machine, load_report) = GbaProgramLoader::load_machine(*machine_load_request)?;
                     machines.push(machine);
                     machine_load_reports.push(Some(load_report));
                 }
@@ -76,22 +64,6 @@ impl GbaLinkedSession {
         }
 
         Self::from_machine_parts(session_id, machines, machine_load_reports)
-    }
-
-    pub fn from_optional_program_load_requests(
-        session_id: SessionId,
-        optional_machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
-    ) -> Result<Self, DolrusError> {
-        let optional_loaded_machines = optional_machine_load_requests
-            .iter()
-            .map(|machine_load_request| {
-                (*machine_load_request)
-                    .map(GbaProgramLoader::load_machine)
-                    .transpose()
-            })
-            .collect::<Result<Vec<_>, DolrusError>>()?;
-
-        Self::from_optional_loaded_machines(session_id, optional_loaded_machines)
     }
 
     pub fn from_machine_count_and_optional_program_load_requests(

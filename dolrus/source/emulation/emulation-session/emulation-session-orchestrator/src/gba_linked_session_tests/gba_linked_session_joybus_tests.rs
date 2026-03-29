@@ -8,11 +8,11 @@ fn session_step_advances_loaded_arm7tdmi_programs_during_normal_machine_stepping
         .spawn(|| {
             let session_id = SessionId(100);
             let multiboot_payload_bytes = build_test_joybus_bootstrap_multiboot_payload();
-            let mut session = GbaLinkedSession::from_optional_loaded_machines(
+            let mut session = GbaLinkedSession::from_optional_program_load_requests(
                 session_id,
-                vec![
+                &[
                     None,
-                    Some(GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes)).unwrap()),
+                    Some(GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes)),
                 ],
             )
             .unwrap();

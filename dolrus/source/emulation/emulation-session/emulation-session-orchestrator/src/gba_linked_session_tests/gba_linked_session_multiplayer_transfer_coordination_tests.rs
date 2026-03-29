@@ -307,11 +307,11 @@ fn step_consumes_post_completion_cycles_for_linked_multiplayer_serial_irqs() {
         .spawn(|| {
             let session_id = SessionId(103);
             let bios_bytes = build_serial_irq_timing_test_bios();
-            let mut session = GbaLinkedSession::from_loaded_machines(
+            let mut session = GbaLinkedSession::from_program_load_requests(
                 session_id,
-                vec![
-                    GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)).unwrap(),
-                    GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)).unwrap(),
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes),
                 ],
             )
             .unwrap();
