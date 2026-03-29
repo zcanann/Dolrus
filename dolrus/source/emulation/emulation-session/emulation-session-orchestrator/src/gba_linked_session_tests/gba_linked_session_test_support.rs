@@ -5,7 +5,9 @@ pub(super) use emulation_gba_machine::{GbaMachine, GbaMachineBootPath};
 pub(super) use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 pub(super) use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
-pub(super) use crate::{GbaLinkedSession, GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest};
+pub(super) use crate::{
+    GbaLinkedSession, GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest,
+};
 
 pub(super) const GBA_PPU_SCANLINE_CYCLE_COUNT: u32 = 1232;
 
@@ -204,4 +206,10 @@ pub(super) fn build_test_joybus_bootstrap_multiboot_payload() -> Vec<u8> {
     .into_iter()
     .flat_map(u32::to_le_bytes)
     .collect()
+}
+
+pub(super) fn expect_game_boy_player_request(request: GbaLinkedSessionJoybusHostCommandRequest) -> GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest {
+    match request {
+        GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => request,
+    }
 }

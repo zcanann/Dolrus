@@ -224,17 +224,22 @@ fn format_serviced_joybus_command_line(
     serviced_joybus_command: &HeadlessGbaLinkedSessionServicedJoybusCommand,
 ) -> String {
     let request = serviced_joybus_command.request();
-    let console_handle = request.console_handle();
 
-    format!(
-        "joybus-command session={} step={} console={} kind={} command={} response={}",
-        console_handle.session_id.0,
-        session_step_index,
-        request.console_index(),
-        format_console_kind(console_handle.console_kind),
-        format_joybus_command(request.pending_command().command()),
-        format_joybus_response(*serviced_joybus_command.response()),
-    )
+    match request {
+        GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => {
+            let console_handle = request.console_handle();
+
+            format!(
+                "joybus-command session={} step={} console={} kind={} command={} response={}",
+                console_handle.session_id.0,
+                session_step_index,
+                request.console_index(),
+                format_console_kind(console_handle.console_kind),
+                format_joybus_command(request.pending_command().command()),
+                format_joybus_response(*serviced_joybus_command.response()),
+            )
+        }
+    }
 }
 
 fn format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report: &HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport) -> Vec<String> {
@@ -249,20 +254,24 @@ fn format_blocked_joybus_host_work_line(
     session_step_index: usize,
     pending_request: &GbaLinkedSessionJoybusHostCommandRequest,
 ) -> String {
-    let console_handle = pending_request.console_handle();
-    let pending_command = pending_request.pending_command();
+    match pending_request {
+        GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => {
+            let console_handle = request.console_handle();
+            let pending_command = request.pending_command();
 
-    format!(
-        "joybus-blocked session={} step={} console={} kind={} command={} control=0x{:04X} status=0x{:04X} transmit=0x{:08X}",
-        console_handle.session_id.0,
-        session_step_index,
-        pending_request.console_index(),
-        format_console_kind(console_handle.console_kind),
-        format_joybus_command(pending_command.command()),
-        pending_command.joybus_control(),
-        pending_command.joybus_status(),
-        pending_command.joybus_transmit_data(),
-    )
+            format!(
+                "joybus-blocked session={} step={} console={} kind={} command={} control=0x{:04X} status=0x{:04X} transmit=0x{:08X}",
+                console_handle.session_id.0,
+                session_step_index,
+                request.console_index(),
+                format_console_kind(console_handle.console_kind),
+                format_joybus_command(pending_command.command()),
+                pending_command.joybus_control(),
+                pending_command.joybus_status(),
+                pending_command.joybus_transmit_data(),
+            )
+        }
+    }
 }
 
 fn format_console_kind(console_kind: ConsoleKind) -> &'static str {

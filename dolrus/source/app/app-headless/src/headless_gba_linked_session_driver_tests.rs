@@ -1,6 +1,7 @@
 use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
 use emulation_gba_loader::GbaProgramLoadRequest;
 use emulation_gba_machine::GbaMachineBootPath;
+use emulation_session_orchestrator::{GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest};
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
@@ -328,7 +329,9 @@ fn service_pending_game_boy_player_joybus_command_batch_executes_host_work_throu
         ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(
-        serviced_commands[0].request().pending_command().command(),
+        expect_game_boy_player_request(*serviced_commands[0].request())
+            .pending_command()
+            .command(),
         emulation_gba_link::GbaGameBoyPlayerJoybusCommand::Transfer
     );
     assert_eq!(
@@ -608,4 +611,10 @@ fn service_pending_game_boy_player_joybus_command_batch_refreshes_remaining_requ
             .unwrap()
             .is_empty()
     );
+}
+
+fn expect_game_boy_player_request(request: GbaLinkedSessionJoybusHostCommandRequest) -> GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest {
+    match request {
+        GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => request,
+    }
 }

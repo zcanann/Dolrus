@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
 use emulation_gba_loader::GbaProgramLoadRequest;
+use emulation_session_orchestrator::{GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest};
 use emulation_session_types::SessionId;
 
 use super::{
@@ -542,7 +543,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_step_r
             assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 1);
             assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
             assert_eq!(
-                run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0]
+                expect_game_boy_player_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0],)
                     .pending_command()
                     .command(),
                 GbaGameBoyPlayerJoybusCommand::Transfer
@@ -725,7 +726,9 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
                 blocked_report
                     .pending_joybus_host_command_requests()
                     .iter()
-                    .map(|pending_request| pending_request.pending_command().command())
+                    .map(|pending_request| expect_game_boy_player_request(*pending_request)
+                        .pending_command()
+                        .command())
                     .collect::<Vec<_>>(),
                 vec![
                     GbaGameBoyPlayerJoybusCommand::Transfer,
@@ -1379,7 +1382,7 @@ fn run_gba_linked_session_with_driver_and_input_script_does_not_reapply_step_upd
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_request_count(), 1);
     assert_eq!(
-        run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0]
+        expect_game_boy_player_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
             .pending_command()
             .command(),
         GbaGameBoyPlayerJoybusCommand::Transfer
@@ -1547,7 +1550,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_mod
     assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 1);
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
     assert_eq!(
-        run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0]
+        expect_game_boy_player_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
             .pending_command()
             .command(),
         GbaGameBoyPlayerJoybusCommand::Transfer
@@ -1611,19 +1614,19 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_hos
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[1].session_step_index(), 1);
     assert_eq!(
-        run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0]
+        expect_game_boy_player_request(run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0])
             .pending_command()
             .command(),
         GbaGameBoyPlayerJoybusCommand::Transfer
     );
     assert_eq!(
-        run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0]
+        expect_game_boy_player_request(run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0])
             .pending_command()
             .joybus_status(),
         0x0038
     );
     assert_eq!(
-        run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0]
+        expect_game_boy_player_request(run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0])
             .pending_command()
             .joybus_transmit_data(),
         0x5566_7788
@@ -1676,7 +1679,7 @@ fn run_gba_linked_session_with_driver_and_scripts_does_not_reapply_joybus_packet
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_request_count(), 1);
     assert_eq!(
-        run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0]
+        expect_game_boy_player_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
             .pending_command()
             .command(),
         GbaGameBoyPlayerJoybusCommand::Transfer
@@ -1795,7 +1798,7 @@ fn session_step_timeline_views_group_owner_reports_by_session_step() {
     );
     assert_eq!(session_step_timeline_views[0].blocked_joybus_host_work_reports()[0].session_step_index(), 0);
     assert_eq!(
-        session_step_timeline_views[0].blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0]
+        expect_game_boy_player_request(session_step_timeline_views[0].blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0],)
             .pending_command()
             .command(),
         GbaGameBoyPlayerJoybusCommand::Transfer
@@ -1923,4 +1926,10 @@ fn create_temporary_media_directory(test_name: &str) -> PathBuf {
     fs::create_dir_all(&temporary_directory).unwrap();
 
     temporary_directory
+}
+
+fn expect_game_boy_player_request(request: GbaLinkedSessionJoybusHostCommandRequest) -> GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest {
+    match request {
+        GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => request,
+    }
 }

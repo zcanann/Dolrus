@@ -203,7 +203,7 @@ impl HeadlessGbaLinkedSessionRunReport {
 #[cfg(test)]
 mod tests {
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse, GbaGameBoyPlayerPendingJoybusHostCommand};
-    use emulation_session_orchestrator::GbaLinkedSessionJoybusHostCommandRequest;
+    use emulation_session_orchestrator::{GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest};
     use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
     use super::{HeadlessGbaLinkedSessionRunReport, HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport};
@@ -212,11 +212,11 @@ mod tests {
     fn step_report_exposes_counts_and_blocked_state_from_pending_requests() {
         let session_id = SessionId(104);
         let console_handle = ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance);
-        let transfer_request = GbaLinkedSessionJoybusHostCommandRequest::from_pending_command(
+        let transfer_request = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_pending_command(
             console_handle,
             GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0000, 0x0008, 0x1122_3344),
         );
-        let blocked_step_report = HeadlessGbaLinkedSessionStepReport::new(2, 3, vec![transfer_request]);
+        let blocked_step_report = HeadlessGbaLinkedSessionStepReport::new(2, 3, vec![transfer_request.into()]);
         let unblocked_step_report = HeadlessGbaLinkedSessionStepReport::new(0, 1, Vec::new());
 
         assert!(blocked_step_report.blocked_on_joybus_host_work());
@@ -224,7 +224,7 @@ mod tests {
         assert_eq!(blocked_step_report.machine_step_outcome_count(), 3);
         assert_eq!(blocked_step_report.pending_joybus_host_command_request_count(), 1);
         assert_eq!(
-            blocked_step_report.pending_joybus_host_command_requests()[0]
+            expect_game_boy_player_request(blocked_step_report.pending_joybus_host_command_requests()[0])
                 .pending_command()
                 .command(),
             GbaGameBoyPlayerJoybusCommand::Transfer
@@ -237,11 +237,11 @@ mod tests {
     fn blocked_joybus_host_work_reports_preserve_serviced_command_batches_by_session_step() {
         let session_id = SessionId(105);
         let console_handle = ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance);
-        let transfer_request = GbaLinkedSessionJoybusHostCommandRequest::from_pending_command(
+        let transfer_request = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_pending_command(
             console_handle,
             GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0000, 0x0008, 0x1122_3344),
         );
-        let poll_request = GbaLinkedSessionJoybusHostCommandRequest::from_pending_command(
+        let poll_request = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_pending_command(
             console_handle,
             GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Poll, 0x0040, 0x0002, 0),
         );
@@ -249,9 +249,9 @@ mod tests {
 
         run_report.record_blocked_on_joybus_host_work(
             0,
-            vec![transfer_request],
+            vec![transfer_request.into()],
             vec![HeadlessGbaLinkedSessionServicedJoybusCommand::new(
-                transfer_request,
+                transfer_request.into(),
                 GbaGameBoyPlayerJoybusResponse::TransferData {
                     transmit_data: 0x1122_3344,
                     status: 0x08,
@@ -260,9 +260,9 @@ mod tests {
         );
         run_report.record_blocked_on_joybus_host_work(
             1,
-            vec![poll_request],
+            vec![poll_request.into()],
             vec![HeadlessGbaLinkedSessionServicedJoybusCommand::new(
-                poll_request,
+                poll_request.into(),
                 GbaGameBoyPlayerJoybusResponse::Status { status: 0x02 },
             )],
         );
@@ -270,19 +270,23 @@ mod tests {
         assert_eq!(run_report.blocked_joybus_host_work_reports().len(), 2);
         assert_eq!(run_report.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
         assert_eq!(
-            run_report.blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0]
-                .request()
+            expect_game_boy_player_request(*run_report.blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0].request())
                 .pending_command()
                 .command(),
             GbaGameBoyPlayerJoybusCommand::Transfer
         );
         assert_eq!(run_report.blocked_joybus_host_work_reports()[1].session_step_index(), 1);
         assert_eq!(
-            run_report.blocked_joybus_host_work_reports()[1].serviced_joybus_commands()[0]
-                .request()
+            expect_game_boy_player_request(*run_report.blocked_joybus_host_work_reports()[1].serviced_joybus_commands()[0].request())
                 .pending_command()
                 .command(),
             GbaGameBoyPlayerJoybusCommand::Poll
         );
+    }
+
+    fn expect_game_boy_player_request(request: GbaLinkedSessionJoybusHostCommandRequest) -> GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest {
+        match request {
+            GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => request,
+        }
     }
 }
