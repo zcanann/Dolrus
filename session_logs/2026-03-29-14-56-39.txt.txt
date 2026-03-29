@@ -1,0 +1,35 @@
+Session: 2026-03-29 14:56:39
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active GBA linked-session serial seam.
+- Harden the remaining shared linked-normal in-flight validation branches with explicit regressions for mode switching and full transfer disappearance.
+
+Why this task was chosen:
+- The two most recent logs explicitly pointed at the remaining linked-session validation asymmetries after the pre-tracked normal completion fix.
+- Repo state showed that `validate_tracked_inflight_transfer_state` is shared across multiplayer and normal transfers, but the normal path still lacked direct regressions for two important branches already covered on the multiplayer side: mode switching during an in-flight transfer and full disappearance of the tracked transfer set.
+- Covering those branches is a small, concrete follow-up in the active `emulation-session-orchestrator` seam and reduces the risk of rediscovering generic linked-transfer ownership regressions later as GBA link work moves upward.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_validation_tests.rs`.
+  - Added `step_rejects_mode_switches_while_a_linked_normal_transfer_is_in_progress`.
+  - Added `step_rejects_fully_cleared_linked_normal_transfers_before_the_session_owner_completes_them`.
+
+Why this helps:
+- The linked-session serial validation suite now covers the remaining shared in-flight ownership branches for supported normal transfers, not just multiplayer.
+- This gives explicit protection around two failure modes that are especially relevant to future link-facing work built on the session owner: callers mutating serial mode mid-transfer and callers clearing both ends of a linked transfer outside `session.step`.
+- The work stays inside the deterministic `emulation/emulation-session` layer and respects the dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only added focused regression coverage inside the existing linked-session orchestration seam.
+
+Next likely task:
+- Inspect whether any meaningful linked-session serial ownership behavior gaps remain beyond coverage asymmetries; if not, move to the next link-facing GBA behavior seam that builds on the now-hardened session owner instead of continuing validation-only additions.
