@@ -1,0 +1,41 @@
+Session: 2026-03-29 14:49:14
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active GBA linked-session serial seam.
+- Fix and cover normal linked serial transfer completion when transfers are already active or already ready before the session starts tracking them.
+
+Why this task was chosen:
+- The two most recent logs explicitly said to stop extending DMA/audio test cleanup once the seam was stable and move to the next real GBA behavior seam.
+- The active adjacent seam in repo state is `emulation-session-orchestrator` linked-session serial coordination, which is directly relevant to future GBA link integration work.
+- Multiplayer coordination already had explicit coverage for transfers that were already active or already ready before session tracking, but the normal-transfer path did not.
+- Reviewing the normal coordinator showed a real gap: ready linked normal transfers required per-step completion timing from `machine.step`, which is absent when the transfer was already ready before the step began.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/normal_transfer.rs`.
+  - Taught linked normal-transfer completion to treat pre-tracked already-ready transfers as having `0` post-event cycles when the local serial step did not newly report readiness during this step.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`.
+  - Added coverage for Normal8 transfers that are already active before tracking.
+  - Added coverage for Normal8 transfers that are already ready before tracking.
+  - Added coverage for Normal32 transfers that are already active before tracking.
+  - Added coverage for Normal32 transfers that are already ready before tracking.
+
+Why this helps:
+- The normal linked-transfer coordinator now matches multiplayer behavior for a real pre-tracked transfer state that can happen during linked-session orchestration.
+- This removes a coordination edge case that would otherwise block or destabilize future GBA serial/link bring-up work built on top of the session layer.
+- The work stays inside deterministic emulation/session orchestration and respects the dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only fixed deterministic linked-session transfer coordination inside the existing `emulation/emulation-session` layer.
+
+Next likely task:
+- Inspect the remaining linked-session normal and multiplayer validation seams for other asymmetric pre-tracked states, especially cases where host-controlled coordination must reconcile machine state that was advanced outside `session.step`.
+- If no further serial coordination gaps remain, move to the next link-facing GBA behavior seam that builds on the now-hardened session orchestrator path rather than returning to DMA/audio test cleanup.

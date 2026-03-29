@@ -63,22 +63,29 @@ impl GbaLinkedSession {
     ) -> Result<u32, DolrusError> {
         let mut expected_completion_post_event_cycle_count = None;
 
-        for (machine_index, _) in active_transfers {
+        for (machine_index, active_transfer) in active_transfers {
             let step_outcome = machine_step_outcomes.get(*machine_index).ok_or_else(|| {
                 DolrusError::new(format!(
                     "gba linked session expected a machine step outcome for machine {machine_index} while finishing a linked {:?} transfer",
                     transfer_mode
                 ))
             })?;
-            let completion_post_event_cycle_count = step_outcome
+            let completion_post_event_cycle_count = match step_outcome
                 .serial_step_outcome()
                 .transfer_ready_post_event_cycle_count()
-                .ok_or_else(|| {
-                    DolrusError::new(format!(
-                        "gba linked session expected machine {machine_index} to expose {:?} completion timing before finishing a ready linked transfer",
-                        transfer_mode
-                    ))
-                })?;
+            {
+                Some(completion_post_event_cycle_count) => completion_post_event_cycle_count,
+                None => {
+                    if active_transfer.ready_to_finish() {
+                        0
+                    } else {
+                        return Err(DolrusError::new(format!(
+                            "gba linked session expected machine {machine_index} to expose {:?} completion timing before finishing a ready linked transfer",
+                            transfer_mode
+                        )));
+                    }
+                }
+            };
 
             match expected_completion_post_event_cycle_count {
                 Some(expected_completion_post_event_cycle_count) if completion_post_event_cycle_count != expected_completion_post_event_cycle_count => {
