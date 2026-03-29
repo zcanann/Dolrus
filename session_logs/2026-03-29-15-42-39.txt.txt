@@ -1,0 +1,41 @@
+Session: 2026-03-29 15:42:39
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active Game Boy Player JoyBus seam.
+- Move the remaining Game Boy Player JoyBus command-to-serial execution bridge into `emulation-gba-link` so the session layer only owns machine lookup and pending-request validation.
+
+Why this task was chosen:
+- The two most recent session logs already moved packet exchange and pending-host-command snapshotting into `emulation-gba-link`, but `emulation-session-orchestrator` still translated Game Boy Player commands into serial commands and translated serial outcomes back into Game Boy Player responses.
+- The architecture docs place GBA-side link/protocol behavior in `emulation-gba-link`, while `emulation-session-orchestrator` should stay focused on session identity, topology, and machine access.
+- This is a small enabling refactor that tightens the Game Boy Player boundary without inventing new architecture and gives future callers a reusable typed execution seam above raw serial commands.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-link/src/gba_game_boy_player_joybus_command_execution.rs`.
+  - Introduced `execute_game_boy_player_joybus_command`, a link-layer helper that maps a typed Game Boy Player JoyBus command through a serial-command executor and decodes the resulting typed Game Boy Player response.
+- Updated `dolrus/source/emulation/gba/emulation-gba-link/src/lib.rs`.
+  - Re-exported the new command execution helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-link/src/gba_game_boy_player_joybus_tests.rs`.
+  - Added focused tests covering successful bridging from a serial JoyBus executor into a typed Game Boy Player response and executor-failure propagation.
+  - Added a small public-API-backed serial test helper so the new tests exercise the real serial controller path instead of constructing crate-private outcomes.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Switched direct Game Boy Player command execution to delegate through the new link-layer helper, leaving the session crate responsible only for console lookup and pending-request validation.
+
+Why this helps:
+- `emulation-gba-link` now owns the full Game Boy Player command/result conversion path, not just packet encoding and pending-command snapshots.
+- `emulation-session-orchestrator` stays narrower and more obviously aligned with the dependency rules by handling session ownership and machine selection rather than protocol translation details.
+- Future Game Boy Player callers can reuse the same typed execution helper without duplicating serial-command mapping and response decoding glue.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only moved existing Game Boy Player translation behavior into the protocol crate that should own it.
+
+Next likely task:
+- Continue checking the remaining public JoyBus request/reporting surface for any Game Boy Player-specific formatting or request-shaping helpers that can move downward without pulling session handles or app concerns into the wrong layer.

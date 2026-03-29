@@ -4,7 +4,8 @@ use emulation_gba_io::GbaIoRegisterBank;
 use emulation_gba_serial::{GbaSerialController, GbaSerialJoybusCommand};
 
 use crate::{
-    GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse, GbaGameBoyPlayerPendingJoybusHostCommand, execute_game_boy_player_joybus_command_packet,
+    GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse, GbaGameBoyPlayerPendingJoybusHostCommand, execute_game_boy_player_joybus_command,
+    execute_game_boy_player_joybus_command_packet,
 };
 
 #[test]
@@ -156,6 +157,34 @@ fn game_boy_player_packet_exchange_propagates_executor_failures_after_decoding()
 }
 
 #[test]
+fn game_boy_player_command_execution_bridges_serial_outcomes_into_typed_responses() {
+    let response = execute_game_boy_player_joybus_command(GbaGameBoyPlayerJoybusCommand::Transfer, |serial_command| {
+        assert_eq!(serial_command, GbaSerialJoybusCommand::Transfer);
+        execute_test_serial_joybus_command(serial_command)
+    })
+    .unwrap();
+
+    assert_eq!(
+        response,
+        GbaGameBoyPlayerJoybusResponse::TransferData {
+            transmit_data: 0x1122_3344,
+            status: 0x38,
+        }
+    );
+}
+
+#[test]
+fn game_boy_player_command_execution_propagates_serial_executor_failures() {
+    let executor_error = execute_game_boy_player_joybus_command(GbaGameBoyPlayerJoybusCommand::Poll, |serial_command| {
+        assert_eq!(serial_command, GbaSerialJoybusCommand::Poll);
+        Err(common_errors::DolrusError::new("test command execution failure"))
+    })
+    .unwrap_err();
+
+    assert_eq!(executor_error.message(), "test command execution failure");
+}
+
+#[test]
 fn game_boy_player_pending_joybus_host_command_snapshots_pending_transfer_state() {
     let serial_port_state = build_pending_transfer_serial_port_state(0x0040, None, 0x1122_3344);
     let pending_command = GbaGameBoyPlayerPendingJoybusHostCommand::from_serial_port_state(&serial_port_state).unwrap();
@@ -261,4 +290,26 @@ fn build_serviced_transfer_serial_port_state() -> emulation_gba_serial::GbaSeria
         .unwrap();
 
     serial_controller.port_state(&register_bank).unwrap()
+}
+
+fn execute_test_serial_joybus_command(
+    command: GbaSerialJoybusCommand
+) -> Result<emulation_gba_serial::GbaSerialJoybusCommandOutcome, common_errors::DolrusError> {
+    let mut serial_controller = GbaSerialController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    serial_controller
+        .write_mode_control(&mut register_bank, 0xC000)
+        .unwrap();
+    serial_controller
+        .write_joybus_control(&mut register_bank, 0x0040)
+        .unwrap();
+    serial_controller
+        .write_joybus_status(&mut register_bank, 0x0038)
+        .unwrap();
+    serial_controller
+        .write_joybus_transmit_data(&mut register_bank, 0x1122_3344)
+        .unwrap();
+
+    serial_controller.execute_joybus_command(&mut register_bank, command)
 }

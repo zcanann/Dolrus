@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_gba_link::{
-    GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse,
+    GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse, execute_game_boy_player_joybus_command,
     execute_game_boy_player_joybus_command_packet as execute_game_boy_player_joybus_packet_exchange,
 };
 
@@ -12,10 +12,10 @@ impl GbaLinkedSession {
         console_index: usize,
         command: GbaGameBoyPlayerJoybusCommand,
     ) -> Result<GbaGameBoyPlayerJoybusResponse, DolrusError> {
-        let command_outcome = self
-            .machine_mut(console_index)?
-            .execute_serial_joybus_command(command.as_serial_joybus_command())?;
-        GbaGameBoyPlayerJoybusResponse::from_serial_joybus_command_outcome(command, command_outcome)
+        execute_game_boy_player_joybus_command(command, |serial_command| {
+            self.machine_mut(console_index)?
+                .execute_serial_joybus_command(serial_command)
+        })
     }
 
     pub fn execute_game_boy_player_joybus_command_packet(
