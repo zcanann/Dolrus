@@ -3,7 +3,9 @@ use emulation_gba_dma::{GbaDmaActivationOptions, GbaDmaAddressControl, GbaDmaCha
 use emulation_gba_timers::GbaTimerId;
 
 use super::super::super::GbaMachine;
-use super::super::machine_test_support::{GBA_IO_START_ADDRESS, assert_no_pending_dma, configure_dma_registers, service_dma_owned_mmio_word_write, write_word};
+use super::super::machine_test_support::{
+    GBA_IO_START_ADDRESS, assert_no_pending_dma, configure_dma_registers, service_dma_owned_mmio_halfword_write, service_dma_owned_mmio_word_write, write_word,
+};
 
 const CHANNEL_A_ORIGINAL_WORDS: [u32; 8] = [
     0x0403_0201,
@@ -122,6 +124,53 @@ impl MixedDualChannelDmaRewriteScenario {
         assert_no_pending_dma(&self.machine);
     }
 
+    pub(super) fn rewrite_sources_swap_destinations_and_disable_special_mode_with_halfword_writes(&mut self) {
+        let rewrite_addresses = self.rewrite_addresses;
+
+        service_dma_owned_mmio_halfword_write(
+            &mut self.machine,
+            rewrite_addresses.channel_a_source_rewrite_transfer_source_address,
+            rewrite_addresses.channel_a_source_register_address,
+            rewrite_addresses.channel_a_rewritten_source_address as u16,
+        );
+        service_dma_owned_mmio_halfword_write(
+            &mut self.machine,
+            rewrite_addresses.channel_b_source_rewrite_transfer_source_address,
+            rewrite_addresses.channel_b_source_register_address,
+            rewrite_addresses.channel_b_rewritten_source_address as u16,
+        );
+        service_dma_owned_mmio_halfword_write(
+            &mut self.machine,
+            rewrite_addresses.channel_a_destination_rewrite_transfer_source_address,
+            rewrite_addresses.channel_a_destination_register_address,
+            rewrite_addresses.channel_b_destination_address as u16,
+        );
+        service_dma_owned_mmio_halfword_write(
+            &mut self.machine,
+            rewrite_addresses.channel_b_destination_rewrite_transfer_source_address,
+            rewrite_addresses.channel_b_destination_register_address,
+            rewrite_addresses.channel_a_destination_address as u16,
+        );
+        service_dma_owned_mmio_count_and_control_halfword_writes(
+            &mut self.machine,
+            rewrite_addresses.channel_a_rewrite_to_non_special_transfer_source_address,
+            rewrite_addresses.channel_a_count_register_address,
+            rewrite_addresses.channel_a_control_register_address,
+            2,
+            0xA640,
+        );
+        service_dma_owned_mmio_count_and_control_halfword_writes(
+            &mut self.machine,
+            rewrite_addresses.channel_b_rewrite_to_non_special_transfer_source_address,
+            rewrite_addresses.channel_b_count_register_address,
+            rewrite_addresses.channel_b_control_register_address,
+            2,
+            0xA640,
+        );
+
+        assert_no_pending_dma(&self.machine);
+    }
+
     pub(super) fn restore_channel_a_special_binding_and_disable_channel_b(&mut self) {
         let rewrite_addresses = self.rewrite_addresses;
 
@@ -141,6 +190,29 @@ impl MixedDualChannelDmaRewriteScenario {
         assert_no_pending_dma(&self.machine);
     }
 
+    pub(super) fn restore_channel_a_special_binding_and_disable_channel_b_with_halfword_writes(&mut self) {
+        let rewrite_addresses = self.rewrite_addresses;
+
+        service_dma_owned_mmio_count_and_control_halfword_writes(
+            &mut self.machine,
+            rewrite_addresses.channel_a_restore_special_transfer_source_address,
+            rewrite_addresses.channel_a_count_register_address,
+            rewrite_addresses.channel_a_control_register_address,
+            2,
+            0xB200,
+        );
+        service_dma_owned_mmio_count_and_control_halfword_writes(
+            &mut self.machine,
+            rewrite_addresses.channel_b_disable_transfer_source_address,
+            rewrite_addresses.channel_b_count_register_address,
+            rewrite_addresses.channel_b_control_register_address,
+            2,
+            0x2640,
+        );
+
+        assert_no_pending_dma(&self.machine);
+    }
+
     pub(super) fn restore_channel_b_special_binding(&mut self) {
         let rewrite_addresses = self.rewrite_addresses;
 
@@ -149,6 +221,21 @@ impl MixedDualChannelDmaRewriteScenario {
             rewrite_addresses.channel_b_restore_special_transfer_source_address,
             rewrite_addresses.channel_b_count_and_control_address,
             0xB200_0002,
+        );
+
+        assert_no_pending_dma(&self.machine);
+    }
+
+    pub(super) fn restore_channel_b_special_binding_with_halfword_writes(&mut self) {
+        let rewrite_addresses = self.rewrite_addresses;
+
+        service_dma_owned_mmio_count_and_control_halfword_writes(
+            &mut self.machine,
+            rewrite_addresses.channel_b_restore_special_transfer_source_address,
+            rewrite_addresses.channel_b_count_register_address,
+            rewrite_addresses.channel_b_control_register_address,
+            2,
+            0xB200,
         );
 
         assert_no_pending_dma(&self.machine);
@@ -217,6 +304,10 @@ struct MixedDualChannelDmaRewriteAddresses {
     channel_b_source_register_address: u32,
     channel_a_destination_register_address: u32,
     channel_b_destination_register_address: u32,
+    channel_a_count_register_address: u32,
+    channel_b_count_register_address: u32,
+    channel_a_control_register_address: u32,
+    channel_b_control_register_address: u32,
     channel_a_count_and_control_address: u32,
     channel_b_count_and_control_address: u32,
 }
@@ -250,6 +341,10 @@ impl MixedDualChannelDmaRewriteAddresses {
             channel_b_source_register_address: GBA_IO_START_ADDRESS + u32::from(channel_b_dma_channel_id.source_register_offsets().0),
             channel_a_destination_register_address: GBA_IO_START_ADDRESS + u32::from(channel_a_dma_channel_id.destination_register_offsets().0),
             channel_b_destination_register_address: GBA_IO_START_ADDRESS + u32::from(channel_b_dma_channel_id.destination_register_offsets().0),
+            channel_a_count_register_address: GBA_IO_START_ADDRESS + u32::from(channel_a_dma_channel_id.transfer_unit_count_register_offset()),
+            channel_b_count_register_address: GBA_IO_START_ADDRESS + u32::from(channel_b_dma_channel_id.transfer_unit_count_register_offset()),
+            channel_a_control_register_address: GBA_IO_START_ADDRESS + u32::from(channel_a_dma_channel_id.control_register_offset()),
+            channel_b_control_register_address: GBA_IO_START_ADDRESS + u32::from(channel_b_dma_channel_id.control_register_offset()),
             channel_a_count_and_control_address: GBA_IO_START_ADDRESS + u32::from(channel_a_dma_channel_id.transfer_unit_count_register_offset()),
             channel_b_count_and_control_address: GBA_IO_START_ADDRESS + u32::from(channel_b_dma_channel_id.transfer_unit_count_register_offset()),
         }
@@ -314,4 +409,16 @@ fn four_word_special_activation_options() -> GbaDmaActivationOptions {
         .with_destination_address_control_override(GbaDmaAddressControl::Fixed)
         .with_transfer_unit_count_override(4)
         .with_transfer_width_override(GbaDmaTransferWidth::Word)
+}
+
+fn service_dma_owned_mmio_count_and_control_halfword_writes(
+    machine: &mut GbaMachine,
+    source_address: u32,
+    count_register_address: u32,
+    control_register_address: u32,
+    transfer_unit_count: u16,
+    control_value: u16,
+) {
+    service_dma_owned_mmio_halfword_write(machine, source_address, count_register_address, transfer_unit_count);
+    service_dma_owned_mmio_halfword_write(machine, source_address, control_register_address, control_value);
 }

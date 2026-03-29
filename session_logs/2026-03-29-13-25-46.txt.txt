@@ -1,0 +1,39 @@
+Session: 2026-03-29 13:25:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, current milestone direction, and the recent logs.
+- Extend mixed dual-channel GBA DMA/audio rewrite coverage into the DMA-owned halfword MMIO path so divergent rebind and relatch behavior is validated without relying on packed word rewrites.
+
+Why this task was chosen:
+- The last two session logs finished the single-channel halfword restore/re-enable gaps and explicitly pointed at the remaining mixed or multi-channel special-audio/source-control rewrite paths.
+- The mixed dual-channel DMA rewrite support still performed every source, destination, and count/control transition through word writes, which left the split halfword staging path under-covered exactly where both channels diverge and then rebind in one step.
+- This stays inside deterministic GBA emulation tests under `emulation/gba`, matching the dependency rules while hardening a machine-level seam that later DMA/timer/audio bring-up still depends on.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests/machine_runtime_dma_rewrite_mixed_dual_channel_test_support.rs`.
+  - Added split halfword rewrite helpers for the mixed dual-channel scenario to rewrite source lower halfwords, swap destination lower halfwords, and stage count/control transitions separately for both channels.
+  - Exposed halfword-driven variants for the existing scenario phases: disabling special timing, restoring channel A while disabling channel B, and restoring channel B.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests/machine_runtime_dma_rewrite_mixed_dual_channel_integration_tests.rs`.
+  - Added a manual-special-activation regression that verifies split halfword rewrites preserve the same divergent live-target and source-latch behavior previously covered only through word writes.
+  - Added a timer-driven refill regression that verifies both rebound bursts still land in FIFO A with the expected per-channel relatch behavior after the mixed dual-channel path is staged through halfword MMIO writes.
+
+Why this helps:
+- The mixed dual-channel DMA/audio seam now has halfword-path parity with the single-channel control/source rewrite suites that recent sessions completed.
+- This reduces the chance that future changes to DMA register staging or audio DMA binding refresh regress the split halfword path only when both channels are rewritten and rebound together.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine mixed_dual_channel` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only expanded test support and integration coverage within the existing `emulation-gba-machine` seam.
+
+Next likely task:
+- Extend the same split-halfword treatment into any remaining mixed multi-channel source/control restore cases outside the DMA rewrite helper path if additional parity gaps remain.
+- Otherwise continue into the next GBA machine or ARM7TDMI integration seam that most directly unblocks broader timer/DMA/audio bring-up.
