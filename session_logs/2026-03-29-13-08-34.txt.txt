@@ -1,0 +1,35 @@
+Session: 2026-03-29 13:08:34
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, current milestone direction, and the recent logs.
+- Extend the dedicated `emulation-gba-machine` DMA rewrite audio integration coverage into the remaining halfword-path timer-driven rebound and re-latch scenarios.
+
+Why this task was chosen:
+- The latest execution log had already finished the obvious register and destination halfword rewrite gaps and explicitly called out the remaining special-audio relatch cases that still depended on word-path helpers.
+- The workspace was clean at session start, so there was no competing dirty-area cleanup or unrelated follow-up with higher leverage.
+- This work stays inside deterministic GBA emulation tests under `emulation/gba`, matching the placement and dependency rules while strengthening a seam that future DMA, timer, and audio bring-up work will rely on.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests/machine_runtime_dma_rewrite_audio_integration_tests.rs`.
+  - Added coverage showing that timer-driven audio refills still follow the rebound audio DMA binding after a DMA-owned destination lower-halfword rewrite, without retargeting the already-latched FIFO destination for the in-flight special transfer.
+  - Added coverage showing that a rewritten FIFO destination becomes the live target after a forced special-channel re-latch driven entirely through halfword MMIO writes: lower-halfword destination rewrite plus control-register disable/re-enable rewrites.
+
+Why this helps:
+- The dedicated DMA rewrite audio suite now covers the halfword path not only for binding refresh, but also for the timer-driven refill behavior that depends on correct special DMA latching and re-latching.
+- This reduces the chance that future changes to DMA register staging, audio DMA binding refresh, or special timing reactivation regress only the halfword path while word-based tests still pass.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only expanded coverage inside an existing `emulation-gba-machine` integration seam.
+
+Next likely task:
+- Extend the same halfword-path rewrite coverage into the remaining special-audio control/source integration suites that still rely on packed word rewrites for timer and re-enable behavior.
+- Otherwise continue into the next GBA machine or ARM7TDMI integration gap that blocks broader timer/DMA/audio bring-up.
