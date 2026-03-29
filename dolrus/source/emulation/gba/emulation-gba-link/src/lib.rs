@@ -8,7 +8,9 @@ mod gba_game_boy_player_pending_joybus_host_command;
 mod gba_game_boy_player_joybus_tests;
 
 pub use gba_game_boy_player_joybus_command::GbaGameBoyPlayerJoybusCommand;
-pub use gba_game_boy_player_joybus_command_execution::execute_game_boy_player_joybus_command;
+pub use gba_game_boy_player_joybus_command_execution::{
+    execute_game_boy_player_joybus_command, execute_pending_game_boy_player_joybus_command, execute_pending_game_boy_player_joybus_command_packet,
+};
 pub use gba_game_boy_player_joybus_packet_exchange::execute_game_boy_player_joybus_command_packet;
 pub use gba_game_boy_player_joybus_response::GbaGameBoyPlayerJoybusResponse;
 pub use gba_game_boy_player_pending_joybus_host_command::GbaGameBoyPlayerPendingJoybusHostCommand;

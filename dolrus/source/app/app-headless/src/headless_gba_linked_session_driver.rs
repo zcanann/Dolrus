@@ -208,7 +208,7 @@ impl HeadlessGbaLinkedSessionDriver {
             return Ok(None);
         };
 
-        let command = request.game_boy_player_joybus_command();
+        let command = request.pending_command().command();
         let response = self
             .linked_session
             .execute_pending_game_boy_player_joybus_command(request, command)?;

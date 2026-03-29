@@ -1,0 +1,46 @@
+Session: 2026-03-29 15:55:18
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active Game Boy Player JoyBus seam.
+- Move pending Game Boy Player JoyBus request execution further into `emulation-gba-link` so the session layer keeps console identity and current-machine-state validation while the link crate owns pending-command protocol execution for both typed commands and encoded packets.
+
+Why this task was chosen:
+- The two most recent logs already moved more Game Boy Player behavior out of `emulation-session-orchestrator`, but the session crate still owned the pending-request execution path that validates a pending JoyBus snapshot against an incoming typed command or encoded packet before dispatching through serial execution.
+- That behavior is protocol logic layered on top of the serial executor, which fits `emulation-gba-link` better than the session layer according to `dependency-rules.md`.
+- This is a small enabling refactor that further narrows `emulation-session-orchestrator` to topology, console identity, and live machine-state validation while making pending-command execution reusable for future callers and future JoyBus bring-up work.
+
+Worktree note:
+- The workspace was not clean at session start.
+- I kept the uncommitted 2026-03-29 15:49:43 JoyBus wrapper-cleanup changes and the untracked `session_logs/2026-03-29-15-49-43.txt.txt` because they are coherent, pass verification, and align with this session's boundary tightening.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-link/src/gba_game_boy_player_joybus_command_execution.rs`.
+  - Added `execute_pending_game_boy_player_joybus_command`.
+  - Added `execute_pending_game_boy_player_joybus_command_packet`.
+  - These helpers validate the pending snapshot against the requested Game Boy Player command and then delegate through the existing serial-command executor path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-link/src/lib.rs`.
+  - Re-exported the new pending-command execution helpers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-link/src/gba_game_boy_player_joybus_tests.rs`.
+  - Added focused link-layer tests for successful pending-command execution through the serial bridge.
+  - Added coverage that mismatched pending-command packet execution fails before the serial executor is called.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - `execute_pending_game_boy_player_joybus_command` now validates only the session-owned request identity/current-state preconditions and then delegates typed pending-command execution to `emulation-gba-link`.
+  - `execute_pending_game_boy_player_joybus_command_packet` now validates the request once and delegates pending packet execution to `emulation-gba-link`.
+  - The session-local pending-request validator no longer performs protocol command matching itself.
+
+Why this helps:
+- `emulation-gba-link` now owns the full pending Game Boy Player command-execution path, not just command/packet conversion and response decoding.
+- `emulation-session-orchestrator` is narrower and more obviously aligned with the dependency rules: it now validates console identity and current machine state, then hands protocol execution back to the protocol crate.
+- Future callers that hold a `GbaGameBoyPlayerPendingJoybusHostCommand` can reuse the same pending-command execution rules without duplicating request/packet validation logic in higher layers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only continued the ongoing JoyBus boundary move that the existing architecture docs already support.
+
+Next likely task:
+- Continue checking the remaining JoyBus reporting and request surface for any remaining Game Boy Player protocol behavior that can move from `emulation-session-orchestrator` into `emulation-gba-link` without pulling session topology concerns downward.

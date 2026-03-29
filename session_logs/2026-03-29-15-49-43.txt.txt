@@ -1,0 +1,49 @@
+Session: 2026-03-29 15:49:43
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next concrete cleanup task from the current repo state, architecture guardrails, and the active Game Boy Player JoyBus seam.
+- Remove duplicated Game Boy Player protocol field mirroring from `GbaLinkedSessionJoybusHostCommandRequest` so the session crate keeps session identity while `emulation-gba-link` remains the source of the pending-command snapshot shape.
+
+Why this task was chosen:
+- The last two sessions moved more Game Boy Player JoyBus behavior into `emulation-gba-link`, but `GbaLinkedSessionJoybusHostCommandRequest` in `emulation-session-orchestrator` still re-exposed the pending command, control, status, and transmit payload through its own wrapper API.
+- That duplication made the session crate look like it owned parts of the protocol snapshot shape even though `GbaGameBoyPlayerPendingJoybusHostCommand` already modeled that state in the GBA link layer.
+- Tightening this wrapper is a small cleanup that reduces public surface area, removes duplicated shaping logic, and keeps future JoyBus work aligned with the dependency rules without inventing new architecture.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_joybus_host_command_request.rs`.
+  - Replaced the raw-field constructor with `from_pending_command`.
+  - Added `pending_command()` and removed the mirrored public accessors for command/control/status/transmit data.
+  - Removed the now-redundant session-side command validation helper.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Pending-request validation now calls `request.pending_command().validate_command(...)` directly, leaving protocol command validation on the link-layer snapshot.
+- Updated app-headless JoyBus consumers and tests:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`
+  - These callers now read command/control/status/transmit data through `request.pending_command()` instead of session-wrapper mirror methods.
+- Updated session JoyBus tests:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+  - Forged/stubbed requests now use `GbaGameBoyPlayerPendingJoybusHostCommand::new(...)` plus `GbaLinkedSessionJoybusHostCommandRequest::from_pending_command(...)`.
+
+Why this helps:
+- `emulation-session-orchestrator` no longer mirrors Game Boy Player protocol snapshot fields that already belong to `emulation-gba-link`.
+- The public request type now exposes the minimal session concern (`ConsoleHandle`) plus the link-layer snapshot, which makes ownership boundaries easier to read and reduces future duplication.
+- App and test code now consume the same link-layer pending-command model that session execution uses, which lowers the chance of the reporting surface drifting from the protocol surface.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only narrowed an existing public wrapper so protocol snapshot shape stays in the GBA link crate.
+
+Next likely task:
+- Continue checking the remaining JoyBus reporting and execution surface for session-only wrappers that can expose link-layer types directly without leaking topology or machine ownership concerns.

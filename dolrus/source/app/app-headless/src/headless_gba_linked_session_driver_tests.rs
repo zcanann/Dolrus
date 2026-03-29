@@ -328,7 +328,7 @@ fn service_pending_game_boy_player_joybus_command_batch_executes_host_work_throu
         ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(
-        serviced_commands[0].request().game_boy_player_joybus_command(),
+        serviced_commands[0].request().pending_command().command(),
         emulation_gba_link::GbaGameBoyPlayerJoybusCommand::Transfer
     );
     assert_eq!(

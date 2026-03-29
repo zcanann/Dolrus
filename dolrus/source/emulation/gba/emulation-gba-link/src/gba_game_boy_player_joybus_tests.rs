@@ -5,7 +5,7 @@ use emulation_gba_serial::{GbaSerialController, GbaSerialJoybusCommand};
 
 use crate::{
     GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse, GbaGameBoyPlayerPendingJoybusHostCommand, execute_game_boy_player_joybus_command,
-    execute_game_boy_player_joybus_command_packet,
+    execute_game_boy_player_joybus_command_packet, execute_pending_game_boy_player_joybus_command, execute_pending_game_boy_player_joybus_command_packet,
 };
 
 #[test]
@@ -182,6 +182,41 @@ fn game_boy_player_command_execution_propagates_serial_executor_failures() {
     .unwrap_err();
 
     assert_eq!(executor_error.message(), "test command execution failure");
+}
+
+#[test]
+fn game_boy_player_pending_command_execution_validates_the_snapshot_then_bridges_serial_outcomes() {
+    let pending_command = GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0040, 0x0008, 0x1122_3344);
+    let response = execute_pending_game_boy_player_joybus_command(pending_command, 1, GbaGameBoyPlayerJoybusCommand::Transfer, |serial_command| {
+        assert_eq!(serial_command, GbaSerialJoybusCommand::Transfer);
+        execute_test_serial_joybus_command(serial_command)
+    })
+    .unwrap();
+
+    assert_eq!(
+        response,
+        GbaGameBoyPlayerJoybusResponse::TransferData {
+            transmit_data: 0x1122_3344,
+            status: 0x38,
+        }
+    );
+}
+
+#[test]
+fn game_boy_player_pending_command_packet_execution_rejects_mismatched_packets_without_calling_the_executor() {
+    let executor_was_called = Cell::new(false);
+    let pending_command = GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0040, 0x0008, 0x1122_3344);
+    let packet_error = execute_pending_game_boy_player_joybus_command_packet(pending_command, 4, &[0x00], |_serial_command| {
+        executor_was_called.set(true);
+        execute_test_serial_joybus_command(GbaSerialJoybusCommand::Poll)
+    })
+    .unwrap_err();
+
+    assert_eq!(
+        packet_error.message(),
+        "gba linked session expected pending Game Boy Player JoyBus command Transfer for console 4, but received Poll"
+    );
+    assert!(!executor_was_called.get());
 }
 
 #[test]

@@ -202,7 +202,8 @@ impl HeadlessGbaLinkedSessionRunReport {
 
 #[cfg(test)]
 mod tests {
-    use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
+    use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse, GbaGameBoyPlayerPendingJoybusHostCommand};
+    use emulation_session_orchestrator::GbaLinkedSessionJoybusHostCommandRequest;
     use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
     use super::{HeadlessGbaLinkedSessionRunReport, HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport};
@@ -211,12 +212,9 @@ mod tests {
     fn step_report_exposes_counts_and_blocked_state_from_pending_requests() {
         let session_id = SessionId(104);
         let console_handle = ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance);
-        let transfer_request = emulation_session_orchestrator::GbaLinkedSessionJoybusHostCommandRequest::new(
+        let transfer_request = GbaLinkedSessionJoybusHostCommandRequest::from_pending_command(
             console_handle,
-            emulation_gba_link::GbaGameBoyPlayerJoybusCommand::Transfer.as_serial_joybus_command(),
-            0x0000,
-            0x0008,
-            0x1122_3344,
+            GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0000, 0x0008, 0x1122_3344),
         );
         let blocked_step_report = HeadlessGbaLinkedSessionStepReport::new(2, 3, vec![transfer_request]);
         let unblocked_step_report = HeadlessGbaLinkedSessionStepReport::new(0, 1, Vec::new());
@@ -226,8 +224,10 @@ mod tests {
         assert_eq!(blocked_step_report.machine_step_outcome_count(), 3);
         assert_eq!(blocked_step_report.pending_joybus_host_command_request_count(), 1);
         assert_eq!(
-            blocked_step_report.pending_joybus_host_command_requests()[0].game_boy_player_joybus_command(),
-            emulation_gba_link::GbaGameBoyPlayerJoybusCommand::Transfer
+            blocked_step_report.pending_joybus_host_command_requests()[0]
+                .pending_command()
+                .command(),
+            GbaGameBoyPlayerJoybusCommand::Transfer
         );
         assert!(!unblocked_step_report.blocked_on_joybus_host_work());
         assert_eq!(unblocked_step_report.pending_joybus_host_command_request_count(), 0);
@@ -237,19 +237,13 @@ mod tests {
     fn blocked_joybus_host_work_reports_preserve_serviced_command_batches_by_session_step() {
         let session_id = SessionId(105);
         let console_handle = ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance);
-        let transfer_request = emulation_session_orchestrator::GbaLinkedSessionJoybusHostCommandRequest::new(
+        let transfer_request = GbaLinkedSessionJoybusHostCommandRequest::from_pending_command(
             console_handle,
-            emulation_gba_link::GbaGameBoyPlayerJoybusCommand::Transfer.as_serial_joybus_command(),
-            0x0000,
-            0x0008,
-            0x1122_3344,
+            GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0000, 0x0008, 0x1122_3344),
         );
-        let poll_request = emulation_session_orchestrator::GbaLinkedSessionJoybusHostCommandRequest::new(
+        let poll_request = GbaLinkedSessionJoybusHostCommandRequest::from_pending_command(
             console_handle,
-            emulation_gba_link::GbaGameBoyPlayerJoybusCommand::Poll.as_serial_joybus_command(),
-            0x0040,
-            0x0002,
-            0,
+            GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Poll, 0x0040, 0x0002, 0),
         );
         let mut run_report = HeadlessGbaLinkedSessionRunReport::default();
 
@@ -278,15 +272,17 @@ mod tests {
         assert_eq!(
             run_report.blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0]
                 .request()
-                .game_boy_player_joybus_command(),
-            emulation_gba_link::GbaGameBoyPlayerJoybusCommand::Transfer
+                .pending_command()
+                .command(),
+            GbaGameBoyPlayerJoybusCommand::Transfer
         );
         assert_eq!(run_report.blocked_joybus_host_work_reports()[1].session_step_index(), 1);
         assert_eq!(
             run_report.blocked_joybus_host_work_reports()[1].serviced_joybus_commands()[0]
                 .request()
-                .game_boy_player_joybus_command(),
-            emulation_gba_link::GbaGameBoyPlayerJoybusCommand::Poll
+                .pending_command()
+                .command(),
+            GbaGameBoyPlayerJoybusCommand::Poll
         );
     }
 }

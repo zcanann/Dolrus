@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
-use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerPendingJoybusHostCommand};
-use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialPortState};
+use emulation_gba_link::GbaGameBoyPlayerPendingJoybusHostCommand;
+use emulation_gba_serial::GbaSerialPortState;
 use emulation_session_types::ConsoleHandle;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -10,16 +10,13 @@ pub struct GbaLinkedSessionJoybusHostCommandRequest {
 }
 
 impl GbaLinkedSessionJoybusHostCommandRequest {
-    pub fn new(
+    pub const fn from_pending_command(
         console_handle: ConsoleHandle,
-        command: GbaSerialJoybusCommand,
-        joybus_control: u16,
-        joybus_status: u16,
-        joybus_transmit_data: u32,
+        pending_command: GbaGameBoyPlayerPendingJoybusHostCommand,
     ) -> Self {
         Self {
             console_handle,
-            pending_command: GbaGameBoyPlayerPendingJoybusHostCommand::from_serial_joybus_command(command, joybus_control, joybus_status, joybus_transmit_data),
+            pending_command,
         }
     }
 
@@ -27,30 +24,16 @@ impl GbaLinkedSessionJoybusHostCommandRequest {
         console_handle: ConsoleHandle,
         current_serial_port_state: &GbaSerialPortState,
     ) -> Option<Self> {
-        GbaGameBoyPlayerPendingJoybusHostCommand::from_serial_port_state(current_serial_port_state).map(|pending_command| Self {
-            console_handle,
-            pending_command,
-        })
-    }
-
-    pub const fn game_boy_player_joybus_command(&self) -> GbaGameBoyPlayerJoybusCommand {
-        self.pending_command.command()
+        GbaGameBoyPlayerPendingJoybusHostCommand::from_serial_port_state(current_serial_port_state)
+            .map(|pending_command| Self::from_pending_command(console_handle, pending_command))
     }
 
     pub const fn console_handle(&self) -> ConsoleHandle {
         self.console_handle
     }
 
-    pub const fn joybus_control(&self) -> u16 {
-        self.pending_command.joybus_control()
-    }
-
-    pub const fn joybus_status(&self) -> u16 {
-        self.pending_command.joybus_status()
-    }
-
-    pub const fn joybus_transmit_data(&self) -> u32 {
-        self.pending_command.joybus_transmit_data()
+    pub const fn pending_command(&self) -> GbaGameBoyPlayerPendingJoybusHostCommand {
+        self.pending_command
     }
 
     pub fn console_index(&self) -> usize {
@@ -74,14 +57,6 @@ impl GbaLinkedSessionJoybusHostCommandRequest {
         }
 
         Ok(())
-    }
-
-    pub(crate) fn validate_game_boy_player_joybus_command(
-        &self,
-        command: GbaGameBoyPlayerJoybusCommand,
-    ) -> Result<(), DolrusError> {
-        self.pending_command
-            .validate_command(command, self.console_index())
     }
 
     pub(crate) fn validate_pending_serial_port_state(

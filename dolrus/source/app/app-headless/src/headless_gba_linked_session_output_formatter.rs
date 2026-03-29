@@ -232,7 +232,7 @@ fn format_serviced_joybus_command_line(
         session_step_index,
         request.console_index(),
         format_console_kind(console_handle.console_kind),
-        format_joybus_command(request.game_boy_player_joybus_command()),
+        format_joybus_command(request.pending_command().command()),
         format_joybus_response(*serviced_joybus_command.response()),
     )
 }
@@ -250,6 +250,7 @@ fn format_blocked_joybus_host_work_line(
     pending_request: &GbaLinkedSessionJoybusHostCommandRequest,
 ) -> String {
     let console_handle = pending_request.console_handle();
+    let pending_command = pending_request.pending_command();
 
     format!(
         "joybus-blocked session={} step={} console={} kind={} command={} control=0x{:04X} status=0x{:04X} transmit=0x{:08X}",
@@ -257,10 +258,10 @@ fn format_blocked_joybus_host_work_line(
         session_step_index,
         pending_request.console_index(),
         format_console_kind(console_handle.console_kind),
-        format_joybus_command(pending_request.game_boy_player_joybus_command()),
-        pending_request.joybus_control(),
-        pending_request.joybus_status(),
-        pending_request.joybus_transmit_data(),
+        format_joybus_command(pending_command.command()),
+        pending_command.joybus_control(),
+        pending_command.joybus_status(),
+        pending_command.joybus_transmit_data(),
     )
 }
 
