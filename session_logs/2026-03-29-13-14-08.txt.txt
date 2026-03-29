@@ -1,0 +1,36 @@
+Session: 2026-03-29 13:14:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, current milestone direction, and the recent logs.
+- Extend `emulation-gba-machine` special-audio control integration coverage into the DMA-owned halfword MMIO path for the remaining timer-driven restore/re-enable scenarios.
+
+Why this task was chosen:
+- The two most recent session logs both identified remaining halfword-path gaps in special-audio control/source integration after the DMA rewrite audio suite was extended.
+- `machine_runtime_special_audio_control_integration_tests.rs` still covered the restore-special-timing timer scenarios only through packed word writes, which left the staged halfword count/control path under-tested.
+- This work stays inside deterministic GBA emulation tests under `emulation/gba`, matching the dependency and placement rules while strengthening a seam that later DMA/timer/audio bring-up depends on.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_control_integration_tests.rs`.
+  - Added coverage showing that timer-driven refills resume without a fresh special-channel latch when DMA-owned halfword writes restore special timing while the channel remains enabled.
+  - Added coverage showing that timer-driven refills resume from a fresh special-channel latch when DMA-owned halfword writes restore special timing after a disable/re-enable sequence.
+  - Exercised the count and control halfwords separately in both scenarios so the staged halfword MMIO path is validated directly, not only via packed word writes.
+
+Why this helps:
+- The special-audio control suite now covers the same timer-driven restore/re-enable behavior through the halfword path that earlier sessions had already covered in the dedicated DMA rewrite audio suite.
+- This reduces the chance that future changes to DMA staging, audio binding refresh, or special timing reactivation regress the split count/control path while word-based tests still pass.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only expanded behavior coverage inside an existing `emulation-gba-machine` integration seam.
+
+Next likely task:
+- Extend the same halfword-path treatment into `machine_runtime_special_audio_source_integration_tests.rs`, which still relies on word-only DMA-owned source/control rewrites for several re-enable and timer-driven scenarios.
+- Otherwise continue into the next GBA machine or ARM7TDMI integration gap that most directly unblocks broader timer/DMA/audio bring-up.
