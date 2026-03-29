@@ -1,0 +1,37 @@
+Session: 2026-03-29 14:42:27
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active GBA DMA/audio seam.
+- Add the missing word-write parity coverage for the single-channel special-audio source rewrite timer-resume path in `emulation-gba-machine`.
+
+Why this task was chosen:
+- The recent logs explicitly said to stop extending DMA/audio test cleanup once the seam was compact enough and to move back to the next smallest behavior port or coverage gap.
+- `machine_runtime_special_audio_source_integration_tests.rs` still had timer-driven source-resume coverage only for split halfword MMIO rewrites, even though the adjacent single-channel and mixed dual-channel seams already exercised both word and halfword rewrite paths.
+- Covering the word-write path in this timer-driven source-rebind seam tightens behavior guarantees around DMA-owned MMIO writes that later link/audio integration work will rely on, without inventing new architecture.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_source_integration_tests.rs`.
+  - Added `timer_driven_refills_resume_with_the_existing_source_latch_when_dma_owned_word_source_and_control_rewrites_restore_special_timing_while_enabled`.
+  - Added `timer_driven_refills_resume_from_the_rewritten_source_when_dma_owned_word_source_and_control_rewrites_restore_special_timing_after_re_enable`.
+  - Both tests mirror the existing halfword-only timer-driven scenarios using DMA-owned word writes for source and count/control rewrites, and verify the expected binding transitions plus resumed FIFO output.
+
+Why this helps:
+- The single-channel special-audio source rewrite seam now has explicit word-vs-halfword parity for the timer-driven restore path, not just the manual special-burst path.
+- This reduces the chance that future DMA MMIO changes regress full-word rewrites while split-halfword tests continue passing.
+- The coverage stays entirely inside the deterministic `emulation/gba` layer and matches the dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only added deterministic GBA machine integration coverage inside the existing `emulation/gba` layer.
+
+Next likely task:
+- Review the remaining single-channel special-audio source timer-resume assertions for shared scenario support only if more behavior work in this seam is imminent; otherwise move to the next missing GBA behavior seam rather than continuing test-structure cleanup.
+- A likely next behavior seam is the next unported or weakly covered link-facing GBA path that builds on the now-stable serial/audio/DMA machine surface.

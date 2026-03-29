@@ -106,6 +106,47 @@ fn mixed_dual_channel_refills_resume_with_independent_source_latch_state_when_dm
 }
 
 #[test]
+fn timer_driven_refills_resume_with_the_existing_source_latch_when_dma_owned_word_source_and_control_rewrites_restore_special_timing_while_enabled() {
+    let mut scenario = SpecialAudioSourceRewriteScenario::new(0x0200_1900, 0x0200_1940);
+
+    scenario.prime_initial_refill();
+    scenario.stage_source_rewrite_word(0x0200_1980);
+    scenario.assert_binding_state(true);
+    scenario.stage_count_and_control_word_rewrite(0x0200_19C0, 2, 0xB640);
+    scenario.assert_register_state(2, 0xB640);
+    scenario.assert_binding_state(true);
+    scenario.stage_count_and_control_word_rewrite(0x0200_1A00, 2, 0xA640);
+    scenario.assert_register_state(2, 0xA640);
+    scenario.assert_binding_state(false);
+    scenario.stage_count_and_control_word_rewrite(0x0200_1A40, 2, 0xB200);
+    scenario.assert_register_state(2, 0xB200);
+    scenario.assert_binding_state(true);
+    scenario.assert_timer_refills_resume(0x11);
+}
+
+#[test]
+fn timer_driven_refills_resume_from_the_rewritten_source_when_dma_owned_word_source_and_control_rewrites_restore_special_timing_after_re_enable() {
+    let mut scenario = SpecialAudioSourceRewriteScenario::new(0x0200_1F00, 0x0200_1F40);
+
+    scenario.prime_initial_refill();
+    scenario.stage_source_rewrite_word(0x0200_1F80);
+    scenario.assert_binding_state(true);
+    scenario.stage_count_and_control_word_rewrite(0x0200_1FC0, 2, 0xB640);
+    scenario.assert_register_state(2, 0xB640);
+    scenario.assert_binding_state(true);
+    scenario.stage_count_and_control_word_rewrite(0x0200_2000, 2, 0xA640);
+    scenario.assert_register_state(2, 0xA640);
+    scenario.assert_binding_state(false);
+    scenario.stage_count_and_control_word_rewrite(0x0200_2040, 2, 0x2640);
+    scenario.assert_register_state(2, 0x2640);
+    scenario.assert_binding_state(false);
+    scenario.stage_count_and_control_word_rewrite(0x0200_2080, 2, 0xB200);
+    scenario.assert_register_state(2, 0xB200);
+    scenario.assert_binding_state(true);
+    scenario.assert_timer_refills_resume(0xA1u8 as i8);
+}
+
+#[test]
 fn timer_driven_refills_resume_with_the_existing_source_latch_when_dma_owned_halfword_source_and_control_rewrites_restore_special_timing_while_enabled() {
     let mut scenario = SpecialAudioSourceRewriteScenario::new(0x0200_1B00, 0x0200_1B40);
 
