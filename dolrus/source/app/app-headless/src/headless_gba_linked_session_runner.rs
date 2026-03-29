@@ -11,8 +11,8 @@ use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSess
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 pub(crate) use crate::headless_gba_linked_session_run_execution::{
-    run_gba_linked_session, run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_driver,
-    run_gba_linked_session_with_driver_and_input_script, run_gba_linked_session_with_driver_and_owner_configuration,
+    run_gba_linked_session, run_gba_linked_session_program_load_requests, run_gba_linked_session_program_load_requests_with_owner_configuration,
+    run_gba_linked_session_with_driver, run_gba_linked_session_with_driver_and_input_script, run_gba_linked_session_with_driver_and_owner_configuration,
     run_gba_linked_session_with_driver_and_scripts, run_gba_linked_session_with_owner_configuration,
 };
 pub use crate::headless_gba_linked_session_run_outcome::{
@@ -215,6 +215,13 @@ pub(crate) fn run_gba_linked_session_on_emulation_thread_with_owner_configuratio
             joybus_packet_script,
         )
     })
+}
+
+pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    run_on_gba_emulation_thread(move || run_gba_linked_session_program_load_requests(configuration, owned_program_load_requests))
 }
 
 pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(

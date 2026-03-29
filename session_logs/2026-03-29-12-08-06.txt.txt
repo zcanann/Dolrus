@@ -1,0 +1,47 @@
+Session: 2026-03-29 12:08:06
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage linked-session owner-surface task after the recent direct owner helper additions.
+- Add the missing plain `app-headless` program-load runner seam so media-only callers no longer need to route through owner-only APIs and default owner script objects.
+
+Why this task was chosen:
+- The two most recent session logs were still focused on removing caller-side preparation from `app-headless` linked-session entry points.
+- After the direct owner helpers landed, the remaining asymmetry was media-only program-load execution: there was still no plain direct or emulation-thread helper for owned program-load requests.
+- That meant callers and the CLI still had to use the owner-configured program-load path even when they only wanted to load media and run, which kept one avoidable branch and one avoidable API mismatch alive inside `app/*`.
+- The change stays inside `app-headless`, respects the dependency rules, and is the next smallest cleanup before moving deeper into linked-session construction.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Added `run_gba_linked_session_program_load_requests(...)` as the plain direct program-load helper.
+  - The new helper delegates to the existing owner-capable program-load seam with default owner configuration so the media-loading logic stays centralized.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Re-exported the new direct helper.
+  - Added `run_gba_linked_session_program_load_requests_on_emulation_thread(...)` so the emulation-thread API now has a plain media-only entry point alongside the owner-configured one.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Split the CLI run dispatch so explicit media-only runs now use the plain program-load helper.
+  - The CLI still routes JoyBus bootstrap and scripted-owner cases through the owner-configured helper, preserving the synthesized bootstrap behavior for blank consoles.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`.
+  - Switched the mixed-media boot-precedence coverage to the new plain program-load emulation-thread helper.
+  - Switched the loaded-driver report test to the emulation-thread driver helper so the public on-thread driver seam remains covered.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Switched the detailed load-report formatting coverage to the new plain media-only program-load seam instead of building a loaded driver directly.
+
+Why this helps:
+- `app-headless` now has symmetric media-only and owner-configured entry points for program-load-backed runs.
+- Media-backed callers no longer need hidden knowledge that the owner-configured API with all-default scripts is the only way to run owned program-load requests.
+- The CLI dispatch is easier to reason about because plain media loading, blank script-only runs, and bootstrap/script owner flows now use distinct canonical seams.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. The change stays inside `app-headless` and respects the existing placement and dependency rules.
+
+Next likely task:
+- Continue the `app-headless` entry-surface parity audit for any remaining linked-session helpers that still force needless caller-side reconstruction, or move one layer down into `emulation-session-orchestrator` if the next duplication is now in loaded-machine/session construction instead of `app-headless`.

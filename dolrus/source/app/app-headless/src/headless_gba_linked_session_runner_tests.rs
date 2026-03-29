@@ -8,7 +8,8 @@ use emulation_session_types::SessionId;
 
 use super::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
-    HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, run_gba_linked_session,
+    HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, run_gba_linked_session, run_gba_linked_session_driver_on_emulation_thread,
+    run_gba_linked_session_program_load_requests_on_emulation_thread,
     run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration,
     run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_driver,
     run_gba_linked_session_with_driver_and_input_script, run_gba_linked_session_with_driver_and_owner_configuration,
@@ -106,7 +107,7 @@ fn run_gba_linked_session_with_driver_preserves_per_console_load_reports() {
                 ],
             )
             .unwrap();
-            let run_outcome = run_gba_linked_session_with_driver(
+            let run_outcome = run_gba_linked_session_driver_on_emulation_thread(
                 HeadlessGbaLinkedSessionRunConfiguration::default()
                     .with_session_id(session_id)
                     .with_machine_count(2)
@@ -184,16 +185,7 @@ fn run_gba_linked_session_program_load_requests_preserve_mixed_media_boot_preced
                 .load_program_request_slots(3)
                 .unwrap();
 
-            let run_outcome = run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(
-                configuration,
-                owned_program_load_requests,
-                HeadlessGbaLinkedSessionInputScript::default(),
-                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
-                HeadlessGbaLinkedSessionJoybusModeScript::default(),
-                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
-                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
-            )
-            .unwrap();
+            let run_outcome = run_gba_linked_session_program_load_requests_on_emulation_thread(configuration, owned_program_load_requests).unwrap();
 
             assert_eq!(run_outcome.machine_load_report_count(), 3);
             assert_eq!(format!("{:?}", run_outcome.machine_load_report(0).unwrap().boot_path()), "Bios");

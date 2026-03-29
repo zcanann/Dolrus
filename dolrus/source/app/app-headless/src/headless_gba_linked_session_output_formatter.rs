@@ -345,7 +345,6 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
-    use emulation_gba_loader::GbaProgramLoadRequest;
     use emulation_session_types::SessionId;
 
     use super::{format_gba_linked_session_run_output, format_joybus_command, format_joybus_response};
@@ -358,8 +357,8 @@ mod tests {
     use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
     use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
     use crate::headless_gba_linked_session_runner::{
-        HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread,
-        run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_on_emulation_thread,
+        HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread_with_input_script,
+        run_gba_linked_session_on_emulation_thread, run_gba_linked_session_program_load_requests_on_emulation_thread,
         run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_owner_configuration,
     };
     use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom};
@@ -421,23 +420,28 @@ mod tests {
             .stack_size(8 * 1024 * 1024)
             .spawn(|| {
                 let session_id = SessionId(91);
-                let bios_bytes = build_branch_to_self_test_bios();
-                let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
-                let multiboot_payload_bytes = build_branch_to_self_multiboot_payload();
-                let driver = HeadlessGbaLinkedSessionDriver::from_program_load_requests(
-                    session_id,
-                    &[
-                        GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes),
-                        GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes),
-                        GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes),
-                    ],
-                )
-                .unwrap();
+                let temporary_directory = create_temporary_media_directory("output-load-report");
+                let bios_file_path = temporary_directory.join("console-0-bios.bin");
+                let cartridge_rom_file_path = temporary_directory.join("console-1.gba");
+                let multiboot_file_path = temporary_directory.join("console-2.mb");
+
+                fs::write(&bios_file_path, build_branch_to_self_test_bios()).unwrap();
+                fs::write(&cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
                 let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
                     .with_session_id(session_id)
                     .with_machine_count(3)
                     .with_target_completed_frame_publication_count(0);
-                let run_outcome = run_gba_linked_session_driver_on_emulation_thread(configuration, driver).unwrap();
+                let owned_program_load_requests = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                    .with_bios_file_path(0, bios_file_path.display().to_string())
+                    .unwrap()
+                    .with_cartridge_rom_file_path(1, cartridge_rom_file_path.display().to_string())
+                    .unwrap()
+                    .with_multiboot_ewram_payload_file_path(2, multiboot_file_path.display().to_string())
+                    .unwrap()
+                    .load_program_request_slots(3)
+                    .unwrap();
+                let run_outcome = run_gba_linked_session_program_load_requests_on_emulation_thread(configuration, owned_program_load_requests).unwrap();
 
                 let formatted_output = format_gba_linked_session_run_output(
                     configuration.run_mode(),
@@ -457,6 +461,8 @@ mod tests {
                 assert!(formatted_output.contains(
                     "\nload-report session=91 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"
                 ));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
             })
             .unwrap()
             .join()

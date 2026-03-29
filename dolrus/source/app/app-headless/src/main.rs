@@ -27,6 +27,7 @@ use crate::headless_gba_linked_session_output_formatter::format_gba_linked_sessi
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
 use crate::headless_gba_linked_session_runner::{
     HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_on_emulation_thread, run_gba_linked_session_on_emulation_thread_with_owner_configuration,
+    run_gba_linked_session_program_load_requests_on_emulation_thread,
     run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration,
 };
 
@@ -86,7 +87,26 @@ fn run_gba_linked_session_command(
     joybus_packet_script: &HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<Option<String>, DolrusError> {
     let run_mode = configuration.run_mode();
-    let run_outcome = if program_load_files.has_program_load_files() || joybus_bootstrap.has_bootstrap_consoles() {
+    let has_input_or_joybus_scripts = input_script.has_pressed_keys_steps()
+        || joybus_mode_script.has_joybus_mode_steps()
+        || joybus_host_transfer_script.has_joybus_host_transfer_steps()
+        || joybus_packet_script.has_joybus_packet_steps();
+    let run_outcome = if program_load_files.has_program_load_files() {
+        let owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
+        if joybus_bootstrap.has_bootstrap_consoles() || has_input_or_joybus_scripts {
+            run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(
+                configuration,
+                owned_program_load_requests,
+                input_script.clone(),
+                joybus_bootstrap.clone(),
+                joybus_mode_script.clone(),
+                joybus_host_transfer_script.clone(),
+                joybus_packet_script.clone(),
+            )?
+        } else {
+            run_gba_linked_session_program_load_requests_on_emulation_thread(configuration, owned_program_load_requests)?
+        }
+    } else if joybus_bootstrap.has_bootstrap_consoles() {
         let owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
         run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(
             configuration,
@@ -97,11 +117,7 @@ fn run_gba_linked_session_command(
             joybus_host_transfer_script.clone(),
             joybus_packet_script.clone(),
         )?
-    } else if input_script.has_pressed_keys_steps()
-        || joybus_mode_script.has_joybus_mode_steps()
-        || joybus_host_transfer_script.has_joybus_host_transfer_steps()
-        || joybus_packet_script.has_joybus_packet_steps()
-    {
+    } else if has_input_or_joybus_scripts {
         run_gba_linked_session_on_emulation_thread_with_owner_configuration(
             configuration,
             input_script.clone(),

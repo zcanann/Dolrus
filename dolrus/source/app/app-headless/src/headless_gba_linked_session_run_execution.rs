@@ -85,6 +85,21 @@ pub(crate) fn run_gba_linked_session_with_owner_configuration(
     )
 }
 
+pub(crate) fn run_gba_linked_session_program_load_requests(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    run_gba_linked_session_program_load_requests_with_owner_configuration(
+        configuration,
+        owned_program_load_requests,
+        HeadlessGbaLinkedSessionInputScript::default(),
+        HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+        HeadlessGbaLinkedSessionJoybusModeScript::default(),
+        HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+        HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+    )
+}
+
 pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configuration(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
