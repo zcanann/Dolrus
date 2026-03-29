@@ -1,0 +1,41 @@
+Session: 2026-03-29 14:26:54
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next concrete cleanup task from the current repo state, milestone direction, architecture guardrails, and the recently touched GBA DMA/audio test seam.
+- Collapse the mixed dual-channel DMA rewrite integration tests onto the existing scenario support so word-vs-halfword and manual-vs-timer coverage no longer lives in duplicated long test bodies.
+
+Why this task was chosen:
+- The two most recent session logs finished the single-channel special-audio control cleanup and pointed at the adjacent DMA/audio integration seam as the next likely place where duplicated parity coverage was still slowing future work.
+- `machine_runtime_dma_rewrite_mixed_dual_channel_integration_tests.rs` still repeated the same divergent rebind scenario four times with only the MMIO staging path and trigger mode changing.
+- Moving that duplication into the mixed dual-channel scenario support stays inside deterministic GBA machine integration coverage under `emulation/gba`, matches the dependency rules, and makes the next parity or behavior change cheaper to express.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests/machine_runtime_dma_rewrite_mixed_dual_channel_test_support.rs`.
+  - Added `MixedDualChannelDmaRewritePath` so the scenario can drive both word and split-halfword MMIO rewrite paths through one API.
+  - Moved the initial timer-driven refill assertions into the scenario helper.
+  - Replaced separate word/halfword rewrite and rebind helper methods with rewrite-path-based methods for the mixed dual-channel source, destination, and control rewrites.
+  - Added shared assertions for rebound manual special bursts, rebound timer-driven refills, and expected audio DMA binding states.
+  - Reduced the scenario’s exposed state to the minimum needed by its sibling test module.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests/machine_runtime_dma_rewrite_mixed_dual_channel_integration_tests.rs`.
+  - Replaced four long assertion-heavy tests with short scenario-driven tests that only select the rewrite path and trigger mode.
+
+Why this helps:
+- The mixed dual-channel DMA rewrite seam now matches the smaller scenario-driven style already used in adjacent GBA machine integration tests.
+- Future parity work can change one shared assertion path instead of re-editing four large tests with identical expectations.
+- The integration test file is now short enough that real coverage gaps in the DMA/audio rewrite seam are easier to spot.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only refactored deterministic GBA machine integration coverage inside the existing `emulation/gba` layer.
+
+Next likely task:
+- Refactor `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests/machine_runtime_dma_rewrite_audio_integration_tests.rs` onto a dedicated scenario helper so the remaining single-channel destination rewrite and relatch tests stop duplicating word-vs-halfword timer/manual setup.
+- If that file is already effectively compact after the next review, mirror this rewrite-path cleanup in the adjacent mixed dual-channel special-audio source integration tests.

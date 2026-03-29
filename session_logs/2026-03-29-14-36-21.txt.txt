@@ -1,0 +1,43 @@
+Session: 2026-03-29 14:36:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, milestone direction, architecture guardrails, and the active GBA DMA/audio rewrite seam.
+- Refactor `machine_runtime_dma_rewrite_audio_integration_tests.rs` onto a dedicated scenario helper so the remaining single-channel destination rewrite and relatch coverage stops duplicating word-vs-halfword setup and assertions.
+
+Why this task was chosen:
+- The most recent session log explicitly pointed at `machine_runtime_dma_rewrite_audio_integration_tests.rs` as the next likely cleanup once the mixed dual-channel rewrite seam was compact.
+- The file still repeated the same single-channel destination rewrite and relatch behavior across word and split-halfword paths with large manual setups.
+- Converting that seam to scenario-driven support stays inside deterministic GBA machine integration coverage under `emulation/gba`, matches the dependency rules, and makes the next behavior change cheaper to express without inventing new architecture.
+
+Worktree note:
+- The workspace did not start clean. It already contained the uncommitted mixed dual-channel DMA rewrite refactor and its matching handoff log from `2026-03-29-14-26-54.txt.txt`.
+- I kept those changes because they matched the recent session context, fit the same test seam, and passed verification together with this session's work.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests.rs`.
+  - Registered a new audio rewrite test-support module in the existing DMA rewrite test seam.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests/machine_runtime_dma_rewrite_audio_test_support.rs`.
+  - Added `AudioDmaRewritePath` to express word-vs-split-halfword rewrite staging through one API.
+  - Added `AudioDmaDestinationRewriteScenario` for manual special-burst and timer-driven rebound cases.
+  - Added `AudioDmaRelatchRewriteScenario` for the destination-rewrite-plus-disable-enable relatch cases.
+  - Centralized binding assertions, timer-driven refill assertions, and relatch staging so the sibling test file only selects the rewrite path and behavior variant.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests/machine_runtime_dma_rewrite_audio_integration_tests.rs`.
+  - Replaced six long manual tests with short scenario-driven tests covering the same word and halfword destination rewrite and relatch behavior.
+
+Why this helps:
+- The single-channel DMA/audio rewrite seam now matches the scenario-driven style already used in adjacent special-audio control, special-audio source, and mixed dual-channel DMA rewrite coverage.
+- Future parity or behavior changes in this area can land in one helper instead of re-editing multiple long test bodies with identical setup.
+- The remaining DMA rewrite tests are much easier to review for actual coverage gaps because most boilerplate moved into a dedicated support file.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only refactored deterministic GBA machine integration coverage inside the existing `emulation/gba` layer.
+
+Next likely task:
+- Inspect the remaining compact DMA rewrite register tests and adjacent special-audio source tests for actual missing behavior coverage now that the single-channel and mixed dual-channel rewrite seams are helper-driven.
+- If no meaningful gap remains there, move from cleanup back to the next smallest GBA behavior port that builds on the existing DMA/audio/timer seam rather than extending test scaffolding further.
