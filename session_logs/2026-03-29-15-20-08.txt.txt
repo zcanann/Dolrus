@@ -1,0 +1,53 @@
+Session: 2026-03-29 15:20:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active owner-facing GBA JoyBus reporting seam.
+- Expose applied JoyBus mode and applied JoyBus host-transfer owner updates in the headless linked-session report path, with regression coverage for timeline ordering and formatted output.
+
+Why this task was chosen:
+- The two most recent session logs finished the retry-sensitive JoyBus mode and JoyBus host-transfer scheduling regressions in `app-headless` and explicitly pointed at owner-facing detailed reports as the likely next seam.
+- Repo state already tracked applied keypad updates, JoyBus packet updates, blocked JoyBus host work, completed-frame publications, and load reports, but it still hid applied JoyBus mode and scripted host-transfer priming from the detailed report surface.
+- Adding those report entries is a small, concrete enabling task that improves diffability for future Game Boy Player / JoyBus bring-up without inventing new architecture or leaving the current app-layer seam.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Added `HeadlessGbaLinkedSessionAppliedJoybusModeUpdate`.
+  - Added `HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate`.
+  - Threaded both new update types through `HeadlessGbaLinkedSessionRunOutcome`, session-step timeline views, and detailed report entry views.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Recorded applied JoyBus mode updates and applied JoyBus host-transfer updates during owner-script application.
+  - Returned those applied updates as explicit report values instead of silently mutating the driver.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Added `joybus-mode-update` detailed report lines.
+  - Added `joybus-host-transfer-update` detailed report lines.
+  - Preserved the formatter ordering so the new owner-scripted updates appear before packet execution and before blocked host-work/frame reports for the same step.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Refreshed the help text so `--detailed-report` documents the new JoyBus mode and JoyBus host-transfer detail lines.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Re-exported the new applied JoyBus mode / host-transfer report types.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`.
+  - Added assertions for applied JoyBus mode updates and applied JoyBus host-transfer updates in the existing blocked-retry regressions.
+  - Extended timeline-view and detailed-entry ordering coverage so owner-facing report flattening now includes `mode` and `host` entries in execution order.
+  - Updated mixed-media / bootstrap chronology expectations to account for the newly exposed owner-scripted host-transfer entries.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs` tests.
+  - Added a formatter regression proving `joybus-mode-update` and `joybus-host-transfer-update` lines are emitted before same-step JoyBus packet lines.
+
+Why this helps:
+- Owner-facing linked-session runs can now show exactly when JoyBus mode and JoyBus host-transfer scripts were applied, not just their later packet effects or blocked-host side effects.
+- That makes Game Boy Player / JoyBus diffing easier when comparing owner scripts across retries, mixed-media bootstraps, and future higher-level coordination work.
+- The change stays inside `app/app-headless`, which matches the dependency rules because this is reporting and CLI-surface behavior layered above deterministic emulation/session code.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended existing owner-facing reporting inside `app/app-headless`.
+
+Next likely task:
+- Surface the new applied JoyBus mode / host-transfer detail lines through the top-level CLI integration tests more explicitly if any chronology or wording gaps remain there; otherwise move up to the next concrete Game Boy Player / JoyBus owner-coordination seam above reporting.

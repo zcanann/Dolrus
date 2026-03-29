@@ -7,8 +7,9 @@ use emulation_gba_loader::GbaProgramLoadRequest;
 use emulation_session_types::SessionId;
 
 use super::{
-    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
-    HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, run_gba_linked_session, run_gba_linked_session_driver_on_emulation_thread,
+    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
+    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView, HeadlessGbaLinkedSessionRunConfiguration,
+    HeadlessGbaLinkedSessionRunMode, run_gba_linked_session, run_gba_linked_session_driver_on_emulation_thread,
     run_gba_linked_session_program_load_requests_on_emulation_thread,
     run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration,
     run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_driver,
@@ -856,6 +857,16 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
                     HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedInputUpdate(applied_input_update) => {
                         format!("input:{}:{}", applied_input_update.session_step_index(), applied_input_update.console_index())
                     }
+                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusModeUpdate(applied_joybus_mode_update) => format!(
+                        "mode:{}:{}",
+                        applied_joybus_mode_update.session_step_index(),
+                        applied_joybus_mode_update.console_index()
+                    ),
+                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusHostTransferUpdate(applied_joybus_host_transfer_update) => format!(
+                        "host:{}:{}",
+                        applied_joybus_host_transfer_update.session_step_index(),
+                        applied_joybus_host_transfer_update.console_index()
+                    ),
                     HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusPacketUpdate(applied_joybus_packet_update) => format!(
                         "packet:{}:{}",
                         applied_joybus_packet_update.session_step_index(),
@@ -921,9 +932,11 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
             );
             assert!(session_step_timeline_views[0].completed_frame_publication_batch_reports()[0].completed_frame_publication_count() >= 1);
             assert_eq!(
-                detailed_report_entry_summary[1..5],
+                detailed_report_entry_summary[1..7],
                 [
                     "input:0:1".to_owned(),
+                    "host:0:0".to_owned(),
+                    "host:0:1".to_owned(),
                     "packet:0:2".to_owned(),
                     "blocked:0:2".to_owned(),
                     format!(
@@ -1008,6 +1021,16 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_mixed_media_
                     HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedInputUpdate(applied_input_update) => {
                         format!("input:{}:{}", applied_input_update.session_step_index(), applied_input_update.console_index())
                     }
+                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusModeUpdate(applied_joybus_mode_update) => format!(
+                        "mode:{}:{}",
+                        applied_joybus_mode_update.session_step_index(),
+                        applied_joybus_mode_update.console_index()
+                    ),
+                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusHostTransferUpdate(applied_joybus_host_transfer_update) => format!(
+                        "host:{}:{}",
+                        applied_joybus_host_transfer_update.session_step_index(),
+                        applied_joybus_host_transfer_update.console_index()
+                    ),
                     HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusPacketUpdate(applied_joybus_packet_update) => format!(
                         "packet:{}:{}",
                         applied_joybus_packet_update.session_step_index(),
@@ -1077,9 +1100,11 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_mixed_media_
                 3
             );
             assert_eq!(
-                detailed_report_entry_summary[3..7],
+                detailed_report_entry_summary[3..9],
                 [
                     "input:0:1".to_owned(),
+                    "host:0:0".to_owned(),
+                    "host:0:1".to_owned(),
                     "packet:0:2".to_owned(),
                     "blocked:0:2".to_owned(),
                     "frame:Some(0):3".to_owned(),
@@ -1497,6 +1522,14 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_mod
     .unwrap();
 
     assert_eq!(run_outcome.applied_input_update_count(), 0);
+    assert_eq!(run_outcome.applied_joybus_mode_update_count(), 1);
+    assert_eq!(
+        run_outcome.applied_joybus_mode_updates(),
+        &[HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::new(
+            1, 0, 0x0040, 0x0030
+        )]
+    );
+    assert_eq!(run_outcome.applied_joybus_host_transfer_update_count(), 0);
     assert_eq!(run_outcome.applied_joybus_packet_update_count(), 1);
     assert_eq!(
         run_outcome.applied_joybus_packet_updates(),
@@ -1546,6 +1579,18 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_hos
     .unwrap();
 
     assert_eq!(run_outcome.applied_input_update_count(), 0);
+    assert_eq!(run_outcome.applied_joybus_mode_update_count(), 0);
+    assert_eq!(run_outcome.applied_joybus_host_transfer_update_count(), 1);
+    assert_eq!(
+        run_outcome.applied_joybus_host_transfer_updates(),
+        &[HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::new(
+            1,
+            0,
+            0x0040,
+            0x0030,
+            0x5566_7788,
+        )]
+    );
     assert_eq!(run_outcome.applied_joybus_packet_update_count(), 1);
     assert_eq!(
         run_outcome.applied_joybus_packet_updates(),
@@ -1668,19 +1713,22 @@ fn session_step_timeline_views_group_owner_reports_by_session_step() {
     let input_script = HeadlessGbaLinkedSessionInputScript::default()
         .with_pressed_keys_step(0, 0, 0x0001)
         .unwrap();
+    let joybus_mode_script = HeadlessGbaLinkedSessionJoybusModeScript::default()
+        .with_joybus_mode_step(0, 0, 0x0040, 0x0030)
+        .unwrap();
     let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
         .with_joybus_packet_step(0, 0, GbaGameBoyPlayerJoybusCommand::Poll)
         .unwrap();
 
     let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
-        .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
+        .with_joybus_host_transfer_step(0, 0, 0x0040, 0x0030, 0x1122_3344)
         .unwrap();
 
     let run_outcome = run_gba_linked_session_with_owner_configuration(
         HeadlessGbaLinkedSessionRunConfiguration::default().with_session_id(session_id),
         input_script,
         HeadlessGbaLinkedSessionJoybusBootstrap::default(),
-        HeadlessGbaLinkedSessionJoybusModeScript::default(),
+        joybus_mode_script,
         joybus_host_transfer_script,
         joybus_packet_script,
     )
@@ -1701,12 +1749,28 @@ fn session_step_timeline_views_group_owner_reports_by_session_step() {
         )]
     );
     assert_eq!(
+        session_step_timeline_views[0].applied_joybus_mode_updates(),
+        &[HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::new(
+            0, 0, 0x0040, 0x0030
+        )]
+    );
+    assert_eq!(
+        session_step_timeline_views[0].applied_joybus_host_transfer_updates(),
+        &[HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::new(
+            0,
+            0,
+            0x0040,
+            0x0030,
+            0x1122_3344,
+        )]
+    );
+    assert_eq!(
         session_step_timeline_views[0].applied_joybus_packet_updates(),
         &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::new(
             0,
             0,
             GbaGameBoyPlayerJoybusCommand::Poll,
-            GbaGameBoyPlayerJoybusResponse::Status { status: 0x08 },
+            GbaGameBoyPlayerJoybusResponse::Status { status: 0x38 },
         )]
     );
     assert_eq!(
@@ -1730,7 +1794,7 @@ fn session_step_timeline_views_group_owner_reports_by_session_step() {
         session_step_timeline_views[0].blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0].response(),
         &GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x1122_3344,
-            status: 0x08,
+            status: 0x38,
         }
     );
     assert_eq!(
@@ -1756,13 +1820,16 @@ fn detailed_report_entry_views_flatten_pre_run_and_session_step_reports_in_forma
     let input_script = HeadlessGbaLinkedSessionInputScript::default()
         .with_pressed_keys_step(0, 0, 0x0001)
         .unwrap();
+    let joybus_mode_script = HeadlessGbaLinkedSessionJoybusModeScript::default()
+        .with_joybus_mode_step(0, 0, 0x0040, 0x0030)
+        .unwrap();
     let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
         .with_joybus_packet_step(0, 0, GbaGameBoyPlayerJoybusCommand::Poll)
         .unwrap();
 
     let pre_run_step_report = driver.step(1232 * 160).unwrap();
     let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
-        .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
+        .with_joybus_host_transfer_step(0, 0, 0x0040, 0x0030, 0x1122_3344)
         .unwrap();
 
     let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
@@ -1772,7 +1839,7 @@ fn detailed_report_entry_views_flatten_pre_run_and_session_step_reports_in_forma
         driver,
         input_script,
         HeadlessGbaLinkedSessionJoybusBootstrap::default(),
-        HeadlessGbaLinkedSessionJoybusModeScript::default(),
+        joybus_mode_script,
         joybus_host_transfer_script,
         joybus_packet_script,
     )
@@ -1785,6 +1852,16 @@ fn detailed_report_entry_views_flatten_pre_run_and_session_step_reports_in_forma
             HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedInputUpdate(applied_input_update) => {
                 format!("input:{}:{}", applied_input_update.session_step_index(), applied_input_update.console_index())
             }
+            HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusModeUpdate(applied_joybus_mode_update) => format!(
+                "mode:{}:{}",
+                applied_joybus_mode_update.session_step_index(),
+                applied_joybus_mode_update.console_index()
+            ),
+            HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusHostTransferUpdate(applied_joybus_host_transfer_update) => format!(
+                "host:{}:{}",
+                applied_joybus_host_transfer_update.session_step_index(),
+                applied_joybus_host_transfer_update.console_index()
+            ),
             HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusPacketUpdate(applied_joybus_packet_update) => format!(
                 "packet:{}:{}",
                 applied_joybus_packet_update.session_step_index(),
@@ -1805,12 +1882,14 @@ fn detailed_report_entry_views_flatten_pre_run_and_session_step_reports_in_forma
 
     assert!(!pre_run_step_report.blocked_on_joybus_host_work());
     assert_eq!(pre_run_step_report.completed_frame_publication_count(), 1);
-    assert_eq!(detailed_report_entry_views.len(), 5);
+    assert_eq!(detailed_report_entry_views.len(), 7);
     assert_eq!(
         detailed_report_entry_summary,
         vec![
             "frame:None:1",
             "input:0:0",
+            "mode:0:0",
+            "host:0:0",
             "packet:0:0",
             "blocked:0:1",
             "frame:Some(1):1",

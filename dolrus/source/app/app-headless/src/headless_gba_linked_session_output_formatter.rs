@@ -9,8 +9,9 @@ use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionServicedJoybusCommand,
 };
 use crate::headless_gba_linked_session_runner::{
-    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
-    HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
+    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
+    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView, HeadlessGbaLinkedSessionRunMode,
+    HeadlessGbaLinkedSessionRunOutcome,
 };
 
 const FNV_OFFSET_BASIS: u64 = 14_695_981_039_346_656_037;
@@ -78,6 +79,12 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
             HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedInputUpdate(applied_input_update) => {
                 detail_lines.push(format_applied_input_update_line(run_outcome.session_id(), applied_input_update))
             }
+            HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusModeUpdate(applied_joybus_mode_update) => {
+                detail_lines.push(format_applied_joybus_mode_update_line(run_outcome.session_id(), applied_joybus_mode_update))
+            }
+            HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusHostTransferUpdate(applied_joybus_host_transfer_update) => detail_lines.push(
+                format_applied_joybus_host_transfer_update_line(run_outcome.session_id(), applied_joybus_host_transfer_update),
+            ),
             HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusPacketUpdate(applied_joybus_packet_update) => {
                 detail_lines.push(format_applied_joybus_packet_update_line(run_outcome.session_id(), applied_joybus_packet_update))
             }
@@ -120,6 +127,35 @@ fn format_machine_load_report_line(
         format!("{:?}", machine_load_report.boot_path()),
         format_firmware_metadata(machine_load_report.firmware_metadata()),
         format_cartridge_metadata(machine_load_report.cartridge_metadata()),
+    )
+}
+
+fn format_applied_joybus_mode_update_line(
+    session_id: SessionId,
+    applied_joybus_mode_update: &HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
+) -> String {
+    format!(
+        "joybus-mode-update session={} step={} console={} kind=GameBoyAdvance control=0x{:04X} status=0x{:04X}",
+        session_id.0,
+        applied_joybus_mode_update.session_step_index(),
+        applied_joybus_mode_update.console_index(),
+        applied_joybus_mode_update.joybus_control(),
+        applied_joybus_mode_update.joybus_status(),
+    )
+}
+
+fn format_applied_joybus_host_transfer_update_line(
+    session_id: SessionId,
+    applied_joybus_host_transfer_update: &HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate,
+) -> String {
+    format!(
+        "joybus-host-transfer-update session={} step={} console={} kind=GameBoyAdvance control=0x{:04X} status=0x{:04X} transmit=0x{:08X}",
+        session_id.0,
+        applied_joybus_host_transfer_update.session_step_index(),
+        applied_joybus_host_transfer_update.console_index(),
+        applied_joybus_host_transfer_update.joybus_control(),
+        applied_joybus_host_transfer_update.joybus_status(),
+        applied_joybus_host_transfer_update.joybus_transmit_data(),
     )
 }
 
@@ -531,6 +567,48 @@ mod tests {
         assert!(formatted_output.contains(
             "\njoybus-packet-update session=93 step=0 console=0 kind=GameBoyAdvance command=Receive(0x11223344) command-packet=0x1544332211 response=ReceiveStatus(0x02) response-packet=0x02"
         ));
+    }
+
+    #[test]
+    fn detailed_output_lists_applied_joybus_mode_and_host_transfer_update_lines_before_packets() {
+        let session_id = SessionId(931);
+        let joybus_mode_script = HeadlessGbaLinkedSessionJoybusModeScript::default()
+            .with_joybus_mode_step(0, 0, 0x0040, 0x0030)
+            .unwrap();
+        let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
+            .with_joybus_host_transfer_step(0, 0, 0x0040, 0x0030, 0x1122_3344)
+            .unwrap();
+        let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+            .with_joybus_packet_step(0, 0, GbaGameBoyPlayerJoybusCommand::Poll)
+            .unwrap();
+
+        let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_target_session_step_count(1)
+            .with_elapsed_cycles_per_step(0);
+        let run_outcome = run_gba_linked_session_with_owner_configuration(
+            configuration,
+            HeadlessGbaLinkedSessionInputScript::default(),
+            HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script,
+            joybus_host_transfer_script,
+            joybus_packet_script,
+        )
+        .unwrap();
+
+        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+        let mode_line_index = formatted_output
+            .find("\njoybus-mode-update session=931 step=0 console=0 kind=GameBoyAdvance control=0x0040 status=0x0030")
+            .unwrap();
+        let host_transfer_line_index = formatted_output
+            .find("\njoybus-host-transfer-update session=931 step=0 console=0 kind=GameBoyAdvance control=0x0040 status=0x0030 transmit=0x11223344")
+            .unwrap();
+        let packet_line_index = formatted_output
+            .find("\njoybus-packet-update session=931 step=0 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00 response=Status(0x38) response-packet=0x000438")
+            .unwrap();
+
+        assert!(mode_line_index < host_transfer_line_index);
+        assert!(host_transfer_line_index < packet_line_index);
     }
 
     #[test]

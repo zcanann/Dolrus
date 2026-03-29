@@ -16,8 +16,8 @@ pub(crate) use crate::headless_gba_linked_session_run_execution::{
     run_gba_linked_session_with_driver_and_scripts, run_gba_linked_session_with_owner_configuration,
 };
 pub use crate::headless_gba_linked_session_run_outcome::{
-    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
-    HeadlessGbaLinkedSessionRunOutcome,
+    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
+    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView, HeadlessGbaLinkedSessionRunOutcome,
 };
 
 const DEFAULT_GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * 160;

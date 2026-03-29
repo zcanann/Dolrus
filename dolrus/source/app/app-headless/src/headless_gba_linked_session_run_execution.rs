@@ -14,7 +14,8 @@ use crate::headless_gba_linked_session_joybus_mode_script::{HeadlessGbaLinkedSes
 use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_run_outcome::{
-    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunOutcome,
+    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
+    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunOutcome,
 };
 use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode};
 
@@ -153,6 +154,8 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration(
 
     let mut run_report = HeadlessGbaLinkedSessionRunReport::default();
     let mut applied_input_updates = Vec::new();
+    let mut applied_joybus_mode_updates = Vec::new();
+    let mut applied_joybus_host_transfer_updates = Vec::new();
     let mut applied_joybus_packet_updates = Vec::new();
     let mut next_input_step_index = 0;
     let mut next_joybus_mode_step_index = 0;
@@ -173,6 +176,8 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration(
             &mut next_joybus_packet_step_index,
             &mut run_report,
             &mut applied_input_updates,
+            &mut applied_joybus_mode_updates,
+            &mut applied_joybus_host_transfer_updates,
             &mut applied_joybus_packet_updates,
             configuration.elapsed_cycles_per_step(),
             target_completed_frame_publication_count,
@@ -189,6 +194,8 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration(
             &mut next_joybus_packet_step_index,
             &mut run_report,
             &mut applied_input_updates,
+            &mut applied_joybus_mode_updates,
+            &mut applied_joybus_host_transfer_updates,
             &mut applied_joybus_packet_updates,
             configuration.elapsed_cycles_per_step(),
             target_session_step_count,
@@ -205,6 +212,8 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration(
         topology_summary.console_handles().len(),
         machine_load_reports,
         applied_input_updates,
+        applied_joybus_mode_updates,
+        applied_joybus_host_transfer_updates,
         applied_joybus_packet_updates,
         run_report,
     ))
@@ -256,6 +265,8 @@ fn run_until_completed_frame_publication_count_with_scripts(
     next_joybus_packet_step_index: &mut usize,
     run_report: &mut HeadlessGbaLinkedSessionRunReport,
     applied_input_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
+    applied_joybus_mode_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
+    applied_joybus_host_transfer_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
     applied_joybus_packet_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
     elapsed_cycles_per_step: u32,
     target_completed_frame_publication_count: usize,
@@ -283,6 +294,8 @@ fn run_until_completed_frame_publication_count_with_scripts(
             next_joybus_packet_step_index,
             run_report.session_step_count(),
             applied_input_updates,
+            applied_joybus_mode_updates,
+            applied_joybus_host_transfer_updates,
             applied_joybus_packet_updates,
             joybus_mode_script,
             joybus_host_transfer_script,
@@ -303,6 +316,8 @@ fn run_for_session_step_count_with_scripts(
     next_joybus_packet_step_index: &mut usize,
     run_report: &mut HeadlessGbaLinkedSessionRunReport,
     applied_input_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
+    applied_joybus_mode_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
+    applied_joybus_host_transfer_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
     applied_joybus_packet_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
     elapsed_cycles_per_step: u32,
     target_session_step_count: usize,
@@ -320,6 +335,8 @@ fn run_for_session_step_count_with_scripts(
             next_joybus_packet_step_index,
             run_report.session_step_count(),
             applied_input_updates,
+            applied_joybus_mode_updates,
+            applied_joybus_host_transfer_updates,
             applied_joybus_packet_updates,
             joybus_mode_script,
             joybus_host_transfer_script,
@@ -340,6 +357,8 @@ fn apply_owner_updates_for_session_step(
     next_joybus_packet_step_index: &mut usize,
     session_step_index: usize,
     applied_input_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
+    applied_joybus_mode_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
+    applied_joybus_host_transfer_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
     applied_joybus_packet_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
     joybus_mode_script: &HeadlessGbaLinkedSessionJoybusModeScript,
     joybus_host_transfer_script: &HeadlessGbaLinkedSessionJoybusHostTransferScript,
@@ -350,13 +369,18 @@ fn apply_owner_updates_for_session_step(
         next_input_step_index,
         session_step_index,
     )?);
-    apply_joybus_mode_updates_for_session_step(linked_session_driver, joybus_mode_script, next_joybus_mode_step_index, session_step_index)?;
-    apply_joybus_host_transfer_updates_for_session_step(
+    applied_joybus_mode_updates.extend(apply_joybus_mode_updates_for_session_step(
+        linked_session_driver,
+        joybus_mode_script,
+        next_joybus_mode_step_index,
+        session_step_index,
+    )?);
+    applied_joybus_host_transfer_updates.extend(apply_joybus_host_transfer_updates_for_session_step(
         linked_session_driver,
         joybus_host_transfer_script,
         next_joybus_host_transfer_step_index,
         session_step_index,
-    )?;
+    )?);
     applied_joybus_packet_updates.extend(apply_joybus_packet_updates_for_session_step(
         linked_session_driver,
         joybus_packet_script,
@@ -372,7 +396,9 @@ fn apply_joybus_mode_updates_for_session_step(
     joybus_mode_script: &HeadlessGbaLinkedSessionJoybusModeScript,
     next_joybus_mode_step_index: &mut usize,
     session_step_index: usize,
-) -> Result<(), DolrusError> {
+) -> Result<Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>, DolrusError> {
+    let mut applied_joybus_mode_updates = Vec::new();
+
     while let Some(joybus_mode_step) = joybus_mode_script
         .joybus_mode_steps()
         .get(*next_joybus_mode_step_index)
@@ -381,22 +407,29 @@ fn apply_joybus_mode_updates_for_session_step(
             break;
         }
 
-        apply_joybus_mode_step(linked_session_driver, *joybus_mode_step)?;
+        applied_joybus_mode_updates.push(apply_joybus_mode_step(linked_session_driver, *joybus_mode_step)?);
         *next_joybus_mode_step_index += 1;
     }
 
-    Ok(())
+    Ok(applied_joybus_mode_updates)
 }
 
 fn apply_joybus_mode_step(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     joybus_mode_step: HeadlessGbaLinkedSessionJoybusModeStep,
-) -> Result<(), DolrusError> {
+) -> Result<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate, DolrusError> {
     linked_session_driver.prime_game_boy_player_joybus_mode(
         joybus_mode_step.console_index(),
         joybus_mode_step.joybus_control(),
         joybus_mode_step.joybus_status(),
-    )
+    )?;
+
+    Ok(HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::new(
+        joybus_mode_step.session_step_index(),
+        joybus_mode_step.console_index(),
+        joybus_mode_step.joybus_control(),
+        joybus_mode_step.joybus_status(),
+    ))
 }
 
 fn apply_joybus_host_transfer_updates_for_session_step(
@@ -404,7 +437,9 @@ fn apply_joybus_host_transfer_updates_for_session_step(
     joybus_host_transfer_script: &HeadlessGbaLinkedSessionJoybusHostTransferScript,
     next_joybus_host_transfer_step_index: &mut usize,
     session_step_index: usize,
-) -> Result<(), DolrusError> {
+) -> Result<Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>, DolrusError> {
+    let mut applied_joybus_host_transfer_updates = Vec::new();
+
     while let Some(joybus_host_transfer_step) = joybus_host_transfer_script
         .joybus_host_transfer_steps()
         .get(*next_joybus_host_transfer_step_index)
@@ -413,23 +448,31 @@ fn apply_joybus_host_transfer_updates_for_session_step(
             break;
         }
 
-        apply_joybus_host_transfer_step(linked_session_driver, *joybus_host_transfer_step)?;
+        applied_joybus_host_transfer_updates.push(apply_joybus_host_transfer_step(linked_session_driver, *joybus_host_transfer_step)?);
         *next_joybus_host_transfer_step_index += 1;
     }
 
-    Ok(())
+    Ok(applied_joybus_host_transfer_updates)
 }
 
 fn apply_joybus_host_transfer_step(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     joybus_host_transfer_step: HeadlessGbaLinkedSessionJoybusHostTransferStep,
-) -> Result<(), DolrusError> {
+) -> Result<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, DolrusError> {
     linked_session_driver.prime_game_boy_player_joybus_host_transfer_request(
         joybus_host_transfer_step.console_index(),
         joybus_host_transfer_step.joybus_control(),
         joybus_host_transfer_step.joybus_status(),
         joybus_host_transfer_step.joybus_transmit_data(),
-    )
+    )?;
+
+    Ok(HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::new(
+        joybus_host_transfer_step.session_step_index(),
+        joybus_host_transfer_step.console_index(),
+        joybus_host_transfer_step.joybus_control(),
+        joybus_host_transfer_step.joybus_status(),
+        joybus_host_transfer_step.joybus_transmit_data(),
+    ))
 }
 
 fn execute_next_session_step(

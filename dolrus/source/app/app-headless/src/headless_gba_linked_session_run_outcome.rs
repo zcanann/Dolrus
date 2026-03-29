@@ -48,6 +48,93 @@ impl HeadlessGbaLinkedSessionAppliedInputUpdate {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionAppliedJoybusModeUpdate {
+    session_step_index: usize,
+    console_index: usize,
+    joybus_control: u16,
+    joybus_status: u16,
+}
+
+impl HeadlessGbaLinkedSessionAppliedJoybusModeUpdate {
+    pub const fn new(
+        session_step_index: usize,
+        console_index: usize,
+        joybus_control: u16,
+        joybus_status: u16,
+    ) -> Self {
+        Self {
+            session_step_index,
+            console_index,
+            joybus_control,
+            joybus_status,
+        }
+    }
+
+    pub const fn session_step_index(&self) -> usize {
+        self.session_step_index
+    }
+
+    pub const fn console_index(&self) -> usize {
+        self.console_index
+    }
+
+    pub const fn joybus_control(&self) -> u16 {
+        self.joybus_control
+    }
+
+    pub const fn joybus_status(&self) -> u16 {
+        self.joybus_status
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate {
+    session_step_index: usize,
+    console_index: usize,
+    joybus_control: u16,
+    joybus_status: u16,
+    joybus_transmit_data: u32,
+}
+
+impl HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate {
+    pub const fn new(
+        session_step_index: usize,
+        console_index: usize,
+        joybus_control: u16,
+        joybus_status: u16,
+        joybus_transmit_data: u32,
+    ) -> Self {
+        Self {
+            session_step_index,
+            console_index,
+            joybus_control,
+            joybus_status,
+            joybus_transmit_data,
+        }
+    }
+
+    pub const fn session_step_index(&self) -> usize {
+        self.session_step_index
+    }
+
+    pub const fn console_index(&self) -> usize {
+        self.console_index
+    }
+
+    pub const fn joybus_control(&self) -> u16 {
+        self.joybus_control
+    }
+
+    pub const fn joybus_status(&self) -> u16 {
+        self.joybus_status
+    }
+
+    pub const fn joybus_transmit_data(&self) -> u32 {
+        self.joybus_transmit_data
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate {
     command: GbaGameBoyPlayerJoybusCommand,
     console_index: usize,
@@ -90,6 +177,8 @@ impl HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionSessionStepTimelineView<'a> {
     applied_input_updates: &'a [HeadlessGbaLinkedSessionAppliedInputUpdate],
+    applied_joybus_mode_updates: &'a [HeadlessGbaLinkedSessionAppliedJoybusModeUpdate],
+    applied_joybus_host_transfer_updates: &'a [HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate],
     applied_joybus_packet_updates: &'a [HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate],
     blocked_joybus_host_work_reports: &'a [HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport],
     completed_frame_publication_batch_reports: &'a [HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport],
@@ -100,12 +189,16 @@ impl<'a> HeadlessGbaLinkedSessionSessionStepTimelineView<'a> {
     pub(crate) const fn new(
         session_step_index: usize,
         applied_input_updates: &'a [HeadlessGbaLinkedSessionAppliedInputUpdate],
+        applied_joybus_mode_updates: &'a [HeadlessGbaLinkedSessionAppliedJoybusModeUpdate],
+        applied_joybus_host_transfer_updates: &'a [HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate],
         applied_joybus_packet_updates: &'a [HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate],
         blocked_joybus_host_work_reports: &'a [HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport],
         completed_frame_publication_batch_reports: &'a [HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport],
     ) -> Self {
         Self {
             applied_input_updates,
+            applied_joybus_mode_updates,
+            applied_joybus_host_transfer_updates,
             applied_joybus_packet_updates,
             blocked_joybus_host_work_reports,
             completed_frame_publication_batch_reports,
@@ -119,6 +212,14 @@ impl<'a> HeadlessGbaLinkedSessionSessionStepTimelineView<'a> {
 
     pub fn applied_input_updates(&self) -> &'a [HeadlessGbaLinkedSessionAppliedInputUpdate] {
         self.applied_input_updates
+    }
+
+    pub fn applied_joybus_mode_updates(&self) -> &'a [HeadlessGbaLinkedSessionAppliedJoybusModeUpdate] {
+        self.applied_joybus_mode_updates
+    }
+
+    pub fn applied_joybus_host_transfer_updates(&self) -> &'a [HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate] {
+        self.applied_joybus_host_transfer_updates
     }
 
     pub fn applied_joybus_packet_updates(&self) -> &'a [HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate] {
@@ -141,6 +242,8 @@ pub enum HeadlessGbaLinkedSessionDetailedReportEntryView<'a> {
         machine_load_report: &'a GbaProgramLoadReport,
     },
     AppliedInputUpdate(&'a HeadlessGbaLinkedSessionAppliedInputUpdate),
+    AppliedJoybusModeUpdate(&'a HeadlessGbaLinkedSessionAppliedJoybusModeUpdate),
+    AppliedJoybusHostTransferUpdate(&'a HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate),
     AppliedJoybusPacketUpdate(&'a HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate),
     BlockedJoybusHostWorkReport(&'a HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport),
     CompletedFramePublicationBatchReport(&'a HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport),
@@ -152,6 +255,8 @@ pub struct HeadlessGbaLinkedSessionRunOutcome {
     attached_console_count: usize,
     machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
     applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
+    applied_joybus_mode_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
+    applied_joybus_host_transfer_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
     applied_joybus_packet_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
     run_report: HeadlessGbaLinkedSessionRunReport,
 }
@@ -162,6 +267,8 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         attached_console_count: usize,
         machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
         applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
+        applied_joybus_mode_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
+        applied_joybus_host_transfer_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
         applied_joybus_packet_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
         run_report: HeadlessGbaLinkedSessionRunReport,
     ) -> Self {
@@ -170,6 +277,8 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             attached_console_count,
             machine_load_reports,
             applied_input_updates,
+            applied_joybus_mode_updates,
+            applied_joybus_host_transfer_updates,
             applied_joybus_packet_updates,
             run_report,
         }
@@ -213,6 +322,22 @@ impl HeadlessGbaLinkedSessionRunOutcome {
 
     pub fn applied_input_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedInputUpdate] {
         &self.applied_input_updates
+    }
+
+    pub fn applied_joybus_mode_update_count(&self) -> usize {
+        self.applied_joybus_mode_updates.len()
+    }
+
+    pub fn applied_joybus_mode_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedJoybusModeUpdate] {
+        &self.applied_joybus_mode_updates
+    }
+
+    pub fn applied_joybus_host_transfer_update_count(&self) -> usize {
+        self.applied_joybus_host_transfer_updates.len()
+    }
+
+    pub fn applied_joybus_host_transfer_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate] {
+        &self.applied_joybus_host_transfer_updates
     }
 
     pub fn applied_joybus_packet_update_count(&self) -> usize {
@@ -286,6 +411,8 @@ impl HeadlessGbaLinkedSessionRunOutcome {
     pub fn session_step_timeline_views(&self) -> Vec<HeadlessGbaLinkedSessionSessionStepTimelineView<'_>> {
         let completed_frame_publication_batch_reports = self.run_report.completed_frame_publication_batch_reports();
         let mut next_applied_input_update_index = 0;
+        let mut next_applied_joybus_mode_update_index = 0;
+        let mut next_applied_joybus_host_transfer_update_index = 0;
         let mut next_applied_joybus_packet_update_index = 0;
         let mut next_blocked_joybus_host_work_report_index = 0;
         let mut next_completed_frame_publication_batch_index = self.pre_run_completed_frame_publication_batch_reports().len();
@@ -295,6 +422,14 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             let applied_input_update_range_start = next_applied_input_update_index;
             next_applied_input_update_index += self.applied_input_updates[applied_input_update_range_start..]
                 .partition_point(|applied_input_update| applied_input_update.session_step_index() == session_step_index);
+
+            let applied_joybus_mode_update_range_start = next_applied_joybus_mode_update_index;
+            next_applied_joybus_mode_update_index += self.applied_joybus_mode_updates[applied_joybus_mode_update_range_start..]
+                .partition_point(|applied_joybus_mode_update| applied_joybus_mode_update.session_step_index() == session_step_index);
+
+            let applied_joybus_host_transfer_update_range_start = next_applied_joybus_host_transfer_update_index;
+            next_applied_joybus_host_transfer_update_index += self.applied_joybus_host_transfer_updates[applied_joybus_host_transfer_update_range_start..]
+                .partition_point(|applied_joybus_host_transfer_update| applied_joybus_host_transfer_update.session_step_index() == session_step_index);
 
             let applied_joybus_packet_update_range_start = next_applied_joybus_packet_update_index;
             next_applied_joybus_packet_update_index += self.applied_joybus_packet_updates[applied_joybus_packet_update_range_start..]
@@ -313,6 +448,8 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             session_step_timeline_views.push(HeadlessGbaLinkedSessionSessionStepTimelineView::new(
                 session_step_index,
                 &self.applied_input_updates[applied_input_update_range_start..next_applied_input_update_index],
+                &self.applied_joybus_mode_updates[applied_joybus_mode_update_range_start..next_applied_joybus_mode_update_index],
+                &self.applied_joybus_host_transfer_updates[applied_joybus_host_transfer_update_range_start..next_applied_joybus_host_transfer_update_index],
                 &self.applied_joybus_packet_updates[applied_joybus_packet_update_range_start..next_applied_joybus_packet_update_index],
                 &self.run_report.blocked_joybus_host_work_reports()[blocked_joybus_host_work_report_range_start..next_blocked_joybus_host_work_report_index],
                 &completed_frame_publication_batch_reports[completed_frame_publication_batch_range_start..next_completed_frame_publication_batch_index],
@@ -326,6 +463,8 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         let mut detailed_report_entry_views = Vec::with_capacity(
             self.machine_load_report_count()
                 + self.applied_input_update_count()
+                + self.applied_joybus_mode_update_count()
+                + self.applied_joybus_host_transfer_update_count()
                 + self.applied_joybus_packet_update_count()
                 + self.blocked_joybus_host_work_reports().len()
                 + self.completed_frame_publication_batch_reports().len(),
@@ -351,6 +490,18 @@ impl HeadlessGbaLinkedSessionRunOutcome {
                     .applied_input_updates()
                     .iter()
                     .map(HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedInputUpdate),
+            );
+            detailed_report_entry_views.extend(
+                session_step_timeline_view
+                    .applied_joybus_mode_updates()
+                    .iter()
+                    .map(HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusModeUpdate),
+            );
+            detailed_report_entry_views.extend(
+                session_step_timeline_view
+                    .applied_joybus_host_transfer_updates()
+                    .iter()
+                    .map(HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusHostTransferUpdate),
             );
             detailed_report_entry_views.extend(
                 session_step_timeline_view
