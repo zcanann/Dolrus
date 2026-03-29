@@ -291,6 +291,26 @@ fn special_audio_channels_rebind_without_re_latching_when_dma_owned_control_rewr
 }
 
 #[test]
+fn special_audio_channels_rebind_without_re_latching_when_dma_owned_halfword_control_rewrites_restore_special_timing_while_enabled() {
+    let mut scenario = SpecialAudioControlRewriteScenario::new(0x0200_1C40);
+
+    scenario.prime_initial_refill();
+    scenario.stage_count_halfword_rewrite(0x0200_1C80, 2);
+    scenario.assert_register_state(2, 0xB640);
+    scenario.assert_binding_state(true);
+    scenario.stage_control_halfword_rewrite(0x0200_1CC0, 0xA640);
+    scenario.assert_register_state(2, 0xA640);
+    scenario.assert_binding_state(false);
+    scenario.stage_count_halfword_rewrite(0x0200_1D00, 2);
+    scenario.assert_register_state(2, 0xA640);
+    scenario.assert_binding_state(false);
+    scenario.stage_control_halfword_rewrite(0x0200_1D40, 0xB200);
+    scenario.assert_register_state(2, 0xB200);
+    scenario.assert_binding_state(true);
+    scenario.assert_manual_special_refill_from_source_offset(16);
+}
+
+#[test]
 fn special_audio_channels_rebind_from_a_fresh_latch_when_dma_owned_control_rewrites_restore_special_timing_after_re_enable() {
     let mut machine = GbaMachine::new().unwrap();
     let dma_channel_id = GbaDmaChannelId::Dma1;
@@ -423,6 +443,29 @@ fn special_audio_channels_rebind_from_a_fresh_latch_when_dma_owned_control_rewri
     assert_eq!(fourth_relatched_transfer_outcome.transfer_width(), GbaDmaTransferWidth::Word);
     assert_eq!(fourth_relatched_transfer_outcome.transferred_value(), 0x100F_0E0D);
     assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn special_audio_channels_rebind_from_a_fresh_latch_when_dma_owned_halfword_control_rewrites_restore_special_timing_after_re_enable() {
+    let mut scenario = SpecialAudioControlRewriteScenario::new(0x0200_1D80);
+
+    scenario.prime_initial_refill();
+    scenario.stage_count_halfword_rewrite(0x0200_1DC0, 2);
+    scenario.assert_register_state(2, 0xB640);
+    scenario.assert_binding_state(true);
+    scenario.stage_control_halfword_rewrite(0x0200_1E00, 0xA640);
+    scenario.assert_register_state(2, 0xA640);
+    scenario.assert_binding_state(false);
+    scenario.stage_control_halfword_rewrite(0x0200_1E40, 0x2640);
+    scenario.assert_register_state(2, 0x2640);
+    scenario.assert_binding_state(false);
+    scenario.stage_count_halfword_rewrite(0x0200_1E80, 2);
+    scenario.assert_register_state(2, 0x2640);
+    scenario.assert_binding_state(false);
+    scenario.stage_control_halfword_rewrite(0x0200_1EC0, 0xB200);
+    scenario.assert_register_state(2, 0xB200);
+    scenario.assert_binding_state(true);
+    scenario.assert_manual_special_refill_from_source_offset(0);
 }
 
 #[test]

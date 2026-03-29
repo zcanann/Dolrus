@@ -105,6 +105,22 @@ impl SpecialAudioControlRewriteScenario {
         }
     }
 
+    pub(super) fn stage_count_halfword_rewrite(
+        &mut self,
+        source_address: u32,
+        transfer_unit_count: u16,
+    ) {
+        service_dma_owned_mmio_halfword_write(&mut self.machine, source_address, self.count_register_address, transfer_unit_count);
+    }
+
+    pub(super) fn stage_control_halfword_rewrite(
+        &mut self,
+        source_address: u32,
+        control_value: u16,
+    ) {
+        service_dma_owned_mmio_halfword_write(&mut self.machine, source_address, self.control_register_address, control_value);
+    }
+
     pub(super) fn assert_register_state(
         &self,
         expected_transfer_unit_count: u16,

@@ -1,0 +1,40 @@
+Session: 2026-03-29 14:05:17
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, milestone direction, architecture guardrails, and the active GBA timer/DMA/audio seam.
+- Close the remaining split-halfword parity gap in the single-channel special-audio control rebind tests that still only covered DMA-owned word writes.
+
+Why this task was chosen:
+- The two most recent session logs kept tightening the special-audio source/control rewrite seam and explicitly pointed at the remaining long single-channel control rebind cases as the next likely gap.
+- `machine_runtime_special_audio_control_integration_tests.rs` still had two manual special-request rebind behaviors with word-write coverage only, while adjacent timer-driven rebind scenarios already exercised the split-halfword path.
+- Extending parity here stays inside deterministic GBA machine integration coverage under `emulation/gba`, matches the dependency rules, and hardens the DMA/audio control seam that later machine-level bring-up depends on.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_control_integration_tests.rs`.
+  - Added a split-halfword rebind-without-relatch regression for restoring special timing while the channel stays enabled.
+  - Added a split-halfword rebind-from-fresh-latch regression for restoring special timing after disable/re-enable.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_control_integration_tests/machine_runtime_special_audio_control_single_channel_test_support.rs`.
+  - Added explicit halfword count and control staging helpers so the new regressions can reuse the existing scenario support instead of reintroducing another long manual setup.
+
+Why this helps:
+- The remaining manual special-request control rebind seam now has split-halfword parity instead of relying on word rewrites alone.
+- Future changes to DMA-owned MMIO staging or audio DMA binding refreshes are less likely to regress only the halfword path while leaving the word path green.
+- The added coverage stays small because the scenario support absorbed the repeated halfword staging details.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_rebind_without_re_latching_when_dma_owned_halfword_control_rewrites_restore_special_timing_while_enabled` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_rebind_from_a_fresh_latch_when_dma_owned_halfword_control_rewrites_restore_special_timing_after_re_enable` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended deterministic GBA machine integration coverage inside the existing `emulation/gba` layer.
+
+Next likely task:
+- Refactor the remaining long word-write special-audio control rebind and timer-driven rebind tests onto the single-channel scenario support so future parity work no longer lands in 100+ line test bodies.
+- If that cleanup seam is already effectively complete, inspect the adjacent DMA/audio integration tests for the next missing split-halfword parity case before moving to a broader subsystem.
