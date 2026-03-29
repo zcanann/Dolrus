@@ -18,6 +18,9 @@ use super::{
     run_gba_linked_session_with_driver_and_scripts, run_gba_linked_session_with_owner_configuration,
 };
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
+use crate::headless_gba_linked_session_driver_reporting::{
+    HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionServicedJoybusCommand,
+};
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
 use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
@@ -737,15 +740,15 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
             );
             assert_eq!(blocked_report.serviced_joybus_commands().len(), 2);
             assert_eq!(
-                blocked_report.serviced_joybus_commands()[0].response(),
-                &GbaGameBoyPlayerJoybusResponse::TransferData {
+                expect_game_boy_player_serviced_command(blocked_report.serviced_joybus_commands()[0]).response(),
+                GbaGameBoyPlayerJoybusResponse::TransferData {
                     transmit_data: 0x1122_3344,
                     status: 0x08,
                 }
             );
             assert_eq!(
-                blocked_report.serviced_joybus_commands()[1].response(),
-                &GbaGameBoyPlayerJoybusResponse::TransferData {
+                expect_game_boy_player_serviced_command(blocked_report.serviced_joybus_commands()[1]).response(),
+                GbaGameBoyPlayerJoybusResponse::TransferData {
                     transmit_data: 0x5566_7788,
                     status: 0x38,
                 }
@@ -1632,8 +1635,8 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_hos
         0x5566_7788
     );
     assert_eq!(
-        run_outcome.blocked_joybus_host_work_reports()[1].serviced_joybus_commands()[0].response(),
-        &GbaGameBoyPlayerJoybusResponse::TransferData {
+        expect_game_boy_player_serviced_command(run_outcome.blocked_joybus_host_work_reports()[1].serviced_joybus_commands()[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x5566_7788,
             status: 0x38,
         }
@@ -1810,8 +1813,8 @@ fn session_step_timeline_views_group_owner_reports_by_session_step() {
         1
     );
     assert_eq!(
-        session_step_timeline_views[0].blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0].response(),
-        &GbaGameBoyPlayerJoybusResponse::TransferData {
+        expect_game_boy_player_serviced_command(session_step_timeline_views[0].blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0],).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x1122_3344,
             status: 0x38,
         }
@@ -1931,5 +1934,13 @@ fn create_temporary_media_directory(test_name: &str) -> PathBuf {
 fn expect_game_boy_player_request(request: GbaLinkedSessionJoybusHostCommandRequest) -> GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest {
     match request {
         GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => request,
+    }
+}
+
+fn expect_game_boy_player_serviced_command(
+    serviced_command: HeadlessGbaLinkedSessionServicedJoybusCommand
+) -> HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand {
+    match serviced_command {
+        HeadlessGbaLinkedSessionServicedJoybusCommand::GameBoyPlayer(serviced_command) => serviced_command,
     }
 }

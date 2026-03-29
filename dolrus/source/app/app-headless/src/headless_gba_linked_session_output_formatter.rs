@@ -223,10 +223,9 @@ fn format_serviced_joybus_command_line(
     session_step_index: usize,
     serviced_joybus_command: &HeadlessGbaLinkedSessionServicedJoybusCommand,
 ) -> String {
-    let request = serviced_joybus_command.request();
-
-    match request {
-        GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => {
+    match serviced_joybus_command {
+        HeadlessGbaLinkedSessionServicedJoybusCommand::GameBoyPlayer(serviced_command) => {
+            let request = serviced_command.request();
             let console_handle = request.console_handle();
 
             format!(
@@ -236,7 +235,7 @@ fn format_serviced_joybus_command_line(
                 request.console_index(),
                 format_console_kind(console_handle.console_kind),
                 format_joybus_command(request.pending_command().command()),
-                format_joybus_response(*serviced_joybus_command.response()),
+                format_joybus_response(serviced_command.response()),
             )
         }
     }

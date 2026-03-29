@@ -5,7 +5,9 @@ use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest};
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest};
 use emulation_session_types::SessionId;
 
-use crate::headless_gba_linked_session_driver_reporting::{HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport};
+use crate::headless_gba_linked_session_driver_reporting::{
+    HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport,
+};
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 
 const GBA_ARM7TDMI_BOOTSTRAP_ZERO_PROGRESS_STEP_LIMIT: u32 = 1_000_000;
@@ -216,7 +218,9 @@ impl HeadlessGbaLinkedSessionDriver {
             .linked_session
             .execute_pending_game_boy_player_joybus_command(game_boy_player_request, command)?;
 
-        Ok(Some(HeadlessGbaLinkedSessionServicedJoybusCommand::new(request, response)))
+        Ok(Some(
+            HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand::new(game_boy_player_request, response).into(),
+        ))
     }
 
     pub(crate) fn service_pending_game_boy_player_joybus_command_batch(

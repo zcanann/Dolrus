@@ -1,0 +1,45 @@
+Session: 2026-03-29 16:25:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active Game Boy Player JoyBus seam.
+- Make the `app-headless` serviced JoyBus reporting surface explicitly variant-shaped instead of pairing a generic JoyBus request with a Game Boy Player-only response.
+
+Why this task was chosen:
+- The two previous sessions removed Game Boy Player-specific compatibility helpers from the generic JoyBus request surface, but `app-headless` still reported serviced JoyBus work as `GbaLinkedSessionJoybusHostCommandRequest + GbaGameBoyPlayerJoybusResponse`.
+- That reporting shape still baked the current Game Boy Player protocol into a nominally generic JoyBus surface, which would force more churn when future JoyBus host-work variants are added.
+- The smallest coherent follow-up was to mirror the orchestrator request split in `app-headless` by separating the generic serviced-command enum from the Game Boy Player-specific serviced payload underneath.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Added `HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand` as the Game Boy Player-specific serviced payload wrapper.
+  - Replaced the old flat `HeadlessGbaLinkedSessionServicedJoybusCommand` struct with a generic enum that currently exposes `GameBoyPlayer(...)`.
+  - Updated reporting tests to unwrap the explicit serviced variant instead of relying on generic request/response accessors.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - The driver now constructs the specific Game Boy Player serviced-command wrapper and converts it into the generic serviced JoyBus enum after dispatch.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Serviced JoyBus output formatting now matches on explicit serviced-command variants instead of reading a Game Boy Player response through a generic report shape.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Replaced generic serviced-command assertions with explicit Game Boy Player serviced-command extraction helpers.
+  - Fixed stale/refreshed request comparisons so the tests compare like-for-like specific request wrappers.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`.
+  - Replaced serviced-response assertions with explicit Game Boy Player serviced-command matching in blocked-host-work runner scenarios.
+
+Why this helps:
+- `app-headless` no longer exposes a generic serviced JoyBus report type that silently assumes every JoyBus protocol returns a Game Boy Player response.
+- The driver, formatter, and reporting tests now all match on explicit JoyBus serviced variants, which aligns the `app-headless` boundary with the orchestrator-side request cleanup from the last two sessions.
+- Future non-Game Boy Player JoyBus host-work variants can extend the generic serviced enum without first undoing another layer of compatibility helpers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This change continues the existing JoyBus boundary-tightening work and stays inside the current dependency rules.
+
+Next likely task:
+- Continue the JoyBus surface cleanup by deciding whether blocked-host-work reporting should gain a matching specific wrapper for per-protocol details, or move to the next smallest enabling JoyBus protocol seam that still assumes only Game Boy Player traffic exists.

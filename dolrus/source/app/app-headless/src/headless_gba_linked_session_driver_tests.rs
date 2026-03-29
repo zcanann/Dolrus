@@ -4,6 +4,9 @@ use emulation_gba_machine::GbaMachineBootPath;
 use emulation_session_orchestrator::{GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest};
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
+use crate::headless_gba_linked_session_driver_reporting::{
+    HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionServicedJoybusCommand,
+};
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 
 use super::HeadlessGbaLinkedSessionDriver;
@@ -325,18 +328,21 @@ fn service_pending_game_boy_player_joybus_command_batch_executes_host_work_throu
 
     assert_eq!(serviced_commands.len(), 1);
     assert_eq!(
-        serviced_commands[0].request().console_handle(),
+        expect_game_boy_player_serviced_command(serviced_commands[0])
+            .request()
+            .console_handle(),
         ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(
-        expect_game_boy_player_request(*serviced_commands[0].request())
+        expect_game_boy_player_serviced_command(serviced_commands[0])
+            .request()
             .pending_command()
             .command(),
         emulation_gba_link::GbaGameBoyPlayerJoybusCommand::Transfer
     );
     assert_eq!(
-        serviced_commands[0].response(),
-        &GbaGameBoyPlayerJoybusResponse::TransferData {
+        expect_game_boy_player_serviced_command(serviced_commands[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x1122_3344,
             status: 0x38,
         }
@@ -384,11 +390,17 @@ fn service_pending_game_boy_player_joybus_command_batch_refreshes_request_snapsh
     assert_eq!(step_report.pending_joybus_host_command_request_count(), 1);
     assert_ne!(refreshed_request, stale_request);
     assert_eq!(serviced_commands.len(), 1);
-    assert_ne!(*serviced_commands[0].request(), stale_request);
-    assert_eq!(*serviced_commands[0].request(), refreshed_request);
+    assert_ne!(
+        expect_game_boy_player_serviced_command(serviced_commands[0]).request(),
+        expect_game_boy_player_request(stale_request)
+    );
     assert_eq!(
-        serviced_commands[0].response(),
-        &GbaGameBoyPlayerJoybusResponse::TransferData {
+        expect_game_boy_player_serviced_command(serviced_commands[0]).request(),
+        expect_game_boy_player_request(refreshed_request)
+    );
+    assert_eq!(
+        expect_game_boy_player_serviced_command(serviced_commands[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x1122_3344,
             status: 0x38,
         }
@@ -437,23 +449,27 @@ fn service_pending_game_boy_player_joybus_command_batch_executes_multiple_pendin
     );
     assert_eq!(serviced_commands.len(), 2);
     assert_eq!(
-        serviced_commands[0].request().console_handle(),
+        expect_game_boy_player_serviced_command(serviced_commands[0])
+            .request()
+            .console_handle(),
         ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(
-        serviced_commands[0].response(),
-        &GbaGameBoyPlayerJoybusResponse::TransferData {
+        expect_game_boy_player_serviced_command(serviced_commands[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x1122_3344,
             status: 0x08,
         }
     );
     assert_eq!(
-        serviced_commands[1].request().console_handle(),
+        expect_game_boy_player_serviced_command(serviced_commands[1])
+            .request()
+            .console_handle(),
         ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(
-        serviced_commands[1].response(),
-        &GbaGameBoyPlayerJoybusResponse::TransferData {
+        expect_game_boy_player_serviced_command(serviced_commands[1]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x5566_7788,
             status: 0x38,
         }
@@ -495,12 +511,14 @@ fn service_pending_game_boy_player_joybus_command_batch_limits_work_to_the_reque
     assert_eq!(blocked_step_report.pending_joybus_host_command_request_count(), 2);
     assert_eq!(first_service_batch.len(), 1);
     assert_eq!(
-        first_service_batch[0].request().console_handle(),
+        expect_game_boy_player_serviced_command(first_service_batch[0])
+            .request()
+            .console_handle(),
         ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(
-        first_service_batch[0].response(),
-        &GbaGameBoyPlayerJoybusResponse::TransferData {
+        expect_game_boy_player_serviced_command(first_service_batch[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x1122_3344,
             status: 0x08,
         }
@@ -513,12 +531,14 @@ fn service_pending_game_boy_player_joybus_command_batch_limits_work_to_the_reque
     );
     assert_eq!(second_service_batch.len(), 1);
     assert_eq!(
-        second_service_batch[0].request().console_handle(),
+        expect_game_boy_player_serviced_command(second_service_batch[0])
+            .request()
+            .console_handle(),
         ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(
-        second_service_batch[0].response(),
-        &GbaGameBoyPlayerJoybusResponse::TransferData {
+        expect_game_boy_player_serviced_command(second_service_batch[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x5566_7788,
             status: 0x38,
         }
@@ -579,25 +599,32 @@ fn service_pending_game_boy_player_joybus_command_batch_refreshes_remaining_requ
         ]
     );
     assert_eq!(
-        first_serviced_command.request().console_handle(),
+        expect_game_boy_player_serviced_command(first_serviced_command)
+            .request()
+            .console_handle(),
         ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(
-        first_serviced_command.response(),
-        &GbaGameBoyPlayerJoybusResponse::TransferData {
+        expect_game_boy_player_serviced_command(first_serviced_command).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x1122_3344,
             status: 0x08,
         }
     );
     assert_eq!(remaining_serviced_commands.len(), 1);
-    assert_ne!(*remaining_serviced_commands[0].request(), stale_remaining_request);
+    assert_ne!(
+        expect_game_boy_player_serviced_command(remaining_serviced_commands[0]).request(),
+        expect_game_boy_player_request(stale_remaining_request)
+    );
     assert_eq!(
-        remaining_serviced_commands[0].request().console_handle(),
+        expect_game_boy_player_serviced_command(remaining_serviced_commands[0])
+            .request()
+            .console_handle(),
         ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(
-        remaining_serviced_commands[0].response(),
-        &GbaGameBoyPlayerJoybusResponse::TransferData {
+        expect_game_boy_player_serviced_command(remaining_serviced_commands[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x5566_7788,
             status: 0x38,
         }
@@ -616,5 +643,13 @@ fn service_pending_game_boy_player_joybus_command_batch_refreshes_remaining_requ
 fn expect_game_boy_player_request(request: GbaLinkedSessionJoybusHostCommandRequest) -> GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest {
     match request {
         GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => request,
+    }
+}
+
+fn expect_game_boy_player_serviced_command(
+    serviced_command: HeadlessGbaLinkedSessionServicedJoybusCommand
+) -> HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand {
+    match serviced_command {
+        HeadlessGbaLinkedSessionServicedJoybusCommand::GameBoyPlayer(serviced_command) => serviced_command,
     }
 }

@@ -1,5 +1,7 @@
 use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
-use emulation_session_orchestrator::{GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest};
+use emulation_session_orchestrator::{
+    GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest,
+};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionStepReport {
@@ -44,26 +46,37 @@ impl HeadlessGbaLinkedSessionStepReport {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct HeadlessGbaLinkedSessionServicedJoybusCommand {
-    request: GbaLinkedSessionJoybusHostCommandRequest,
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand {
+    request: GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
     response: GbaGameBoyPlayerJoybusResponse,
 }
 
-impl HeadlessGbaLinkedSessionServicedJoybusCommand {
-    pub(crate) fn new(
-        request: GbaLinkedSessionJoybusHostCommandRequest,
+impl HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand {
+    pub(crate) const fn new(
+        request: GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
         response: GbaGameBoyPlayerJoybusResponse,
     ) -> Self {
         Self { request, response }
     }
 
-    pub const fn request(&self) -> &GbaLinkedSessionJoybusHostCommandRequest {
-        &self.request
+    pub const fn request(&self) -> GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest {
+        self.request
     }
 
-    pub const fn response(&self) -> &GbaGameBoyPlayerJoybusResponse {
-        &self.response
+    pub const fn response(&self) -> GbaGameBoyPlayerJoybusResponse {
+        self.response
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HeadlessGbaLinkedSessionServicedJoybusCommand {
+    GameBoyPlayer(HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand),
+}
+
+impl From<HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand> for HeadlessGbaLinkedSessionServicedJoybusCommand {
+    fn from(serviced_command: HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand) -> Self {
+        Self::GameBoyPlayer(serviced_command)
     }
 }
 
@@ -206,7 +219,10 @@ mod tests {
     use emulation_session_orchestrator::{GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest};
     use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
-    use super::{HeadlessGbaLinkedSessionRunReport, HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport};
+    use super::{
+        HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionRunReport, HeadlessGbaLinkedSessionServicedJoybusCommand,
+        HeadlessGbaLinkedSessionStepReport,
+    };
 
     #[test]
     fn step_report_exposes_counts_and_blocked_state_from_pending_requests() {
@@ -250,34 +266,36 @@ mod tests {
         run_report.record_blocked_on_joybus_host_work(
             0,
             vec![transfer_request.into()],
-            vec![HeadlessGbaLinkedSessionServicedJoybusCommand::new(
-                transfer_request.into(),
-                GbaGameBoyPlayerJoybusResponse::TransferData {
-                    transmit_data: 0x1122_3344,
-                    status: 0x08,
-                },
-            )],
+            vec![
+                HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand::new(
+                    transfer_request,
+                    GbaGameBoyPlayerJoybusResponse::TransferData {
+                        transmit_data: 0x1122_3344,
+                        status: 0x08,
+                    },
+                )
+                .into(),
+            ],
         );
         run_report.record_blocked_on_joybus_host_work(
             1,
             vec![poll_request.into()],
-            vec![HeadlessGbaLinkedSessionServicedJoybusCommand::new(
-                poll_request.into(),
-                GbaGameBoyPlayerJoybusResponse::Status { status: 0x02 },
-            )],
+            vec![HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand::new(poll_request, GbaGameBoyPlayerJoybusResponse::Status { status: 0x02 }).into()],
         );
 
         assert_eq!(run_report.blocked_joybus_host_work_reports().len(), 2);
         assert_eq!(run_report.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
         assert_eq!(
-            expect_game_boy_player_request(*run_report.blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0].request())
+            expect_game_boy_player_serviced_command(run_report.blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0])
+                .request()
                 .pending_command()
                 .command(),
             GbaGameBoyPlayerJoybusCommand::Transfer
         );
         assert_eq!(run_report.blocked_joybus_host_work_reports()[1].session_step_index(), 1);
         assert_eq!(
-            expect_game_boy_player_request(*run_report.blocked_joybus_host_work_reports()[1].serviced_joybus_commands()[0].request())
+            expect_game_boy_player_serviced_command(run_report.blocked_joybus_host_work_reports()[1].serviced_joybus_commands()[0])
+                .request()
                 .pending_command()
                 .command(),
             GbaGameBoyPlayerJoybusCommand::Poll
@@ -287,6 +305,14 @@ mod tests {
     fn expect_game_boy_player_request(request: GbaLinkedSessionJoybusHostCommandRequest) -> GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest {
         match request {
             GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => request,
+        }
+    }
+
+    fn expect_game_boy_player_serviced_command(
+        serviced_command: HeadlessGbaLinkedSessionServicedJoybusCommand
+    ) -> HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand {
+        match serviced_command {
+            HeadlessGbaLinkedSessionServicedJoybusCommand::GameBoyPlayer(serviced_command) => serviced_command,
         }
     }
 }
