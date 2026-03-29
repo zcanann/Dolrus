@@ -60,17 +60,22 @@ impl HeadlessGbaLinkedSessionJoybusBootstrap {
 
     pub fn apply_synthesized_program_load_requests(
         &self,
-        owned_program_load_requests: &mut [Option<HeadlessOwnedGbaProgramLoadRequest>],
+        owned_program_load_requests: &mut Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
     ) -> Result<(), DolrusError> {
         for console_index in &self.console_indexes {
+            if owned_program_load_requests.len() <= *console_index {
+                owned_program_load_requests.resize(console_index + 1, None);
+            }
+
             let synthesized_program_load_request =
                 HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(GAME_BOY_PLAYER_JOYBUS_MULTIBOOT_PAYLOAD_BYTES.to_vec());
-            let Some(program_load_request_slot) = owned_program_load_requests.get_mut(*console_index) else {
-                return Err(DolrusError::new(format!(
-                    "app-headless expected a synthesized JoyBus bootstrap load slot for GBA console {console_index}, but only {} slots were allocated",
-                    owned_program_load_requests.len()
-                )));
-            };
+            let program_load_request_slot = owned_program_load_requests
+                .get_mut(*console_index)
+                .ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "app-headless could not allocate a synthesized JoyBus bootstrap load slot for GBA console {console_index}"
+                    ))
+                })?;
 
             match program_load_request_slot {
                 Some(existing_program_load_request) if *existing_program_load_request == synthesized_program_load_request => continue,
@@ -186,6 +191,34 @@ mod tests {
         assert_eq!(
             bootstrap_error.message(),
             "app-headless cannot combine --joybus-bootstrap-console for GBA console 0 with explicit program media for that console"
+        );
+    }
+
+    #[test]
+    fn apply_synthesized_program_load_requests_grows_sparse_slots_to_reach_targeted_consoles() {
+        let mut program_load_request_slots = Vec::new();
+
+        HeadlessGbaLinkedSessionJoybusBootstrap::default()
+            .with_console(2)
+            .unwrap()
+            .apply_synthesized_program_load_requests(&mut program_load_request_slots)
+            .unwrap();
+
+        assert_eq!(program_load_request_slots.len(), 3);
+        assert!(program_load_request_slots[0].is_none());
+        assert!(program_load_request_slots[1].is_none());
+        assert_eq!(
+            program_load_request_slots[2]
+                .as_ref()
+                .unwrap()
+                .as_program_load_request()
+                .multiboot_ewram_payload_bytes(),
+            Some(
+                &[
+                    0x01, 0x03, 0xA0, 0xE3, 0x01, 0x0C, 0x80, 0xE2, 0x03, 0x19, 0xA0, 0xE3, 0xB4, 0x13, 0xC0, 0xE1, 0x40, 0x10, 0xA0, 0xE3, 0xB0, 0x14, 0xC0,
+                    0xE1, 0x30, 0x10, 0xA0, 0xE3, 0xB8, 0x15, 0xC0, 0xE1,
+                ][..]
+            )
         );
     }
 }

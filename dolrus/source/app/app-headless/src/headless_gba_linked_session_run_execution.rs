@@ -111,9 +111,6 @@ pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configurat
 ) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
     validate_joybus_bootstrap_machine_count(configuration, &joybus_bootstrap)?;
     let mut owned_program_load_requests = owned_program_load_requests;
-    while owned_program_load_requests.len() < configuration.machine_count() {
-        owned_program_load_requests.push(None);
-    }
     joybus_bootstrap.apply_synthesized_program_load_requests(&mut owned_program_load_requests)?;
 
     let borrowed_program_load_requests = owned_program_load_requests
@@ -124,8 +121,11 @@ pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configurat
                 .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
         })
         .collect::<Vec<_>>();
-    let linked_session_driver =
-        HeadlessGbaLinkedSessionDriver::from_optional_program_load_requests(configuration.session_id(), &borrowed_program_load_requests)?;
+    let linked_session_driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_optional_program_load_requests(
+        configuration.session_id(),
+        configuration.machine_count(),
+        &borrowed_program_load_requests,
+    )?;
 
     run_gba_linked_session_with_driver_and_owner_configuration(
         configuration,

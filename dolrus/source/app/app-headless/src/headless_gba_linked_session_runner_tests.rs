@@ -357,6 +357,58 @@ fn run_gba_linked_session_program_load_requests_preserve_mixed_media_boot_preced
 }
 
 #[test]
+fn run_gba_linked_session_program_load_requests_with_owner_configuration_expands_bootstrap_only_sparse_slots_to_machine_count() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-bootstrap-only-sparse-slots-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(111);
+            let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                .with_session_id(session_id)
+                .with_machine_count(3)
+                .with_target_session_step_count(1)
+                .with_elapsed_cycles_per_step(0);
+            let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
+                .with_console(2)
+                .unwrap();
+
+            let run_outcome = run_gba_linked_session_program_load_requests_with_owner_configuration(
+                configuration,
+                Vec::new(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_bootstrap,
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default()
+                    .with_joybus_packet_step(2, 0, GbaGameBoyPlayerJoybusCommand::Poll)
+                    .unwrap(),
+            )
+            .unwrap();
+
+            assert_eq!(run_outcome.attached_console_count(), 3);
+            assert_eq!(run_outcome.machine_load_report_count(), 1);
+            assert_eq!(format!("{:?}", run_outcome.machine_load_report(2).unwrap().boot_path()), "Multiboot");
+            assert!(run_outcome.machine_load_report(0).is_none());
+            assert!(run_outcome.machine_load_report(1).is_none());
+            assert_eq!(run_outcome.applied_input_update_count(), 0);
+            assert_eq!(run_outcome.applied_joybus_packet_update_count(), 1);
+            assert_eq!(
+                run_outcome.applied_joybus_packet_updates(),
+                &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::new(
+                    0,
+                    2,
+                    GbaGameBoyPlayerJoybusCommand::Poll,
+                    GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
+                )]
+            );
+            assert_eq!(run_outcome.session_step_count(), 1);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn run_gba_linked_session_program_load_requests_rejects_joybus_bootstrap_media_conflicts() {
     let session_id = SessionId(112);
     let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()

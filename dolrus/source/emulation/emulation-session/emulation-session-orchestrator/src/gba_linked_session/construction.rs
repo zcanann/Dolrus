@@ -94,6 +94,24 @@ impl GbaLinkedSession {
         Self::from_optional_loaded_machines(session_id, optional_loaded_machines)
     }
 
+    pub fn from_machine_count_and_optional_program_load_requests(
+        session_id: SessionId,
+        machine_count: usize,
+        optional_machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
+    ) -> Result<Self, DolrusError> {
+        if optional_machine_load_requests.len() > machine_count {
+            return Err(DolrusError::new(format!(
+                "gba linked session expected at most {machine_count} optional program load request slots, but received {}",
+                optional_machine_load_requests.len()
+            )));
+        }
+
+        let mut padded_machine_load_requests = optional_machine_load_requests.to_vec();
+        padded_machine_load_requests.resize(machine_count, None);
+
+        Self::from_optional_program_load_requests(session_id, &padded_machine_load_requests)
+    }
+
     pub fn machine(
         &self,
         console_index: usize,

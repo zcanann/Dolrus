@@ -52,6 +52,16 @@ impl HeadlessGbaLinkedSessionDriver {
         )?))
     }
 
+    pub fn from_machine_count_and_optional_program_load_requests(
+        session_id: SessionId,
+        machine_count: usize,
+        machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
+    ) -> Result<Self, DolrusError> {
+        Ok(Self::from_linked_session(
+            GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, machine_load_requests)?,
+        ))
+    }
+
     pub fn linked_session(&self) -> &GbaLinkedSession {
         &self.linked_session
     }
@@ -402,6 +412,40 @@ mod tests {
                 assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Bios);
                 assert!(driver.machine_load_report(1).unwrap().is_none());
                 assert_eq!(driver.machine_load_report(2).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn from_machine_count_and_optional_program_load_requests_builds_trailing_blank_consoles() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-padded-load-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let session_id = SessionId(108);
+                let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+                let driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_optional_program_load_requests(
+                    session_id,
+                    3,
+                    &[Some(
+                        GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes),
+                    )],
+                )
+                .unwrap();
+
+                assert_eq!(
+                    driver
+                        .linked_session()
+                        .topology_summary()
+                        .console_handles()
+                        .len(),
+                    3
+                );
+                assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
+                assert!(driver.machine_load_report(1).unwrap().is_none());
+                assert!(driver.machine_load_report(2).unwrap().is_none());
             })
             .unwrap()
             .join()

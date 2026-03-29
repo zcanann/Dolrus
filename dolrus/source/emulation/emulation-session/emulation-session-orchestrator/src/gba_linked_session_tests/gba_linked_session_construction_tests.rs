@@ -449,6 +449,84 @@ fn from_optional_program_load_requests_preserves_sparse_mixed_media_reports() {
 }
 
 #[test]
+fn from_machine_count_and_optional_program_load_requests_preserves_sparse_reports_and_builds_trailing_blank_consoles() {
+    std::thread::Builder::new()
+        .name("emulation-session-padded-sparse-program-load-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(97);
+            let bios_bytes = build_test_bios_with_official_checksum();
+            let skip_bios_cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"PADDED SKIP\0", b"PAD1", Some((0x0140, b"SRAM_V")));
+            let skip_bios_multiboot_payload_bytes = 0xE3A0_0031u32.to_le_bytes();
+            let session = GbaLinkedSession::from_machine_count_and_optional_program_load_requests(
+                session_id,
+                4,
+                &[
+                    Some(GbaProgramLoadRequest::new().with_bios_bytes(&bios_bytes)),
+                    None,
+                    Some(
+                        GbaProgramLoadRequest::new()
+                            .with_cartridge_rom_bytes(&skip_bios_cartridge_rom_bytes)
+                            .with_multiboot_ewram_payload_bytes(&skip_bios_multiboot_payload_bytes),
+                    ),
+                ],
+            )
+            .unwrap();
+
+            let topology_summary = session.topology_summary();
+
+            assert_eq!(topology_summary.session_id(), session_id);
+            assert_eq!(topology_summary.console_handles().len(), 4);
+            assert_eq!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .connected_device_count(),
+                3
+            );
+            assert_eq!(
+                session
+                    .machine(3)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .connected_device_count(),
+                3
+            );
+            assert_eq!(session.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Bios);
+            assert!(session.machine_load_report(1).unwrap().is_none());
+            assert_eq!(session.machine_load_report(2).unwrap().unwrap().boot_path(), GbaMachineBootPath::SkipBios);
+            assert_eq!(
+                session
+                    .machine_load_report(2)
+                    .unwrap()
+                    .unwrap()
+                    .cartridge_metadata()
+                    .unwrap()
+                    .header()
+                    .game_code_text(),
+                "PAD1"
+            );
+            assert!(session.machine_load_report(3).unwrap().is_none());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn from_machine_count_and_optional_program_load_requests_rejects_more_slots_than_requested_machines() {
+    let session_error = GbaLinkedSession::from_machine_count_and_optional_program_load_requests(SessionId(98), 1, &[None, None]).unwrap_err();
+
+    assert_eq!(
+        session_error.message(),
+        "gba linked session expected at most 1 optional program load request slots, but received 2"
+    );
+}
+
+#[test]
 fn from_optional_loaded_machines_preserves_sparse_mixed_media_reports() {
     std::thread::Builder::new()
         .name("emulation-session-sparse-mixed-media-gba-test".to_owned())
