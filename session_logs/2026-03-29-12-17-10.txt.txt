@@ -1,0 +1,44 @@
+Session: 2026-03-29 12:17:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage enabling task after the recent `app-headless` linked-session parity cleanup.
+- Move direct GBA program-load-backed linked-session construction down into `emulation-session-orchestrator` so callers no longer have to assemble `GbaLoadedMachine` values themselves before creating a linked session.
+
+Why this task was chosen:
+- The two most recent session logs explicitly noted that the next likely leverage point had moved one layer down from `app-headless` into linked-session construction.
+- `app-headless` still duplicated program-loading work that the orchestrator layer was already positioned to own, because `GbaLinkedSession` only accepted preloaded machines.
+- Adding session constructors for `GbaProgramLoadRequest` values stays inside the emulation layer, respects the dependency rules, and removes caller-side setup from the path that future GBA tooling will need.
+- This is an enabling task rather than meta-work: it centralizes media-backed linked-session assembly in the same layer that owns linked-session topology and boot-report preservation.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs`.
+  - Added `GbaLinkedSession::from_program_load_requests(...)`.
+  - Added `GbaLinkedSession::from_optional_program_load_requests(...)`.
+  - Both new constructors now load media through `GbaProgramLoader` inside the orchestrator layer and then delegate to the existing loaded-machine constructors.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_construction_tests.rs`.
+  - Added mixed-media boot-precedence coverage for `from_program_load_requests(...)`.
+  - Added sparse mixed-media coverage for `from_optional_program_load_requests(...)`.
+  - The new tests confirm the lower-layer constructors preserve the same BIOS / SkipBios / Multiboot precedence and per-console load-report contents as the older loaded-machine path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Switched `HeadlessGbaLinkedSessionDriver::from_program_load_requests(...)` and `from_optional_program_load_requests(...)` to delegate directly to the new `GbaLinkedSession` constructors instead of loading machines in `app-headless`.
+  - Removed now-redundant app-level `from_loaded_machines(...)` and `from_optional_loaded_machines(...)` helpers after the lower-layer constructors made them unnecessary.
+
+Why this helps:
+- Program-load-backed linked-session construction now lives in the layer that owns linked-session topology and session boot reports.
+- `app-headless` no longer needs duplicated `GbaProgramLoader` plumbing just to create linked sessions from media-backed requests.
+- Future callers below `app/*` can construct linked GBA sessions directly from load requests without re-creating the same translation step.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. The change keeps deterministic session construction inside `emulation-session-orchestrator`, which matches the existing placement and dependency rules.
+
+Next likely task:
+- Continue pushing linked-session construction responsibility down by checking whether other media-backed or topology-backed setup still lives in `app-headless`, or return to active GBA emulation behavior once the caller-setup seam is fully centralized.

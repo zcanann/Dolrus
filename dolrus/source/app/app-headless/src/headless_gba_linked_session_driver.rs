@@ -1,7 +1,7 @@
 use std::mem;
 
 use common_errors::DolrusError;
-use emulation_gba_loader::{GbaLoadedMachine, GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
+use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest};
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionCompletedFramePublication};
 use emulation_session_types::SessionId;
 
@@ -32,49 +32,24 @@ impl HeadlessGbaLinkedSessionDriver {
         }
     }
 
-    pub fn from_loaded_machines(
-        session_id: SessionId,
-        loaded_machines: Vec<GbaLoadedMachine>,
-    ) -> Result<Self, DolrusError> {
-        Ok(Self::from_linked_session(GbaLinkedSession::from_loaded_machines(session_id, loaded_machines)?))
-    }
-
-    pub fn from_optional_loaded_machines(
-        session_id: SessionId,
-        optional_loaded_machines: Vec<Option<GbaLoadedMachine>>,
-    ) -> Result<Self, DolrusError> {
-        Ok(Self::from_linked_session(GbaLinkedSession::from_optional_loaded_machines(
-            session_id,
-            optional_loaded_machines,
-        )?))
-    }
-
     pub fn from_program_load_requests(
         session_id: SessionId,
         machine_load_requests: &[GbaProgramLoadRequest<'_>],
     ) -> Result<Self, DolrusError> {
-        let loaded_machines = machine_load_requests
-            .iter()
-            .map(|machine_load_request| GbaProgramLoader::load_machine(*machine_load_request))
-            .collect::<Result<Vec<_>, DolrusError>>()?;
-
-        Self::from_loaded_machines(session_id, loaded_machines)
+        Ok(Self::from_linked_session(GbaLinkedSession::from_program_load_requests(
+            session_id,
+            machine_load_requests,
+        )?))
     }
 
     pub fn from_optional_program_load_requests(
         session_id: SessionId,
         machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
     ) -> Result<Self, DolrusError> {
-        let optional_loaded_machines = machine_load_requests
-            .iter()
-            .map(|machine_load_request| {
-                (*machine_load_request)
-                    .map(GbaProgramLoader::load_machine)
-                    .transpose()
-            })
-            .collect::<Result<Vec<_>, DolrusError>>()?;
-
-        Self::from_optional_loaded_machines(session_id, optional_loaded_machines)
+        Ok(Self::from_linked_session(GbaLinkedSession::from_optional_program_load_requests(
+            session_id,
+            machine_load_requests,
+        )?))
     }
 
     pub fn linked_session(&self) -> &GbaLinkedSession {
