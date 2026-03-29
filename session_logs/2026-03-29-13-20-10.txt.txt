@@ -1,0 +1,36 @@
+Session: 2026-03-29 13:20:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, current milestone direction, and the recent logs.
+- Extend `emulation-gba-machine` special-audio source integration coverage into the halfword MMIO path for timer-driven restore and relatch scenarios.
+
+Why this task was chosen:
+- The two most recent session logs explicitly left `machine_runtime_special_audio_source_integration_tests.rs` as the next halfword-path gap after the DMA rewrite audio suite and special-audio control suite were covered.
+- The source suite still relied on word-path rewrites for timer-driven restore and re-enable behavior, so a halfword-only regression could still slip through even though neighboring suites passed.
+- This work stays inside deterministic GBA emulation tests under `emulation/gba`, which matches the dependency and placement rules while strengthening a seam that DMA, timer, and audio bring-up continue to depend on.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_source_integration_tests.rs`.
+  - Added halfword-path assertions for DMA-owned source lower-halfword rewrites by importing `read_io_halfword` and `service_dma_owned_mmio_halfword_write`.
+  - Added coverage showing that timer-driven refills keep the existing source latch when a DMA-owned lower-halfword source rewrite happens before halfword count/control rewrites temporarily switch away from special timing and then restore it while the channel remains enabled.
+  - Added coverage showing that timer-driven refills switch to the rewritten source after a DMA-owned lower-halfword source rewrite followed by halfword non-special control, disable, and restore-special control writes that force a fresh special DMA latch.
+
+Why this helps:
+- The special-audio source suite now covers the same halfword MMIO seam that the control suite already validates, but with source-cursor behavior in the loop instead of only timing/binding behavior.
+- This reduces the chance that future changes to DMA register staging, audio binding refresh, or special DMA relatching regress lower-halfword source rewrites while word-path tests still pass.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only expanded integration coverage inside the existing `emulation-gba-machine` seam.
+
+Next likely task:
+- Extend the same halfword-path treatment into the remaining mixed or multi-channel special-audio source/control scenarios if we want parity across every combined rewrite path, especially where both channels rebound in one step.
+- Otherwise continue into the next GBA machine or ARM7TDMI integration gap that most directly unblocks broader timer/DMA/audio bring-up.
