@@ -1,0 +1,38 @@
+Session: 2026-03-29 12:47:42
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state after the linked-session request-construction cleanup converged.
+- Lock down the staged DMA-owned MMIO halfword path in `emulation-gba-machine` with machine integration coverage instead of continuing API cleanup.
+
+Why this task was chosen:
+- The recent session logs completed the request-driven linked-session construction cleanup through `app-headless`, so continuing wrapper reduction further would have been lower leverage than returning to emulation behavior.
+- In the current GBA machine, DMA-owned MMIO staging already supports halfword writes, but the integration suite only exercised the word rewrite path for target DMA count/control registers.
+- Split halfword rewrites into another DMA channel's count/control registers are a realistic hardware path and an enabling seam for future DMA-driven behavior, especially around self-reconfiguration and special audio routing.
+- Adding coverage here strengthens a real deterministic emulation seam without inventing new architecture or crossing the dependency rules.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_test_support.rs`.
+  - Added `service_dma_owned_mmio_halfword_write(...)` so integration tests can express staged DMA-owned MMIO rewrites through halfword transfers instead of only word transfers.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`.
+  - Added coverage for split halfword DMA rewrites into another channel's count and control registers, verifying that the target channel stays idle after the count write and becomes pending only after the control write enables it.
+  - Added coverage for halfword DMA control rewrites that target FIFO A special DMA, verifying that machine-owned audio DMA bindings refresh correctly on the control-halfword path.
+
+Why this helps:
+- The staged DMA-owned MMIO path now has direct integration coverage for the halfword case that hardware and future porting work can actually use, not just the already-covered word rewrite case.
+- This reduces the chance of regressing DMA self-configuration behavior when future work changes DMA scheduling, special audio routing, or machine-owned MMIO dispatch.
+- The change stays inside `emulation-gba-machine`, which matches the deterministic emulation placement rules in `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This was additional behavior coverage inside the existing GBA machine seam and did not change crate placement or dependency direction.
+
+Next likely task:
+- Extend DMA integration coverage to the remaining machine-owned halfword MMIO destinations that currently only have word-path tests, or move back to the next concrete ARM7TDMI / machine behavior gap that blocks broader GBA program bring-up.

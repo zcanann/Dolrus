@@ -15,7 +15,7 @@ use emulation_gba_timers::GbaTimerId;
 use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use super::machine_test_support::{
     GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, assert_no_pending_dma, configure_dma_registers, initialize_arm7tdmi_instruction_execution, read_halfword,
-    read_io_halfword, step_machine_until_executed_arm7tdmi_instruction_count, write_halfword, write_word,
+    read_io_halfword, service_dma_owned_mmio_halfword_write, step_machine_until_executed_arm7tdmi_instruction_count, write_halfword, write_word,
 };
 
 #[test]
@@ -726,6 +726,48 @@ fn services_immediate_dma_transfers_into_dma_count_and_control_mmio_then_runs_th
 }
 
 #[test]
+fn services_immediate_dma_halfword_transfers_into_dma_count_then_control_mmio_then_runs_the_enabled_channel() {
+    let mut machine = GbaMachine::new().unwrap();
+    let dma_channel_id = GbaDmaChannelId::Dma1;
+    let source_address = 0x0200_0150;
+    let count_source_address = 0x0200_0158;
+    let control_source_address = 0x0200_015A;
+    let count_register_address = GBA_IO_START_ADDRESS + u32::from(dma_channel_id.transfer_unit_count_register_offset());
+    let control_register_address = GBA_IO_START_ADDRESS + u32::from(dma_channel_id.control_register_offset());
+    let final_destination_address = 0x0300_0150;
+
+    write_word(&mut machine, source_address, 0x5566_7788);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .dma_controller
+                .write_source_address(register_bank, dma_channel_id, source_address)?;
+            machine
+                .dma_controller
+                .write_destination_address(register_bank, dma_channel_id, final_destination_address)
+        })
+        .unwrap();
+
+    service_dma_owned_mmio_halfword_write(&mut machine, count_source_address, count_register_address, 1);
+
+    assert_eq!(machine.dma_controller.pending_channel(), None);
+    assert_eq!(read_io_halfword(&machine, dma_channel_id.transfer_unit_count_register_offset()), 1);
+
+    service_dma_owned_mmio_halfword_write(&mut machine, control_source_address, control_register_address, 0x8400);
+
+    assert_eq!(machine.dma_controller.pending_channel(), Some(dma_channel_id));
+
+    let dma1_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+
+    assert_eq!(dma1_transfer_outcome.channel_id(), dma_channel_id);
+    assert_eq!(dma1_transfer_outcome.transferred_value(), 0x5566_7788);
+    assert_eq!(read_halfword(&machine, final_destination_address), 0x7788);
+    assert_eq!(read_halfword(&machine, final_destination_address + 2), 0x5566);
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
 fn services_immediate_dma_transfers_into_dma_control_mmio_and_refreshes_audio_dma_bindings() {
     let mut machine = GbaMachine::new().unwrap();
     let dma_channel_id = GbaDmaChannelId::Dma1;
@@ -755,6 +797,31 @@ fn services_immediate_dma_transfers_into_dma_control_mmio_and_refreshes_audio_dm
 
     assert_eq!(dma0_transfer_outcome.channel_id(), GbaDmaChannelId::Dma0);
     assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()], Some(dma_channel_id));
+}
+
+#[test]
+fn services_immediate_dma_halfword_transfers_into_dma_control_mmio_and_refreshes_audio_dma_bindings() {
+    let mut machine = GbaMachine::new().unwrap();
+    let dma_channel_id = GbaDmaChannelId::Dma1;
+    let control_source_address = 0x0200_0160;
+    let control_register_address = GBA_IO_START_ADDRESS + u32::from(dma_channel_id.control_register_offset());
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .dma_controller
+                .write_transfer_unit_count(register_bank, dma_channel_id, 1)?;
+            machine
+                .dma_controller
+                .write_destination_address(register_bank, dma_channel_id, 0x0400_00A0)
+        })
+        .unwrap();
+
+    service_dma_owned_mmio_halfword_write(&mut machine, control_source_address, control_register_address, 0xB640);
+
+    assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()], Some(dma_channel_id));
+    assert_no_pending_dma(&machine);
 }
 
 #[test]
