@@ -23,9 +23,7 @@ impl GbaLinkedSession {
         console_index: usize,
         command_packet: &[u8],
     ) -> Result<([u8; 5], usize), DolrusError> {
-        execute_game_boy_player_joybus_packet_exchange(command_packet, |command| {
-            self.execute_game_boy_player_joybus_command(console_index, command)
-        })
+        execute_game_boy_player_joybus_packet_exchange(command_packet, |command| self.execute_game_boy_player_joybus_command(console_index, command))
     }
 
     pub fn execute_pending_game_boy_player_joybus_command(
@@ -42,9 +40,7 @@ impl GbaLinkedSession {
         request: GbaLinkedSessionJoybusHostCommandRequest,
         command_packet: &[u8],
     ) -> Result<([u8; 5], usize), DolrusError> {
-        execute_game_boy_player_joybus_packet_exchange(command_packet, |command| {
-            self.execute_pending_game_boy_player_joybus_command(request, command)
-        })
+        execute_game_boy_player_joybus_packet_exchange(command_packet, |command| self.execute_pending_game_boy_player_joybus_command(request, command))
     }
 
     fn validate_pending_game_boy_player_joybus_request(
@@ -53,14 +49,7 @@ impl GbaLinkedSession {
         command: GbaGameBoyPlayerJoybusCommand,
     ) -> Result<(), DolrusError> {
         let console_index = request.console_index();
-        let expected_command = request.game_boy_player_joybus_command();
-        if command != expected_command {
-            return Err(DolrusError::new(format!(
-                "gba linked session expected pending Game Boy Player JoyBus command {:?} for console {}, but received {:?}",
-                expected_command, console_index, command
-            )));
-        }
-
+        request.validate_game_boy_player_joybus_command(command)?;
         let current_serial_port_state = self.machine(console_index)?.serial_port_state()?;
         request.validate_console_handle(self.topology_summary().console_handles()[console_index])?;
         request.validate_pending_serial_port_state(&current_serial_port_state)

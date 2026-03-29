@@ -9,5 +9,8 @@ rust-version.workspace = true
 common-errors.workspace = true
 emulation-gba-serial.workspace = true
 
+[dev-dependencies]
+emulation-gba-io.workspace = true
+
 [lib]
 path = "src/lib.rs"

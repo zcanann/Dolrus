@@ -1,8 +1,11 @@
 use std::cell::Cell;
 
-use emulation_gba_serial::GbaSerialJoybusCommand;
+use emulation_gba_io::GbaIoRegisterBank;
+use emulation_gba_serial::{GbaSerialController, GbaSerialJoybusCommand};
 
-use crate::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse, execute_game_boy_player_joybus_command_packet};
+use crate::{
+    GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse, GbaGameBoyPlayerPendingJoybusHostCommand, execute_game_boy_player_joybus_command_packet,
+};
 
 #[test]
 fn game_boy_player_commands_round_trip_through_serial_commands_and_wire_bytes() {
@@ -117,12 +120,7 @@ fn game_boy_player_command_conversions_match_serial_joybus_variants() {
 #[test]
 fn game_boy_player_packet_exchange_decodes_commands_and_reencodes_responses() {
     let (response_packet, response_len) = execute_game_boy_player_joybus_command_packet(&[0x15, 0x44, 0x33, 0x22, 0x11], |command| {
-        assert_eq!(
-            command,
-            GbaGameBoyPlayerJoybusCommand::Receive {
-                received_data: 0x1122_3344,
-            }
-        );
+        assert_eq!(command, GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 });
         Ok(GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status: 0x02 })
     })
     .unwrap();
@@ -155,4 +153,112 @@ fn game_boy_player_packet_exchange_propagates_executor_failures_after_decoding()
     .unwrap_err();
 
     assert_eq!(executor_error.message(), "test packet exchange executor failure");
+}
+
+#[test]
+fn game_boy_player_pending_joybus_host_command_snapshots_pending_transfer_state() {
+    let serial_port_state = build_pending_transfer_serial_port_state(0x0040, None, 0x1122_3344);
+    let pending_command = GbaGameBoyPlayerPendingJoybusHostCommand::from_serial_port_state(&serial_port_state).unwrap();
+
+    assert_eq!(pending_command.command(), GbaGameBoyPlayerJoybusCommand::Transfer);
+    assert_eq!(pending_command.joybus_control(), 0x0040);
+    assert_eq!(pending_command.joybus_status(), 0x0008);
+    assert_eq!(pending_command.joybus_transmit_data(), 0x1122_3344);
+    pending_command
+        .validate_command(GbaGameBoyPlayerJoybusCommand::Transfer, 0)
+        .unwrap();
+    pending_command
+        .validate_serial_port_state(&serial_port_state, 0)
+        .unwrap();
+}
+
+#[test]
+fn game_boy_player_pending_joybus_host_command_rejects_mismatched_wire_commands() {
+    let pending_command = GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0040, 0x0008, 0x1122_3344);
+
+    let command_error = pending_command
+        .validate_command(GbaGameBoyPlayerJoybusCommand::Poll, 2)
+        .unwrap_err();
+
+    assert_eq!(
+        command_error.message(),
+        "gba linked session expected pending Game Boy Player JoyBus command Transfer for console 2, but received Poll"
+    );
+}
+
+#[test]
+fn game_boy_player_pending_joybus_host_command_rejects_changed_transfer_payload() {
+    let pending_command = GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0040, 0x0008, 0x1122_3344);
+    let changed_serial_port_state = build_pending_transfer_serial_port_state(0x0040, None, 0x5566_7788);
+
+    let validation_error = pending_command
+        .validate_serial_port_state(&changed_serial_port_state, 1)
+        .unwrap_err();
+
+    assert_eq!(
+        validation_error.message(),
+        "gba linked session pending JoyBus host command for console 1 changed JoyBus transfer payload from 0x11223344 to 0x55667788 before the request was serviced"
+    );
+}
+
+#[test]
+fn game_boy_player_pending_joybus_host_command_rejects_cleared_pending_host_work() {
+    let pending_command = GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0040, 0x0008, 0x1122_3344);
+    let cleared_serial_port_state = build_serviced_transfer_serial_port_state();
+
+    let validation_error = pending_command
+        .validate_serial_port_state(&cleared_serial_port_state, 3)
+        .unwrap_err();
+
+    assert_eq!(
+        validation_error.message(),
+        "gba linked session no longer has a pending JoyBus host command for console 3 while servicing Transfer"
+    );
+}
+
+fn build_pending_transfer_serial_port_state(
+    joybus_control: u16,
+    joybus_status: Option<u16>,
+    joybus_transmit_data: u32,
+) -> emulation_gba_serial::GbaSerialPortState {
+    let mut serial_controller = GbaSerialController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    serial_controller
+        .write_mode_control(&mut register_bank, 0xC000)
+        .unwrap();
+    serial_controller
+        .write_joybus_control(&mut register_bank, joybus_control)
+        .unwrap();
+    if let Some(joybus_status) = joybus_status {
+        serial_controller
+            .write_joybus_status(&mut register_bank, joybus_status)
+            .unwrap();
+    }
+    serial_controller
+        .write_joybus_transmit_data(&mut register_bank, joybus_transmit_data)
+        .unwrap();
+
+    serial_controller.port_state(&register_bank).unwrap()
+}
+
+fn build_serviced_transfer_serial_port_state() -> emulation_gba_serial::GbaSerialPortState {
+    let serial_controller = GbaSerialController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    let mut serial_controller = serial_controller;
+    serial_controller
+        .write_mode_control(&mut register_bank, 0xC000)
+        .unwrap();
+    serial_controller
+        .write_joybus_control(&mut register_bank, 0x0040)
+        .unwrap();
+    serial_controller
+        .write_joybus_transmit_data(&mut register_bank, 0x1122_3344)
+        .unwrap();
+    serial_controller
+        .execute_joybus_command(&mut register_bank, GbaSerialJoybusCommand::Transfer)
+        .unwrap();
+
+    serial_controller.port_state(&register_bank).unwrap()
 }

@@ -1,0 +1,51 @@
+Session: 2026-03-29 15:37:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active Game Boy Player JoyBus seam.
+- Move pending Game Boy Player JoyBus host-command snapshot and validation behavior into `emulation-gba-link` so the session crate keeps session identity/orchestration ownership while the link crate owns Game Boy Player wire-state semantics.
+
+Why this task was chosen:
+- The most recent session had already moved JoyBus packet decode/execute/encode behavior into `emulation-gba-link`, but `emulation-session-orchestrator` still owned Game Boy Player-specific command snapshotting and serial-state validation inside `GbaLinkedSessionJoybusHostCommandRequest`.
+- The architecture docs place GBA-side link behavior and protocol adaptation in `emulation-gba-link`, while session ownership should stay focused on topology, handle validation, and orchestration.
+- This is a small enabling refactor that narrows the session layer without inventing new architecture and gives future Game Boy Player callers a reusable pending-host-command validation seam.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-link/src/gba_game_boy_player_pending_joybus_host_command.rs`.
+  - Introduced `GbaGameBoyPlayerPendingJoybusHostCommand`, a link-layer snapshot of a pending Game Boy Player JoyBus host command plus the JoyBus register state it depends on.
+  - Added helpers to build the snapshot from a `GbaSerialPortState`, validate the expected Game Boy Player command, and validate that the serial port state has not drifted before service.
+- Updated `dolrus/source/emulation/gba/emulation-gba-link/src/lib.rs`.
+  - Re-exported the new pending-host-command helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-link/src/gba_game_boy_player_joybus_tests.rs`.
+  - Added focused tests covering snapshot creation from JoyBus transfer state, command mismatch rejection, payload drift rejection, and stale-request rejection after host work is cleared.
+- Updated `dolrus/source/emulation/gba/emulation-gba-link/Cargo.toml`.
+  - Added `emulation-gba-io` as a dev-dependency so link-layer tests can synthesize JoyBus register state through the public serial controller surface.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_joybus_host_command_request.rs`.
+  - Reworked the request wrapper to store the new link-layer pending-command snapshot instead of duplicating Game Boy Player command/register fields directly.
+  - Added `from_serial_port_state` so request construction delegates snapshot extraction to the link crate.
+  - Delegated Game Boy Player command validation and pending serial-state validation to the link helper while preserving the public request API used by tests and app-headless reporting.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_port_state.rs`.
+  - Switched pending JoyBus request collection to `GbaLinkedSessionJoybusHostCommandRequest::from_serial_port_state`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Removed inline expected-command checking and delegated it to the request’s link-backed validation helper.
+- `dolrus/Cargo.lock` updated because the new dev-dependency participates in the workspace lockfile.
+
+Why this helps:
+- Game Boy Player pending-host-command semantics now live with the rest of the Game Boy Player link protocol code in `emulation-gba-link` instead of being split across the session orchestrator.
+- `emulation-session-orchestrator` now stays focused on session identity, console selection, and machine access, which matches the dependency rules and recent packet-exchange cleanup.
+- Future code that needs to snapshot or validate pending Game Boy Player host work can reuse the same link-layer helper instead of reimplementing serial-register drift checks.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-link -p emulation-session-orchestrator` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only moved existing Game Boy Player pending-host-command behavior to the protocol crate that should own it and kept the public behavior the same.
+
+Next likely task:
+- Continue shrinking the Game Boy Player seam in `emulation-session-orchestrator` by checking whether any remaining Game Boy Player-specific reporting or request shaping can move into `emulation-gba-link` without pulling session handles/topology concerns downward.
