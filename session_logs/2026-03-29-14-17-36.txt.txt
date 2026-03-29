@@ -1,0 +1,40 @@
+Session: 2026-03-29 14:17:36
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, milestone direction, architecture guardrails, and the active GBA timer/DMA/audio seam.
+- Refactor the remaining long single-channel special-audio control rebind and timer-resume integration tests onto the existing scenario support so future parity work stays in a small deterministic seam.
+
+Why this task was chosen:
+- The two most recent session logs finished the split-halfword control/source parity sweep and explicitly pointed at the remaining long single-channel control rebind tests as the next likely task.
+- `machine_runtime_special_audio_control_integration_tests.rs` still contained the word-write rebind and timer-driven rebind cases as large manual setups even though the same behaviors already existed in the shared single-channel scenario support.
+- Collapsing those tests into the helper stays inside deterministic GBA machine integration coverage under `emulation/gba`, matches the dependency rules, and removes a maintenance barrier before the next DMA/audio behavior pass.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_control_integration_tests.rs`.
+  - Replaced the remaining long manual single-channel control rebind tests with scenario-driven tests that reuse `SpecialAudioControlRewriteScenario`.
+  - Converted the word-write manual special-refill restore cases onto `CountAndControlRewritePath::Word`.
+  - Converted the timer-driven restore cases onto the same scenario helper so both word and split-halfword paths now share one assertion seam.
+  - Removed now-unused direct machine/DMA/audio/timer imports from the test file.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_control_integration_tests/machine_runtime_special_audio_control_single_channel_test_support.rs`.
+  - Added `assert_timer_refills_resume` so timer-driven control restore scenarios can be expressed through the same helper as the manual special-refill cases.
+
+Why this helps:
+- The single-channel control rewrite seam is now compact and consistent across ignore/unbind/rebind/manual-refill/timer-resume behaviors.
+- Future split-halfword or timing parity changes can land in the scenario helper instead of re-expanding hundreds of lines of duplicated setup code.
+- The remaining GBA DMA/audio test surface is easier to inspect for real behavior gaps because this file no longer hides them inside repeated boilerplate.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only refactored deterministic GBA machine integration coverage inside the existing `emulation/gba` layer.
+
+Next likely task:
+- Inspect the adjacent GBA DMA/audio integration tests for the next missing split-halfword parity gap now that the single-channel control seam is compact.
+- If parity coverage is already complete there, move to the next smallest enabling cleanup or behavior gap in the mixed dual-channel DMA/audio test support rather than inventing a new architecture surface.

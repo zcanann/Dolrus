@@ -220,6 +220,41 @@ impl SpecialAudioControlRewriteScenario {
         assert_eq!(blocked_refill_step_outcome.serviced_dma_transfer_count(), 0);
         self.assert_binding_state(false);
     }
+
+    pub(super) fn assert_timer_refills_resume(
+        &mut self,
+        expected_post_resume_last_output_sample: i8,
+    ) {
+        let resumed_refill_outcome = self.machine.step(8).unwrap();
+        let resumed_refill_channel_a_summary = resumed_refill_outcome
+            .audio_step_outcome()
+            .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
+
+        assert_eq!(resumed_refill_channel_a_summary.sample_count(), 8);
+        assert_eq!(resumed_refill_channel_a_summary.last_output_sample(), 0x05);
+        assert_eq!(resumed_refill_channel_a_summary.first_dma_refill_post_trigger_cycle_count(), Some(3));
+        assert!(resumed_refill_channel_a_summary.dma_refill_requested());
+        assert!(
+            resumed_refill_outcome
+                .audio_step_outcome()
+                .any_dma_refill_requested()
+        );
+        assert_eq!(resumed_refill_outcome.special_dma_activation_count(), 1);
+        assert_eq!(resumed_refill_outcome.serviced_dma_transfer_count(), 4);
+        self.assert_binding_state(true);
+
+        let post_resume_audio_step_outcome = self.machine.step(12).unwrap();
+        let post_resume_channel_a_summary = post_resume_audio_step_outcome
+            .audio_step_outcome()
+            .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
+
+        assert_eq!(post_resume_channel_a_summary.sample_count(), 12);
+        assert_eq!(post_resume_channel_a_summary.last_output_sample(), expected_post_resume_last_output_sample);
+        assert!(!post_resume_channel_a_summary.dma_refill_requested());
+        assert_eq!(post_resume_audio_step_outcome.special_dma_activation_count(), 0);
+        assert_eq!(post_resume_audio_step_outcome.serviced_dma_transfer_count(), 0);
+        assert_no_pending_dma(&self.machine);
+    }
 }
 
 fn write_source_words(
