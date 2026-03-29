@@ -1,0 +1,43 @@
+Session: 2026-03-29 12:59:27
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next cleanup task from the recent `app-headless` / linked-session work and current repo state.
+- Narrow the `HeadlessGbaLinkedSessionDriver` surface so it stays a primitive app-layer adapter instead of carrying duplicate run-loop policy that already lives in `headless_gba_linked_session_run_execution.rs`.
+
+Why this task was chosen:
+- The two most recent session logs showed that recent work converged the request-driven linked-session construction path and then returned to targeted behavior coverage, which left `app-headless` as the most obvious recent cleanup surface.
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs` had become a monolithic file that mixed construction, direct machine/session primitives, duplicate run-loop orchestration, and a large inline test suite.
+- The driver-level `run_until_completed_frame_publication_count(...)` and `run_for_session_step_count(...)` helpers were no longer used by production code. The real app path already runs through `headless_gba_linked_session_run_execution.rs`, so keeping a second orchestration surface in the driver risked future divergence for no porting benefit.
+- Tightening this boundary keeps app-layer execution policy in one place and leaves the driver focused on the lower-level operations that future GBA linked-session work actually builds on.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Removed the unused driver-level run-loop helpers `run_until_completed_frame_publication_count(...)` and `run_for_session_step_count(...)`.
+  - Narrowed the driver type and its operational methods from `pub` to `pub(crate)` because `app-headless` is a binary crate and these APIs are only consumed inside the crate.
+  - Kept only the primitive driver responsibilities in the production file: construction, direct session/machine access, JoyBus priming, stepping, frame-publication draining, and pending JoyBus host-command servicing.
+  - Retained only the two shared `#[cfg(test)]` driver accessors that other crate test modules still use.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Moved the remaining driver-focused tests into a dedicated test file so the production file no longer carries the inline suite.
+  - Kept coverage for driver construction, sparse media handling, per-console input routing, completed-frame queueing, and JoyBus host-command servicing / refresh behavior.
+  - Dropped the obsolete tests that only exercised the removed duplicate driver run-loop APIs; equivalent behavior coverage already exists at the runner surface.
+
+Why this helps:
+- `HeadlessGbaLinkedSessionDriver` is now a narrower primitive seam instead of a second orchestration layer, which reduces the chance that future linked-session behavior changes get implemented in one app-headless path but not the other.
+- The production file is materially smaller and easier to scan, while tests now live in a dedicated file with a name that reflects their responsibility.
+- The change stays inside `app-headless`, which matches the dependency rules: app-layer orchestration remains in the app layer, and no new crate or cross-layer dependency was introduced.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This cleanup removed duplicate app-layer policy and tightened an internal surface without changing architecture direction or crate placement.
+
+Next likely task:
+- Continue the `app-headless` cleanup by splitting or narrowing the remaining large linked-session orchestration surfaces, especially `headless_gba_linked_session_run_execution.rs`, if they still mix multiple responsibilities after this driver reduction.
+- Otherwise return to the next concrete GBA behavior seam that blocks bring-up, now that the linked-session driver boundary is cleaner.

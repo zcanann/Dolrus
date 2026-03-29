@@ -1,0 +1,38 @@
+Session: 2026-03-29 13:03:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, current milestone direction, and the recent logs.
+- Extend staged DMA-owned MMIO rewrite coverage from word-only paths into the existing halfword path for `emulation-gba-machine` rewrite scenarios.
+
+Why this task was chosen:
+- The latest execution log had already added halfword coverage for DMA-owned count/control rewrites in the general machine DMA service suite and explicitly called out the remaining machine-owned halfword rewrite destinations as the next likely task.
+- The workspace already contained uncommitted `app-headless` cleanup changes from the immediately prior session, so continuing in that surface would have mixed a second cleanup unit into an unrelated dirty area.
+- `emulation-gba-machine` already had dedicated rewrite integration modules for register and special-audio destination rewrites, which made halfword-path coverage the smallest useful next step that strengthens future DMA bring-up without inventing new architecture.
+
+Worktree note:
+- The workspace was not clean at session start.
+- Pre-existing changes were present in `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`, `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`, and `session_logs/2026-03-29-12-59-27.txt.txt` from the prior session. I left those changes intact and kept this session isolated to `emulation-gba-machine`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests/machine_runtime_dma_rewrite_register_integration_tests.rs`.
+  - Added coverage showing that a staged DMA-owned halfword rewrite of another channel's source lower halfword does not retarget an already-enabled special DMA channel before that channel latches its next activation.
+  - Added coverage showing that a staged DMA-owned halfword rewrite of another channel's destination lower halfword still follows the repeated-destination reload timing rules, taking effect only after the next reload completion.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_rewrite_integration_tests/machine_runtime_dma_rewrite_audio_integration_tests.rs`.
+  - Added coverage showing that a staged DMA-owned halfword rewrite of a special audio DMA destination lower halfword refreshes the machine's audio DMA binding without retargeting the already-latched FIFO destination for the in-flight special transfer.
+
+Why this helps:
+- The staged DMA-owned MMIO rewrite path now has direct halfword coverage in the dedicated rewrite suites, not only in the simpler count/control service cases.
+- This reduces the chance of regressing the lower-halfword path when future work changes DMA relatching, repeated-destination reload rules, or special audio binding updates.
+- The work stays inside deterministic GBA emulation code under `emulation/gba`, which matches the placement and dependency rules in `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only added behavior coverage inside existing `emulation-gba-machine` seams.
+
+Next likely task:
+- Extend halfword rewrite coverage into the remaining special-audio rewrite relatch scenarios that still use only word-path helpers, or continue into the next ARM7TDMI / machine integration gap that blocks broader GBA bring-up.
