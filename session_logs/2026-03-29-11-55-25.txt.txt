@@ -1,0 +1,45 @@
+Session: 2026-03-29 11:55:25
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage linked-session owner-surface task after the recent program-load parity work.
+- Add the missing script-only `app-headless` owner helper so callers no longer need to manually construct a blank linked-session driver just to run owner configuration without program media.
+
+Why this task was chosen:
+- The two most recent session logs stayed focused on eliminating caller-side preparation from `app-headless` linked-session owner entry points.
+- After the direct program-load owner helper landed, the remaining duplication was the script-only owner path: callers still had to know to build `HeadlessGbaLinkedSessionDriver::new(...)` themselves before they could apply input or JoyBus owner configuration.
+- That duplication still lived entirely inside `app/*`, fit the current dependency rules, and was the next smallest change that keeps owner-path preparation centralized without inventing new architecture.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Added `run_gba_linked_session_with_owner_configuration(...)` as the direct script-only owner helper.
+  - The new helper now owns blank linked-session driver construction before delegating to the existing owner-configuration execution path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Re-exported the new direct helper.
+  - Added `run_gba_linked_session_on_emulation_thread_with_owner_configuration(...)` so the emulation-thread wrapper mirrors the new direct helper instead of requiring callers to pass a blank driver.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Removed the manual blank-driver construction from the CLI script-only branch.
+  - The CLI now uses `run_gba_linked_session_on_emulation_thread_with_owner_configuration(...)` as the canonical script-only owner seam.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Switched formatter tests that previously built an empty driver only to exercise the owner path over to the new direct helper.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`.
+  - Switched the script-only session-step timeline coverage to the new direct helper so that owner-report grouping is covered through the canonical no-media seam.
+
+Why this helps:
+- `app-headless` now has a direct owner helper for both owner-path families: program-load-backed runs and blank-driver script-only runs.
+- CLI and direct test callers no longer need hidden knowledge that script-only owner execution requires `HeadlessGbaLinkedSessionDriver::new(...)` first.
+- This keeps the owner-preparation boundary consistent inside `app/*` and makes future linked-session owner changes less likely to drift across entry points.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. The change stays inside `app-headless` and respects the existing placement and dependency rules.
+
+Next likely task:
+- Continue the owner-surface parity audit for any remaining linked-session helpers that still force caller-side setup, or move one layer down into `emulation-session-orchestrator` if the next duplication is now in linked-session construction rather than `app-headless`.

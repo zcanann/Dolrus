@@ -13,7 +13,7 @@ use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgr
 pub(crate) use crate::headless_gba_linked_session_run_execution::{
     run_gba_linked_session, run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_driver,
     run_gba_linked_session_with_driver_and_input_script, run_gba_linked_session_with_driver_and_owner_configuration,
-    run_gba_linked_session_with_driver_and_scripts,
+    run_gba_linked_session_with_driver_and_scripts, run_gba_linked_session_with_owner_configuration,
 };
 pub use crate::headless_gba_linked_session_run_outcome::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
@@ -188,6 +188,26 @@ pub(crate) fn run_gba_linked_session_driver_on_emulation_thread_with_owner_confi
         run_gba_linked_session_with_driver_and_owner_configuration(
             configuration,
             linked_session_driver,
+            input_script,
+            joybus_bootstrap,
+            joybus_mode_script,
+            joybus_host_transfer_script,
+            joybus_packet_script,
+        )
+    })
+}
+
+pub(crate) fn run_gba_linked_session_on_emulation_thread_with_owner_configuration(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    input_script: HeadlessGbaLinkedSessionInputScript,
+    joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
+    joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
+    joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    run_on_gba_emulation_thread(move || {
+        run_gba_linked_session_with_owner_configuration(
+            configuration,
             input_script,
             joybus_bootstrap,
             joybus_mode_script,

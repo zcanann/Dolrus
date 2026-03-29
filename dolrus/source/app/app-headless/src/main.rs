@@ -18,7 +18,6 @@ use common_errors::DolrusError;
 use common_logging::initialize_logging;
 
 use crate::headless_app_command::{HeadlessAppCommand, HeadlessAppOutputDetail};
-use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
 use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
@@ -27,8 +26,8 @@ use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSe
 use crate::headless_gba_linked_session_output_formatter::format_gba_linked_session_run_output;
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
 use crate::headless_gba_linked_session_runner::{
-    HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread_with_owner_configuration,
-    run_gba_linked_session_on_emulation_thread, run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration,
+    HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_on_emulation_thread, run_gba_linked_session_on_emulation_thread_with_owner_configuration,
+    run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration,
 };
 
 fn main() {
@@ -103,11 +102,8 @@ fn run_gba_linked_session_command(
         || joybus_host_transfer_script.has_joybus_host_transfer_steps()
         || joybus_packet_script.has_joybus_packet_steps()
     {
-        let linked_session_driver = HeadlessGbaLinkedSessionDriver::new(configuration.session_id(), configuration.machine_count())?;
-
-        run_gba_linked_session_driver_on_emulation_thread_with_owner_configuration(
+        run_gba_linked_session_on_emulation_thread_with_owner_configuration(
             configuration,
-            linked_session_driver,
             input_script.clone(),
             joybus_bootstrap.clone(),
             joybus_mode_script.clone(),

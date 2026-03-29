@@ -65,6 +65,26 @@ pub(crate) fn run_gba_linked_session_with_driver_and_scripts(
     )
 }
 
+pub(crate) fn run_gba_linked_session_with_owner_configuration(
+    configuration: HeadlessGbaLinkedSessionRunConfiguration,
+    input_script: HeadlessGbaLinkedSessionInputScript,
+    joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
+    joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
+    joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript,
+    joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript,
+) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
+    let linked_session_driver = HeadlessGbaLinkedSessionDriver::new(configuration.session_id(), configuration.machine_count())?;
+    run_gba_linked_session_with_driver_and_owner_configuration(
+        configuration,
+        linked_session_driver,
+        input_script,
+        joybus_bootstrap,
+        joybus_mode_script,
+        joybus_host_transfer_script,
+        joybus_packet_script,
+    )
+}
+
 pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configuration(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,

@@ -12,7 +12,7 @@ use super::{
     run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration,
     run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_driver,
     run_gba_linked_session_with_driver_and_input_script, run_gba_linked_session_with_driver_and_owner_configuration,
-    run_gba_linked_session_with_driver_and_scripts,
+    run_gba_linked_session_with_driver_and_scripts, run_gba_linked_session_with_owner_configuration,
 };
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
@@ -1507,7 +1507,6 @@ fn run_outcome_exposes_pre_run_frame_publication_batches_outside_session_step_ti
 #[test]
 fn session_step_timeline_views_group_owner_reports_by_session_step() {
     let session_id = SessionId(102);
-    let driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
     let input_script = HeadlessGbaLinkedSessionInputScript::default()
         .with_pressed_keys_step(0, 0, 0x0001)
         .unwrap();
@@ -1519,9 +1518,8 @@ fn session_step_timeline_views_group_owner_reports_by_session_step() {
         .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
         .unwrap();
 
-    let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
+    let run_outcome = run_gba_linked_session_with_owner_configuration(
         HeadlessGbaLinkedSessionRunConfiguration::default().with_session_id(session_id),
-        driver,
         input_script,
         HeadlessGbaLinkedSessionJoybusBootstrap::default(),
         HeadlessGbaLinkedSessionJoybusModeScript::default(),
