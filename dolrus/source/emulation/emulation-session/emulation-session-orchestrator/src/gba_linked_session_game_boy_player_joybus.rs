@@ -10,6 +10,14 @@ use crate::{
 };
 
 impl GbaLinkedSession {
+    pub fn execute_joybus_command_packet(
+        &mut self,
+        console_index: usize,
+        command_packet: &[u8],
+    ) -> Result<([u8; 5], usize), DolrusError> {
+        self.execute_game_boy_player_joybus_command_packet(console_index, command_packet)
+    }
+
     pub fn execute_game_boy_player_joybus_command(
         &mut self,
         console_index: usize,

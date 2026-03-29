@@ -561,7 +561,7 @@ fn apply_joybus_packet_step(
 ) -> Result<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, DolrusError> {
     let (command_packet, command_len) = joybus_packet_step.command().encode();
     let (response_packet, response_len) =
-        linked_session_driver.execute_game_boy_player_joybus_command_packet(joybus_packet_step.console_index(), &command_packet[..command_len])?;
+        linked_session_driver.execute_joybus_command_packet(joybus_packet_step.console_index(), &command_packet[..command_len])?;
     let response = GbaGameBoyPlayerJoybusResponse::decode(joybus_packet_step.command(), &response_packet[..response_len])?;
 
     Ok(HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::new(

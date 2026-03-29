@@ -329,6 +329,42 @@ fn step_reports_pending_joybus_host_work_without_queuing_completed_frames() {
 }
 
 #[test]
+fn execute_joybus_command_packet_routes_direct_packet_work_through_the_session() {
+    let session_id = SessionId(110);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+    driver
+        .linked_session_mut()
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+    driver
+        .linked_session_mut()
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_joybus_control(0x0040)
+        .unwrap();
+
+    let (encoded_command, command_len) = emulation_gba_link::GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 }.encode();
+    let (encoded_response, response_len) = driver
+        .execute_joybus_command_packet(1, &encoded_command[..command_len])
+        .unwrap();
+    let step_report = driver.step(0).unwrap();
+
+    assert_eq!(&encoded_response[..response_len], &[0x02]);
+    assert!(!step_report.blocked_on_joybus_host_work());
+    assert_eq!(step_report.machine_step_outcome_count(), 2);
+    assert!(
+        driver
+            .linked_session()
+            .pending_joybus_host_command_requests()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn service_pending_joybus_host_command_batch_executes_host_work_through_the_session() {
     let session_id = SessionId(83);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();

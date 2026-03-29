@@ -1,0 +1,44 @@
+Session: 2026-03-29 16:58:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active JoyBus cleanup seam.
+- Remove the remaining Game Boy Player-specific packet execution naming leak from the `app-headless` JoyBus packet path without inventing a broader packet abstraction that is not yet justified by the docs.
+
+Why this task was chosen:
+- The previous two sessions made blocked JoyBus host work generic at the `app-headless` boundary, but the direct JoyBus packet path still called `execute_game_boy_player_joybus_command_packet` from the app layer.
+- That left the owner-facing packet path inconsistent with the newer generic JoyBus naming already used for blocked work and serviced command batches.
+- The smallest coherent follow-up was to add a generic direct packet execution entrypoint in `emulation-session-orchestrator`, thread it through the headless driver, and switch the app packet runner to it while keeping the protocol-specific lower-level helper available.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Added `GbaLinkedSession::execute_joybus_command_packet` as the generic direct JoyBus packet execution entrypoint.
+  - Kept `execute_game_boy_player_joybus_command_packet` in place for protocol-shaped callers and lower-level tests.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Switched the direct packet execution coverage to the new generic orchestrator entrypoint and renamed the test accordingly.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Replaced the Game Boy Player-specific direct packet driver method with `execute_joybus_command_packet`.
+  - Routed the driver through the new orchestrator entrypoint.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Switched the JoyBus packet script execution path to the generic driver method.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Added direct driver coverage proving the generic JoyBus packet entrypoint executes packet work through the linked session and leaves no blocked host work behind.
+
+Why this helps:
+- `app-headless` no longer needs to name Game Boy Player directly just to execute a direct JoyBus packet step.
+- The app-to-emulation boundary is now more consistent: blocked host work and direct packet execution both use generic JoyBus entrypoint names, while the protocol-specific implementation detail stays in the emulation layer.
+- Future JoyBus protocol expansion can extend the generic packet entrypoint instead of forcing another app-layer rename first.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This change stayed inside the current emulation/app layering and did not widen the protocol abstraction beyond what the docs currently support.
+
+Next likely task:
+- Decide whether the owner-facing JoyBus packet script and packet update/report types themselves should become variant-shaped, or move to the next JoyBus seam that still assumes only Game Boy Player traffic exists.

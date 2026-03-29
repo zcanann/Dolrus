@@ -173,7 +173,7 @@ fn step_surfaces_pending_joybus_host_commands_for_every_pending_console_without_
 }
 
 #[test]
-fn session_can_execute_direct_game_boy_player_joybus_command_packets_against_a_target_console() {
+fn session_can_execute_direct_joybus_command_packets_against_a_target_console() {
     let session_id = SessionId(99);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
@@ -190,7 +190,7 @@ fn session_can_execute_direct_game_boy_player_joybus_command_packets_against_a_t
 
     let (encoded_command, command_len) = GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 }.encode();
     let (encoded_response, response_len) = session
-        .execute_game_boy_player_joybus_command_packet(1, &encoded_command[..command_len])
+        .execute_joybus_command_packet(1, &encoded_command[..command_len])
         .unwrap();
     let machine_0_state = session.machine(0).unwrap().serial_port_state().unwrap();
     let machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
