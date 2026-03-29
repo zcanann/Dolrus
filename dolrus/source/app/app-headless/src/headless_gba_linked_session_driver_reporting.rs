@@ -80,9 +80,45 @@ impl From<HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand> for Headle
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest {
+    request: GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
+}
+
+impl HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest {
+    pub(crate) const fn new(request: GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest) -> Self {
+        Self { request }
+    }
+
+    pub const fn request(&self) -> GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest {
+        self.request
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest {
+    GameBoyPlayer(HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest),
+}
+
+impl From<HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest> for HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest {
+    fn from(blocked_request: HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest) -> Self {
+        Self::GameBoyPlayer(blocked_request)
+    }
+}
+
+impl From<GbaLinkedSessionJoybusHostCommandRequest> for HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest {
+    fn from(request: GbaLinkedSessionJoybusHostCommandRequest) -> Self {
+        match request {
+            GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => {
+                HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest::new(request).into()
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport {
-    pending_joybus_host_command_requests: Vec<GbaLinkedSessionJoybusHostCommandRequest>,
+    pending_joybus_host_command_requests: Vec<HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest>,
     serviced_joybus_commands: Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>,
     session_step_index: usize,
 }
@@ -90,7 +126,7 @@ pub struct HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport {
 impl HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport {
     pub(crate) fn new(
         session_step_index: usize,
-        pending_joybus_host_command_requests: Vec<GbaLinkedSessionJoybusHostCommandRequest>,
+        pending_joybus_host_command_requests: Vec<HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest>,
         serviced_joybus_commands: Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>,
     ) -> Self {
         Self {
@@ -104,7 +140,7 @@ impl HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport {
         self.pending_joybus_host_command_requests.len()
     }
 
-    pub fn pending_joybus_host_command_requests(&self) -> &[GbaLinkedSessionJoybusHostCommandRequest] {
+    pub fn pending_joybus_host_command_requests(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
         &self.pending_joybus_host_command_requests
     }
 
@@ -180,6 +216,11 @@ impl HeadlessGbaLinkedSessionRunReport {
         pending_joybus_host_command_requests: Vec<GbaLinkedSessionJoybusHostCommandRequest>,
         serviced_joybus_commands: Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>,
     ) {
+        let pending_joybus_host_command_requests = pending_joybus_host_command_requests
+            .into_iter()
+            .map(HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::from)
+            .collect();
+
         self.blocked_joybus_host_work_reports
             .push(HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport::new(
                 session_step_index,
@@ -220,6 +261,7 @@ mod tests {
     use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
     use super::{
+        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest,
         HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionRunReport, HeadlessGbaLinkedSessionServicedJoybusCommand,
         HeadlessGbaLinkedSessionStepReport,
     };
@@ -286,6 +328,13 @@ mod tests {
         assert_eq!(run_report.blocked_joybus_host_work_reports().len(), 2);
         assert_eq!(run_report.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
         assert_eq!(
+            expect_game_boy_player_blocked_request(run_report.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
+                .request()
+                .pending_command()
+                .command(),
+            GbaGameBoyPlayerJoybusCommand::Transfer
+        );
+        assert_eq!(
             expect_game_boy_player_serviced_command(run_report.blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0])
                 .request()
                 .pending_command()
@@ -293,6 +342,13 @@ mod tests {
             GbaGameBoyPlayerJoybusCommand::Transfer
         );
         assert_eq!(run_report.blocked_joybus_host_work_reports()[1].session_step_index(), 1);
+        assert_eq!(
+            expect_game_boy_player_blocked_request(run_report.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0])
+                .request()
+                .pending_command()
+                .command(),
+            GbaGameBoyPlayerJoybusCommand::Poll
+        );
         assert_eq!(
             expect_game_boy_player_serviced_command(run_report.blocked_joybus_host_work_reports()[1].serviced_joybus_commands()[0])
                 .request()
@@ -305,6 +361,14 @@ mod tests {
     fn expect_game_boy_player_request(request: GbaLinkedSessionJoybusHostCommandRequest) -> GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest {
         match request {
             GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => request,
+        }
+    }
+
+    fn expect_game_boy_player_blocked_request(
+        blocked_request: HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest
+    ) -> HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest {
+        match blocked_request {
+            HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request,
         }
     }
 

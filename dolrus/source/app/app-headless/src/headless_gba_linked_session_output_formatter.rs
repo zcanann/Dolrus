@@ -1,12 +1,12 @@
 use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
 use emulation_gba_loader::{GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
-use emulation_session_orchestrator::{GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest};
+use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
 use emulation_session_types::{ConsoleKind, SessionId};
 
 use crate::headless_app_command::HeadlessAppOutputDetail;
 use crate::headless_gba_linked_session_driver_reporting::{
-    HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport,
-    HeadlessGbaLinkedSessionServicedJoybusCommand,
+    HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport,
+    HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport, HeadlessGbaLinkedSessionServicedJoybusCommand,
 };
 use crate::headless_gba_linked_session_runner::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
@@ -251,10 +251,11 @@ fn format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report: &Headl
 
 fn format_blocked_joybus_host_work_line(
     session_step_index: usize,
-    pending_request: &GbaLinkedSessionJoybusHostCommandRequest,
+    pending_request: &HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest,
 ) -> String {
     match pending_request {
-        GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => {
+        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => {
+            let request = blocked_request.request();
             let console_handle = request.console_handle();
             let pending_command = request.pending_command();
 
