@@ -1,0 +1,36 @@
+Session: 2026-03-29 15:04:04
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active GBA linked-session serial seam.
+- Harden the remaining linked-normal start-validation asymmetries for transfers that are already active before the session begins tracking them.
+
+Why this task was chosen:
+- The two most recent logs narrowed the active seam to linked-session serial ownership/validation and explicitly suggested checking for remaining normal-vs-multiplayer asymmetries in pre-tracked states before moving on.
+- Repo state showed the multiplayer start-validation suite already had explicit regressions for partially started already-active batches and pre-tracked countdown drift, but the normal path did not.
+- Covering those branches is a small, concrete follow-up in `emulation-session-orchestrator` that reduces the chance of rediscovering session-owner transfer start regressions later during higher-level GBA link work.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`.
+  - Added `step_rejects_partially_started_normal_transfers_before_start_propagation`.
+  - Added `step_rejects_diverged_normal_remaining_cycle_counts_when_all_transfers_are_already_active_before_tracking`.
+  - Added `step_rejects_diverged_normal_transfer_cycle_counts_when_all_transfers_are_already_active_before_tracking`.
+
+Why this helps:
+- The linked normal-transfer start-validation suite now covers the same meaningful already-active ownership branches that were already protected on the multiplayer side.
+- This explicitly protects the session owner against three real pre-tracked drift cases: partially propagated normal topologies, mismatched countdown progress, and mismatched configured cycle counts before session tracking begins.
+- The work stays inside deterministic emulation/session orchestration and respects the dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only added focused regression coverage inside the existing `emulation/emulation-session` linked-session orchestration seam.
+
+Next likely task:
+- Move to the next link-facing GBA behavior seam built on the now-hardened session owner, likely JoyBus or higher-level owner-facing link coordination, unless another concrete pre-tracked serial ownership gap is found during direct source inspection.
