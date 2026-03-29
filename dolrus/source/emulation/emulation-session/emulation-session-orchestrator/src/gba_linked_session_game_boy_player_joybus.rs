@@ -4,7 +4,7 @@ use emulation_gba_link::{
     execute_pending_game_boy_player_joybus_command, execute_pending_game_boy_player_joybus_command_packet,
 };
 
-use crate::{GbaLinkedSession, GbaLinkedSessionJoybusHostCommandRequest};
+use crate::{GbaLinkedSession, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest};
 
 impl GbaLinkedSession {
     pub fn execute_game_boy_player_joybus_command(
@@ -28,7 +28,7 @@ impl GbaLinkedSession {
 
     pub fn execute_pending_game_boy_player_joybus_command(
         &mut self,
-        request: GbaLinkedSessionJoybusHostCommandRequest,
+        request: GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
         command: GbaGameBoyPlayerJoybusCommand,
     ) -> Result<GbaGameBoyPlayerJoybusResponse, DolrusError> {
         self.validate_pending_game_boy_player_joybus_request(request)?;
@@ -40,7 +40,7 @@ impl GbaLinkedSession {
 
     pub fn execute_pending_game_boy_player_joybus_command_packet(
         &mut self,
-        request: GbaLinkedSessionJoybusHostCommandRequest,
+        request: GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
         command_packet: &[u8],
     ) -> Result<([u8; 5], usize), DolrusError> {
         self.validate_pending_game_boy_player_joybus_request(request)?;
@@ -52,7 +52,7 @@ impl GbaLinkedSession {
 
     fn validate_pending_game_boy_player_joybus_request(
         &self,
-        request: GbaLinkedSessionJoybusHostCommandRequest,
+        request: GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
     ) -> Result<(), DolrusError> {
         let console_index = request.console_index();
         let current_serial_port_state = self.machine(console_index)?.serial_port_state()?;

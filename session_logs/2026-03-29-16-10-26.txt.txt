@@ -1,0 +1,50 @@
+Session: 2026-03-29 16:10:26
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active Game Boy Player JoyBus seam.
+- Split the session-owned JoyBus host-command request surface so the reporting API can stay generic to JoyBus host work while the Game Boy Player request wrapper stays explicitly Game Boy Player-specific underneath.
+
+Why this task was chosen:
+- The recent JoyBus sessions kept tightening protocol/session boundaries, but `GbaLinkedSessionJoybusHostCommandRequest` still had a generic name while directly embedding `GbaGameBoyPlayerPendingJoybusHostCommand`.
+- That naming/shape would make future non-Game Boy Player JoyBus host work awkward because the public session reporting type already implied broader coverage than it actually had.
+- The smallest enabling fix was to keep a generic session report surface while introducing a specific Game Boy Player request wrapper for the existing execution path, which preserves the dependency rules and leaves room for future JoyBus host protocols.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus_host_command_request.rs`.
+  - Moved the old request payload/validation logic into `GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest`.
+  - Kept console-handle validation and stale-serial-state wrapping session-owned.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_joybus_host_command_request.rs`.
+  - Replaced the old struct with a `GbaLinkedSessionJoybusHostCommandRequest` enum.
+  - Added a `GameBoyPlayer(...)` variant plus compatibility accessors so report/formatting callers can still inspect the pending Game Boy Player command cleanly.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_port_state.rs`.
+  - Pending JoyBus host work collection now produces the generic enum by wrapping the specific Game Boy Player request type.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - The Game Boy Player execution path now accepts the specific Game Boy Player request type instead of the generic JoyBus enum.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`.
+  - Re-exported the new specific request type alongside the generic JoyBus host-work enum.
+- Updated session tests in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Step/report assertions now inspect the generic JoyBus host-work enum through `as_game_boy_player()`.
+  - Pending-command execution tests now use the specific Game Boy Player request type.
+- Updated app-headless integration in `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - The driver now unwraps the generic JoyBus host-work report into a Game Boy Player request before calling the Game Boy Player-specific execution API.
+  - Reporting and formatting continue to use the generic session-facing JoyBus host-work surface.
+
+Why this helps:
+- `emulation-session-orchestrator` now reports JoyBus host work through a type that can grow to additional JoyBus protocols later without pretending every request is already Game Boy Player-specific.
+- The Game Boy Player execution API is clearer because it now takes an explicitly Game Boy Player request wrapper.
+- `app-headless` still consumes the generic session report surface, but only the Game Boy Player execution path depends on the Game Boy Player-specific wrapper, which matches the current protocol support boundary.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This change sharpened an existing boundary without changing the architecture direction in the docs.
+
+Next likely task:
+- Continue the JoyBus reporting surface cleanup by checking whether `app-headless` should start matching on explicit JoyBus host-work variants in more places instead of relying on compatibility accessors, so future non-Game Boy Player JoyBus protocols can slot in with less follow-up churn.

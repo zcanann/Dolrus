@@ -208,10 +208,13 @@ impl HeadlessGbaLinkedSessionDriver {
             return Ok(None);
         };
 
+        let game_boy_player_request = request
+            .as_game_boy_player()
+            .ok_or_else(|| DolrusError::new("app-headless encountered unsupported JoyBus host work"))?;
         let command = request.pending_command().command();
         let response = self
             .linked_session
-            .execute_pending_game_boy_player_joybus_command(request, command)?;
+            .execute_pending_game_boy_player_joybus_command(game_boy_player_request, command)?;
 
         Ok(Some(HeadlessGbaLinkedSessionServicedJoybusCommand::new(request, response)))
     }

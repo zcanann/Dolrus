@@ -83,7 +83,14 @@ fn step_surfaces_pending_joybus_host_commands_without_advancing_machine_state() 
         ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(pending_requests[0].console_index(), 0);
-    assert_eq!(pending_requests[0].pending_command().command(), GbaGameBoyPlayerJoybusCommand::Transfer);
+    assert_eq!(
+        pending_requests[0]
+            .as_game_boy_player()
+            .unwrap()
+            .pending_command()
+            .command(),
+        GbaGameBoyPlayerJoybusCommand::Transfer
+    );
     assert!(step_outcome.blocked_on_joybus_host_work());
     assert_eq!(step_outcome.machine_step_outcomes().len(), 0);
     assert_eq!(step_outcome.pending_joybus_host_command_requests(), pending_requests.as_slice());
@@ -134,13 +141,27 @@ fn step_surfaces_pending_joybus_host_commands_for_every_pending_console_without_
         ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(pending_requests[0].console_index(), 0);
-    assert_eq!(pending_requests[0].pending_command().command(), GbaGameBoyPlayerJoybusCommand::Transfer);
+    assert_eq!(
+        pending_requests[0]
+            .as_game_boy_player()
+            .unwrap()
+            .pending_command()
+            .command(),
+        GbaGameBoyPlayerJoybusCommand::Transfer
+    );
     assert_eq!(
         pending_requests[1].console_handle(),
         ConsoleHandle::new(session_id, 2, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(pending_requests[1].console_index(), 2);
-    assert_eq!(pending_requests[1].pending_command().command(), GbaGameBoyPlayerJoybusCommand::Transfer);
+    assert_eq!(
+        pending_requests[1]
+            .as_game_boy_player()
+            .unwrap()
+            .pending_command()
+            .command(),
+        GbaGameBoyPlayerJoybusCommand::Transfer
+    );
     assert!(step_outcome.blocked_on_joybus_host_work());
     assert_eq!(step_outcome.machine_step_outcomes().len(), 0);
     assert_eq!(step_outcome.pending_joybus_host_command_requests(), pending_requests.as_slice());
@@ -218,7 +239,9 @@ fn session_can_execute_pending_game_boy_player_joybus_commands_and_then_step_nor
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
 
-    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+    let request = session.pending_joybus_host_command_requests().unwrap()[0]
+        .as_game_boy_player()
+        .unwrap();
     let response = session
         .execute_pending_game_boy_player_joybus_command(request, request.pending_command().command())
         .unwrap();
@@ -267,7 +290,9 @@ fn session_can_execute_pending_game_boy_player_joybus_command_packets_and_then_s
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
 
-    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+    let request = session.pending_joybus_host_command_requests().unwrap()[0]
+        .as_game_boy_player()
+        .unwrap();
     let (encoded_command, command_len) = request.pending_command().command().encode();
     let (encoded_response, response_len) = session
         .execute_pending_game_boy_player_joybus_command_packet(request, &encoded_command[..command_len])
@@ -296,7 +321,9 @@ fn session_rejects_mismatched_pending_game_boy_player_joybus_packets_without_con
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
 
-    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+    let request = session.pending_joybus_host_command_requests().unwrap()[0]
+        .as_game_boy_player()
+        .unwrap();
     let packet_error = session
         .execute_pending_game_boy_player_joybus_command_packet(request, &[0x00])
         .unwrap_err();
@@ -327,7 +354,9 @@ fn session_rejects_stale_pending_game_boy_player_joybus_requests_after_host_work
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
 
-    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+    let request = session.pending_joybus_host_command_requests().unwrap()[0]
+        .as_game_boy_player()
+        .unwrap();
     let (encoded_command, command_len) = request.pending_command().command().encode();
 
     session
@@ -366,7 +395,9 @@ fn session_rejects_pending_game_boy_player_joybus_requests_if_transfer_payload_c
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
 
-    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+    let request = session.pending_joybus_host_command_requests().unwrap()[0]
+        .as_game_boy_player()
+        .unwrap();
 
     session
         .machine_mut(0)
@@ -388,7 +419,12 @@ fn session_rejects_pending_game_boy_player_joybus_requests_if_transfer_payload_c
     assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
     assert!(joybus_state.joybus_activity_pending());
     assert_eq!(joybus_state.joybus_transmit_data(), 0x5566_7788);
-    assert_ne!(session.pending_joybus_host_command_requests().unwrap()[0], request);
+    assert_ne!(
+        session.pending_joybus_host_command_requests().unwrap()[0]
+            .as_game_boy_player()
+            .unwrap(),
+        request
+    );
 }
 
 #[test]
@@ -407,7 +443,9 @@ fn session_rejects_pending_game_boy_player_joybus_requests_if_joybus_control_cha
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
 
-    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+    let request = session.pending_joybus_host_command_requests().unwrap()[0]
+        .as_game_boy_player()
+        .unwrap();
 
     session
         .machine_mut(0)
@@ -448,7 +486,9 @@ fn session_rejects_pending_game_boy_player_joybus_requests_if_joybus_status_chan
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
 
-    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+    let request = session.pending_joybus_host_command_requests().unwrap()[0]
+        .as_game_boy_player()
+        .unwrap();
 
     session
         .machine_mut(0)
@@ -470,7 +510,12 @@ fn session_rejects_pending_game_boy_player_joybus_requests_if_joybus_status_chan
     assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
     assert!(joybus_state.joybus_activity_pending());
     assert_eq!(joybus_state.joybus_status(), 0x0038);
-    assert_ne!(session.pending_joybus_host_command_requests().unwrap()[0], request);
+    assert_ne!(
+        session.pending_joybus_host_command_requests().unwrap()[0]
+            .as_game_boy_player()
+            .unwrap(),
+        request
+    );
 }
 
 #[test]
@@ -489,8 +534,10 @@ fn session_rejects_pending_game_boy_player_joybus_requests_from_a_different_sess
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
 
-    let request = session.pending_joybus_host_command_requests().unwrap()[0];
-    let forged_request = GbaLinkedSessionJoybusHostCommandRequest::from_pending_command(
+    let request = session.pending_joybus_host_command_requests().unwrap()[0]
+        .as_game_boy_player()
+        .unwrap();
+    let forged_request = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_pending_command(
         ConsoleHandle::new(SessionId(999), 0, ConsoleKind::GameBoyAdvance),
         GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0000, 0x0008, 0x1122_3344),
     );
@@ -506,7 +553,12 @@ fn session_rejects_pending_game_boy_player_joybus_requests_from_a_different_sess
     );
     assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
     assert!(joybus_state.joybus_activity_pending());
-    assert_eq!(session.pending_joybus_host_command_requests().unwrap()[0], request);
+    assert_eq!(
+        session.pending_joybus_host_command_requests().unwrap()[0]
+            .as_game_boy_player()
+            .unwrap(),
+        request
+    );
 }
 
 #[test]
@@ -525,8 +577,10 @@ fn session_rejects_pending_game_boy_player_joybus_requests_with_the_wrong_consol
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
 
-    let request = session.pending_joybus_host_command_requests().unwrap()[0];
-    let forged_request = GbaLinkedSessionJoybusHostCommandRequest::from_pending_command(
+    let request = session.pending_joybus_host_command_requests().unwrap()[0]
+        .as_game_boy_player()
+        .unwrap();
+    let forged_request = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_pending_command(
         ConsoleHandle::new(session_id, 0, ConsoleKind::GameCube),
         GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0000, 0x0008, 0x1122_3344),
     );
@@ -542,7 +596,12 @@ fn session_rejects_pending_game_boy_player_joybus_requests_with_the_wrong_consol
     );
     assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
     assert!(joybus_state.joybus_activity_pending());
-    assert_eq!(session.pending_joybus_host_command_requests().unwrap()[0], request);
+    assert_eq!(
+        session.pending_joybus_host_command_requests().unwrap()[0]
+            .as_game_boy_player()
+            .unwrap(),
+        request
+    );
 }
 
 #[test]
@@ -561,7 +620,9 @@ fn session_rejects_invalid_pending_game_boy_player_joybus_command_packets_withou
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
 
-    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+    let request = session.pending_joybus_host_command_requests().unwrap()[0]
+        .as_game_boy_player()
+        .unwrap();
     let packet_error = session
         .execute_pending_game_boy_player_joybus_command_packet(request, &[0x15, 0x44])
         .unwrap_err();

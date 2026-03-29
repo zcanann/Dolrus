@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachine;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialUnsupportedActivity};
 
-use crate::GbaLinkedSessionJoybusHostCommandRequest;
+use crate::{GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest};
 
 use super::GbaLinkedSession;
 
@@ -48,7 +48,11 @@ impl GbaLinkedSession {
             .iter()
             .enumerate()
             .filter_map(|(machine_index, serial_port_state)| {
-                GbaLinkedSessionJoybusHostCommandRequest::from_serial_port_state(self.topology_summary.console_handles()[machine_index], serial_port_state)
+                GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_serial_port_state(
+                    self.topology_summary.console_handles()[machine_index],
+                    serial_port_state,
+                )
+                .map(Into::into)
             })
             .collect()
     }
