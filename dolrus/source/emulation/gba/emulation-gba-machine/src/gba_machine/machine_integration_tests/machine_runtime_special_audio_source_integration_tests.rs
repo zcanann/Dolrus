@@ -2,11 +2,14 @@ use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_dma::{GbaDmaActivationOptions, GbaDmaAddressControl, GbaDmaChannelId, GbaDmaTransferWidth};
 use emulation_gba_timers::GbaTimerId;
 
+use self::machine_runtime_special_audio_source_mixed_dual_channel_test_support::MixedDualChannelSpecialAudioSourceRewriteScenario;
 use super::super::GbaMachine;
 use super::machine_test_support::{
     GBA_IO_START_ADDRESS, assert_no_pending_dma, configure_dma_registers, read_io_halfword, service_dma_owned_mmio_halfword_write,
     service_dma_owned_mmio_word_write, write_word,
 };
+
+mod machine_runtime_special_audio_source_mixed_dual_channel_test_support;
 
 #[test]
 fn special_audio_channels_restart_from_the_programmed_source_after_disable_and_re_enable() {
@@ -272,247 +275,25 @@ fn special_audio_channels_restart_from_the_rewritten_source_after_a_dma_owned_so
 #[test]
 fn mixed_dual_channel_refills_resume_with_independent_source_latch_state_when_dma_owned_source_rewrites_and_special_timing_restores_happen_before_one_machine_step()
  {
-    let mut machine = GbaMachine::new().unwrap();
-    let channel_a_dma_channel_id = GbaDmaChannelId::Dma1;
-    let channel_b_dma_channel_id = GbaDmaChannelId::Dma2;
-    let channel_a_original_source_address = 0x0200_1800;
-    let channel_a_rewritten_source_address = 0x0200_1840;
-    let channel_b_original_source_address = 0x0200_1880;
-    let channel_b_rewritten_source_address = 0x0200_18C0;
-    let channel_a_source_rewrite_transfer_source_address = 0x0200_1900;
-    let channel_b_source_rewrite_transfer_source_address = 0x0200_1940;
-    let channel_a_rewrite_to_non_special_transfer_source_address = 0x0200_1980;
-    let channel_b_rewrite_to_non_special_transfer_source_address = 0x0200_19C0;
-    let channel_a_rewrite_to_special_transfer_source_address = 0x0200_1A00;
-    let channel_b_disable_transfer_source_address = 0x0200_1A40;
-    let channel_b_restore_special_transfer_source_address = 0x0200_1A80;
-    let channel_a_destination_address = GBA_IO_START_ADDRESS + u32::from(GbaAudioDirectSoundChannelId::ChannelA.fifo_register_offsets().0);
-    let channel_b_destination_address = GBA_IO_START_ADDRESS + u32::from(GbaAudioDirectSoundChannelId::ChannelB.fifo_register_offsets().0);
-    let channel_a_count_and_control_address = GBA_IO_START_ADDRESS + u32::from(channel_a_dma_channel_id.transfer_unit_count_register_offset());
-    let channel_b_count_and_control_address = GBA_IO_START_ADDRESS + u32::from(channel_b_dma_channel_id.transfer_unit_count_register_offset());
-    let channel_a_source_register_address = GBA_IO_START_ADDRESS + u32::from(channel_a_dma_channel_id.source_register_offsets().0);
-    let channel_b_source_register_address = GBA_IO_START_ADDRESS + u32::from(channel_b_dma_channel_id.source_register_offsets().0);
+    let mut scenario = MixedDualChannelSpecialAudioSourceRewriteScenario::new();
 
-    let channel_a_original_words = [
-        0x0403_0201,
-        0x0807_0605,
-        0x0C0B_0A09,
-        0x100F_0E0D,
-        0x1413_1211,
-        0x1817_1615,
-        0x1C1B_1A19,
-        0x201F_1E1D,
-    ];
-    let channel_a_rewritten_words = [0xA4A3_A2A1, 0xA8A7_A6A5, 0xACAB_AAA9, 0xB0AF_AEAD];
-    let channel_b_original_words = [
-        0x4443_4241,
-        0x4847_4645,
-        0x4C4B_4A49,
-        0x504F_4E4D,
-        0x5453_5251,
-        0x5857_5655,
-        0x5C5B_5A59,
-        0x605F_5E5D,
-    ];
-    let channel_b_rewritten_words = [0xC4C3_C2C1, 0xC8C7_C6C5, 0xCCCBCAC9, 0xD0CF_CECD];
+    scenario.prime_initial_refill();
+    scenario.rewrite_sources_and_disable_special_mode();
+    scenario.restore_channel_a_special_binding_and_disable_channel_b();
+    scenario.restore_channel_b_special_binding();
+    scenario.assert_resumed_refill_behavior();
+}
 
-    for (word_index, word_value) in channel_a_original_words.into_iter().enumerate() {
-        write_word(&mut machine, channel_a_original_source_address + (word_index as u32 * 4), word_value);
-    }
-    for (word_index, word_value) in channel_a_rewritten_words.into_iter().enumerate() {
-        write_word(&mut machine, channel_a_rewritten_source_address + (word_index as u32 * 4), word_value);
-    }
-    for (word_index, word_value) in channel_b_original_words.into_iter().enumerate() {
-        write_word(&mut machine, channel_b_original_source_address + (word_index as u32 * 4), word_value);
-    }
-    for (word_index, word_value) in channel_b_rewritten_words.into_iter().enumerate() {
-        write_word(&mut machine, channel_b_rewritten_source_address + (word_index as u32 * 4), word_value);
-    }
+#[test]
+fn mixed_dual_channel_refills_resume_with_independent_source_latch_state_when_dma_owned_halfword_source_and_control_rewrites_and_special_timing_restores_happen_before_one_machine_step()
+ {
+    let mut scenario = MixedDualChannelSpecialAudioSourceRewriteScenario::new();
 
-    machine
-        .timer_controller
-        .write_reload(GbaTimerId::Timer0, 0xFFFF);
-    machine
-        .timer_controller
-        .write_reload(GbaTimerId::Timer1, 0xFFFF);
-    machine
-        .memory_map
-        .with_io_register_bank_mut(|register_bank| {
-            machine
-                .audio_controller
-                .write_enable_control(register_bank, 0x0080)?;
-            machine
-                .audio_controller
-                .write_direct_sound_control(register_bank, 0x4000)?;
-            machine
-                .audio_controller
-                .write_fifo_word(register_bank, GbaAudioDirectSoundChannelId::ChannelA, 0x6463_6261)?;
-            machine
-                .audio_controller
-                .write_fifo_word(register_bank, GbaAudioDirectSoundChannelId::ChannelB, 0xE4E3_E2E1)?;
-            machine
-                .timer_controller
-                .write_control(register_bank, GbaTimerId::Timer0, 0x0080)?;
-            machine
-                .timer_controller
-                .write_control(register_bank, GbaTimerId::Timer1, 0x0080)?;
-            Ok(())
-        })
-        .unwrap();
-    configure_dma_registers(
-        &mut machine,
-        channel_a_dma_channel_id,
-        channel_a_original_source_address,
-        channel_a_destination_address,
-        1,
-        0xB640,
-    );
-    configure_dma_registers(
-        &mut machine,
-        channel_b_dma_channel_id,
-        channel_b_original_source_address,
-        channel_b_destination_address,
-        1,
-        0xB640,
-    );
-
-    let first_refill_outcome = machine.step(1).unwrap();
-    let first_refill_channel_a_summary = first_refill_outcome
-        .audio_step_outcome()
-        .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
-    let first_refill_channel_b_summary = first_refill_outcome
-        .audio_step_outcome()
-        .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelB);
-
-    assert_eq!(first_refill_channel_a_summary.sample_count(), 1);
-    assert_eq!(first_refill_channel_a_summary.last_output_sample(), 0x61);
-    assert_eq!(first_refill_channel_b_summary.sample_count(), 1);
-    assert_eq!(first_refill_channel_b_summary.last_output_sample(), 0xE1u8 as i8);
-    assert_eq!(first_refill_outcome.special_dma_activation_count(), 2);
-    assert_eq!(first_refill_outcome.serviced_dma_transfer_count(), 8);
-    assert_eq!(
-        machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()],
-        Some(channel_a_dma_channel_id)
-    );
-    assert_eq!(
-        machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelB.index()],
-        Some(channel_b_dma_channel_id)
-    );
-    assert_no_pending_dma(&machine);
-
-    service_dma_owned_mmio_word_write(
-        &mut machine,
-        channel_a_source_rewrite_transfer_source_address,
-        channel_a_source_register_address,
-        channel_a_rewritten_source_address,
-    );
-    service_dma_owned_mmio_word_write(
-        &mut machine,
-        channel_b_source_rewrite_transfer_source_address,
-        channel_b_source_register_address,
-        channel_b_rewritten_source_address,
-    );
-    service_dma_owned_mmio_word_write(
-        &mut machine,
-        channel_a_rewrite_to_non_special_transfer_source_address,
-        channel_a_count_and_control_address,
-        0xA640_0002,
-    );
-    service_dma_owned_mmio_word_write(
-        &mut machine,
-        channel_b_rewrite_to_non_special_transfer_source_address,
-        channel_b_count_and_control_address,
-        0xA640_0002,
-    );
-    assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()], None);
-    assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelB.index()], None);
-    assert_no_pending_dma(&machine);
-
-    service_dma_owned_mmio_word_write(
-        &mut machine,
-        channel_a_rewrite_to_special_transfer_source_address,
-        channel_a_count_and_control_address,
-        0xB200_0002,
-    );
-    service_dma_owned_mmio_word_write(
-        &mut machine,
-        channel_b_disable_transfer_source_address,
-        channel_b_count_and_control_address,
-        0x2640_0002,
-    );
-    assert_eq!(
-        machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()],
-        Some(channel_a_dma_channel_id)
-    );
-    assert_eq!(machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelB.index()], None);
-    assert_no_pending_dma(&machine);
-
-    service_dma_owned_mmio_word_write(
-        &mut machine,
-        channel_b_restore_special_transfer_source_address,
-        channel_b_count_and_control_address,
-        0xB200_0002,
-    );
-    assert_eq!(
-        machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()],
-        Some(channel_a_dma_channel_id)
-    );
-    assert_eq!(
-        machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelB.index()],
-        Some(channel_b_dma_channel_id)
-    );
-    assert_no_pending_dma(&machine);
-
-    let resumed_refill_outcome = machine.step(8).unwrap();
-    let resumed_refill_channel_a_summary = resumed_refill_outcome
-        .audio_step_outcome()
-        .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
-    let resumed_refill_channel_b_summary = resumed_refill_outcome
-        .audio_step_outcome()
-        .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelB);
-
-    assert_eq!(resumed_refill_channel_a_summary.sample_count(), 8);
-    assert_eq!(resumed_refill_channel_a_summary.last_output_sample(), 0x05);
-    assert_eq!(resumed_refill_channel_a_summary.first_dma_refill_post_trigger_cycle_count(), Some(3));
-    assert!(resumed_refill_channel_a_summary.dma_refill_requested());
-    assert_eq!(resumed_refill_channel_b_summary.sample_count(), 8);
-    assert_eq!(resumed_refill_channel_b_summary.last_output_sample(), 0x45);
-    assert_eq!(resumed_refill_channel_b_summary.first_dma_refill_post_trigger_cycle_count(), Some(3));
-    assert!(resumed_refill_channel_b_summary.dma_refill_requested());
-    assert!(
-        resumed_refill_outcome
-            .audio_step_outcome()
-            .any_dma_refill_requested()
-    );
-    assert_eq!(resumed_refill_outcome.special_dma_activation_count(), 2);
-    assert_eq!(resumed_refill_outcome.serviced_dma_transfer_count(), 8);
-    assert_eq!(
-        machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelA.index()],
-        Some(channel_a_dma_channel_id)
-    );
-    assert_eq!(
-        machine.audio_dma_bindings[GbaAudioDirectSoundChannelId::ChannelB.index()],
-        Some(channel_b_dma_channel_id)
-    );
-    assert_no_pending_dma(&machine);
-
-    let post_resume_audio_step_outcome = machine.step(12).unwrap();
-    let post_resume_channel_a_summary = post_resume_audio_step_outcome
-        .audio_step_outcome()
-        .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
-    let post_resume_channel_b_summary = post_resume_audio_step_outcome
-        .audio_step_outcome()
-        .direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelB);
-
-    assert_eq!(post_resume_channel_a_summary.sample_count(), 12);
-    assert_eq!(post_resume_channel_a_summary.last_output_sample(), 0x11);
-    assert!(!post_resume_channel_a_summary.dma_refill_requested());
-    assert_eq!(post_resume_channel_b_summary.sample_count(), 12);
-    assert_eq!(post_resume_channel_b_summary.last_output_sample(), 0xC1u8 as i8);
-    assert!(!post_resume_channel_b_summary.dma_refill_requested());
-    assert_eq!(post_resume_audio_step_outcome.special_dma_activation_count(), 0);
-    assert_eq!(post_resume_audio_step_outcome.serviced_dma_transfer_count(), 0);
-    assert_no_pending_dma(&machine);
+    scenario.prime_initial_refill();
+    scenario.rewrite_sources_and_disable_special_mode_with_halfword_writes();
+    scenario.restore_channel_a_special_binding_and_disable_channel_b_with_halfword_writes();
+    scenario.restore_channel_b_special_binding_with_halfword_writes();
+    scenario.assert_resumed_refill_behavior();
 }
 
 #[test]
