@@ -113,18 +113,10 @@ pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configurat
     let mut owned_program_load_requests = owned_program_load_requests;
     joybus_bootstrap.apply_synthesized_program_load_requests(&mut owned_program_load_requests)?;
 
-    let borrowed_program_load_requests = owned_program_load_requests
-        .iter()
-        .map(|owned_program_load_request| {
-            owned_program_load_request
-                .as_ref()
-                .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
-        })
-        .collect::<Vec<_>>();
-    let linked_session_driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_optional_program_load_requests(
+    let linked_session_driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
         configuration.session_id(),
         configuration.machine_count(),
-        &borrowed_program_load_requests,
+        &owned_program_load_requests,
     )?;
 
     run_gba_linked_session_with_driver_and_owner_configuration(

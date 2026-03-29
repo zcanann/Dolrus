@@ -8,6 +8,7 @@ use emulation_session_types::SessionId;
 use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionRunReport, HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport,
 };
+use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 
 const GBA_ARM7TDMI_BOOTSTRAP_ZERO_PROGRESS_STEP_LIMIT: u32 = 1_000_000;
 
@@ -60,6 +61,23 @@ impl HeadlessGbaLinkedSessionDriver {
         Ok(Self::from_linked_session(
             GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, machine_load_requests)?,
         ))
+    }
+
+    pub fn from_machine_count_and_owned_program_load_requests(
+        session_id: SessionId,
+        machine_count: usize,
+        owned_machine_load_requests: &[Option<HeadlessOwnedGbaProgramLoadRequest>],
+    ) -> Result<Self, DolrusError> {
+        let borrowed_machine_load_requests = owned_machine_load_requests
+            .iter()
+            .map(|owned_machine_load_request| {
+                owned_machine_load_request
+                    .as_ref()
+                    .map(HeadlessOwnedGbaProgramLoadRequest::as_program_load_request)
+            })
+            .collect::<Vec<_>>();
+
+        Self::from_machine_count_and_optional_program_load_requests(session_id, machine_count, &borrowed_machine_load_requests)
     }
 
     pub fn linked_session(&self) -> &GbaLinkedSession {
@@ -287,6 +305,8 @@ mod tests {
     use emulation_gba_machine::GbaMachineBootPath;
     use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
+    use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
+
     use super::HeadlessGbaLinkedSessionDriver;
 
     const GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * 160;
@@ -431,6 +451,39 @@ mod tests {
                     3,
                     &[Some(
                         GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes),
+                    )],
+                )
+                .unwrap();
+
+                assert_eq!(
+                    driver
+                        .linked_session()
+                        .topology_summary()
+                        .console_handles()
+                        .len(),
+                    3
+                );
+                assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
+                assert!(driver.machine_load_report(1).unwrap().is_none());
+                assert!(driver.machine_load_report(2).unwrap().is_none());
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn from_machine_count_and_owned_program_load_requests_builds_trailing_blank_consoles() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-owned-padded-load-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let session_id = SessionId(109);
+                let driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                    session_id,
+                    3,
+                    &[Some(
+                        HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(0xE3A0_0001u32.to_le_bytes().to_vec()),
                     )],
                 )
                 .unwrap();

@@ -1,0 +1,38 @@
+Session: 2026-03-29 12:41:55
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current linked-session construction cleanup and repo state.
+- Finish the remaining `app-headless` request-construction cleanup by moving owned GBA program-load request translation into `HeadlessGbaLinkedSessionDriver`.
+
+Why this task was chosen:
+- The two most recent session logs removed the stale `GbaLoadedMachine` seam from `emulation-session-orchestrator` and `emulation-gba-loader`, but they explicitly called out a remaining surface audit in `app-headless`.
+- After those changes, `app-headless` still rebuilt borrowed `GbaProgramLoadRequest` slices inside `headless_gba_linked_session_run_execution.rs` just to call into the driver, which left one more translation seam outside the driver boundary.
+- Moving that conversion into `HeadlessGbaLinkedSessionDriver` keeps the owned-request path aligned with the current request-driven construction model and leaves future caller work depending on one narrower app-layer constructor instead of repeating request translation.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(...)`.
+  - Moved owned-to-borrowed `GbaProgramLoadRequest` translation into the driver constructor.
+  - Added a constructor test that verifies sparse owned request slots still build trailing blank consoles correctly.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Replaced the inline owned-request borrowing logic with a direct call to the new driver constructor after JoyBus bootstrap synthesis.
+
+Why this helps:
+- `app-headless` now has one canonical owned-request construction seam for media-backed linked-session runs instead of translating request slots in the runner first.
+- Future owner-facing linked-session work can stay focused on bootstrap/script behavior without duplicating request borrowing details in run execution.
+- The request-driven cleanup from the last two sessions now extends through the remaining app-layer construction helper instead of stopping one layer above it.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This was an app-layer surface reduction that stays within the existing dependency and placement rules.
+
+Next likely task:
+- Continue the linked-session surface audit for any remaining duplicated constructor wrappers in `app-headless`, or return to the next GBA behavior primitive once the request-driven construction path is fully converged.
