@@ -1,0 +1,43 @@
+Session: 2026-03-29 14:00:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, milestone direction, architecture guardrails, and the active GBA timer/DMA/audio seam.
+- Extend the refactored single-channel special-audio source integration seam with the missing split-halfword parity coverage for the early source rewrite scenarios that still only exercised DMA-owned word writes.
+
+Why this task was chosen:
+- The carried-forward source test cleanup from the prior session reduced the single-channel source seam to a small scenario helper plus concise tests, which made the remaining parity gap immediately visible.
+- `machine_runtime_special_audio_source_integration_tests.rs` still covered the three early single-channel source rewrite behaviors only through DMA-owned word writes, even though adjacent mixed dual-channel and timer-driven restore scenarios already exercised split halfword MMIO paths.
+- Closing that gap stays inside deterministic GBA machine-level emulation tests under `emulation/gba`, matches the dependency rules, and hardens the active DMA/audio seam that later machine bring-up depends on.
+
+Worktree note:
+- The workspace was not clean at session start.
+- Kept the prior uncommitted source test cleanup and its session log from the immediately preceding session, then extended that same seam instead of discarding it.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_source_integration_tests.rs`.
+  - Added a split-halfword source rewrite regression for the "rewrite while enabled keeps the existing source latch" behavior.
+  - Added a split-halfword disable/re-enable regression for the "restart from the programmed source" behavior.
+  - Added a split-halfword source rewrite plus disable/re-enable regression for the "restart from the rewritten source" behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_source_integration_tests/machine_runtime_special_audio_source_single_channel_test_support.rs`.
+  - Added a helper for staging paired count/control split-halfword rewrites so the new regressions can stay scenario-driven instead of re-expanding boilerplate.
+
+Why this helps:
+- The early single-channel special-audio source seam now has split-halfword parity instead of relying on word writes only.
+- Future changes to DMA-owned MMIO staging or audio DMA binding refreshes are less likely to regress only the halfword path while leaving the word path green.
+- The source seam stays compact and maintainable because the additional parity coverage reuses the existing helper rather than reintroducing the old monolithic setup pattern.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_keep_the_latched_source_cursor_after_a_dma_owned_halfword_source_rewrite_while_enabled` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_restart_from_the_programmed_source_after_split_halfword_disable_and_re_enable` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_restart_from_the_rewritten_source_after_a_dma_owned_halfword_source_rewrite_and_re_enable` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only extended deterministic GBA machine integration coverage inside the existing `emulation/gba` layer.
+
+Next likely task:
+- Continue the same split-halfword parity sweep for the remaining long single-channel special-audio control rebind tests that still only cover DMA-owned word writes.
+- If that coverage is complete already, refactor the remaining long control-source timer/DMA/audio tests into scenario helpers so the next implementation pass lands in smaller, easier-to-change seams.

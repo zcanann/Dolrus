@@ -1,0 +1,40 @@
+Session: 2026-03-29 13:55:32
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, current milestone direction, architecture guardrails, and recent logs.
+- Remove duplicated single-channel special-audio source integration test scaffolding that was still bloating the current GBA timer/DMA/audio seam.
+
+Why this task was chosen:
+- The two most recent session logs kept extending halfword parity in the `machine_runtime_special_audio_*` test seam, which made the remaining single-channel source file the clearest hot area to inspect for cleanup.
+- `machine_runtime_special_audio_source_integration_tests.rs` was still a 596-line monolith with five single-channel tests re-staging the same machine setup, DMA/audio binding checks, and refill assertions by hand.
+- That duplication was unnecessary test code actively getting in the way of further GBA timer/DMA/audio work, so removing it fit the controlled-burn brief better than adding more coverage.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_source_integration_tests.rs`.
+  - Replaced the duplicated single-channel source tests with concise scenario-driven tests.
+  - Kept the mixed dual-channel support-module usage unchanged.
+  - Reduced the file from 596 lines to 98 lines after the cleanup.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_source_integration_tests/machine_runtime_special_audio_source_single_channel_test_support.rs`.
+  - Centralized the shared single-channel source setup, DMA-owned source/control rewrite helpers, register/binding assertions, manual special-refill assertions, and timer-driven refill assertions.
+
+Why this helps:
+- The single-channel special-audio source seam no longer carries a large pile of hand-expanded test setup and refill assertions that have to be edited in multiple places.
+- Future parity sweeps or behavior changes in this timer/DMA/audio seam can now modify one scenario helper instead of several near-copy tests, which cuts maintenance cost without reducing coverage.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_restart_from_the_programmed_source_after_disable_and_re_enable` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine timer_driven_refills_resume_from_the_rewritten_source_when_dma_owned_halfword_source_and_control_rewrites_restore_special_timing_after_re_enable` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only removed duplicated test scaffolding inside the existing `emulation-gba-machine` seam.
+
+Next likely task:
+- Continue the same controlled-burn pass through the remaining special-audio control restore tests or adjacent DMA rewrite audio tests that still carry large duplicated setup and assertion blocks.
+- If that cleanup seam is exhausted, inspect the next recent GBA machine test hotspot for duplicate scaffolding that slows timer/DMA/audio bring-up work.
