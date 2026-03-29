@@ -1,0 +1,35 @@
+Session: 2026-03-29 15:11:12
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active GBA linked-session JoyBus owner seam.
+- Harden the remaining owner-facing blocked-step retry asymmetries around JoyBus mode steps and JoyBus host-transfer steps in `app-headless`.
+
+Why this task was chosen:
+- The two most recent logs closed the remaining linked normal-transfer validation asymmetries inside `emulation-session-orchestrator` and explicitly suggested moving up to the next link-facing behavior seam once no more concrete pre-tracked ownership gaps remained.
+- Repo state already had strong owner-facing JoyBus packet and blocked-batch coverage in `app-headless`, but the retry-sensitive owner update scripts still lacked focused regressions for two important step-indexed update types: JoyBus mode steps and JoyBus host-transfer steps.
+- Covering those branches is a small, concrete follow-up that strengthens the owner-facing linked-session driver without inventing new architecture and reduces the risk of future JoyBus bring-up work regressing blocked-step scheduling semantics.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`.
+  - Added `run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_mode_steps_after_earlier_blocked_host_work`.
+  - Added `run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_host_transfer_steps_after_earlier_blocked_host_work`.
+
+Why this helps:
+- The headless owner-runner now has explicit regression coverage proving that a blocked JoyBus retry on one session step does not cause later scheduled JoyBus mode updates to be skipped.
+- It also now proves that later scheduled JoyBus host-transfer updates still fire with the intended status and payload after an earlier blocked host-work retry.
+- This keeps the work inside the app-layer owner tooling while respecting the dependency rules, and it makes future Game Boy Player / JoyBus bring-up less likely to rediscover step-index scheduling bugs.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only added focused owner-facing regression coverage in `app/app-headless`.
+
+Next likely task:
+- Inspect whether owner-facing detailed reports should expose applied JoyBus mode and JoyBus host-transfer updates for easier diffing; if that is not the highest-value next seam, move to the next concrete Game Boy Player / JoyBus coordination behavior above the now-hardened retry scheduling path.

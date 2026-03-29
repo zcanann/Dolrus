@@ -1468,6 +1468,120 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_mod
 }
 
 #[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_mode_steps_after_earlier_blocked_host_work() {
+    let session_id = SessionId(110);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+    let joybus_mode_script = HeadlessGbaLinkedSessionJoybusModeScript::default()
+        .with_joybus_mode_step(0, 1, 0x0040, 0x0030)
+        .unwrap();
+    let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+        .with_joybus_packet_step(0, 1, GbaGameBoyPlayerJoybusCommand::Poll)
+        .unwrap();
+
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(0, 0x0000, 0x0000, 0x1122_3344)
+        .unwrap();
+
+    let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_target_session_step_count(2)
+            .with_elapsed_cycles_per_step(0),
+        driver,
+        HeadlessGbaLinkedSessionInputScript::default(),
+        HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+        joybus_mode_script,
+        HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+        joybus_packet_script,
+    )
+    .unwrap();
+
+    assert_eq!(run_outcome.applied_input_update_count(), 0);
+    assert_eq!(run_outcome.applied_joybus_packet_update_count(), 1);
+    assert_eq!(
+        run_outcome.applied_joybus_packet_updates(),
+        &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::new(
+            1,
+            0,
+            GbaGameBoyPlayerJoybusCommand::Poll,
+            GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
+        )]
+    );
+    assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 1);
+    assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
+    assert_eq!(
+        run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0].game_boy_player_joybus_command(),
+        GbaGameBoyPlayerJoybusCommand::Transfer
+    );
+    assert_eq!(run_outcome.session_step_count(), 2);
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_host_transfer_steps_after_earlier_blocked_host_work() {
+    let session_id = SessionId(111);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+    let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
+        .with_joybus_host_transfer_step(0, 1, 0x0040, 0x0030, 0x5566_7788)
+        .unwrap();
+    let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+        .with_joybus_packet_step(0, 1, GbaGameBoyPlayerJoybusCommand::Poll)
+        .unwrap();
+
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(0, 0x0000, 0x0000, 0x1122_3344)
+        .unwrap();
+
+    let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_target_session_step_count(2)
+            .with_elapsed_cycles_per_step(0),
+        driver,
+        HeadlessGbaLinkedSessionInputScript::default(),
+        HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+        HeadlessGbaLinkedSessionJoybusModeScript::default(),
+        joybus_host_transfer_script,
+        joybus_packet_script,
+    )
+    .unwrap();
+
+    assert_eq!(run_outcome.applied_input_update_count(), 0);
+    assert_eq!(run_outcome.applied_joybus_packet_update_count(), 1);
+    assert_eq!(
+        run_outcome.applied_joybus_packet_updates(),
+        &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::new(
+            1,
+            0,
+            GbaGameBoyPlayerJoybusCommand::Poll,
+            GbaGameBoyPlayerJoybusResponse::Status { status: 0x38 },
+        )]
+    );
+    assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 2);
+    assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
+    assert_eq!(run_outcome.blocked_joybus_host_work_reports()[1].session_step_index(), 1);
+    assert_eq!(
+        run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0].game_boy_player_joybus_command(),
+        GbaGameBoyPlayerJoybusCommand::Transfer
+    );
+    assert_eq!(
+        run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0].joybus_status(),
+        0x0038
+    );
+    assert_eq!(
+        run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0].joybus_transmit_data(),
+        0x5566_7788
+    );
+    assert_eq!(
+        run_outcome.blocked_joybus_host_work_reports()[1].serviced_joybus_commands()[0].response(),
+        &GbaGameBoyPlayerJoybusResponse::TransferData {
+            transmit_data: 0x5566_7788,
+            status: 0x38,
+        }
+    );
+    assert_eq!(run_outcome.session_step_count(), 2);
+}
+
+#[test]
 fn run_gba_linked_session_with_driver_and_scripts_does_not_reapply_joybus_packets_after_blocked_host_work() {
     let session_id = SessionId(100);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
