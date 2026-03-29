@@ -1,0 +1,45 @@
+Session: 2026-03-29 13:45:25
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, current milestone direction, and the recent logs.
+- Extend the remaining single-channel GBA special-audio control rewrite coverage into the split halfword MMIO path for the early control-only scenarios that still only exercised DMA-owned word writes.
+
+Why this task was chosen:
+- The two most recent session logs completed mixed dual-channel halfword parity for DMA rewrite and special-audio source restore behavior.
+- `machine_runtime_special_audio_control_integration_tests.rs` still had four early single-channel control rewrite regressions that only covered DMA-owned word writes, while later special-timing restore flows in that same seam already had halfword coverage.
+- Closing those gaps stays inside deterministic GBA machine-level emulation tests under `emulation/gba`, matches the dependency rules, and hardens the DMA/audio control seam that later timer/audio bring-up depends on.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_control_integration_tests.rs`.
+  - Replaced the first four long single-channel control rewrite regressions with concise scenario-based tests.
+  - Added four new split-halfword regressions covering:
+    - ignore rewrites while enabled,
+    - ignore rewrites after disable/re-enable,
+    - stop participating after switching to non-special timing while enabled,
+    - remain unbound after disable/re-enable into non-special timing.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_special_audio_control_integration_tests/machine_runtime_special_audio_control_single_channel_test_support.rs`.
+  - Introduced a reusable single-channel special-audio control scenario helper with shared setup, word/halfword control rewrite staging, binding/register assertions, manual special refill assertions, and blocked-refill assertions.
+
+Why this helps:
+- The single-channel special-audio control seam now has split-halfword parity for the remaining early control-path behaviors instead of only the later restore-special-timing flows.
+- This reduces the chance that future DMA-owned MMIO staging or binding refresh changes regress only the halfword path for simple control-only rewrites while still leaving the word path green.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_ignore_dma_owned_halfword_count_and_control_rewrites_while_enabled` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_ignore_dma_owned_halfword_count_and_control_rewrites_after_disable_and_re_enable` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_stop_participating_in_timer_driven_refills_when_dma_owned_halfword_control_rewrites_change_timing_while_enabled` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine special_audio_channels_remain_unbound_after_dma_owned_halfword_control_rewrites_re_enable_non_special_timing` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session only expanded test support and integration coverage within the existing `emulation-gba-machine` seam.
+
+Next likely task:
+- Continue the same parity sweep for any remaining single-channel special-audio source or control scenarios that still rely on DMA-owned word writes only.
+- If that parity work is exhausted, move to the next smallest timer/DMA/audio or machine-level integration seam that directly unblocks broader GBA bring-up.
