@@ -1,0 +1,55 @@
+Session: 2026-03-29 16:53:33
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active JoyBus-linked owner workflow.
+- Remove the remaining Game Boy Player-specific pending-host-command servicing API leak from the `app-headless` blocked JoyBus host-work path by moving that protocol detail behind a generic emulation-session surface.
+
+Why this task was chosen:
+- The previous two sessions had already made the `app-headless` blocked-request and step-report surfaces variant-shaped, but the actual blocked-host-work servicing path still called `service_pending_game_boy_player_joybus_command_batch` and matched the orchestrator request enum directly inside the app layer.
+- That left the owner-facing blocked-work flow half generic and half Game Boy Player-specific, which would force another boundary cleanup before any non-Game Boy Player JoyBus protocol could be serviced cleanly.
+- The smallest coherent follow-up was to introduce a generic serviced-host-command API/result in `emulation-session-orchestrator` and switch `app-headless` to consume it.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_serviced_joybus_host_command.rs`.
+  - Introduced `GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand` as the Game Boy Player-specific serviced-command wrapper.
+  - Introduced `GbaLinkedSessionServicedJoybusHostCommand` as the generic serviced-command enum for pending JoyBus host work.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Added `execute_pending_joybus_host_command` to service pending JoyBus host work through a generic request/result surface.
+  - Added `execute_pending_joybus_host_command_packet` as the matching generic packet entrypoint.
+  - Kept the existing Game Boy Player-specific execution helpers in place for direct protocol-shaped callers and lower-level tests.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`.
+  - Re-exported the new generic serviced-command types.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Switched the normal pending-host-command execution coverage to the new generic orchestrator API and asserted the serviced-command wrapper shape.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Added helper extraction for the new generic serviced-command enum in tests.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Added conversion from orchestrator generic serviced-host-command types into the app-facing serviced-command wrapper.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Renamed the blocked-host-work service helpers to generic JoyBus names.
+  - Stopped matching `GbaLinkedSessionJoybusHostCommandRequest` directly in the app layer when servicing blocked host work.
+  - Switched blocked-host-work servicing to `GbaLinkedSession::execute_pending_joybus_host_command`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Switched blocked-step servicing to the renamed generic driver batch helper.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Renamed host-service tests to the generic JoyBus wording and kept the stale-request/partial-batch behavior coverage through the new service path.
+
+Why this helps:
+- `app-headless` no longer needs to know which JoyBus protocol is currently being serviced just to unblock a blocked session step.
+- The protocol-specific host-command execution detail now lives in `emulation-session-orchestrator`, which is the correct emulation-layer boundary under `dependency-rules.md`.
+- Future JoyBus protocol additions can extend the generic serviced-command enum and generic execution match instead of forcing another app-layer API rename first.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This change stayed within the existing emulation-to-app layering and continued the already-established variant-shaped JoyBus owner boundary.
+
+Next likely task:
+- Continue the JoyBus boundary cleanup by deciding whether the owner-facing packet execution path also needs an app-layer generic wrapper, or move to the next enabling JoyBus protocol seam that still assumes only Game Boy Player traffic exists.

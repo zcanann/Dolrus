@@ -484,7 +484,7 @@ fn execute_next_session_step(
     if step_report.blocked_on_joybus_host_work() {
         let pending_joybus_host_command_requests = step_report.pending_joybus_host_command_requests().to_vec();
         let serviced_joybus_commands =
-            linked_session_driver.service_pending_game_boy_player_joybus_command_batch(step_report.pending_joybus_host_command_request_count())?;
+            linked_session_driver.service_pending_joybus_host_command_batch(step_report.pending_joybus_host_command_request_count())?;
         run_report.record_blocked_on_joybus_host_work(run_report.session_step_count(), pending_joybus_host_command_requests, serviced_joybus_commands);
         return Ok(());
     }

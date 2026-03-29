@@ -1,6 +1,7 @@
 use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
 use emulation_session_orchestrator::{
-    GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest,
+    GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand,
+    GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
 };
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -77,6 +78,22 @@ pub enum HeadlessGbaLinkedSessionServicedJoybusCommand {
 impl From<HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand> for HeadlessGbaLinkedSessionServicedJoybusCommand {
     fn from(serviced_command: HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand) -> Self {
         Self::GameBoyPlayer(serviced_command)
+    }
+}
+
+impl From<GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand> for HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand {
+    fn from(serviced_command: GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand) -> Self {
+        Self::new(serviced_command.request(), serviced_command.response())
+    }
+}
+
+impl From<GbaLinkedSessionServicedJoybusHostCommand> for HeadlessGbaLinkedSessionServicedJoybusCommand {
+    fn from(serviced_command: GbaLinkedSessionServicedJoybusHostCommand) -> Self {
+        match serviced_command {
+            GbaLinkedSessionServicedJoybusHostCommand::GameBoyPlayer(serviced_command) => {
+                HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand::from(serviced_command).into()
+            }
+        }
     }
 }
 

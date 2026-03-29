@@ -2,12 +2,11 @@ use std::mem;
 
 use common_errors::DolrusError;
 use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest};
-use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest};
+use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionCompletedFramePublication};
 use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_driver_reporting::{
-    HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand,
-    HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport,
+    HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport,
 };
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 
@@ -206,7 +205,7 @@ impl HeadlessGbaLinkedSessionDriver {
         mem::take(&mut self.queued_completed_frame_publications)
     }
 
-    fn service_next_pending_game_boy_player_joybus_command(&mut self) -> Result<Option<HeadlessGbaLinkedSessionServicedJoybusCommand>, DolrusError> {
+    fn service_next_pending_joybus_host_command(&mut self) -> Result<Option<HeadlessGbaLinkedSessionServicedJoybusCommand>, DolrusError> {
         let Some(request) = self
             .linked_session
             .pending_joybus_host_command_requests()?
@@ -216,27 +215,20 @@ impl HeadlessGbaLinkedSessionDriver {
             return Ok(None);
         };
 
-        let game_boy_player_request = match request {
-            GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(request) => request,
-        };
-        let command = game_boy_player_request.pending_command().command();
-        let response = self
-            .linked_session
-            .execute_pending_game_boy_player_joybus_command(game_boy_player_request, command)?;
-
-        Ok(Some(
-            HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand::new(game_boy_player_request, response).into(),
-        ))
+        Ok(Some(HeadlessGbaLinkedSessionServicedJoybusCommand::from(
+            self.linked_session
+                .execute_pending_joybus_host_command(request)?,
+        )))
     }
 
-    pub(crate) fn service_pending_game_boy_player_joybus_command_batch(
+    pub(crate) fn service_pending_joybus_host_command_batch(
         &mut self,
         target_request_count: usize,
     ) -> Result<Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>, DolrusError> {
         let mut serviced_commands = Vec::new();
 
         while serviced_commands.len() < target_request_count {
-            let Some(serviced_command) = self.service_next_pending_game_boy_player_joybus_command()? else {
+            let Some(serviced_command) = self.service_next_pending_joybus_host_command()? else {
                 break;
             };
             serviced_commands.push(serviced_command);

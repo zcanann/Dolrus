@@ -208,7 +208,7 @@ fn session_can_execute_direct_game_boy_player_joybus_command_packets_against_a_t
 }
 
 #[test]
-fn session_can_execute_pending_game_boy_player_joybus_commands_and_then_step_normally() {
+fn session_can_execute_pending_joybus_host_commands_and_then_step_normally() {
     let session_id = SessionId(39);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
@@ -233,15 +233,17 @@ fn session_can_execute_pending_game_boy_player_joybus_commands_and_then_step_nor
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
 
-    let request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
-    let response = session
-        .execute_pending_game_boy_player_joybus_command(request, request.pending_command().command())
-        .unwrap();
+    let request = session.pending_joybus_host_command_requests().unwrap()[0];
+    let serviced_command = session.execute_pending_joybus_host_command(request).unwrap();
     let step_outcome = session.step(0).unwrap();
     let joybus_state = session.machine(0).unwrap().serial_port_state().unwrap();
 
     assert_eq!(
-        response,
+        expect_game_boy_player_serviced_command(serviced_command).request(),
+        expect_game_boy_player_request(request)
+    );
+    assert_eq!(
+        expect_game_boy_player_serviced_command(serviced_command).response(),
         GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x1122_3344,
             status: 0x38,

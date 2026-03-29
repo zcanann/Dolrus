@@ -329,7 +329,7 @@ fn step_reports_pending_joybus_host_work_without_queuing_completed_frames() {
 }
 
 #[test]
-fn service_pending_game_boy_player_joybus_command_batch_executes_host_work_through_the_session() {
+fn service_pending_joybus_host_command_batch_executes_host_work_through_the_session() {
     let session_id = SessionId(83);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
@@ -337,9 +337,7 @@ fn service_pending_game_boy_player_joybus_command_batch_executes_host_work_throu
         .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
         .unwrap();
 
-    let serviced_commands = driver
-        .service_pending_game_boy_player_joybus_command_batch(1)
-        .unwrap();
+    let serviced_commands = driver.service_pending_joybus_host_command_batch(1).unwrap();
     let follow_up_step_report = driver.step(0).unwrap();
 
     assert_eq!(serviced_commands.len(), 1);
@@ -375,7 +373,7 @@ fn service_pending_game_boy_player_joybus_command_batch_executes_host_work_throu
 }
 
 #[test]
-fn service_pending_game_boy_player_joybus_command_batch_refreshes_request_snapshots_after_a_blocked_step() {
+fn service_pending_joybus_host_command_batch_refreshes_request_snapshots_after_a_blocked_step() {
     let session_id = SessionId(101);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
@@ -398,7 +396,7 @@ fn service_pending_game_boy_player_joybus_command_batch_refreshes_request_snapsh
         .unwrap()[0];
 
     let serviced_commands = driver
-        .service_pending_game_boy_player_joybus_command_batch(step_report.pending_joybus_host_command_request_count())
+        .service_pending_joybus_host_command_batch(step_report.pending_joybus_host_command_request_count())
         .unwrap();
     let follow_up_step_report = driver.step(0).unwrap();
 
@@ -436,7 +434,7 @@ fn service_pending_game_boy_player_joybus_command_batch_refreshes_request_snapsh
 }
 
 #[test]
-fn service_pending_game_boy_player_joybus_command_batch_executes_multiple_pending_host_commands_in_console_order() {
+fn service_pending_joybus_host_command_batch_executes_multiple_pending_host_commands_in_console_order() {
     let session_id = SessionId(102);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
@@ -449,7 +447,7 @@ fn service_pending_game_boy_player_joybus_command_batch_executes_multiple_pendin
 
     let step_report = driver.step(0).unwrap();
     let serviced_commands = driver
-        .service_pending_game_boy_player_joybus_command_batch(step_report.pending_joybus_host_command_request_count())
+        .service_pending_joybus_host_command_batch(step_report.pending_joybus_host_command_request_count())
         .unwrap();
     let follow_up_step_report = driver.step(0).unwrap();
 
@@ -507,7 +505,7 @@ fn service_pending_game_boy_player_joybus_command_batch_executes_multiple_pendin
 }
 
 #[test]
-fn service_pending_game_boy_player_joybus_command_batch_limits_work_to_the_requested_pending_batch() {
+fn service_pending_joybus_host_command_batch_limits_work_to_the_requested_pending_batch() {
     let session_id = SessionId(107);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
@@ -519,13 +517,9 @@ fn service_pending_game_boy_player_joybus_command_batch_limits_work_to_the_reque
         .unwrap();
 
     let blocked_step_report = driver.step(0).unwrap();
-    let first_service_batch = driver
-        .service_pending_game_boy_player_joybus_command_batch(1)
-        .unwrap();
+    let first_service_batch = driver.service_pending_joybus_host_command_batch(1).unwrap();
     let partially_serviced_step_report = driver.step(0).unwrap();
-    let second_service_batch = driver
-        .service_pending_game_boy_player_joybus_command_batch(1)
-        .unwrap();
+    let second_service_batch = driver.service_pending_joybus_host_command_batch(1).unwrap();
     let fully_serviced_step_report = driver.step(0).unwrap();
 
     assert!(blocked_step_report.blocked_on_joybus_host_work());
@@ -577,7 +571,7 @@ fn service_pending_game_boy_player_joybus_command_batch_limits_work_to_the_reque
 }
 
 #[test]
-fn service_pending_game_boy_player_joybus_command_batch_refreshes_remaining_requests_after_partial_service() {
+fn service_pending_joybus_host_command_batch_refreshes_remaining_requests_after_partial_service() {
     let session_id = SessionId(103);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
@@ -592,7 +586,7 @@ fn service_pending_game_boy_player_joybus_command_batch_refreshes_remaining_requ
     let stale_remaining_request = step_report.pending_joybus_host_command_requests()[1];
 
     let first_serviced_command = driver
-        .service_next_pending_game_boy_player_joybus_command()
+        .service_next_pending_joybus_host_command()
         .unwrap()
         .unwrap();
 
@@ -603,9 +597,7 @@ fn service_pending_game_boy_player_joybus_command_batch_refreshes_remaining_requ
         .write_serial_joybus_status(0x0030)
         .unwrap();
 
-    let remaining_serviced_commands = driver
-        .service_pending_game_boy_player_joybus_command_batch(1)
-        .unwrap();
+    let remaining_serviced_commands = driver.service_pending_joybus_host_command_batch(1).unwrap();
     let follow_up_step_report = driver.step(0).unwrap();
 
     assert!(step_report.blocked_on_joybus_host_work());
