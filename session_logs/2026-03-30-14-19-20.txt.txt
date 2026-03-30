@@ -1,0 +1,41 @@
+Session: 2026-03-30 14:19:20
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current linked-session / owner-facing GBA JoyBus bring-up path.
+- Complete one coherent implementation unit that makes repeated waited JoyBus host-work batches easier to consume from the owner-facing CLI.
+
+Why this task was chosen:
+- The previous session made `gba-linked-wait-joybus-host-work` handle multiple waited batches, but the detailed CLI output still exposed those batches only indirectly through repeated `joybus-blocked` and `joybus-command` lines.
+- That left a scripting and diffing gap for owner-facing Game Boy Player bring-up: repeated waited batches were visible, but not summarized as stable batch-level events.
+- Adding an explicit batch-level report line is the smallest useful follow-up. It stays entirely in `app-headless`, matches the dependency rules, and improves the existing owner-facing seam without inventing new architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_output_formatter.rs`.
+  - Added `format_waited_joybus_host_work_line(...)`.
+  - Derived the session id from the recorded pending request or serviced command snapshot so each waited batch can emit a stable top-level CLI line.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Inserted a `joybus-wait` detail line ahead of each batch's `joybus-blocked` and `joybus-command` lines.
+  - Extended formatter tests to cover the new line and its ordering relative to blocked-command and frame-publication output.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Extended end-to-end CLI tests so both single-batch and multi-batch `gba-linked-wait-joybus-host-work` runs assert the new `joybus-wait` line.
+
+Why this helps:
+- Repeated waited JoyBus batches now have a direct owner-facing batch marker: `joybus-wait session=... step=... pending-commands=... serviced-commands=...`.
+- Scripts no longer need to infer batch boundaries solely from the adjacency of lower-level blocked and serviced command lines.
+- The detailed output stays backward-compatible for existing blocked/command consumers while gaining a more stable summary event for future bring-up and regression work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed within `app-headless`, which is the correct layer for owner-facing command/report formatting.
+
+Next likely task:
+- Keep tightening the owner-facing JoyBus reporting seam by adding similarly stable batch-level output for any remaining wait-related edge cases, most likely richer reporting around waited batches that also surface completed frame publications.

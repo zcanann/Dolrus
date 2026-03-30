@@ -3,7 +3,7 @@ use crate::headless_gba_linked_session_frame_output_formatter::format_completed_
 use crate::headless_gba_linked_session_input_output_formatter::format_applied_input_update_line;
 use crate::headless_gba_linked_session_joybus_output_formatter::{
     format_applied_joybus_host_transfer_update_line, format_applied_joybus_mode_update_line, format_applied_joybus_packet_update_line,
-    format_blocked_joybus_host_work_lines, format_serviced_joybus_command_lines,
+    format_blocked_joybus_host_work_lines, format_serviced_joybus_command_lines, format_waited_joybus_host_work_line,
 };
 use crate::headless_gba_linked_session_program_media_output_formatter::{
     format_applied_program_update_line, format_final_machine_media_line, format_machine_load_report_line,
@@ -145,6 +145,7 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
         for blocked_joybus_host_work_report in
             &blocked_joybus_host_work_reports[blocked_joybus_host_work_report_range_start..next_blocked_joybus_host_work_report_index]
         {
+            detail_lines.push(format_waited_joybus_host_work_line(blocked_joybus_host_work_report));
             detail_lines.extend(format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report));
             detail_lines.extend(format_serviced_joybus_command_lines(blocked_joybus_host_work_report));
         }
@@ -507,6 +508,7 @@ mod tests {
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
 
         assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
+        assert!(formatted_output.contains("\njoybus-wait session=94 step=0 pending-commands=1 serviced-commands=1"));
         assert!(
             formatted_output
                 .contains("\njoybus-blocked session=94 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
@@ -536,6 +538,9 @@ mod tests {
         .unwrap();
 
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+        let waited_line_index = formatted_output
+            .find("\njoybus-wait session=95 step=0 pending-commands=1 serviced-commands=1")
+            .unwrap();
         let blocked_line_index = formatted_output
             .find("\njoybus-blocked session=95 step=0 console=0 kind=GameBoyAdvance command=Transfer")
             .unwrap();
@@ -546,6 +551,7 @@ mod tests {
             .find("\nframe-publication session=95 step=0 console=0 kind=GameBoyAdvance")
             .unwrap();
 
+        assert!(waited_line_index < blocked_line_index);
         assert!(blocked_line_index < serviced_line_index);
         assert!(serviced_line_index < frame_line_index);
     }
@@ -575,6 +581,9 @@ mod tests {
         .unwrap();
 
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+        let waited_line_index = formatted_output
+            .find("\njoybus-wait session=96 step=0 pending-commands=2 serviced-commands=2")
+            .unwrap();
         let blocked_console_0_line_index = formatted_output
             .find("\njoybus-blocked session=96 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
             .unwrap();
@@ -590,6 +599,7 @@ mod tests {
 
         assert!(formatted_output.contains("Serviced JoyBus commands: 2."));
         assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
+        assert!(waited_line_index < blocked_console_0_line_index);
         assert!(blocked_console_0_line_index < blocked_console_1_line_index);
         assert!(blocked_console_1_line_index < serviced_console_0_line_index);
         assert!(serviced_console_0_line_index < serviced_console_1_line_index);

@@ -898,6 +898,7 @@ mod tests {
                 assert!(formatted_output.contains(
                     "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none source=owner-provided cartridge-source-path=none"
                 ));
+                assert!(formatted_output.contains("\njoybus-wait session=0 step=0 pending-commands=1 serviced-commands=1"));
                 assert!(formatted_output.contains(
                     "\njoybus-blocked session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x11223344"
                 ));
@@ -943,6 +944,8 @@ mod tests {
                 assert!(formatted_output.contains("Serviced JoyBus commands: 2."));
                 assert!(formatted_output.contains("Blocked JoyBus waits: 2."));
                 assert!(formatted_output.contains("Session steps: 2."));
+                assert!(formatted_output.contains("\njoybus-wait session=0 step=0 pending-commands=1 serviced-commands=1"));
+                assert!(formatted_output.contains("\njoybus-wait session=0 step=1 pending-commands=1 serviced-commands=1"));
                 assert!(formatted_output.contains(
                     "\njoybus-blocked session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x11223344"
                 ));

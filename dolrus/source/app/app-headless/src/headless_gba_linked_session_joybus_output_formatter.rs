@@ -51,6 +51,28 @@ pub(crate) fn format_serviced_joybus_command_lines(blocked_joybus_host_work_repo
         .collect()
 }
 
+pub(crate) fn format_waited_joybus_host_work_line(blocked_joybus_host_work_report: &HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport) -> String {
+    let session_id = blocked_joybus_host_work_report
+        .pending_joybus_host_command_requests()
+        .first()
+        .map(pending_request_session_id)
+        .or_else(|| {
+            blocked_joybus_host_work_report
+                .serviced_joybus_commands()
+                .first()
+                .map(serviced_command_session_id)
+        })
+        .unwrap_or(SessionId(0));
+
+    format!(
+        "joybus-wait session={} step={} pending-commands={} serviced-commands={}",
+        session_id.0,
+        blocked_joybus_host_work_report.session_step_index(),
+        blocked_joybus_host_work_report.pending_joybus_host_command_request_count(),
+        blocked_joybus_host_work_report.serviced_joybus_commands().len(),
+    )
+}
+
 pub(crate) fn format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report: &HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport) -> Vec<String> {
     blocked_joybus_host_work_report
         .pending_joybus_host_command_requests()
@@ -173,6 +195,18 @@ fn format_serviced_joybus_command_command(serviced_joybus_command: &HeadlessGbaL
 fn format_serviced_joybus_command_response(serviced_joybus_command: &HeadlessGbaLinkedSessionServicedJoybusCommand) -> String {
     match serviced_joybus_command {
         HeadlessGbaLinkedSessionServicedJoybusCommand::GameBoyPlayer(serviced_command) => format_game_boy_player_joybus_response(serviced_command.response()),
+    }
+}
+
+fn pending_request_session_id(pending_request: &HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest) -> SessionId {
+    match pending_request {
+        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request.request().console_handle().session_id,
+    }
+}
+
+fn serviced_command_session_id(serviced_joybus_command: &HeadlessGbaLinkedSessionServicedJoybusCommand) -> SessionId {
+    match serviced_joybus_command {
+        HeadlessGbaLinkedSessionServicedJoybusCommand::GameBoyPlayer(serviced_command) => serviced_command.request().console_handle().session_id,
     }
 }
 
