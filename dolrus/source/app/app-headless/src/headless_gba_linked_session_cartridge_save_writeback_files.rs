@@ -6,6 +6,39 @@ use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSess
 use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcome;
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
+    console_index: usize,
+    output_file_path: String,
+    written_byte_count: usize,
+}
+
+impl HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
+    const fn new(
+        console_index: usize,
+        output_file_path: String,
+        written_byte_count: usize,
+    ) -> Self {
+        Self {
+            console_index,
+            output_file_path,
+            written_byte_count,
+        }
+    }
+
+    pub const fn console_index(&self) -> usize {
+        self.console_index
+    }
+
+    pub fn output_file_path(&self) -> &str {
+        &self.output_file_path
+    }
+
+    pub const fn written_byte_count(&self) -> usize {
+        self.written_byte_count
+    }
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
     machine_cartridge_save_output_file_paths: Vec<Option<String>>,
@@ -95,13 +128,13 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
         Ok(())
     }
 
-    pub fn write_from_run_outcome(
+    pub fn write_reports_from_run_outcome(
         &self,
         run_outcome: &HeadlessGbaLinkedSessionRunOutcome,
-    ) -> Result<usize, DolrusError> {
+    ) -> Result<Vec<HeadlessGbaLinkedSessionCartridgeSaveWritebackReport>, DolrusError> {
         self.validate_for_machine_count(run_outcome.attached_console_count())?;
 
-        let mut written_output_file_count = 0;
+        let mut writeback_reports = Vec::new();
         for (console_index, output_file_path) in self.machine_cartridge_save_output_file_paths.iter().enumerate() {
             let Some(output_file_path) = output_file_path.as_ref() else {
                 continue;
@@ -118,10 +151,14 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
                     output_file_path
                 ))
             })?;
-            written_output_file_count += 1;
+            writeback_reports.push(HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
+                console_index,
+                output_file_path.clone(),
+                cartridge_save_bytes.len(),
+            ));
         }
 
-        Ok(written_output_file_count)
+        Ok(writeback_reports)
     }
 
     fn ensure_machine_output_file_paths(
@@ -142,7 +179,7 @@ mod tests {
 
     use emulation_session_types::SessionId;
 
-    use super::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
+    use super::{HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles, HeadlessGbaLinkedSessionCartridgeSaveWritebackReport};
     use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
     use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
     use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_program_load_requests};
@@ -207,13 +244,20 @@ mod tests {
                 )
                 .unwrap();
 
-                let written_output_file_count = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
+                let writeback_reports = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
                     .with_cartridge_save_output_file_path(0, cartridge_save_output_file_path.display().to_string())
                     .unwrap()
-                    .write_from_run_outcome(&run_outcome)
+                    .write_reports_from_run_outcome(&run_outcome)
                     .unwrap();
 
-                assert_eq!(written_output_file_count, 1);
+                assert_eq!(
+                    writeback_reports,
+                    vec![HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
+                        0,
+                        cartridge_save_output_file_path.display().to_string(),
+                        0x0000_8000,
+                    )]
+                );
                 assert_eq!(fs::read(&cartridge_save_output_file_path).unwrap(), vec![0xFF; 0x0000_8000]);
 
                 fs::remove_dir_all(&temporary_directory).unwrap();

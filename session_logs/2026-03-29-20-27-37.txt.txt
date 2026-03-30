@@ -1,0 +1,43 @@
+Session: 2026-03-29 20:27:37
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the current linked-session app-headless media-mutation thread.
+- Make cartridge save writeback reporting owner-facing and diffable so step-based cartridge automation does not have to infer filesystem side effects from a single aggregate count.
+
+Why this task was chosen:
+- The previous two sessions made step-based media mutation and final-state cartridge save export work end-to-end, but the CLI still only reported a writeback count.
+- That left a practical owner-facing gap for automation: scripted runs could mutate cartridge media and export save files, but detailed output still did not say which console wrote which path or how many bytes were persisted.
+- Adding stable per-console writeback reporting is the next small implementation step that keeps the new media-update seam observable and script-friendly without inventing new runtime or emulation architecture.
+- The work stays inside `app-headless` and depends only on existing app-layer output and file-writing seams.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+  - Added `HeadlessGbaLinkedSessionCartridgeSaveWritebackReport` so writeback can return structured per-console results instead of only a count.
+  - Added `write_reports_from_run_outcome()` to persist save files and report console index, output path, and written byte count.
+  - Expanded unit coverage to assert both persisted bytes and the returned structured report.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Switched headless command execution to collect structured writeback reports after the run.
+  - Kept the summary-level `Cartridge save write-backs: N.` suffix.
+  - Added detailed output lines in the form `cartridge-save-writeback session=... console=... kind=GameBoyAdvance bytes=... path=...` so owner automation can diff writeback side effects directly from CLI output.
+  - Added an end-to-end test covering detailed writeback reporting.
+
+Why this helps:
+- Owner-facing linked-session runs now expose writeback side effects directly in detailed output instead of forcing callers to inspect the filesystem or infer which console wrote which export.
+- This keeps the step-based cartridge update and save export seam observable, which reduces friction for future linked-session automation and regression diffing.
+- The change is tightly scoped to app output and does not alter emulation-layer media semantics.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays in `app-headless` and does not introduce any new cross-layer dependencies.
+
+Next likely task:
+- Expose similarly diffable final-media summaries for each console after runs that perform multiple step-based program updates, so owner automation can correlate final machine state with the new writeback report lines.
