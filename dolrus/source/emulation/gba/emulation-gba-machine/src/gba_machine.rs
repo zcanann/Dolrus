@@ -6,6 +6,7 @@ mod arm7tdmi_timing;
 mod audio_dma_request;
 pub(crate) mod audio_mmio_replay;
 mod boot;
+mod boot_coordinator_state;
 mod dma_audio_binding;
 mod dma_destination_store;
 mod dma_service;

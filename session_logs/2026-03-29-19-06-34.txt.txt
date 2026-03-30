@@ -1,0 +1,49 @@
+Session: 2026-03-29 19:06:34
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the new GBA state crate, the architecture guardrails, and the recent multiboot/cartridge state work.
+- Add the next honest machine-owned GBA state seam around boot/runtime coordination instead of pretending a broader machine snapshot exists.
+
+Why this task was chosen:
+- The previous two sessions established `emulation-gba-state` and added state sections for cartridge-backed persistence and staged multiboot media.
+- The next concrete machine-owned seam already present in `emulation-gba-machine` was the boot/runtime coordinator state that controls `POSTFLG`, halt/stop mode, and the delayed IRQ delivery countdown.
+- Capturing that seam is higher leverage than inventing a partial CPU or memory snapshot because later savestate/session work will need to preserve these machine-owned coordination details, and they already exist as explicit machine state today.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_boot_coordinator_state.rs`.
+  - Introduced `GbaMachineBootCoordinatorState` and `GbaMachineLowPowerMode` as the public, narrow state model for machine-owned boot/runtime coordination.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot_coordinator_state.rs`.
+  - Added `GbaMachine::boot_coordinator_state()` to capture the current `POSTFLG`, low-power mode, and pending IRQ delivery countdown.
+  - Added `GbaMachine::restore_boot_coordinator_state()` to restore that state while rejecting impossible combinations such as low-power mode with `POSTFLG` clear or a pending IRQ delay without an enabled pending interrupt.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_low_power_state.rs`.
+  - Reused the new public `GbaMachineLowPowerMode` inside the machine implementation instead of maintaining a duplicate private enum.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Registered and re-exported the new public boot coordinator state surface.
+- Added `dolrus/source/emulation/gba/emulation-gba-state/src/gba_boot_coordinator_state_section.rs`.
+  - Added `GbaBootCoordinatorStateSection` with stable section header `gba.boot-coordinator`, format version `1`.
+  - Implemented capture/apply through the machine-owned state API instead of direct register or field mutation.
+  - Added focused tests for blank capture, halted multiboot round-trip restore, and rejection of invalid low-power / IRQ-delay combinations.
+- Updated `dolrus/source/emulation/gba/emulation-gba-state/src/lib.rs`.
+  - Registered and re-exported the new section.
+
+Why this helps:
+- `emulation-gba-state` now covers the next real machine-owned seam after media-backed state: the runtime coordination layer that determines whether the machine is halted/stopped and whether IRQ delivery is already mid-countdown.
+- Future GBA snapshot work can compose on top of an explicit machine-owned API instead of re-encoding `POSTFLG` and low-power semantics from unrelated MMIO state.
+- The state surface remains honest and narrow: it preserves concrete runtime coordination that already exists without claiming full CPU, memory, or device snapshots.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed inside `emulation/gba/*` and respected `dependency-rules.md`: `emulation-gba-state` still depends only downward on `emulation-gba-machine` and `emulation-common-serialization`, and the new public machine state type remains inside the emulation layer.
+- The restore path deliberately validates obvious mismatches instead of silently inventing missing interrupt state.
+
+Next likely task:
+- Add the next narrow runtime seam that is already concrete today, likely a small execution-timing coordination slice such as Game Pak prefetch / sequential-fetch state or another similarly honest machine-owned checkpoint surface, rather than jumping to a monolithic savestate blob.
