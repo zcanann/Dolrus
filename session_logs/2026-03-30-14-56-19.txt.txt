@@ -1,0 +1,36 @@
+Session: 2026-03-30 14:56:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage removal task from the recently touched owner-facing GBA linked-session reporting and runner seam.
+- Complete one coherent cleanup unit that removes dead code actively getting in the way of that seam.
+
+Why this task was chosen:
+- The two most recent sessions kept extending the `app-headless` owner-facing JoyBus reporting surface, so that seam was the highest-signal place to inspect for controlled-burn cleanup.
+- Repo inspection found two `app-headless` emulation-thread wrapper functions in `headless_gba_linked_session_runner.rs` that were not called anywhere in the workspace and were only kept compiling through `#[allow(dead_code)]`.
+- Removing those stale convenience wrappers was the smallest useful burn: it shrinks the owner-facing runner surface without inventing new architecture, stays entirely inside `app/*`, and reduces the chance that future porting or reporting work extends obsolete entry points by mistake.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Removed `run_gba_linked_session_driver_on_emulation_thread_with_owner_configuration(...)`.
+  - Removed `run_gba_linked_session_on_emulation_thread_with_owner_configuration(...)`.
+  - Removed the two corresponding `#[allow(dead_code)]` suppressions because both wrappers were unreferenced across `dolrus/source/`.
+
+Why this helps:
+- The owner-facing runner API now exposes only the wrapper variants that are still part of the actual call graph.
+- Future linked-session cleanup or GBA bring-up work will not have dead convenience shims sitting next to the real program-update-aware entry points.
+- This stays within the dependency guardrails because the change is localized to `app-headless` and does not alter any layer relationships.
+
+Verification:
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundary changes were introduced.
+
+Next likely task:
+- Continue the controlled burn in the same owner-facing seam by removing any other stale runner or formatter helpers that exist only as legacy convenience layers, but only where repo-wide call-site checks show they are genuinely unused.
