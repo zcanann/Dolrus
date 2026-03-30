@@ -45,6 +45,14 @@ impl GbaProgramLoader {
             machine.load_multiboot_payload_bytes(multiboot_ewram_payload_bytes)?;
         }
 
+        let cartridge_metadata = cartridge_metadata
+            .map(|cartridge_metadata| {
+                machine
+                    .cartridge_provisioned_save_type()
+                    .map(|provisioned_save_type| cartridge_metadata.with_provisioned_save_type(provisioned_save_type))
+            })
+            .transpose()?;
+
         let boot_path = machine.initialize_loaded_program_entry()?;
         let load_report = GbaProgramLoadReport::new(boot_path, firmware_metadata, cartridge_metadata);
         Ok((machine, load_report))

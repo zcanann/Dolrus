@@ -1,0 +1,49 @@
+Session: 2026-03-29 18:44:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the recent cartridge save round-trip work, and the dependency guardrails.
+- Fix the cartridge load metadata seam so it reports the save hardware actually provisioned after load, then surface that through owner-facing load reporting.
+
+Why this task was chosen:
+- The last cartridge-save session explicitly left a gap: explicit save-byte seeding could provision storage for signatureless carts, but the loader report still only exposed ROM-detected save type.
+- That gap would leak stale information into future state/reference work and any owner-facing reporting built on the load report surface.
+- Correcting the metadata seam is a small enabling task that stays inside existing crates, avoids speculative savestate architecture, and makes later snapshot/reference work consume real machine state instead of detection guesses.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs` and `gba_cartridge_save_device.rs`.
+  - Added a public cartridge accessor for the currently provisioned save type.
+  - Exposed the save-device save-type query internally so cartridge state can report what storage is actually active after ROM load and optional save seeding.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Threaded the provisioned save-type query through memory-map and machine seams.
+  - Added the direct crate dependency needed for `emulation-gba-machine` to expose the save-type enum in its public API.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_load_metadata.rs` and `gba_program_loader.rs`.
+  - Extended cartridge load metadata with `provisioned_save_type` while preserving `detected_save_type`.
+  - Defaulted provisioned type to the ROM-detected type, then rewrote it from the actual loaded machine after optional save bytes were applied.
+  - Kept the distinction so future code can tell whether storage came from ROM signatures or from explicit save-byte provisioning.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`.
+  - Added coverage that signatureless carts seeded with explicit EEPROM save bytes now report `detected_save_type = None` and `provisioned_save_type = Some(Eeprom)`.
+  - Added assertions that normal detected carts still report matching detected/provisioned save types.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs` and `main.rs`.
+  - Included compact save-type reporting in owner-facing cartridge load lines only when there is meaningful save-state information to show.
+  - Added an integration regression proving a signatureless cart seeded from a `.sav` file reports `save=Eeprom(detected=none)` in the CLI load report.
+
+Why this helps:
+- Loader/report metadata now reflects the actual post-load cartridge state, not just the ROM signature heuristic.
+- Future GBA state/reference work can trust the load report when deciding which cart-backed save path was really provisioned.
+- Owner-facing CLI output now surfaces the important mismatch case for signatureless carts without bloating ordinary load-report lines.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. The work stayed within existing `emulation/gba/*` and `app/app-headless` seams and did not invent a new crate boundary.
+- The change respected `dependency-rules.md`: deterministic state reporting stayed in emulation crates, and the app layer only formatted already-owned metadata.
+
+Next likely task:
+- Start the first narrow GBA state/snapshot seam on top of the now-correct machine/report save metadata and existing cartridge save export path, instead of reopening cartridge internals again.

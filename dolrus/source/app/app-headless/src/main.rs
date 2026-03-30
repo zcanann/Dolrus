@@ -317,6 +317,43 @@ mod tests {
     }
 
     #[test]
+    fn run_headless_app_with_arguments_reports_provisioned_save_type_for_signatureless_seeded_carts() {
+        std::thread::Builder::new()
+            .name("app-headless-main-provisioned-save-type-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("provisioned-save-type");
+                let cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+                let cartridge_save_file_path = temporary_directory.join("console-0.sav");
+
+                fs::write(&cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&cartridge_save_file_path, vec![0xFF; 0x0000_0200]).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--completed-frame-publications".to_owned(),
+                    "0".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", cartridge_rom_file_path.display()),
+                    "--cartridge-save-file".to_owned(),
+                    format!("0={}", cartridge_save_file_path.display()),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains(
+                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,save=Eeprom(detected=none),pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                ));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn run_headless_app_with_arguments_applies_pressed_key_steps_and_reports_them() {
         let arguments = vec![
             "gba-linked-step-batch".to_owned(),

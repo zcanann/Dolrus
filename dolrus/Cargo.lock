@@ -204,6 +204,7 @@ dependencies = [
  "emulation-arm-arm7tdmi",
  "emulation-arm-core",
  "emulation-gba-audio",
+ "emulation-gba-cartridge",
  "emulation-gba-dma",
  "emulation-gba-input",
  "emulation-gba-interrupts",

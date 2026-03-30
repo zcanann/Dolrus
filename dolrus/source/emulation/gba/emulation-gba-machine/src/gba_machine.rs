@@ -32,6 +32,7 @@ use common_errors::DolrusError;
 use common_types::FrameIndex;
 use emulation_arm_core::ArmRegisterFile;
 use emulation_gba_audio::GbaAudioController;
+use emulation_gba_cartridge::GbaCartridgeSaveType;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
 use emulation_gba_memory::GbaMemoryMap;
@@ -117,5 +118,9 @@ impl GbaMachine {
 
     pub fn cartridge_save_bytes(&self) -> Result<Option<Vec<u8>>, DolrusError> {
         self.memory_map.cartridge_save_bytes()
+    }
+
+    pub fn cartridge_provisioned_save_type(&self) -> Result<Option<GbaCartridgeSaveType>, DolrusError> {
+        self.memory_map.cartridge_provisioned_save_type()
     }
 }

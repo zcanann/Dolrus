@@ -147,7 +147,7 @@ impl GbaCartridgeSaveDevice {
         }
     }
 
-    fn save_type(&self) -> Option<GbaCartridgeSaveType> {
+    pub(crate) fn save_type(&self) -> Option<GbaCartridgeSaveType> {
         match self {
             Self::None => None,
             Self::Eeprom(_) => Some(GbaCartridgeSaveType::Eeprom),

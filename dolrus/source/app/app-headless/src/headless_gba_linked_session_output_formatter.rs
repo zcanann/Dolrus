@@ -329,17 +329,34 @@ fn format_cartridge_metadata(cartridge_metadata: Option<&GbaCartridgeLoadMetadat
     match cartridge_metadata {
         Some(cartridge_metadata) => {
             let cartridge_header = cartridge_metadata.header();
+            let save_type_fragment = format_cartridge_save_type_fragment(cartridge_metadata);
+            let pristine_rom_byte_fragment = format!(",pristine_rom_bytes={}", cartridge_metadata.pristine_rom_byte_count());
             format!(
-                "{}(code={},maker={},pristine_rom_bytes={},visible_rom_bytes={},header_check={})",
+                "{}(code={},maker={}{}{},visible_rom_bytes={},header_check={})",
                 cartridge_header.game_title_text(),
                 cartridge_header.game_code_text(),
                 cartridge_header.maker_code_text(),
-                cartridge_metadata.pristine_rom_byte_count(),
+                save_type_fragment,
+                pristine_rom_byte_fragment,
                 cartridge_metadata.visible_rom_byte_count(),
                 if cartridge_header.has_valid_complement_check() { "valid" } else { "invalid" }
             )
         }
         None => "none".to_owned(),
+    }
+}
+
+fn format_cartridge_save_type_fragment(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {
+    match (cartridge_metadata.provisioned_save_type(), cartridge_metadata.detected_save_type()) {
+        (None, None) => String::new(),
+        (Some(provisioned_save_type), Some(detected_save_type)) if provisioned_save_type == detected_save_type => format!(",save={provisioned_save_type:?}"),
+        (Some(provisioned_save_type), detected_save_type) => {
+            let detected_save_type_text = detected_save_type
+                .map(|detected_save_type| format!("{detected_save_type:?}"))
+                .unwrap_or_else(|| "none".to_owned());
+            format!(",save={provisioned_save_type:?}(detected={})", detected_save_type_text)
+        }
+        (None, Some(detected_save_type)) => format!(",save=none(detected={detected_save_type:?})"),
     }
 }
 

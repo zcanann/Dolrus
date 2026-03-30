@@ -25,6 +25,7 @@ fn loads_a_ready_to_run_machine_with_firmware_and_cartridge_metadata() {
     assert_eq!(firmware_metadata.bios_checksum(), GBA_OFFICIAL_BIOS_CHECKSUM);
     assert_eq!(firmware_metadata.image_kind(), GbaFirmwareImageKind::OfficialGbaBios);
     assert_eq!(cartridge_metadata.detected_save_type(), Some(GbaCartridgeSaveType::Flash1M));
+    assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Flash1M));
     assert_eq!(cartridge_metadata.header().game_title_text(), "TEST GAME");
     assert_eq!(cartridge_metadata.header().game_code_text(), "ABCE");
     assert_eq!(cartridge_metadata.pristine_rom_byte_count(), 0x0002_0000);
@@ -97,6 +98,13 @@ fn loads_existing_cartridge_save_bytes_into_the_machine_before_boot() {
     .unwrap();
 
     assert_eq!(load_report.boot_path(), GbaMachineBootPath::SkipBios);
+    assert_eq!(
+        load_report
+            .cartridge_metadata()
+            .unwrap()
+            .provisioned_save_type(),
+        Some(GbaCartridgeSaveType::Sram)
+    );
     assert_eq!(machine.cartridge_save_bytes().unwrap(), Some(cartridge_save_bytes));
 }
 
@@ -202,6 +210,32 @@ fn reports_undetected_save_types_when_the_rom_has_no_standard_signature() {
     let (_machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
 
     assert_eq!(load_report.cartridge_metadata().unwrap().detected_save_type(), None);
+    assert_eq!(
+        load_report
+            .cartridge_metadata()
+            .unwrap()
+            .provisioned_save_type(),
+        None
+    );
+}
+
+#[test]
+fn reports_provisioned_save_type_for_signatureless_carts_seeded_from_explicit_save_bytes() {
+    let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, None);
+    let cartridge_save_bytes = vec![0xFF; 0x0000_0200];
+
+    let (machine, load_report) = GbaProgramLoader::load_machine(
+        GbaProgramLoadRequest::new()
+            .with_cartridge_rom_bytes(&cartridge_rom_bytes)
+            .with_cartridge_save_bytes(&cartridge_save_bytes),
+    )
+    .unwrap();
+
+    let cartridge_metadata = load_report.cartridge_metadata().unwrap();
+
+    assert_eq!(cartridge_metadata.detected_save_type(), None);
+    assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Eeprom));
+    assert_eq!(machine.cartridge_save_bytes().unwrap(), Some(cartridge_save_bytes));
 }
 
 fn build_test_cartridge_rom(

@@ -50,6 +50,10 @@ impl GbaCartridge {
         self.detected_save_type
     }
 
+    pub fn provisioned_save_type(&self) -> Option<GbaCartridgeSaveType> {
+        self.save_device.save_type()
+    }
+
     pub const fn pristine_rom_byte_count(&self) -> usize {
         self.pristine_rom_byte_count
     }
