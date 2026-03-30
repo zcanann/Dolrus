@@ -287,6 +287,20 @@ mod tests {
     }
 
     #[test]
+    fn run_headless_app_with_arguments_reports_frame_publication_batches_for_default_detailed_runs() {
+        let formatted_output = run_headless_app_with_arguments(&["--detailed-report".to_owned()])
+            .unwrap()
+            .unwrap();
+
+        assert!(formatted_output.contains("Published frames: 1."));
+        assert!(formatted_output.contains("\nframe-publication-batch session=0 step=0 completed-frame-publications=1 consoles=1 digest=0x"));
+        assert!(
+            formatted_output
+                .contains("\nframe-publication session=0 step=0 console=0 kind=GameBoyAdvance handoffs=1 frame=0 scanlines=160 digest=0x9D9C62FF4FAB0445")
+        );
+    }
+
+    #[test]
     fn run_headless_app_with_arguments_reports_mixed_media_boot_precedence() {
         std::thread::Builder::new()
             .name("app-headless-main-mixed-media-test".to_owned())

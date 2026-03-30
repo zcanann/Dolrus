@@ -1,5 +1,5 @@
 use crate::headless_app_command::HeadlessAppOutputDetail;
-use crate::headless_gba_linked_session_frame_output_formatter::format_completed_frame_publication_lines;
+use crate::headless_gba_linked_session_frame_output_formatter::format_completed_frame_publication_batch_lines;
 use crate::headless_gba_linked_session_input_output_formatter::format_applied_input_update_line;
 use crate::headless_gba_linked_session_joybus_output_formatter::{
     format_applied_joybus_host_transfer_update_line, format_applied_joybus_mode_update_line, format_applied_joybus_packet_update_line,
@@ -77,7 +77,7 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
     }
 
     for completed_frame_publication_batch_report in run_outcome.pre_run_completed_frame_publication_batch_reports() {
-        detail_lines.extend(format_completed_frame_publication_lines(completed_frame_publication_batch_report));
+        detail_lines.extend(format_completed_frame_publication_batch_lines(completed_frame_publication_batch_report));
     }
 
     let applied_program_updates = run_outcome.applied_program_updates();
@@ -161,7 +161,7 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
         for completed_frame_publication_batch_report in
             &completed_frame_publication_batch_reports[completed_frame_publication_batch_range_start..next_completed_frame_publication_batch_index]
         {
-            detail_lines.extend(format_completed_frame_publication_lines(completed_frame_publication_batch_report));
+            detail_lines.extend(format_completed_frame_publication_batch_lines(completed_frame_publication_batch_report));
         }
     }
 
@@ -283,6 +283,7 @@ mod tests {
             &run_outcome,
         );
 
+        assert!(formatted_output.contains("\nframe-publication-batch session=0 step=0 completed-frame-publications=1 consoles=1 digest=0x"));
         assert!(
             formatted_output
                 .contains("\nframe-publication session=0 step=0 console=0 kind=GameBoyAdvance handoffs=1 frame=0 scanlines=160 digest=0x9D9C62FF4FAB0445")
@@ -563,12 +564,17 @@ mod tests {
         let serviced_line_index = formatted_output
             .find("\njoybus-command session=95 step=0 console=0 kind=GameBoyAdvance command=Transfer")
             .unwrap();
+        let frame_batch_line_index = formatted_output
+            .find("\nframe-publication-batch session=95 step=0 completed-frame-publications=1 consoles=1 digest=0x")
+            .unwrap();
         let frame_line_index = formatted_output
             .find("\nframe-publication session=95 step=0 console=0 kind=GameBoyAdvance")
             .unwrap();
 
         assert!(waited_line_index < blocked_line_index);
         assert!(blocked_line_index < serviced_line_index);
+        assert!(serviced_line_index < frame_batch_line_index);
+        assert!(frame_batch_line_index < frame_line_index);
         assert!(serviced_line_index < frame_line_index);
     }
 
@@ -668,8 +674,8 @@ mod tests {
                 let serviced_console_1_line_index = formatted_output
                     .find("\njoybus-command session=97 step=0 console=1 kind=GameBoyAdvance command=Transfer response=TransferData(0x55667788,0x38)")
                     .unwrap();
-                let first_frame_line_index = formatted_output
-                    .find("\nframe-publication session=97 step=0 console=")
+                let first_frame_batch_line_index = formatted_output
+                    .find("\nframe-publication-batch session=97 step=0 completed-frame-publications=3 consoles=3 digest=0x")
                     .unwrap();
 
                 assert!(formatted_output.contains("Program load reports: 1."));
@@ -683,7 +689,7 @@ mod tests {
                 assert!(blocked_console_0_line_index < blocked_console_1_line_index);
                 assert!(blocked_console_1_line_index < serviced_console_0_line_index);
                 assert!(serviced_console_0_line_index < serviced_console_1_line_index);
-                assert!(serviced_console_1_line_index < first_frame_line_index);
+                assert!(serviced_console_1_line_index < first_frame_batch_line_index);
             })
             .unwrap()
             .join()
@@ -780,8 +786,8 @@ mod tests {
                 let serviced_console_1_line_index = formatted_output
                     .find("\njoybus-command session=98 step=0 console=1 kind=GameBoyAdvance command=Transfer response=TransferData(0x55667788,0x38)")
                     .unwrap();
-                let first_frame_line_index = formatted_output
-                    .find("\nframe-publication session=98 step=0 console=")
+                let first_frame_batch_line_index = formatted_output
+                    .find("\nframe-publication-batch session=98 step=0 completed-frame-publications=3 consoles=3 digest=0x")
                     .unwrap();
 
                 assert!(formatted_output.contains("Program load reports: 3."));
@@ -801,7 +807,7 @@ mod tests {
                 assert!(blocked_console_0_line_index < blocked_console_1_line_index);
                 assert!(blocked_console_1_line_index < serviced_console_0_line_index);
                 assert!(serviced_console_0_line_index < serviced_console_1_line_index);
-                assert!(serviced_console_1_line_index < first_frame_line_index);
+                assert!(serviced_console_1_line_index < first_frame_batch_line_index);
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

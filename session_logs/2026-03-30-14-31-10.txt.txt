@@ -1,0 +1,45 @@
+Session: 2026-03-30 14:31:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current owner-facing linked-session / JoyBus reporting seam.
+- Complete one coherent implementation unit that makes completed frame-publication batches easier to diff from the owner-facing CLI.
+
+Why this task was chosen:
+- The previous two sessions tightened `joybus-wait` reporting so waited JoyBus batches now surface stable batch-level summary lines, including same-step completed-frame counts.
+- The remaining diffing gap in that same owner-facing seam was frame output itself: completed frame-publication batches were already grouped in the run report, but detailed output still emitted only per-frame lines.
+- Adding a stable `frame-publication-batch` summary line is the next smallest useful follow-up. It stays entirely inside `app-headless`, matches the dependency rules, and improves scripting/diffing without changing emulation-layer behavior.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_output_formatter.rs`.
+  - Added `format_completed_frame_publication_batch_lines(...)` so each recorded frame-publication batch emits a stable top-level `frame-publication-batch` line ahead of the existing per-frame lines.
+  - Added a compact batch digest and distinct-console count so owners can diff a same-step frame batch without reconstructing it from every `frame-publication` line.
+  - Extended formatter tests to cover the new batch summary line.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Switched detailed output to emit batch summary lines for both pre-run and per-step completed frame-publication batches.
+  - Extended output-ordering tests so blocked JoyBus work remains ahead of the new `frame-publication-batch` summary and the underlying `frame-publication` detail lines.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Added an end-to-end CLI test that asserts the default detailed run now reports a `frame-publication-batch` line.
+  - Left the pure JoyBus wait CLI tests focused on waited-batch reporting, since those scenarios do not deterministically produce frame batches.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Refreshed the CLI help text so the documented detailed-report surface now includes completed-frame publication batch lines.
+
+Why this helps:
+- Owner-facing scripts now get an explicit batch boundary for frame output, not just one line per published frame.
+- Same-step multi-console frame output can be diffed more directly through the new batch digest and console count before diving into lower-level per-frame lines.
+- The change remains localized to `app-headless`, which is the correct owner-facing reporting layer under `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundary changes were introduced.
+
+Next likely task:
+- Continue tightening the same owner-facing reporting seam with the next small diffing improvement, most likely a similarly stable summary for grouped JoyBus packet/update activity or another narrow reporting gap revealed by Game Boy Player bring-up workflows.
