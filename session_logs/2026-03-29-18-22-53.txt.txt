@@ -1,0 +1,48 @@
+Session: 2026-03-29 18:22:53
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the current GBA milestone, the recent cartridge-save loader work, and the dependency guardrails.
+- Expose cartridge save-file seeding through the existing `app-headless` owner-facing program-load flow so the recent GBA cartridge save import work is usable end-to-end from the CLI layer.
+
+Why this task was chosen:
+- The most recent requested log added cartridge save import/export through the GBA cartridge, memory, machine, and loader seams, but that capability stopped at the lower emulation crates.
+- The owner-facing `app-headless` program-load builder still only accepted BIOS, cartridge ROM, and multiboot payload files, so save files could not actually be provided through the main run surface.
+- Extending that path is a small enabling task that stays entirely in the app layer, respects `dependency-rules.md`, and makes the new save seeding support immediately usable for future loader, cart, and state bring-up work.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`.
+  - Added `--cartridge-save-file` support to the owned/headless program-load model.
+  - Preserved cartridge save bytes when converting owner-loaded files into `GbaProgramLoadRequest`.
+  - Treated save files as explicit configured media for sparse-slot sizing and bootstrap-conflict checks.
+  - Added validation that rejects cartridge save files configured without a matching cartridge ROM file for the same console.
+  - Expanded tests to cover mixed BIOS/ROM/save/multiboot loading and the new save-without-ROM rejection path.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Added CLI parsing and help text for `--cartridge-save-file CONSOLE=PATH`.
+  - Threaded the new flag through the existing program-load-file builder without changing crate boundaries.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`.
+  - Added parsing coverage for save-file media.
+  - Added a regression proving the CLI rejects save-only program media before execution.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_bootstrap.rs`.
+  - Tightened explicit-media conflict detection so synthesized JoyBus bootstrap media also conflicts with configured cartridge save files, not only boot media.
+
+Why this helps:
+- Owner-facing GBA runs can now start from real SRAM/Flash/EEPROM save files without bypassing `app-headless` or rebuilding requests manually in tests.
+- The recent lower-layer cartridge save import work is now reachable from the CLI seam that future reference runs and automation flows are likely to use first.
+- Validation is earlier and clearer: save-only media is rejected at the owner configuration stage instead of failing later with a less specific load path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. The work stayed inside `app/app-headless` and reused the existing `emulation-gba-loader` request seam.
+- No crate placement or dependency direction changed.
+
+Next likely task:
+- Add an owner-facing cartridge save export/write-back path after `app-headless` runs so seeded save files can round-trip through the same CLI seam instead of only loading into the machine.

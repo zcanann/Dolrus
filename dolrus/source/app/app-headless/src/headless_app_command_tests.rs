@@ -144,6 +144,8 @@ fn parse_gba_linked_run_command_accepts_per_console_media_files() {
         "0=C:\\roms\\gba_bios.bin".to_owned(),
         "--cartridge-rom-file".to_owned(),
         "1=C:\\roms\\game.gba".to_owned(),
+        "--cartridge-save-file".to_owned(),
+        "1=C:\\roms\\game.sav".to_owned(),
         "--multiboot-ewram-file".to_owned(),
         "2=C:\\roms\\payload.mb".to_owned(),
         "--detailed-report".to_owned(),
@@ -162,6 +164,8 @@ fn parse_gba_linked_run_command_accepts_per_console_media_files() {
                 .with_bios_file_path(0, "C:\\roms\\gba_bios.bin")
                 .unwrap()
                 .with_cartridge_rom_file_path(1, "C:\\roms\\game.gba")
+                .unwrap()
+                .with_cartridge_save_file_path(1, "C:\\roms\\game.sav")
                 .unwrap()
                 .with_multiboot_ewram_payload_file_path(2, "C:\\roms\\payload.mb")
                 .unwrap(),
@@ -196,6 +200,22 @@ fn parse_allows_sparse_media_file_configurations() {
             joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
             joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
         }
+    );
+}
+
+#[test]
+fn parse_rejects_cartridge_save_files_without_matching_cartridge_rom_files() {
+    let arguments = vec![
+        "gba-linked-run".to_owned(),
+        "--cartridge-save-file".to_owned(),
+        "0=C:\\roms\\game.sav".to_owned(),
+    ];
+
+    let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected a cartridge ROM file for GBA console 0 when a cartridge save file was configured"
     );
 }
 

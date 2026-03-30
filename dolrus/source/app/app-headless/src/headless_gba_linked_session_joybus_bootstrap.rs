@@ -102,7 +102,7 @@ impl HeadlessGbaLinkedSessionJoybusBootstrap {
         program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
     ) -> Result<(), DolrusError> {
         for bootstrap_target in &self.bootstrap_targets {
-            if program_load_files.has_boot_media_for_console(bootstrap_target.console_index()) {
+            if program_load_files.has_program_load_files_for_console(bootstrap_target.console_index()) {
                 return Err(media_conflict_error(bootstrap_target.console_index()));
             }
         }

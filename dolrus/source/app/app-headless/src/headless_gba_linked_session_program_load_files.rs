@@ -27,6 +27,15 @@ impl HeadlessGbaLinkedSessionProgramLoadFiles {
         Ok(self)
     }
 
+    pub fn with_cartridge_save_file_path(
+        mut self,
+        console_index: usize,
+        cartridge_save_file_path: impl Into<String>,
+    ) -> Result<Self, DolrusError> {
+        self.set_file_path(console_index, HeadlessGbaProgramLoadFileKind::CartridgeSave, cartridge_save_file_path.into())?;
+        Ok(self)
+    }
+
     pub fn with_multiboot_ewram_payload_file_path(
         mut self,
         console_index: usize,
@@ -43,22 +52,22 @@ impl HeadlessGbaLinkedSessionProgramLoadFiles {
     pub fn has_program_load_files(&self) -> bool {
         self.machine_program_load_files
             .iter()
-            .any(HeadlessGbaMachineProgramLoadFiles::has_boot_media)
+            .any(HeadlessGbaMachineProgramLoadFiles::has_program_load_files)
     }
 
     pub fn highest_configured_console_index(&self) -> Option<usize> {
         self.machine_program_load_files
             .iter()
-            .rposition(HeadlessGbaMachineProgramLoadFiles::has_boot_media)
+            .rposition(HeadlessGbaMachineProgramLoadFiles::has_program_load_files)
     }
 
-    pub fn has_boot_media_for_console(
+    pub fn has_program_load_files_for_console(
         &self,
         console_index: usize,
     ) -> bool {
         self.machine_program_load_files
             .get(console_index)
-            .is_some_and(HeadlessGbaMachineProgramLoadFiles::has_boot_media)
+            .is_some_and(HeadlessGbaMachineProgramLoadFiles::has_program_load_files)
     }
 
     pub fn validate_for_machine_count(
@@ -76,13 +85,22 @@ impl HeadlessGbaLinkedSessionProgramLoadFiles {
             .skip(machine_count)
             .find_map(|(console_index, machine_program_load_files)| {
                 machine_program_load_files
-                    .has_boot_media()
+                    .has_program_load_files()
                     .then_some(console_index)
             })
         {
             return Err(DolrusError::new(format!(
                 "app-headless expected --gba-count to include GBA console {first_out_of_range_console_index} because media files were configured for it"
             )));
+        }
+
+        for (console_index, machine_program_load_files) in self
+            .machine_program_load_files
+            .iter()
+            .take(machine_count)
+            .enumerate()
+        {
+            machine_program_load_files.validate_file_dependencies(console_index)?;
         }
 
         Ok(())
@@ -98,7 +116,7 @@ impl HeadlessGbaLinkedSessionProgramLoadFiles {
             .map(|console_index| {
                 self.machine_program_load_files
                     .get(console_index)
-                    .filter(|machine_program_load_files| machine_program_load_files.has_boot_media())
+                    .filter(|machine_program_load_files| machine_program_load_files.has_program_load_files())
                     .map(|machine_program_load_files| machine_program_load_files.load_program_request(console_index))
                     .transpose()
             })
@@ -137,6 +155,7 @@ impl HeadlessGbaLinkedSessionProgramLoadFiles {
 pub struct HeadlessOwnedGbaProgramLoadRequest {
     bios_bytes: Option<Vec<u8>>,
     cartridge_rom_bytes: Option<Vec<u8>>,
+    cartridge_save_bytes: Option<Vec<u8>>,
     multiboot_ewram_payload_bytes: Option<Vec<u8>>,
 }
 
@@ -145,6 +164,7 @@ impl HeadlessOwnedGbaProgramLoadRequest {
         Self {
             bios_bytes: None,
             cartridge_rom_bytes: None,
+            cartridge_save_bytes: None,
             multiboot_ewram_payload_bytes: Some(multiboot_ewram_payload_bytes),
         }
     }
@@ -158,6 +178,9 @@ impl HeadlessOwnedGbaProgramLoadRequest {
         if let Some(cartridge_rom_bytes) = &self.cartridge_rom_bytes {
             load_request = load_request.with_cartridge_rom_bytes(cartridge_rom_bytes);
         }
+        if let Some(cartridge_save_bytes) = &self.cartridge_save_bytes {
+            load_request = load_request.with_cartridge_save_bytes(cartridge_save_bytes);
+        }
         if let Some(multiboot_ewram_payload_bytes) = &self.multiboot_ewram_payload_bytes {
             load_request = load_request.with_multiboot_ewram_payload_bytes(multiboot_ewram_payload_bytes);
         }
@@ -170,12 +193,17 @@ impl HeadlessOwnedGbaProgramLoadRequest {
 struct HeadlessGbaMachineProgramLoadFiles {
     bios_file_path: Option<String>,
     cartridge_rom_file_path: Option<String>,
+    cartridge_save_file_path: Option<String>,
     multiboot_ewram_payload_file_path: Option<String>,
 }
 
 impl HeadlessGbaMachineProgramLoadFiles {
     fn has_boot_media(&self) -> bool {
         self.bios_file_path.is_some() || self.cartridge_rom_file_path.is_some() || self.multiboot_ewram_payload_file_path.is_some()
+    }
+
+    fn has_program_load_files(&self) -> bool {
+        self.has_boot_media() || self.cartridge_save_file_path.is_some()
     }
 
     fn set_file_path(
@@ -187,6 +215,7 @@ impl HeadlessGbaMachineProgramLoadFiles {
         let target_file_path = match file_kind {
             HeadlessGbaProgramLoadFileKind::Bios => &mut self.bios_file_path,
             HeadlessGbaProgramLoadFileKind::CartridgeRom => &mut self.cartridge_rom_file_path,
+            HeadlessGbaProgramLoadFileKind::CartridgeSave => &mut self.cartridge_save_file_path,
             HeadlessGbaProgramLoadFileKind::MultibootEwramPayload => &mut self.multiboot_ewram_payload_file_path,
         };
 
@@ -201,10 +230,25 @@ impl HeadlessGbaMachineProgramLoadFiles {
         Ok(())
     }
 
+    fn validate_file_dependencies(
+        &self,
+        console_index: usize,
+    ) -> Result<(), DolrusError> {
+        if self.cartridge_save_file_path.is_some() && self.cartridge_rom_file_path.is_none() {
+            return Err(DolrusError::new(format!(
+                "app-headless expected a cartridge ROM file for GBA console {console_index} when a cartridge save file was configured"
+            )));
+        }
+
+        Ok(())
+    }
+
     fn load_program_request(
         &self,
         console_index: usize,
     ) -> Result<HeadlessOwnedGbaProgramLoadRequest, DolrusError> {
+        self.validate_file_dependencies(console_index)?;
+
         Ok(HeadlessOwnedGbaProgramLoadRequest {
             bios_bytes: self
                 .bios_file_path
@@ -215,6 +259,11 @@ impl HeadlessGbaMachineProgramLoadFiles {
                 .cartridge_rom_file_path
                 .as_ref()
                 .map(|cartridge_rom_file_path| read_program_load_file(console_index, HeadlessGbaProgramLoadFileKind::CartridgeRom, cartridge_rom_file_path))
+                .transpose()?,
+            cartridge_save_bytes: self
+                .cartridge_save_file_path
+                .as_ref()
+                .map(|cartridge_save_file_path| read_program_load_file(console_index, HeadlessGbaProgramLoadFileKind::CartridgeSave, cartridge_save_file_path))
                 .transpose()?,
             multiboot_ewram_payload_bytes: self
                 .multiboot_ewram_payload_file_path
@@ -235,6 +284,7 @@ impl HeadlessGbaMachineProgramLoadFiles {
 enum HeadlessGbaProgramLoadFileKind {
     Bios,
     CartridgeRom,
+    CartridgeSave,
     MultibootEwramPayload,
 }
 
@@ -243,6 +293,7 @@ impl HeadlessGbaProgramLoadFileKind {
         match self {
             Self::Bios => "BIOS file",
             Self::CartridgeRom => "cartridge ROM file",
+            Self::CartridgeSave => "cartridge save file",
             Self::MultibootEwramPayload => "multiboot EWRAM payload file",
         }
     }
@@ -251,6 +302,7 @@ impl HeadlessGbaProgramLoadFileKind {
         match self {
             Self::Bios => "--bios-file",
             Self::CartridgeRom => "--cartridge-rom-file",
+            Self::CartridgeSave => "--cartridge-save-file",
             Self::MultibootEwramPayload => "--multiboot-ewram-file",
         }
     }
@@ -331,20 +383,25 @@ mod tests {
         let temporary_directory = create_temporary_media_directory("program-load-mixed-media");
         let bios_file_path = temporary_directory.join("gba_bios.bin");
         let cartridge_rom_file_path = temporary_directory.join("test.gba");
+        let cartridge_save_file_path = temporary_directory.join("test.sav");
         let multiboot_ewram_file_path = temporary_directory.join("payload.mb");
 
         let bios_bytes = vec![0u8; 0x0000_4000];
         let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        let cartridge_save_bytes = vec![0xA5; 0x0000_8000];
         let multiboot_ewram_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
 
         fs::write(&bios_file_path, &bios_bytes).unwrap();
         fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+        fs::write(&cartridge_save_file_path, &cartridge_save_bytes).unwrap();
         fs::write(&multiboot_ewram_file_path, multiboot_ewram_payload_bytes).unwrap();
 
         let program_load_slots = HeadlessGbaLinkedSessionProgramLoadFiles::default()
             .with_bios_file_path(0, bios_file_path.display().to_string())
             .unwrap()
             .with_cartridge_rom_file_path(0, cartridge_rom_file_path.display().to_string())
+            .unwrap()
+            .with_cartridge_save_file_path(0, cartridge_save_file_path.display().to_string())
             .unwrap()
             .with_multiboot_ewram_payload_file_path(0, multiboot_ewram_file_path.display().to_string())
             .unwrap()
@@ -359,9 +416,31 @@ mod tests {
         assert_eq!(program_load_slots.len(), 1);
         assert_eq!(mixed_media_load_request.bios_bytes(), Some(bios_bytes.as_slice()));
         assert_eq!(mixed_media_load_request.cartridge_rom_bytes(), Some(cartridge_rom_bytes.as_slice()));
+        assert_eq!(mixed_media_load_request.cartridge_save_bytes(), Some(cartridge_save_bytes.as_slice()));
         assert_eq!(
             mixed_media_load_request.multiboot_ewram_payload_bytes(),
             Some(multiboot_ewram_payload_bytes.as_slice())
+        );
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn load_program_request_slots_rejects_cartridge_save_files_without_cartridge_rom_files() {
+        let temporary_directory = create_temporary_media_directory("program-load-save-without-rom");
+        let cartridge_save_file_path = temporary_directory.join("test.sav");
+
+        fs::write(&cartridge_save_file_path, [0xA5; 32]).unwrap();
+
+        let load_error = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+            .with_cartridge_save_file_path(0, cartridge_save_file_path.display().to_string())
+            .unwrap()
+            .load_program_request_slots(1)
+            .unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "app-headless expected a cartridge ROM file for GBA console 0 when a cartridge save file was configured"
         );
 
         fs::remove_dir_all(&temporary_directory).unwrap();
