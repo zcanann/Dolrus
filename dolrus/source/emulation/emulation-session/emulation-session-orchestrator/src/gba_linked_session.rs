@@ -3,6 +3,7 @@ mod frame_publication;
 mod keypad;
 mod multiplayer_transfer;
 mod normal_transfer;
+mod program_loading;
 mod serial_inflight_transfer_validation;
 mod serial_port_state;
 mod serial_prepared_multiplayer_validation;

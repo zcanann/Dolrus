@@ -1,0 +1,53 @@
+Session: 2026-03-29 19:29:09
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the active GBA/session bring-up path, the architecture guardrails, and the recent loader cleanup work.
+- Add session-level per-console program replacement for linked GBA sessions so automation and orchestration code can reload or clear a console without rebuilding the entire session.
+
+Why this task was chosen:
+- The recent sessions tightened the loader and machine boundary around loaded media metadata, but `GbaLinkedSession` still only supported program media at construction time.
+- That left a gap in the orchestration layer: any automation-driven relaunch, blank-slot reset, or per-console media change required tearing down and rebuilding the whole session.
+- Adding explicit session-owned load/clear operations is a small enabling step that fits `emulation-session-orchestrator` cleanly and supports the README goals around embeddable APIs, tightly integrated GBA support, and extreme session control without inventing new architecture.
+- I kept the change conservative by rejecting machine replacement while a linked serial transfer is active instead of inventing partial hot-swap semantics in the middle of in-flight link work.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Registered a new session submodule for program-loading behavior.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/program_loading.rs`.
+  - Added `GbaLinkedSession::load_machine_program()` to load BIOS/cartridge/multiboot media into a single console slot and return the resulting `GbaProgramLoadReport`.
+  - Added `GbaLinkedSession::clear_machine_program()` to replace a loaded console with a fresh blank `GbaMachine`.
+  - Reused `GbaProgramLoader` so session reloads follow the same machine-owned media initialization path as initial construction.
+  - Re-synchronized multiplayer topology after replacement and cleared stale tracked in-flight transfer metadata.
+  - Rejected replacement attempts while any attached console still reports an active linked serial transfer.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs`.
+  - Widened `synchronize_topology()` visibility to `pub(super)` so the new sibling program-loading module can reuse the existing topology synchronization path instead of duplicating it.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Registered the new program-loading test module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs`.
+  - Added coverage for loading a single console into an existing session, clearing it back to a blank machine, and rejecting replacement while a linked serial transfer is active.
+  - Used the existing larger-stack test-thread pattern so loader-backed tests do not overflow the default test harness stack.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Promoted the shared BIOS/cartridge ROM test builders and checksum helper into common test support so both construction tests and the new program-loading tests use the same fixtures.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_construction_tests.rs`.
+  - Removed the now-duplicated local BIOS/cartridge test builders after moving them to shared test support.
+
+Why this helps:
+- The session/orchestrator layer can now mutate one console slot at a time without reconstructing the whole linked session.
+- Reload and clear operations still go through the same loader/machine path used at initial construction, so boot precedence and media metadata remain consistent.
+- The transfer-active guard avoids undefined behavior around replacing one console in the middle of coordinated serial work, while still unblocking normal automation flows between steps.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays inside the emulation layer and respects `dependency-rules.md`: the session orchestrator continues to depend downward on `emulation-gba-loader` and `emulation-gba-machine`, and no new cross-layer coupling was introduced.
+
+Next likely task:
+- Extend the headless/session driver path to consume the new per-console load/clear session APIs where that meaningfully reduces full-session rebuilds, or continue on the active GBA orchestration path with the next smallest session-owned behavior around controlled media/session changes that does not conflict with current serial/link invariants.

@@ -117,7 +117,7 @@ impl GbaLinkedSession {
         &self.topology_summary
     }
 
-    fn synchronize_topology(&mut self) -> Result<(), DolrusError> {
+    pub(super) fn synchronize_topology(&mut self) -> Result<(), DolrusError> {
         let connected_device_count = (self.machines.len() - 1) as u8;
         for (device_index, machine) in self.machines.iter_mut().enumerate() {
             machine.set_serial_connected_device_count(connected_device_count)?;
