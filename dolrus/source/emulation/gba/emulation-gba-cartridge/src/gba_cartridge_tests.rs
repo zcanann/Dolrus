@@ -131,6 +131,33 @@ fn routes_sram_backed_save_window_accesses_through_the_cartridge() {
 }
 
 #[test]
+fn loads_sram_save_bytes_after_the_rom_and_exports_them_unchanged() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0020_0000);
+    let mut save_bytes = vec![0xFF; 0x0000_8000];
+    rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+    save_bytes[0x1234] = 0x5A;
+    save_bytes[0x7FFF] = 0xC3;
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.load_save_bytes(&save_bytes).unwrap();
+
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_1234)
+            .unwrap(),
+        0x5A
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFFF)
+            .unwrap(),
+        0xC3
+    );
+    assert_eq!(cartridge.save_bytes(), Some(save_bytes));
+}
+
+#[test]
 fn leaves_eeprom_backed_save_window_reads_open_bus_like() {
     let mut cartridge = GbaCartridge::new();
     let mut rom_bytes = build_test_rom(0x0020_0000);
@@ -177,6 +204,46 @@ fn auto_initializes_and_grows_eeprom_storage_when_high_blocks_are_accessed_witho
     begin_eeprom_read(&mut cartridge, 0x0040, 10);
 
     assert_eq!(read_eeprom_block(&mut cartridge), expected_block_bytes);
+}
+
+#[test]
+fn infers_eeprom_save_storage_from_explicit_save_bytes_when_the_rom_has_no_signature() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+    let mut save_bytes = vec![0xFF; 0x0000_0200];
+    save_bytes[0x0000..0x0008].copy_from_slice(&[0xDE, 0xAD, 0xBE, 0xEF, 0x11, 0x22, 0x33, 0x44]);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.load_save_bytes(&save_bytes).unwrap();
+    begin_eeprom_read(&mut cartridge, 0x0000, 6);
+
+    assert_eq!(read_eeprom_block(&mut cartridge), [0xDE, 0xAD, 0xBE, 0xEF, 0x11, 0x22, 0x33, 0x44]);
+    assert_eq!(cartridge.save_bytes(), Some(save_bytes));
+}
+
+#[test]
+fn rejects_save_bytes_before_any_rom_is_loaded() {
+    let mut cartridge = GbaCartridge::new();
+
+    let load_error = cartridge.load_save_bytes(&vec![0xFF; 0x0000_8000]).unwrap_err();
+
+    assert_eq!(load_error.message(), "gba cartridge save bytes require cartridge ROM bytes to be loaded first");
+}
+
+#[test]
+fn rejects_incompatible_save_byte_lengths_for_detected_save_devices() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0020_0000);
+    rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let load_error = cartridge.load_save_bytes(&vec![0xFF; 0x0001_0000]).unwrap_err();
+
+    assert_eq!(
+        load_error.message(),
+        "gba cartridge save data length 65536 bytes is incompatible with detected Sram save storage"
+    );
 }
 
 #[test]

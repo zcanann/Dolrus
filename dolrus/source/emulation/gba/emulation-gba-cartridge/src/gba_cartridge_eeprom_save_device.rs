@@ -1,3 +1,5 @@
+use common_errors::DolrusError;
+
 const GBA_EEPROM_512_BYTE_COUNT: usize = 0x0000_0200;
 const GBA_EEPROM_8K_BYTE_COUNT: usize = 0x0000_2000;
 const EEPROM_DATA_BIT_COUNT: i8 = 64;
@@ -105,6 +107,31 @@ impl GbaCartridgeEepromSaveDevice {
             }
             GbaCartridgeEepromCommand::Read => {}
         }
+    }
+
+    pub(crate) fn load_storage_bytes(
+        &mut self,
+        save_bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        match save_bytes.len() {
+            GBA_EEPROM_512_BYTE_COUNT | GBA_EEPROM_8K_BYTE_COUNT => {}
+            save_byte_count => {
+                return Err(DolrusError::new(format!(
+                    "gba cartridge EEPROM save data must contain either {GBA_EEPROM_512_BYTE_COUNT} or {GBA_EEPROM_8K_BYTE_COUNT} bytes, but {save_byte_count} were provided"
+                )));
+            }
+        }
+
+        self.command = GbaCartridgeEepromCommand::None;
+        self.read_address = 0;
+        self.read_bits_remaining = 0;
+        self.storage_bytes = save_bytes.to_vec();
+        self.write_address = 0;
+        Ok(())
+    }
+
+    pub(crate) fn storage_bytes(&self) -> &[u8] {
+        &self.storage_bytes
     }
 
     fn ensure_storage_for_byte_index(

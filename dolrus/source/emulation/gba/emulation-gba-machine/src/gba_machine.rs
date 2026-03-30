@@ -107,4 +107,15 @@ impl GbaMachine {
     ) -> Result<(), DolrusError> {
         self.memory_map.load_cartridge_rom_bytes(rom_bytes)
     }
+
+    pub fn load_cartridge_save_bytes(
+        &mut self,
+        save_bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        self.memory_map.load_cartridge_save_bytes(save_bytes)
+    }
+
+    pub fn cartridge_save_bytes(&self) -> Result<Option<Vec<u8>>, DolrusError> {
+        self.memory_map.cartridge_save_bytes()
+    }
 }

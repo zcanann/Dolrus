@@ -1,3 +1,5 @@
+use common_errors::DolrusError;
+
 use crate::GbaCartridgeSaveType;
 use crate::gba_cartridge_eeprom_save_device::GbaCartridgeEepromSaveDevice;
 
@@ -91,6 +93,66 @@ impl GbaCartridgeSaveDevice {
                 let storage_index = save_window_offset(local_address, GBA_SRAM_BYTE_COUNT);
                 storage_bytes[storage_index] = value;
             }
+        }
+    }
+
+    pub(crate) fn load_bytes(
+        &mut self,
+        save_bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        let inferred_save_type = GbaCartridgeSaveType::from_save_byte_count(save_bytes.len()).ok_or_else(|| {
+            DolrusError::new(format!(
+                "gba cartridge save data length {} bytes does not match supported SRAM/Flash/EEPROM sizes",
+                save_bytes.len()
+            ))
+        })?;
+
+        if let Some(current_save_type) = self.save_type() {
+            if !current_save_type.can_load_save_type(inferred_save_type) {
+                return Err(DolrusError::new(format!(
+                    "gba cartridge save data length {} bytes is incompatible with detected {:?} save storage",
+                    save_bytes.len(),
+                    current_save_type
+                )));
+            }
+        } else {
+            *self = Self::from_detected_save_type(Some(inferred_save_type));
+        }
+
+        match self {
+            Self::None => Err(DolrusError::new("gba cartridge save data could not provision a save device")),
+            Self::Eeprom(eeprom_device) => eeprom_device.load_storage_bytes(save_bytes),
+            Self::Flash(flash_device) => flash_device.load_storage_bytes(save_bytes),
+            Self::Sram { storage_bytes } => {
+                if save_bytes.len() != GBA_SRAM_BYTE_COUNT {
+                    return Err(DolrusError::new(format!(
+                        "gba cartridge SRAM save data must contain {GBA_SRAM_BYTE_COUNT} bytes, but {} were provided",
+                        save_bytes.len()
+                    )));
+                }
+
+                storage_bytes.clear();
+                storage_bytes.extend_from_slice(save_bytes);
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn save_bytes(&self) -> Option<&[u8]> {
+        match self {
+            Self::None => None,
+            Self::Eeprom(eeprom_device) => Some(eeprom_device.storage_bytes()),
+            Self::Flash(flash_device) => Some(flash_device.save_bytes()),
+            Self::Sram { storage_bytes } => Some(storage_bytes),
+        }
+    }
+
+    fn save_type(&self) -> Option<GbaCartridgeSaveType> {
+        match self {
+            Self::None => None,
+            Self::Eeprom(_) => Some(GbaCartridgeSaveType::Eeprom),
+            Self::Flash(flash_device) => Some(flash_device.save_type()),
+            Self::Sram { .. } => Some(GbaCartridgeSaveType::Sram),
         }
     }
 }
@@ -235,6 +297,34 @@ impl GbaCartridgeFlashSaveDevice {
 
         self.storage_bytes[storage_start_index..storage_end_index].fill(0xFF);
     }
+
+    fn load_storage_bytes(
+        &mut self,
+        save_bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        self.chip_kind = match save_bytes.len() {
+            GBA_FLASH_512_BYTE_COUNT => GbaCartridgeFlashChipKind::Flash512,
+            GBA_FLASH_1M_BYTE_COUNT => GbaCartridgeFlashChipKind::Flash1M,
+            save_byte_count => {
+                return Err(DolrusError::new(format!(
+                    "gba cartridge Flash save data must contain either {GBA_FLASH_512_BYTE_COUNT} or {GBA_FLASH_1M_BYTE_COUNT} bytes, but {save_byte_count} were provided"
+                )));
+            }
+        };
+        self.flash_state = GbaCartridgeFlashState::Raw;
+        self.pending_command = GbaCartridgeFlashCommand::None;
+        self.current_bank_index = 0;
+        self.storage_bytes = save_bytes.to_vec();
+        Ok(())
+    }
+
+    fn save_bytes(&self) -> &[u8] {
+        &self.storage_bytes
+    }
+
+    fn save_type(&self) -> GbaCartridgeSaveType {
+        self.chip_kind.save_type()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -255,6 +345,13 @@ impl GbaCartridgeFlashChipKind {
         match self {
             Self::Flash512 => GBA_FLASH_512_BYTE_COUNT,
             Self::Flash1M => GBA_FLASH_1M_BYTE_COUNT,
+        }
+    }
+
+    const fn save_type(self) -> GbaCartridgeSaveType {
+        match self {
+            Self::Flash512 => GbaCartridgeSaveType::Flash512,
+            Self::Flash1M => GbaCartridgeSaveType::Flash1M,
         }
     }
 }

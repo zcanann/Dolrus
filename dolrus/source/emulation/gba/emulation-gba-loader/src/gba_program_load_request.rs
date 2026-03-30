@@ -2,6 +2,7 @@
 pub struct GbaProgramLoadRequest<'a> {
     bios_bytes: Option<&'a [u8]>,
     cartridge_rom_bytes: Option<&'a [u8]>,
+    cartridge_save_bytes: Option<&'a [u8]>,
     multiboot_ewram_payload_bytes: Option<&'a [u8]>,
 }
 
@@ -10,6 +11,7 @@ impl<'a> GbaProgramLoadRequest<'a> {
         Self {
             bios_bytes: None,
             cartridge_rom_bytes: None,
+            cartridge_save_bytes: None,
             multiboot_ewram_payload_bytes: None,
         }
     }
@@ -34,6 +36,16 @@ impl<'a> GbaProgramLoadRequest<'a> {
         }
     }
 
+    pub const fn with_cartridge_save_bytes(
+        self,
+        cartridge_save_bytes: &'a [u8],
+    ) -> Self {
+        Self {
+            cartridge_save_bytes: Some(cartridge_save_bytes),
+            ..self
+        }
+    }
+
     pub const fn with_multiboot_ewram_payload_bytes(
         self,
         multiboot_ewram_payload_bytes: &'a [u8],
@@ -50,6 +62,10 @@ impl<'a> GbaProgramLoadRequest<'a> {
 
     pub const fn cartridge_rom_bytes(&self) -> Option<&'a [u8]> {
         self.cartridge_rom_bytes
+    }
+
+    pub const fn cartridge_save_bytes(&self) -> Option<&'a [u8]> {
+        self.cartridge_save_bytes
     }
 
     pub const fn multiboot_ewram_payload_bytes(&self) -> Option<&'a [u8]> {

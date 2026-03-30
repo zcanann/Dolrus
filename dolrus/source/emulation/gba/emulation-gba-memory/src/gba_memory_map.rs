@@ -176,12 +176,25 @@ impl GbaMemoryMap {
         cartridge.load_rom_bytes(rom_bytes)
     }
 
+    pub fn load_cartridge_save_bytes(
+        &mut self,
+        save_bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.load_save_bytes(save_bytes)
+    }
+
     pub fn bios_loaded(&self) -> Result<bool, DolrusError> {
         Ok(self.firmware()?.bios_loaded())
     }
 
     pub fn cartridge_rom_loaded(&self) -> Result<bool, DolrusError> {
         Ok(self.cartridge()?.rom_loaded())
+    }
+
+    pub fn cartridge_save_bytes(&self) -> Result<Option<Vec<u8>>, DolrusError> {
+        Ok(self.cartridge()?.save_bytes())
     }
 
     pub fn load_cpu_visible_bios_value(

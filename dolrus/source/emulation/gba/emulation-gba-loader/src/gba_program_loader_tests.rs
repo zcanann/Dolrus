@@ -83,6 +83,24 @@ fn loads_a_skip_bios_machine_when_only_a_cartridge_is_present() {
 }
 
 #[test]
+fn loads_existing_cartridge_save_bytes_into_the_machine_before_boot() {
+    let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, Some((0x0100, b"SRAM_V")));
+    let mut cartridge_save_bytes = vec![0xFF; 0x0000_8000];
+    cartridge_save_bytes[0x1234] = 0x5A;
+    cartridge_save_bytes[0x7FFF] = 0xC3;
+
+    let (machine, load_report) = GbaProgramLoader::load_machine(
+        GbaProgramLoadRequest::new()
+            .with_cartridge_rom_bytes(&cartridge_rom_bytes)
+            .with_cartridge_save_bytes(&cartridge_save_bytes),
+    )
+    .unwrap();
+
+    assert_eq!(load_report.boot_path(), GbaMachineBootPath::SkipBios);
+    assert_eq!(machine.cartridge_save_bytes().unwrap(), Some(cartridge_save_bytes));
+}
+
+#[test]
 fn prefers_skip_bios_cartridge_boot_when_cartridge_and_multiboot_media_are_present_without_bios() {
     let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, None);
     let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
@@ -143,6 +161,18 @@ fn rejects_requests_that_do_not_supply_any_boot_media() {
     assert_eq!(
         load_error.message(),
         "gba program loader requires BIOS bytes, cartridge ROM bytes, or multiboot EWRAM payload bytes"
+    );
+}
+
+#[test]
+fn rejects_cartridge_save_bytes_without_a_cartridge_rom() {
+    let cartridge_save_bytes = vec![0xFF; 0x0000_8000];
+
+    let load_error = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_save_bytes(&cartridge_save_bytes)).unwrap_err();
+
+    assert_eq!(
+        load_error.message(),
+        "gba program loader cartridge save bytes require cartridge ROM bytes in the same load request"
     );
 }
 

@@ -11,6 +11,11 @@ pub struct GbaProgramLoader;
 impl GbaProgramLoader {
     /// Builds a fresh GBA machine from BIOS, cartridge, and optional multiboot bytes, then initializes its boot entry.
     pub fn load_machine(load_request: GbaProgramLoadRequest<'_>) -> Result<(GbaMachine, GbaProgramLoadReport), DolrusError> {
+        if load_request.cartridge_save_bytes().is_some() && load_request.cartridge_rom_bytes().is_none() {
+            return Err(DolrusError::new(
+                "gba program loader cartridge save bytes require cartridge ROM bytes in the same load request",
+            ));
+        }
         if !load_request.has_boot_media() {
             return Err(DolrusError::new(
                 "gba program loader requires BIOS bytes, cartridge ROM bytes, or multiboot EWRAM payload bytes",
@@ -32,6 +37,9 @@ impl GbaProgramLoader {
         }
         if let Some(cartridge_rom_bytes) = load_request.cartridge_rom_bytes() {
             machine.load_cartridge_rom_bytes(cartridge_rom_bytes)?;
+        }
+        if let Some(cartridge_save_bytes) = load_request.cartridge_save_bytes() {
+            machine.load_cartridge_save_bytes(cartridge_save_bytes)?;
         }
         if let Some(multiboot_ewram_payload_bytes) = load_request.multiboot_ewram_payload_bytes() {
             machine.load_multiboot_payload_bytes(multiboot_ewram_payload_bytes)?;

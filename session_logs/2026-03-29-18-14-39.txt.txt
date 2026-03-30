@@ -1,0 +1,57 @@
+Session: 2026-03-29 18:14:39
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the current GBA milestone, the recent JoyBus cleanup logs, and the dependency guardrails.
+- Add cartridge save-data seeding and export support through the existing GBA cartridge, memory, machine, and loader seams so future cart bring-up and state work can start from real save files instead of blank storage only.
+
+Why this task was chosen:
+- The two requested session logs were both app-layer JoyBus cleanup work. That seam is internally consistent now, but continuing it would be more meta-work rather than emulator bring-up.
+- The current GBA core already models SRAM, Flash, and EEPROM internally, but there was still no supported path to seed cartridge save bytes into a machine or export the resulting save state back out.
+- Adding that path is a small, architecture-safe enabling task: it stays in `emulation/gba/*`, respects the existing crate layering, and directly unblocks future loader, state, and cartridge validation work without inventing a new architecture.
+
+Worktree note:
+- The worktree was not clean at session start. It already contained the uncommitted `app-headless` parser split from the earlier `2026-03-29-18-02-01.txt.txt` session, plus that session log file itself.
+- I kept those existing changes and added this cartridge/loader work on top of them instead of reverting unrelated progress.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`.
+  - Added explicit cartridge save-data loading after ROM load.
+  - Added save-data export so higher layers can snapshot the current SRAM/Flash/EEPROM contents without reaching into cartridge internals.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_eeprom_save_device.rs`, `gba_cartridge_save_device.rs`, and `gba_cartridge_save_type.rs`.
+  - Added EEPROM save import/export helpers.
+  - Added generic save-device load/export support for SRAM, Flash, and EEPROM.
+  - Allowed explicit save bytes to infer a missing save device from file size, while still rejecting incompatible sizes for already-detected save hardware.
+  - Reset Flash runtime state when save bytes are loaded so imported saves start from a stable raw command state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Threaded cartridge save import/export through the existing memory-map and machine APIs.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_load_request.rs` and `gba_program_loader.rs`.
+  - Added optional `cartridge_save_bytes` to the load request.
+  - Validated that save bytes cannot be supplied without cartridge ROM bytes.
+  - Loaded cartridge save bytes after ROM bytes and before boot initialization.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+  - Added regressions for SRAM save import/export.
+  - Added a no-signature EEPROM seeding regression that proves explicit save bytes can provision EEPROM storage.
+  - Added error coverage for save loads before ROM load and incompatible save-size loads.
+- Expanded `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`.
+  - Added a loader regression proving SRAM save bytes are present in the created machine.
+  - Added validation coverage for save bytes without cartridge ROM bytes.
+
+Why this helps:
+- Commercial-cart bring-up no longer has to start from blank save memory every time; the loader can now seed cartridge-backed save state directly.
+- The cartridge seam now exposes a stable save import/export path that future GBA state or frontend work can reuse instead of reopening storage internals.
+- The implementation stays inside deterministic emulation crates and matches `dependency-rules.md`: the loader orchestrates byte sources, while cartridge/memory/machine own the save-device behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-loader` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This was an enabling extension inside the existing cartridge/loader seams and did not change crate placement or dependency direction.
+- Loader metadata still reports ROM-detected save type only. Explicit save-byte seeding can provision storage for no-signature carts, but that does not currently rewrite the loader report surface.
+
+Next likely task:
+- Use the new save import/export path to add initial cart-save loading to a higher-level runner or session flow, or start the first narrow GBA state/snapshot seam on top of the new machine-level cartridge save export rather than reopening cartridge internals again.

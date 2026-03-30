@@ -1,0 +1,42 @@
+Session: 2026-03-29 18:02:01
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next cleanup task from the recent JoyBus-facing work in `app-headless`, the current GBA milestone needs, and the dependency/file-placement guardrails.
+- Split the monolithic `app-headless` command parser surface so public command definitions stay in `headless_app_command.rs` while argument-parsing support and parser tests move into dedicated files.
+
+Why this task was chosen:
+- The last two requested logs showed repeated work in the owner-facing JoyBus command seam, especially around CLI parsing and configuration shaping in `app-headless`.
+- `dolrus/source/app/app-headless/src/headless_app_command.rs` had grown into a mixed-responsibility file containing public command types, help text, parse helpers, and a large inline parser test suite.
+- Cleaning up that file was the smallest coherent structural change that reduces friction for future JoyBus owner-surface work without inventing new lower-layer architecture or violating `dependency-rules.md`.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Added an explicit sibling module path for parsing support.
+  - Kept the public owner-facing command definitions and parse entrypoints in place.
+  - Removed the inlined parsing helper implementations and parser test body so the file is focused on command shape and dispatch.
+- Added `dolrus/source/app/app-headless/src/headless_app_command_parsing.rs`.
+  - Moved `TargetArgumentKind`, run-target description logic, machine-count finalization, and all CLI argument decoding helpers into a dedicated internal parsing module.
+  - Kept these helpers inside the `app-headless` layer, matching the owner-facing CLI boundary rather than pushing them into emulation crates.
+- Added `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`.
+  - Moved the parser-focused test suite and its JoyBus-specific test helpers out of the main command file.
+  - Preserved the same test coverage and behavior expectations while making the production file easier to scan.
+
+Why this helps:
+- `headless_app_command.rs` is no longer a dumping ground for both public CLI shape and low-level parsing details.
+- Future owner-facing JoyBus CLI/report work can change parsing logic or parser tests without reopening a 50+ KB mixed-responsibility file.
+- The change stayed entirely in the app layer and respected `dependency-rules.md`: no crate boundaries changed, no higher-to-lower dependency inversion was introduced, and no new architecture was invented.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This was a file-boundary cleanup inside `app-headless`, not an architectural boundary change.
+
+Next likely task:
+- Continue the same cleanup seam in `app-headless` by splitting another large mixed-responsibility owner-facing file, with `headless_gba_linked_session_output_formatter.rs` the most obvious next candidate because it still combines production formatting logic with a large inline test surface.

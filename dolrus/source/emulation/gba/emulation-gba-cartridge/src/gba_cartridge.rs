@@ -62,6 +62,23 @@ impl GbaCartridge {
         !self.rom_bytes.is_empty()
     }
 
+    pub fn load_save_bytes(
+        &mut self,
+        save_bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        if !self.rom_loaded() {
+            return Err(DolrusError::new("gba cartridge save bytes require cartridge ROM bytes to be loaded first"));
+        }
+
+        self.save_device.load_bytes(save_bytes)
+    }
+
+    pub fn save_bytes(&self) -> Option<Vec<u8>> {
+        self.save_device
+            .save_bytes()
+            .map(|save_bytes| save_bytes.to_vec())
+    }
+
     pub fn load_rom_bytes(
         &mut self,
         rom_bytes: &[u8],
