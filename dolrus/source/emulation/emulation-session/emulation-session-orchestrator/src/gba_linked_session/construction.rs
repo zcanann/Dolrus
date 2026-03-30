@@ -93,7 +93,7 @@ impl GbaLinkedSession {
             .ok_or_else(|| console_index_out_of_range_error(console_index, self.machines.len()))
     }
 
-    pub fn machine_mut(
+    pub(crate) fn machine_mut(
         &mut self,
         console_index: usize,
     ) -> Result<&mut GbaMachine, DolrusError> {

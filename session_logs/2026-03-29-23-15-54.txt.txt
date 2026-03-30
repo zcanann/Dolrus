@@ -1,0 +1,45 @@
+Session: 2026-03-29 23:15:54
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state and the recent linked-session boundary cleanup work.
+- Complete one coherent unit that removes the remaining cross-crate mutable linked-session escape hatch without inventing new session architecture.
+
+Why this task was chosen:
+- The previous two sessions had already pushed linked-session bootstrap and JoyBus owner behavior down into `emulation-session-orchestrator`, but `app-headless` still had test-only helpers that reached across the crate boundary into `GbaLinkedSession::machine_mut()`.
+- That left `machine_mut()` as a public mutable escape hatch even though the only remaining cross-crate use cases were narrow keypad IRQ and JoyBus status setup operations.
+- Replacing those uses with narrow orchestrator APIs is a small enabling step that strengthens the app/session boundary and keeps future linked-session porting work on explicit session seams.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/keypad.rs`.
+  - Added `GbaLinkedSession::write_key_control()` as a narrow session-level keypad IRQ configuration seam.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Added `GbaLinkedSession::write_game_boy_player_joybus_status()` as a narrow JoyBus status mutation seam for owner-facing/test reporting scenarios.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs`.
+  - Reduced `GbaLinkedSession::machine_mut()` visibility from public to `pub(crate)` so only the orchestrator crate can mutate machines directly.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Routed the driver's test-only keypad and JoyBus status helpers through the new orchestrator APIs instead of calling `machine_mut()` directly.
+- Updated orchestrator tests in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_construction_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`
+  - Switched representative keypad/JoyBus register setup to the new narrow session APIs.
+
+Why this helps:
+- `app-headless` no longer depends on a public mutable session backdoor, even in tests.
+- The orchestrator crate now controls all direct machine mutation, while higher layers use explicit session operations for the small pieces of setup they actually need.
+- This keeps linked-session ownership tighter and makes future GBA linked-session work less likely to bypass session invariants accidentally.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change stays within `docs/architecture/dependency-rules.md` by keeping deterministic session mutation in `emulation-session-orchestrator` and removing unnecessary app-layer reach-through.
+
+Next likely task:
+- Continue narrowing remaining direct `machine_mut()` usage inside orchestrator tests and setup paths where a stable session-level API already exists or should be introduced next, especially around linked serial/JoyBus preparation seams.

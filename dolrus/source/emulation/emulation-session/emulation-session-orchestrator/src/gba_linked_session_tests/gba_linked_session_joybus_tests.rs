@@ -293,13 +293,9 @@ fn session_rejects_game_boy_player_joybus_host_transfer_replacements_while_targe
     session
         .machine_mut(1)
         .unwrap()
-        .write_serial_joybus_status(0x0030)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
+    session.write_game_boy_player_joybus_status(1, 0x0030).unwrap();
 
     let transfer_error = session
         .set_game_boy_player_joybus_host_transfer_request(1, 0x0040, 0x0030, 0x5566_7788)
@@ -337,13 +333,9 @@ fn session_can_execute_pending_joybus_host_commands_and_then_step_normally() {
     session
         .machine_mut(0)
         .unwrap()
-        .write_serial_joybus_status(0x0030)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
+    session.write_game_boy_player_joybus_status(0, 0x0030).unwrap();
 
     let request = session.pending_joybus_host_command_requests().unwrap()[0];
     let serviced_command = session.execute_pending_joybus_host_command(request).unwrap();
@@ -388,13 +380,9 @@ fn session_can_execute_pending_game_boy_player_joybus_command_packets_and_then_s
     session
         .machine_mut(0)
         .unwrap()
-        .write_serial_joybus_status(0x0030)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
         .write_serial_joybus_transmit_data(0x1122_3344)
         .unwrap();
+    session.write_game_boy_player_joybus_status(0, 0x0030).unwrap();
 
     let request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
     let (encoded_command, command_len) = request.pending_command().command().encode();
@@ -582,11 +570,7 @@ fn session_rejects_pending_game_boy_player_joybus_requests_if_joybus_status_chan
 
     let request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_status(0x0030)
-        .unwrap();
+    session.write_game_boy_player_joybus_status(0, 0x0030).unwrap();
 
     let request_error = session
         .execute_pending_game_boy_player_joybus_command(request, request.pending_command().command())

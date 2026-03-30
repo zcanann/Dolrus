@@ -257,8 +257,7 @@ impl HeadlessGbaLinkedSessionDriver {
         key_control: u16,
     ) -> Result<(), DolrusError> {
         self.linked_session
-            .machine_mut(console_index)?
-            .write_key_control(key_control)?;
+            .write_key_control(console_index, key_control)?;
         Ok(())
     }
 
@@ -269,8 +268,7 @@ impl HeadlessGbaLinkedSessionDriver {
         joybus_status: u16,
     ) -> Result<(), DolrusError> {
         self.linked_session
-            .machine_mut(console_index)?
-            .write_serial_joybus_status(joybus_status)?;
+            .write_game_boy_player_joybus_status(console_index, joybus_status)?;
         Ok(())
     }
 

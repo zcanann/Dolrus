@@ -39,6 +39,15 @@ impl GbaLinkedSession {
         Ok(())
     }
 
+    pub fn write_game_boy_player_joybus_status(
+        &mut self,
+        console_index: usize,
+        joybus_status: u16,
+    ) -> Result<u16, DolrusError> {
+        self.machine_mut(console_index)?
+            .write_serial_joybus_status(joybus_status)
+    }
+
     pub fn execute_joybus_command_packet(
         &mut self,
         console_index: usize,
