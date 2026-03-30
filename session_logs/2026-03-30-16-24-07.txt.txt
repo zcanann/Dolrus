@@ -1,0 +1,49 @@
+Session: 2026-03-30 16:24:07
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA linked multiplayer seam.
+- Complete one coherent implementation unit that locks linked multiplayer ready-state ownership once a transfer is active, so externally visible `SIOCNT` readiness cannot drift without the session detecting it.
+
+Why this task was chosen:
+- The last session fixed the secondary multiplayer clock-line state, and its follow-up explicitly called out checking other externally visible secondary-transfer state around line-state or ready-state transitions.
+- In the current linked-session code, tracked in-flight multiplayer ownership covered payload, timing, and generation, but not the visible multiplayer ready bit.
+- That left a small but real session-contract gap: once propagation had started a linked multiplayer transfer, `multiplayer_ready` could drift without tripping the in-flight ownership checks.
+- Tightening that ownership surface is a small, architecture-safe follow-up entirely inside `emulation/*` that improves the serial/link seam without inventing new layering.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Extended `GbaTrackedInflightTransfer` to retain the tracked multiplayer ready-state alongside the existing transfer request, generation, and configured timing.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`.
+  - Captured `multiplayer_ready` when refreshing session-owned in-flight transfer tracking for multiplayer transfers.
+  - Rejected any later in-flight ready-state drift with a targeted error before the session owner completes the transfer.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_test_mutations.rs`.
+  - Added a test-only mutation helper to flip multiplayer readiness on a selected console so the linked-session ownership guard can be regression tested directly.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`.
+  - Added a regression test proving that a secondary machine changing its in-flight multiplayer ready-state after zero-cycle propagation is rejected by the linked-session owner.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+  - Strengthened the active multiplayer coordination test to assert that all linked machines still expose `multiplayer_ready()` while the transfer is in progress.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`.
+  - Strengthened the secondary multiplayer activation test to assert that the serial controller continues to expose the ready bit while the transfer is active.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Strengthened the machine-level secondary multiplayer activation test to assert the same ready-state through the machine seam.
+
+Why this helps:
+- Linked-session multiplayer ownership now covers one more MMIO-visible bit of serial state instead of only payload/timing/generation.
+- The ready-state contract is now locked at three levels: serial controller, machine integration, and linked-session orchestration.
+- This reduces the chance that future session-compatibility changes accidentally let in-flight multiplayer transfers advertise a different readiness state than the session owner expects.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `emulation/*` and follows `docs/architecture/dependency-rules.md`: deterministic serial/link coordination remains in the emulation layer, with no new runtime/platform/app dependencies.
+
+Next likely task:
+- Continue tightening the linked multiplayer MMIO surface by checking whether any other externally visible state should be tracked across in-flight ownership, or move to the next GBA link/JoyBus behavior gap if the remaining visible multiplayer state is already fully locked down.

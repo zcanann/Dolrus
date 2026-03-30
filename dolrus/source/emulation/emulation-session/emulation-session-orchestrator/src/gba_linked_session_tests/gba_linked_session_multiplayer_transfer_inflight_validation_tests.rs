@@ -310,3 +310,66 @@ fn step_rejects_locally_restarted_multiplayer_transfer_after_zero_cycle_propagat
         active_multiplayer_cycle_count(session.machine(1).unwrap())
     );
 }
+
+#[test]
+fn step_rejects_mutated_multiplayer_ready_state_after_zero_cycle_propagation() {
+    let session_id = SessionId(135);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+
+    let propagation_step_outcome = session.step(0).unwrap();
+
+    assert!(
+        propagation_step_outcome
+            .multiplayer_link_step_outcome()
+            .propagated_master_transfer_start()
+    );
+    assert!(
+        !propagation_step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer()
+    );
+    assert!(
+        session
+            .machine(0)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .multiplayer_ready()
+    );
+    assert!(
+        session
+            .machine(1)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .multiplayer_ready()
+    );
+
+    session.set_serial_multiplayer_ready(1, false).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed machine 1 mutate its in-flight Multiplayer ready state from true to false before the session owner completed it"
+    );
+    assert!(
+        session
+            .machine(0)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .multiplayer_ready()
+    );
+    assert!(
+        !session
+            .machine(1)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .multiplayer_ready()
+    );
+}

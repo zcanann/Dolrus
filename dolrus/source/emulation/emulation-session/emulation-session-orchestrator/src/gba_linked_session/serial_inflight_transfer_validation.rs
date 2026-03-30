@@ -70,6 +70,16 @@ impl GbaLinkedSession {
                         tracked_inflight_transfer_mode, tracked_inflight_transfer.configured_transfer_cycle_count, current_configured_transfer_cycle_count
                     )));
                 }
+
+                if let Some(expected_multiplayer_ready) = tracked_inflight_transfer.multiplayer_ready {
+                    let current_multiplayer_ready = serial_port_state.multiplayer_ready();
+                    if current_multiplayer_ready != expected_multiplayer_ready {
+                        self.tracked_inflight_transfers = None;
+                        return Err(DolrusError::new(format!(
+                            "gba linked session observed machine {machine_index} mutate its in-flight Multiplayer ready state from {expected_multiplayer_ready} to {current_multiplayer_ready} before the session owner completed it"
+                        )));
+                    }
+                }
             }
 
             return Ok(());
@@ -129,6 +139,8 @@ impl GbaLinkedSession {
             tracked_inflight_transfers.push(GbaTrackedInflightTransfer {
                 configured_transfer_cycle_count,
                 generation: active_transfer_generation,
+                multiplayer_ready: (active_transfer.mode() == emulation_gba_serial::GbaSerialMode::Multiplayer)
+                    .then_some(serial_port_state.multiplayer_ready()),
                 request: active_transfer,
             });
         }

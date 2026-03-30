@@ -32,6 +32,7 @@ const GBA_MULTIPLAYER_EMPTY_SLOT_VALUE: u16 = 0xFFFF;
 pub(super) struct GbaTrackedInflightTransfer {
     configured_transfer_cycle_count: u32,
     generation: u64,
+    multiplayer_ready: Option<bool>,
     request: GbaSerialTransferRequest,
 }
 

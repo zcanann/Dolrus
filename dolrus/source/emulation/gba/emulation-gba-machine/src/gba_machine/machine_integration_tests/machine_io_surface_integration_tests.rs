@@ -1151,6 +1151,7 @@ fn machine_activates_secondary_multiplayer_transfers_through_the_serial_seam() {
             total_cycle_count: 16_241,
         })
     );
+    assert!(started_port_state.multiplayer_ready());
     machine
         .memory_map
         .with_io_register_bank(|register_bank| {

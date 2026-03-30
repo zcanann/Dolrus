@@ -227,6 +227,30 @@ fn step_advances_multiplayer_transfers_without_completing_them_until_every_machi
             .multiplayer_link_step_outcome()
             .completed_transfer()
     );
+    assert!(
+        session
+            .machine(0)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .multiplayer_ready()
+    );
+    assert!(
+        session
+            .machine(1)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .multiplayer_ready()
+    );
+    assert!(
+        session
+            .machine(2)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .multiplayer_ready()
+    );
     assert_eq!(active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()), total_cycle_count - 1);
     assert_eq!(active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()), total_cycle_count - 1);
     assert_eq!(active_multiplayer_remaining_cycle_count(session.machine(2).unwrap()), total_cycle_count - 1);

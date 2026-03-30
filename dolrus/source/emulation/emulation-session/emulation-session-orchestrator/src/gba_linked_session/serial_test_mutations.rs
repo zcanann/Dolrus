@@ -59,4 +59,13 @@ impl GbaLinkedSession {
         self.machine_mut(console_index)?
             .set_serial_multiplayer_device_id(multiplayer_device_id)
     }
+
+    pub(crate) fn set_serial_multiplayer_ready(
+        &mut self,
+        console_index: usize,
+        multiplayer_ready: bool,
+    ) -> Result<(), DolrusError> {
+        self.machine_mut(console_index)?
+            .set_serial_multiplayer_ready(multiplayer_ready)
+    }
 }

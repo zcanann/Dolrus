@@ -444,6 +444,7 @@ fn activates_secondary_multiplayer_transfers_without_rewriting_raw_serial_contro
     assert_eq!(register_bank.mode_control(), 0x0004);
     assert_eq!(serial_port_state.multiplayer_device_id(), 2);
     assert_eq!(serial_port_state.connected_device_count(), 2);
+    assert!(serial_port_state.multiplayer_ready());
     assert_eq!(serial_port_state.multiplayer_send_data(), 0xCAFE);
     assert_eq!(serial_port_state.multiplayer_receive_data(), [0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF]);
     assert!(serial_port_state.transfer_in_progress());
