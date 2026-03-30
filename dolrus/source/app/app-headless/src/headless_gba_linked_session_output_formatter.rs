@@ -53,7 +53,7 @@ fn format_run_summary(
         "{}. GBA consoles: {}. Program load reports: {}. Applied program updates: {}. Applied input updates: {}. Applied JoyBus packet updates: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}.",
         run_label,
         run_outcome.attached_console_count(),
-        run_outcome.machine_load_report_count(),
+        run_outcome.initial_machine_load_report_count(),
         run_outcome.applied_program_update_count(),
         run_outcome.applied_input_update_count(),
         run_outcome.applied_joybus_packet_update_count(),

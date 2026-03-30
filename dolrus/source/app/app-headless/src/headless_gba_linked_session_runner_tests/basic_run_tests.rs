@@ -8,7 +8,7 @@ fn run_gba_linked_session_returns_frame_details_when_publications_are_requested(
 
     assert_eq!(run_outcome.session_id(), SessionId(0));
     assert_eq!(run_outcome.attached_console_count(), 1);
-    assert_eq!(run_outcome.machine_load_report_count(), 0);
+    assert_eq!(run_outcome.initial_machine_load_report_count(), 0);
     assert_eq!(run_outcome.applied_input_update_count(), 0);
     assert_eq!(run_outcome.applied_joybus_packet_update_count(), 0);
     assert_eq!(run_outcome.completed_frame_publication_count(), 1);
@@ -28,7 +28,7 @@ fn run_gba_linked_session_allows_zero_publication_targets_without_frame_details(
 
     assert_eq!(run_outcome.session_id(), SessionId(0));
     assert_eq!(run_outcome.attached_console_count(), 1);
-    assert_eq!(run_outcome.machine_load_report_count(), 0);
+    assert_eq!(run_outcome.initial_machine_load_report_count(), 0);
     assert_eq!(run_outcome.applied_input_update_count(), 0);
     assert_eq!(run_outcome.applied_joybus_packet_update_count(), 0);
     assert_eq!(run_outcome.completed_frame_publication_count(), 0);
@@ -45,7 +45,7 @@ fn run_gba_linked_session_respects_fixed_step_batch_mode() {
 
     assert_eq!(run_outcome.session_id(), SessionId(0));
     assert_eq!(run_outcome.attached_console_count(), 1);
-    assert_eq!(run_outcome.machine_load_report_count(), 0);
+    assert_eq!(run_outcome.initial_machine_load_report_count(), 0);
     assert_eq!(run_outcome.applied_input_update_count(), 0);
     assert_eq!(run_outcome.applied_joybus_packet_update_count(), 0);
     assert_eq!(run_outcome.completed_frame_publication_count(), 1);

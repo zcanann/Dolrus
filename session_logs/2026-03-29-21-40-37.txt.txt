@@ -1,0 +1,57 @@
+Session: 2026-03-29 21:40:37
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current repo state and active `app-headless` reporting seam.
+- Split the remaining timeline/report helper types out of `headless_gba_linked_session_run_outcome.rs` so the current typed machine-media cleanup lands as one coherent unit.
+
+Why this task was chosen:
+- The latest session log already identified `headless_gba_linked_session_run_outcome.rs` as still carrying too many unrelated responsibilities after the typed machine-media snapshot work.
+- Repo state confirmed that the previous session's media-snapshot refactor was present in the worktree but not yet fully wrapped into a cleaner module boundary, so continuing that seam was the smallest high-leverage task with low architectural risk.
+- This stays entirely inside `app-headless`, follows `docs/architecture/dependency-rules.md`, and reduces friction for future owner reporting and writeback changes without inventing new emulator-layer architecture.
+
+Worktree note:
+- The worktree was not clean at session start.
+- It already contained uncommitted `app-headless` changes matching the 2026-03-29 21:30:29 session log, plus the untracked `headless_gba_linked_session_machine_media_snapshot.rs` file and that session log file.
+- I kept those changes and continued from them as part of one coherent cleanup unit.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_program_update.rs`.
+  - Moved the applied program load/clear update types and their enum out of `headless_gba_linked_session_run_outcome.rs`.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_input_update.rs`.
+  - Moved the applied input update type into its own file.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_joybus_mode_update.rs`.
+  - Moved the applied JoyBus mode update types into a dedicated file.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_joybus_host_transfer_update.rs`.
+  - Moved the applied JoyBus host-transfer update types into a dedicated file.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_joybus_packet_update.rs`.
+  - Moved the applied JoyBus packet update types into a dedicated file.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_session_step_timeline_view.rs`.
+  - Moved the session-step timeline view out of `headless_gba_linked_session_run_outcome.rs`.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_detailed_report_entry_view.rs`.
+  - Moved the detailed report entry enum out of `headless_gba_linked_session_run_outcome.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Reduced the file to run-outcome state, accessors, and view-building logic.
+  - Replaced inline helper type definitions with imports from the new descriptive modules.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Switched execution code to import applied update types from the new modules instead of from `run_outcome`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs` and `dolrus/source/app/app-headless/src/main.rs`.
+  - Declared the new modules and re-exported the public owner-facing types from the runner surface so existing formatter/tests continued to consume a stable API.
+- Ran `cargo fmt --all`, which also touched the affected runner test files and formatter imports for the new module layout.
+
+Why this helps:
+- `headless_gba_linked_session_run_outcome.rs` now owns one clear responsibility instead of mixing outcome state with every applied update, every report entry enum, and every timeline view type.
+- Future reporting or writeback work can change one helper seam at a time without reopening a 900-line file.
+- The active typed machine-media snapshot cleanup from the prior session now lands with matching module boundaries rather than leaving the old monolithic outcome file in place.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `app-headless` and followed the dependency rules by only reorganizing owner-facing reporting code within the app layer.
+
+Next likely task:
+- Continue reducing `app-headless` reporting surface friction by checking whether `headless_gba_linked_session_output_formatter.rs` should be split next, especially the large JoyBus/detail formatting cluster that still sits behind one file despite now depending on several dedicated report view modules.

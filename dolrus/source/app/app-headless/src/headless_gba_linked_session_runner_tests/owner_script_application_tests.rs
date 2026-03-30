@@ -188,8 +188,8 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_mod
             )
             .unwrap();
 
-            assert_eq!(run_outcome.machine_load_report_count(), 1);
-            assert_eq!(format!("{:?}", run_outcome.machine_load_report(0).unwrap().boot_path()), "SkipBios");
+            assert_eq!(run_outcome.initial_machine_load_report_count(), 1);
+            assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(0).unwrap().boot_path()), "SkipBios");
             assert_eq!(run_outcome.applied_input_update_count(), 0);
             assert_eq!(run_outcome.applied_joybus_packet_update_count(), 1);
             assert_eq!(

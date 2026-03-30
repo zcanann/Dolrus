@@ -1,8 +1,20 @@
 use common_errors::DolrusError;
 use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
-use emulation_gba_loader::GbaProgramLoadReport;
 use emulation_gba_machine::GbaMachineBootPath;
 
+use crate::headless_gba_linked_session_applied_input_update::HeadlessGbaLinkedSessionAppliedInputUpdate;
+use crate::headless_gba_linked_session_applied_joybus_host_transfer_update::{
+    HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate,
+};
+use crate::headless_gba_linked_session_applied_joybus_mode_update::{
+    HeadlessGbaLinkedSessionAppliedJoybusModeUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate,
+};
+use crate::headless_gba_linked_session_applied_joybus_packet_update::{
+    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
+};
+use crate::headless_gba_linked_session_applied_program_update::{
+    HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
+};
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
 use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
 use crate::headless_gba_linked_session_input_script::{HeadlessGbaLinkedSessionInputScript, HeadlessGbaLinkedSessionPressedKeysStep};
@@ -12,18 +24,12 @@ use crate::headless_gba_linked_session_joybus_host_transfer_script::{
 };
 use crate::headless_gba_linked_session_joybus_mode_script::{HeadlessGbaLinkedSessionJoybusModeScript, HeadlessGbaLinkedSessionJoybusModeStep};
 use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
+use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
-use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 use crate::headless_gba_linked_session_program_update_script::{
     HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateScript, HeadlessGbaLinkedSessionProgramUpdateStep,
 };
-use crate::headless_gba_linked_session_run_outcome::{
-    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
-    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
-    HeadlessGbaLinkedSessionAppliedProgramUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate,
-    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
-    HeadlessGbaLinkedSessionRunOutcome,
-};
+use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunOutcome;
 use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode};
 
 pub(crate) fn run_gba_linked_session(configuration: HeadlessGbaLinkedSessionRunConfiguration) -> Result<HeadlessGbaLinkedSessionRunOutcome, DolrusError> {
@@ -239,9 +245,7 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
     let mut next_joybus_mode_step_index = 0;
     let mut next_joybus_host_transfer_step_index = 0;
     let mut next_joybus_packet_step_index = 0;
-    let initial_machine_load_reports = collect_machine_load_reports(&linked_session_driver)?;
-    let initial_machine_media_provenances = collect_machine_media_provenances(&linked_session_driver)?;
-    let initial_machine_cartridge_rom_source_paths = collect_machine_cartridge_rom_source_paths(&linked_session_driver)?;
+    let initial_machine_media_snapshots = collect_machine_media_snapshots(&linked_session_driver)?;
     run_report.record_completed_frame_publication_batch(None, linked_session_driver.drain_completed_frame_publications());
 
     match configuration.run_mode() {
@@ -292,20 +296,14 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
     }
 
     let topology_summary = linked_session_driver.linked_session().topology_summary();
-    let final_machine_load_reports = collect_machine_load_reports(&linked_session_driver)?;
-    let final_machine_media_provenances = collect_machine_media_provenances(&linked_session_driver)?;
-    let final_machine_cartridge_rom_source_paths = collect_machine_cartridge_rom_source_paths(&linked_session_driver)?;
+    let final_machine_media_snapshots = collect_machine_media_snapshots(&linked_session_driver)?;
     let machine_cartridge_save_bytes = collect_machine_cartridge_save_bytes(&linked_session_driver)?;
 
     Ok(HeadlessGbaLinkedSessionRunOutcome::new(
         topology_summary.session_id(),
         topology_summary.console_handles().len(),
-        initial_machine_load_reports,
-        initial_machine_media_provenances,
-        initial_machine_cartridge_rom_source_paths,
-        final_machine_load_reports,
-        final_machine_media_provenances,
-        final_machine_cartridge_rom_source_paths,
+        initial_machine_media_snapshots,
+        final_machine_media_snapshots,
         machine_cartridge_save_bytes,
         applied_program_updates,
         applied_input_updates,
@@ -839,42 +837,24 @@ fn validate_joybus_bootstrap_machine_count(
     )))
 }
 
-fn collect_machine_load_reports(linked_session_driver: &HeadlessGbaLinkedSessionDriver) -> Result<Vec<Option<GbaProgramLoadReport>>, DolrusError> {
-    (0..linked_session_driver
-        .linked_session()
-        .topology_summary()
-        .console_handles()
-        .len())
-        .map(|console_index| {
-            linked_session_driver
-                .machine_load_report(console_index)
-                .map(|machine_load_report| machine_load_report.cloned())
-        })
-        .collect()
-}
-
-fn collect_machine_media_provenances(
+fn collect_machine_media_snapshots(
     linked_session_driver: &HeadlessGbaLinkedSessionDriver
-) -> Result<Vec<Option<HeadlessGbaLinkedSessionProgramMediaProvenance>>, DolrusError> {
-    (0..linked_session_driver
-        .linked_session()
-        .topology_summary()
-        .console_handles()
-        .len())
-        .map(|console_index| linked_session_driver.machine_media_provenance(console_index))
-        .collect()
-}
-
-fn collect_machine_cartridge_rom_source_paths(linked_session_driver: &HeadlessGbaLinkedSessionDriver) -> Result<Vec<Option<String>>, DolrusError> {
+) -> Result<Vec<HeadlessGbaLinkedSessionMachineMediaSnapshot>, DolrusError> {
     (0..linked_session_driver
         .linked_session()
         .topology_summary()
         .console_handles()
         .len())
         .map(|console_index| {
-            linked_session_driver
-                .machine_cartridge_rom_source_path(console_index)
-                .map(|cartridge_rom_source_path| cartridge_rom_source_path.map(ToOwned::to_owned))
+            Ok(HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+                linked_session_driver
+                    .machine_load_report(console_index)?
+                    .cloned(),
+                linked_session_driver.machine_media_provenance(console_index)?,
+                linked_session_driver
+                    .machine_cartridge_rom_source_path(console_index)?
+                    .map(ToOwned::to_owned),
+            ))
         })
         .collect()
 }

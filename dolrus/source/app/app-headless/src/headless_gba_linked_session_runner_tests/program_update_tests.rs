@@ -68,8 +68,8 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
                 }
                 HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(_) => panic!("expected a program load update"),
             }
-            assert_eq!(run_outcome.machine_load_report_count(), 0);
-            assert!(run_outcome.machine_load_report(0).is_none());
+            assert_eq!(run_outcome.initial_machine_load_report_count(), 0);
+            assert!(run_outcome.initial_machine_load_report(0).is_none());
             assert_eq!(
                 run_outcome.final_machine_media_provenance(0),
                 Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
@@ -134,8 +134,8 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
             }
             assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 1);
             assert_eq!(run_outcome.session_step_count(), 2);
-            assert_eq!(run_outcome.machine_load_report_count(), 1);
-            assert_eq!(run_outcome.machine_load_report(0).unwrap().boot_path(), GbaMachineBootPath::Multiboot);
+            assert_eq!(run_outcome.initial_machine_load_report_count(), 1);
+            assert_eq!(run_outcome.initial_machine_load_report(0).unwrap().boot_path(), GbaMachineBootPath::Multiboot);
             assert_eq!(run_outcome.final_machine_media_provenance(0), None);
             assert!(
                 run_outcome.final_machine_media_views()[0]
@@ -202,8 +202,8 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
             )
             .unwrap();
 
-            assert_eq!(run_outcome.machine_load_report_count(), 1);
-            assert_eq!(run_outcome.machine_load_report(0).unwrap().boot_path(), GbaMachineBootPath::SkipBios);
+            assert_eq!(run_outcome.initial_machine_load_report_count(), 1);
+            assert_eq!(run_outcome.initial_machine_load_report(0).unwrap().boot_path(), GbaMachineBootPath::SkipBios);
             assert_eq!(
                 run_outcome.initial_machine_media_provenance(0),
                 Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
@@ -235,7 +235,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
                 run_outcome.detailed_report_entry_views()[0],
                 HeadlessGbaLinkedSessionDetailedReportEntryView::MachineLoadReport {
                     console_index: 0,
-                    machine_load_report: run_outcome.machine_load_report(0).unwrap(),
+                    machine_load_report: run_outcome.initial_machine_load_report(0).unwrap(),
                     machine_media_provenance: Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
                     cartridge_rom_source_path: Some(initial_cartridge_rom_source_path.as_str()),
                 }

@@ -90,10 +90,10 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_step_r
             .unwrap();
             let session_step_timeline_views = run_outcome.session_step_timeline_views();
 
-            assert_eq!(run_outcome.machine_load_report_count(), 3);
-            assert_eq!(format!("{:?}", run_outcome.machine_load_report(0).unwrap().boot_path()), "Bios");
-            assert_eq!(format!("{:?}", run_outcome.machine_load_report(1).unwrap().boot_path()), "SkipBios");
-            assert_eq!(format!("{:?}", run_outcome.machine_load_report(2).unwrap().boot_path()), "Multiboot");
+            assert_eq!(run_outcome.initial_machine_load_report_count(), 3);
+            assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(0).unwrap().boot_path()), "Bios");
+            assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(1).unwrap().boot_path()), "SkipBios");
+            assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(2).unwrap().boot_path()), "Multiboot");
             assert_eq!(run_outcome.applied_input_update_count(), 2);
             assert_eq!(
                 run_outcome.applied_input_updates(),
@@ -262,10 +262,10 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
             let blocked_report = &run_outcome.blocked_joybus_host_work_reports()[0];
             let session_step_timeline_views = run_outcome.session_step_timeline_views();
 
-            assert_eq!(run_outcome.machine_load_report_count(), 3);
-            assert_eq!(format!("{:?}", run_outcome.machine_load_report(0).unwrap().boot_path()), "Bios");
-            assert_eq!(format!("{:?}", run_outcome.machine_load_report(1).unwrap().boot_path()), "SkipBios");
-            assert_eq!(format!("{:?}", run_outcome.machine_load_report(2).unwrap().boot_path()), "Multiboot");
+            assert_eq!(run_outcome.initial_machine_load_report_count(), 3);
+            assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(0).unwrap().boot_path()), "Bios");
+            assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(1).unwrap().boot_path()), "SkipBios");
+            assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(2).unwrap().boot_path()), "Multiboot");
             assert_eq!(run_outcome.applied_input_update_count(), 2);
             assert_eq!(
                 run_outcome.applied_input_updates(),
@@ -485,10 +485,10 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
                 })
                 .collect::<Vec<_>>();
 
-            assert_eq!(run_outcome.machine_load_report_count(), 1);
-            assert!(run_outcome.machine_load_report(0).is_none());
-            assert!(run_outcome.machine_load_report(1).is_none());
-            assert_eq!(format!("{:?}", run_outcome.machine_load_report(2).unwrap().boot_path()), "Multiboot");
+            assert_eq!(run_outcome.initial_machine_load_report_count(), 1);
+            assert!(run_outcome.initial_machine_load_report(0).is_none());
+            assert!(run_outcome.initial_machine_load_report(1).is_none());
+            assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(2).unwrap().boot_path()), "Multiboot");
             assert_eq!(
                 run_outcome.applied_input_updates(),
                 &[HeadlessGbaLinkedSessionAppliedInputUpdate::new(
@@ -658,10 +658,10 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_mixed_media_
                 })
                 .collect::<Vec<_>>();
 
-            assert_eq!(run_outcome.machine_load_report_count(), 3);
-            assert_eq!(format!("{:?}", run_outcome.machine_load_report(0).unwrap().boot_path()), "Bios");
-            assert_eq!(format!("{:?}", run_outcome.machine_load_report(1).unwrap().boot_path()), "SkipBios");
-            assert_eq!(format!("{:?}", run_outcome.machine_load_report(2).unwrap().boot_path()), "Multiboot");
+            assert_eq!(run_outcome.initial_machine_load_report_count(), 3);
+            assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(0).unwrap().boot_path()), "Bios");
+            assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(1).unwrap().boot_path()), "SkipBios");
+            assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(2).unwrap().boot_path()), "Multiboot");
             assert_eq!(
                 run_outcome.applied_input_updates(),
                 &[HeadlessGbaLinkedSessionAppliedInputUpdate::new(

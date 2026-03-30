@@ -1,0 +1,48 @@
+Session: 2026-03-29 21:30:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the next highest-leverage cleanup task from the active `app-headless` reporting seam.
+- Replace the startup/final media parallel-vector model in `HeadlessGbaLinkedSessionRunOutcome` with typed machine-media snapshots, and make startup load-report access explicit in internal callers.
+
+Why this task was chosen:
+- The last two sessions fixed startup-versus-final media semantics, but `HeadlessGbaLinkedSessionRunOutcome` still stored those semantics across six parallel vectors and exposed startup-only `machine_load_report*` accessors with ambiguous names.
+- That structure made future reporting changes easier to misuse and kept `headless_gba_linked_session_run_outcome.rs` doing too much bookkeeping instead of owning one coherent media model.
+- This cleanup stays entirely inside `app-headless`, respects the dependency rules, and reduces friction for further reporting and writeback work without inventing new architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_snapshot.rs`.
+  - Introduced `HeadlessGbaLinkedSessionMachineMediaSnapshot` to own a console's load report, provenance, and cartridge source path together.
+  - Moved `HeadlessGbaLinkedSessionFinalMachineMediaView` onto the typed snapshot instead of loose per-field arguments.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Replaced three separate media collectors with one `collect_machine_media_snapshots` helper for both initial and final capture.
+  - Removed the duplicated initial/final collection plumbing from the run outcome constructor path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Replaced six parallel media vectors with `initial_machine_media_snapshots` and `final_machine_media_snapshots`.
+  - Renamed startup-only load-report accessors to explicit `initial_machine_load_report*` forms.
+  - Kept initial versus final provenance/source-path accessors distinct, now backed by typed snapshots instead of positional vectors.
+  - Updated the direct regression tests to construct the new snapshot shape and reassert that initial and final identity remain independent.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Re-exported the final-media view from the new machine-media snapshot module.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs` and the affected `headless_gba_linked_session_runner_tests/*` files.
+  - Switched summary formatting and runner assertions to the explicit `initial_machine_load_report*` API.
+
+Why this helps:
+- Startup and final media identity are now represented as one typed concept per console instead of six synchronized vectors that could drift.
+- Internal call sites now say `initial_machine_load_report*` when they mean startup state, which removes the last obvious startup/final naming ambiguity called out by the recent logs.
+- The cleanup reduces bookkeeping inside `run_execution` and narrows future reporting work onto one media snapshot seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `app-headless` and did not cross any layer boundaries from `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the CODE CLEANUP RUNBOOK in `app-headless` by splitting the remaining session-step/update view types out of `headless_gba_linked_session_run_outcome.rs`, which is still carrying both outcome state and a large cluster of timeline/report entry helper types.
