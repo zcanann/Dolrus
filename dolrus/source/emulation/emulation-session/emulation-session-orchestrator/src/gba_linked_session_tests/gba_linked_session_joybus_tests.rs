@@ -86,6 +86,49 @@ fn session_wait_for_pending_joybus_host_work_rejects_zero_progress_sessions() {
 }
 
 #[test]
+fn session_wait_for_pending_joybus_host_work_preserves_completed_frame_publications() {
+    std::thread::Builder::new()
+        .name("emulation-session-joybus-host-wait-frame-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(120);
+            let multiboot_payload_bytes = build_test_pending_joybus_host_transfer_multiboot_payload(0x1122_3344);
+            let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+            session.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 160 - 1).unwrap();
+            session
+                .load_machine_program(1, GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes))
+                .unwrap();
+
+            let wait_outcome = session
+                .wait_until_pending_joybus_host_command_requests()
+                .unwrap();
+
+            assert_eq!(wait_outcome.pending_joybus_host_command_requests().len(), 1);
+            assert_eq!(wait_outcome.completed_frame_publications().len(), 1);
+            assert_eq!(
+                wait_outcome.completed_frame_publications()[0].console_handle(),
+                ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
+            );
+            assert_eq!(
+                wait_outcome.completed_frame_publications()[0]
+                    .completed_frame()
+                    .frame_index(),
+                FrameIndex(0)
+            );
+            assert_eq!(
+                expect_game_boy_player_request(wait_outcome.pending_joybus_host_command_requests()[0])
+                    .pending_command()
+                    .joybus_transmit_data(),
+                0x1122_3344
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn session_step_advances_loaded_arm7tdmi_programs_during_normal_machine_stepping() {
     std::thread::Builder::new()
         .name("emulation-session-arm7-machine-step-test".to_owned())

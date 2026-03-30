@@ -9,7 +9,7 @@ use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionServicedJoybusCommand,
 };
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
-use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_test_cartridge_rom};
+use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_pending_joybus_host_transfer_multiboot_payload, build_test_cartridge_rom};
 
 use super::HeadlessGbaLinkedSessionDriver;
 
@@ -404,6 +404,51 @@ fn step_reports_pending_joybus_host_work_without_queuing_completed_frames() {
     );
     assert!(driver.drain_completed_frame_publications().is_empty());
     assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+}
+
+#[test]
+fn wait_until_pending_joybus_host_command_requests_queues_completed_frames_seen_while_waiting() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-wait-pending-joybus-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(115);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+            driver
+                .step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT - 1)
+                .unwrap();
+            driver
+                .load_machine_program(
+                    1,
+                    GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&build_pending_joybus_host_transfer_multiboot_payload(0x1122_3344)),
+                )
+                .unwrap();
+
+            let pending_requests = driver
+                .wait_until_pending_joybus_host_command_requests()
+                .unwrap();
+            let queued_publications = driver.drain_completed_frame_publications();
+
+            assert_eq!(pending_requests.len(), 1);
+            assert_eq!(
+                expect_game_boy_player_blocked_request(pending_requests[0])
+                    .request()
+                    .pending_command()
+                    .joybus_transmit_data(),
+                0x1122_3344
+            );
+            assert_eq!(queued_publications.len(), 1);
+            assert_eq!(
+                queued_publications[0].console_handle(),
+                ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
+            );
+            assert!(driver.drain_completed_frame_publications().is_empty());
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
 
 #[test]

@@ -1,0 +1,52 @@
+Session: 2026-03-30 13:16:13
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next concrete task from the current linked-session/Game Boy Player repo state after the session-owned JoyBus wait helper landed.
+- Complete one coherent unit that preserves frame-publication handoff data when higher-level code waits for pending JoyBus host work, so the new wait seam can be reused safely by owner-facing driver/bootstrap flows.
+
+Why this task was chosen:
+- The most recent session added `GbaLinkedSession::step_until_pending_joybus_host_command_requests()` specifically to stop higher layers from hand-rolling `step(1)` polling loops.
+- Repo state showed the next caller worth enabling was `app-headless`, but the current wait helper dropped completed-frame publications while polling, which would silently lose owner-facing reporting if the driver reused it.
+- That made "use the wait seam directly in the headless driver/bootstrap flow" partially blocked, so the smallest enabling task was to preserve wait-time frame publications and expose a safe driver wrapper before wiring broader bootstrap behavior on top.
+- This stays inside the existing `emulation/* -> app/*` layering from `docs/architecture/dependency-rules.md`: deterministic wait semantics remain in `emulation-session-orchestrator`, while the owner-facing queueing/reporting behavior stays in `app-headless`.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_joybus_host_command_wait_outcome.rs`.
+  - Introduced `GbaLinkedSessionJoybusHostCommandWaitOutcome` to carry both pending JoyBus host-command requests and any completed frame publications observed while waiting.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/joybus_host_command_wait.rs`.
+  - Added `GbaLinkedSession::wait_until_pending_joybus_host_command_requests()`.
+  - Kept the existing `step_until_pending_joybus_host_command_requests()` API as a compatibility wrapper returning just the pending requests.
+  - Preserved completed frame publications accumulated during wait-time stepping instead of discarding them.
+  - Marked the zero-progress vector-wrapper helper as test-only to avoid non-test dead-code warnings.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`.
+  - Re-exported the new wait-outcome type.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Added coverage that a near-frame companion console still surfaces a completed-frame publication when another console reaches pending JoyBus host work during the same wait window.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `HeadlessGbaLinkedSessionDriver::wait_until_pending_joybus_host_command_requests()`.
+  - Queued completed-frame publications returned by the session wait outcome before converting pending requests into headless reporting types.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Added coverage that the driver-level wait wrapper does not lose completed-frame publications encountered while waiting for pending JoyBus host work.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_test_media.rs`.
+  - Added a shared multiboot payload builder that synthesizes a pending Game Boy Player JoyBus transfer request for owner-facing driver tests.
+
+Why this helps:
+- `app-headless` can now reuse the session-owned JoyBus wait seam without silently dropping completed-frame publications that matter for detailed reporting and future bootstrap orchestration.
+- The new outcome type keeps the deterministic waiting logic in `emulation-session-orchestrator` while letting higher layers consume the same wait step safely.
+- Future Game Boy Player/bootstrap work can wire the wait seam into owner-facing flows directly, instead of reintroducing bespoke polling just to preserve reporting data.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The new wait outcome lives in `emulation-session-orchestrator` because it describes deterministic linked-session stepping results, not platform/runtime behavior.
+
+Next likely task:
+- Use the new driver/session wait outcome in the next concrete Game Boy Player/bootstrap flow that actually needs to wait for pending host work, so owner-facing bootstrap or packet orchestration can stop open-coding around the wait/service split entirely.

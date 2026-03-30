@@ -220,6 +220,23 @@ impl HeadlessGbaLinkedSessionDriver {
             .step_console_until_executed_arm7tdmi_instruction_count(console_index, target_instruction_count)
     }
 
+    pub(crate) fn wait_until_pending_joybus_host_command_requests(
+        &mut self
+    ) -> Result<Vec<HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest>, DolrusError> {
+        let wait_outcome = self
+            .linked_session
+            .wait_until_pending_joybus_host_command_requests()?;
+        self.queued_completed_frame_publications
+            .extend(wait_outcome.completed_frame_publications().iter().cloned());
+
+        Ok(wait_outcome
+            .pending_joybus_host_command_requests()
+            .iter()
+            .copied()
+            .map(HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::from)
+            .collect())
+    }
+
     pub(crate) fn execute_joybus_command_packet(
         &mut self,
         console_index: usize,
