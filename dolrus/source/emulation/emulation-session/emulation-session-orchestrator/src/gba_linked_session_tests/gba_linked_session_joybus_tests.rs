@@ -62,16 +62,7 @@ fn step_surfaces_pending_joybus_host_commands_without_advancing_machine_state() 
     let session_id = SessionId(35);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
 
     let pending_requests = session.pending_joybus_host_command_requests().unwrap();
     let step_outcome = session.step(0).unwrap();
@@ -106,26 +97,8 @@ fn step_surfaces_pending_joybus_host_commands_for_every_pending_console_without_
     let session_id = SessionId(104);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
-    session
-        .machine_mut(2)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(2)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x5566_7788)
-        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 2, 0x5566_7788);
 
     let pending_requests = session.pending_joybus_host_command_requests().unwrap();
     let step_outcome = session.step(0).unwrap();
@@ -178,14 +151,7 @@ fn session_can_execute_direct_joybus_command_packets_against_a_target_console() 
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
     session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_joybus_control(0x0040)
+        .set_game_boy_player_joybus_mode(1, 0x0040, 0x0000)
         .unwrap();
 
     let (encoded_command, command_len) = GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 }.encode();
@@ -212,16 +178,7 @@ fn session_rejects_direct_joybus_command_packets_while_target_console_has_pendin
     let session_id = SessionId(109);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 1, 0x1122_3344);
 
     let (encoded_command, command_len) = GbaGameBoyPlayerJoybusCommand::Transfer.encode();
     let packet_error = session
@@ -246,16 +203,7 @@ fn session_rejects_game_boy_player_joybus_mode_updates_while_target_console_has_
     let session_id = SessionId(110);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 1, 0x1122_3344);
 
     let mode_error = session
         .set_game_boy_player_joybus_mode(1, 0x0040, 0x0030)
@@ -281,21 +229,8 @@ fn session_rejects_game_boy_player_joybus_host_transfer_replacements_while_targe
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
     session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
+        .set_game_boy_player_joybus_host_transfer_request(1, 0x0040, 0x0030, 0x1122_3344)
         .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_joybus_control(0x0040)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
-    session.write_game_boy_player_joybus_status(1, 0x0030).unwrap();
 
     let transfer_error = session
         .set_game_boy_player_joybus_host_transfer_request(1, 0x0040, 0x0030, 0x5566_7788)
@@ -321,21 +256,8 @@ fn session_can_execute_pending_joybus_host_commands_and_then_step_normally() {
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
     session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
+        .set_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
         .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_control(0x0040)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
-    session.write_game_boy_player_joybus_status(0, 0x0030).unwrap();
 
     let request = session.pending_joybus_host_command_requests().unwrap()[0];
     let serviced_command = session.execute_pending_joybus_host_command(request).unwrap();
@@ -368,21 +290,8 @@ fn session_can_execute_pending_game_boy_player_joybus_command_packets_and_then_s
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
     session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
+        .set_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
         .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_control(0x0040)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
-    session.write_game_boy_player_joybus_status(0, 0x0030).unwrap();
 
     let request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
     let (encoded_command, command_len) = request.pending_command().command().encode();
@@ -402,16 +311,7 @@ fn session_rejects_mismatched_pending_game_boy_player_joybus_packets_without_con
     let session_id = SessionId(44);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
 
     let request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
     let packet_error = session
@@ -433,16 +333,7 @@ fn session_rejects_stale_pending_game_boy_player_joybus_requests_after_host_work
     let session_id = SessionId(45);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
 
     let request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
     let (encoded_command, command_len) = request.pending_command().command().encode();
@@ -472,23 +363,12 @@ fn session_rejects_pending_game_boy_player_joybus_requests_if_transfer_payload_c
     let session_id = SessionId(46);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
 
     let request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
 
     session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x5566_7788)
+        .write_serial_joybus_transmit_data(0, 0x5566_7788)
         .unwrap();
 
     let request_error = session
@@ -516,24 +396,11 @@ fn session_rejects_pending_game_boy_player_joybus_requests_if_joybus_control_cha
     let session_id = SessionId(47);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
 
     let request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_control(0x0040)
-        .unwrap();
+    session.write_serial_joybus_control(0, 0x0040).unwrap();
 
     let request_error = session
         .execute_pending_game_boy_player_joybus_command(request, request.pending_command().command())
@@ -557,16 +424,7 @@ fn session_rejects_pending_game_boy_player_joybus_requests_if_joybus_status_chan
     let session_id = SessionId(48);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
 
     let request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
 
@@ -597,16 +455,7 @@ fn session_rejects_pending_game_boy_player_joybus_requests_from_a_different_sess
     let session_id = SessionId(105);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
 
     let request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
     let forged_request = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_pending_command(
@@ -636,16 +485,7 @@ fn session_rejects_pending_game_boy_player_joybus_requests_with_the_wrong_consol
     let session_id = SessionId(106);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
 
     let request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
     let forged_request = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_pending_command(
@@ -675,16 +515,7 @@ fn session_rejects_invalid_pending_game_boy_player_joybus_command_packets_withou
     let session_id = SessionId(42);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_transmit_data(0x1122_3344)
-        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
 
     let request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
     let packet_error = session
@@ -707,19 +538,10 @@ fn step_allows_handled_joybus_commands_once_no_host_command_is_pending() {
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
     session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
+        .set_game_boy_player_joybus_mode(0, 0x0040, 0x0000)
         .unwrap();
     session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_control(0x0040)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .execute_serial_joybus_command(GbaSerialJoybusCommand::Receive { received_data: 0x1122_3344 })
+        .execute_game_boy_player_joybus_command(0, GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 })
         .unwrap();
 
     let step_outcome = session.step(0).unwrap();

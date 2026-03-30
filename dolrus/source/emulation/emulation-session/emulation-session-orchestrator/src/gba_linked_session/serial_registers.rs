@@ -48,4 +48,22 @@ impl GbaLinkedSession {
         self.machine_mut(console_index)?
             .write_serial_control(serial_control_value)
     }
+
+    pub(crate) fn write_serial_joybus_control(
+        &mut self,
+        console_index: usize,
+        joybus_control_value: u16,
+    ) -> Result<u16, DolrusError> {
+        self.machine_mut(console_index)?
+            .write_serial_joybus_control(joybus_control_value)
+    }
+
+    pub(crate) fn write_serial_joybus_transmit_data(
+        &mut self,
+        console_index: usize,
+        joybus_transmit_data: u32,
+    ) -> Result<u32, DolrusError> {
+        self.machine_mut(console_index)?
+            .write_serial_joybus_transmit_data(joybus_transmit_data)
+    }
 }

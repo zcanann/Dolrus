@@ -99,6 +99,19 @@ pub(super) fn configure_normal_32_secondary_port(
         .unwrap();
 }
 
+pub(super) fn configure_pending_game_boy_player_joybus_transfer(
+    session: &mut GbaLinkedSession,
+    console_index: usize,
+    joybus_transmit_data: u32,
+) {
+    session
+        .write_serial_mode_control(console_index, 0xC000)
+        .unwrap();
+    session
+        .write_serial_joybus_transmit_data(console_index, joybus_transmit_data)
+        .unwrap();
+}
+
 pub(super) fn active_multiplayer_cycle_count(machine: &GbaMachine) -> u32 {
     match machine.active_serial_transfer().unwrap().unwrap() {
         GbaSerialTransferRequest::Multiplayer { total_cycle_count, .. } => total_cycle_count,

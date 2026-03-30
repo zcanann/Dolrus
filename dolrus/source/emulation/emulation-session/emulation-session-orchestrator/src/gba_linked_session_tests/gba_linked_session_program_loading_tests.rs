@@ -120,16 +120,7 @@ fn load_machine_program_rejects_replacement_while_pending_joybus_host_work_exist
             let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
             let replacement_cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"JOYBUS LOAD\0", b"JLD1", Some((0x0100, b"FLASH1M_V")));
 
-            session
-                .machine_mut(0)
-                .unwrap()
-                .write_serial_mode_control(0xC000)
-                .unwrap();
-            session
-                .machine_mut(0)
-                .unwrap()
-                .write_serial_joybus_transmit_data(0x1122_3344)
-                .unwrap();
+            configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
 
             let load_error = session
                 .load_machine_program(1, GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&replacement_cartridge_rom_bytes))
@@ -168,16 +159,7 @@ fn clear_machine_program_rejects_replacement_while_pending_joybus_host_work_exis
             session
                 .load_machine_program(1, GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes))
                 .unwrap();
-            session
-                .machine_mut(0)
-                .unwrap()
-                .write_serial_mode_control(0xC000)
-                .unwrap();
-            session
-                .machine_mut(0)
-                .unwrap()
-                .write_serial_joybus_transmit_data(0x5566_7788)
-                .unwrap();
+            configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x5566_7788);
 
             let clear_error = session.clear_machine_program(1).unwrap_err();
 
