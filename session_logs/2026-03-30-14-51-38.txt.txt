@@ -1,0 +1,44 @@
+Session: 2026-03-30 14:51:38
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current owner-facing linked-session / JoyBus reporting seam.
+- Complete one coherent implementation unit that makes waited JoyBus host-work batches easier to diff from the owner-facing CLI.
+
+Why this task was chosen:
+- The last two sessions completed stable batch summaries for applied JoyBus mode, host-transfer, and packet updates.
+- The remaining obvious reporting gap in the same owner-facing seam was waited JoyBus host work: `joybus-blocked` and `joybus-command` still emitted only per-item detail lines, so scripts had to reconstruct same-step blocked and serviced groups themselves.
+- Adding stable batch summaries for those two grouped outputs was the next smallest useful follow-up. It stays entirely inside `app-headless`, matches the dependency rules, and improves Game Boy Player bring-up diffing without changing deterministic emulation behavior.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_output_formatter.rs`.
+  - Added `format_blocked_joybus_host_work_batch_lines(...)` and `format_serviced_joybus_command_batch_lines(...)` so each waited JoyBus host-work report emits stable batch summary lines ahead of the existing `joybus-blocked` and `joybus-command` detail lines.
+  - Added `joybus-blocked-batch` and `joybus-command-batch` digests plus distinct-console counts using the same compact FNV pattern already used for other owner-facing batch summaries.
+  - Added focused formatter tests covering both new batch summary types.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Switched detailed reporting to emit blocked-request and serviced-command batch lines per waited JoyBus host-work report.
+  - Extended ordering coverage so the new batch lines stay between the existing `joybus-wait` summary and the lower-level detail lines, and still remain ahead of same-step frame-publication output.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Extended end-to-end CLI wait-mode tests so media-driven JoyBus host-work runs assert the new batch summary lines for both blocked and serviced groups.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Refreshed the CLI help text so the documented detailed-report surface includes JoyBus blocked and serviced batch lines.
+
+Why this helps:
+- Owner-facing scripts now get explicit same-step batch boundaries for all current JoyBus reporting groups, including waited blocked requests and serviced commands.
+- Multi-console Game Boy Player bring-up runs can now be diffed at the batch level first through digest and console counts before inspecting lower-level `joybus-blocked` or `joybus-command` lines.
+- The work remains localized to `app-headless`, which is the correct owner-facing reporting layer under `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundary changes were introduced.
+
+Next likely task:
+- Continue tightening the same owner-facing linked-session seam with the next small diffing improvement justified by Game Boy Player bring-up workflows, most likely a compact summary for any remaining waited-step reporting that still requires scripts to infer grouping from detail lines alone.

@@ -925,9 +925,11 @@ mod tests {
                         "\njoybus-wait session=0 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications="
                     )
                 );
+                assert!(formatted_output.contains("\njoybus-blocked-batch session=0 step=0 blocked-commands=1 consoles=1 digest=0x"));
                 assert!(formatted_output.contains(
                     "\njoybus-blocked session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x11223344"
                 ));
+                assert!(formatted_output.contains("\njoybus-command-batch session=0 step=0 serviced-commands=1 consoles=1 digest=0x"));
                 assert!(formatted_output.contains(
                     "\njoybus-command session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x38)"
                 ));
@@ -972,6 +974,8 @@ mod tests {
                 assert!(formatted_output.contains("Session steps: 2."));
                 assert!(formatted_output.contains("\njoybus-wait session=0 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications="));
                 assert!(formatted_output.contains("\njoybus-wait session=0 step=1 pending-commands=1 serviced-commands=1 completed-frame-publications="));
+                assert!(formatted_output.contains("\njoybus-blocked-batch session=0 step=0 blocked-commands=1 consoles=1 digest=0x"));
+                assert!(formatted_output.contains("\njoybus-command-batch session=0 step=0 serviced-commands=1 consoles=1 digest=0x"));
                 assert!(formatted_output.contains(
                     "\njoybus-blocked session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x11223344"
                 ));
@@ -981,6 +985,8 @@ mod tests {
                 );
                 assert!(formatted_output.contains("\njoybus-blocked session=0 step=1 console=0 kind=GameBoyAdvance command=Transfer"));
                 assert!(formatted_output.contains("transmit=0x55667788"));
+                assert!(formatted_output.contains("\njoybus-blocked-batch session=0 step=1 blocked-commands=1 consoles=1 digest=0x"));
+                assert!(formatted_output.contains("\njoybus-command-batch session=0 step=1 serviced-commands=1 consoles=1 digest=0x"));
                 assert!(
                     formatted_output
                         .contains("\njoybus-command session=0 step=1 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x55667788,0x38)")

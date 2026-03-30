@@ -3,7 +3,7 @@ use crate::headless_gba_linked_session_frame_output_formatter::format_completed_
 use crate::headless_gba_linked_session_input_output_formatter::format_applied_input_update_line;
 use crate::headless_gba_linked_session_joybus_output_formatter::{
     format_applied_joybus_host_transfer_update_batch_lines, format_applied_joybus_mode_update_batch_lines, format_applied_joybus_packet_update_batch_lines,
-    format_blocked_joybus_host_work_lines, format_serviced_joybus_command_lines, format_waited_joybus_host_work_line,
+    format_blocked_joybus_host_work_batch_lines, format_serviced_joybus_command_batch_lines, format_waited_joybus_host_work_line,
 };
 use crate::headless_gba_linked_session_program_media_output_formatter::{
     format_applied_program_update_line, format_final_machine_media_line, format_machine_load_report_line,
@@ -147,8 +147,8 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
                 blocked_joybus_host_work_report,
                 completed_frame_publication_count_for_session_step(completed_frame_publication_batch_reports, session_step_index),
             ));
-            detail_lines.extend(format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report));
-            detail_lines.extend(format_serviced_joybus_command_lines(blocked_joybus_host_work_report));
+            detail_lines.extend(format_blocked_joybus_host_work_batch_lines(blocked_joybus_host_work_report));
+            detail_lines.extend(format_serviced_joybus_command_batch_lines(blocked_joybus_host_work_report));
         }
 
         let completed_frame_publication_batch_range_start = next_completed_frame_publication_batch_index;
@@ -538,10 +538,12 @@ mod tests {
 
         assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
         assert!(formatted_output.contains("\njoybus-wait session=94 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=0"));
+        assert!(formatted_output.contains("\njoybus-blocked-batch session=94 step=0 blocked-commands=1 consoles=1 digest=0x"));
         assert!(
             formatted_output
                 .contains("\njoybus-blocked session=94 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
         );
+        assert!(formatted_output.contains("\njoybus-command-batch session=94 step=0 serviced-commands=1 consoles=1 digest=0x"));
         assert!(
             formatted_output
                 .contains("\njoybus-command session=94 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)")
@@ -618,11 +620,17 @@ mod tests {
         let waited_line_index = formatted_output
             .find("\njoybus-wait session=96 step=0 pending-commands=2 serviced-commands=2 completed-frame-publications=0")
             .unwrap();
+        let blocked_batch_line_index = formatted_output
+            .find("\njoybus-blocked-batch session=96 step=0 blocked-commands=2 consoles=2 digest=0x")
+            .unwrap();
         let blocked_console_0_line_index = formatted_output
             .find("\njoybus-blocked session=96 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
             .unwrap();
         let blocked_console_1_line_index = formatted_output
             .find("\njoybus-blocked session=96 step=0 console=1 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x55667788")
+            .unwrap();
+        let command_batch_line_index = formatted_output
+            .find("\njoybus-command-batch session=96 step=0 serviced-commands=2 consoles=2 digest=0x")
             .unwrap();
         let serviced_console_0_line_index = formatted_output
             .find("\njoybus-command session=96 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)")
@@ -634,7 +642,11 @@ mod tests {
         assert!(formatted_output.contains("Serviced JoyBus commands: 2."));
         assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
         assert!(waited_line_index < blocked_console_0_line_index);
+        assert!(waited_line_index < blocked_batch_line_index);
+        assert!(blocked_batch_line_index < blocked_console_0_line_index);
         assert!(blocked_console_0_line_index < blocked_console_1_line_index);
+        assert!(blocked_console_1_line_index < command_batch_line_index);
+        assert!(command_batch_line_index < serviced_console_0_line_index);
         assert!(blocked_console_1_line_index < serviced_console_0_line_index);
         assert!(serviced_console_0_line_index < serviced_console_1_line_index);
     }
@@ -680,6 +692,9 @@ mod tests {
                 let blocked_console_1_line_index = formatted_output
                     .find("\njoybus-blocked session=97 step=0 console=1 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x55667788")
                     .unwrap();
+                let command_batch_line_index = formatted_output
+                    .find("\njoybus-command-batch session=97 step=0 serviced-commands=2 consoles=2 digest=0x")
+                    .unwrap();
                 let serviced_console_0_line_index = formatted_output
                     .find("\njoybus-command session=97 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)")
                     .unwrap();
@@ -699,7 +714,8 @@ mod tests {
                 assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
                 assert!(formatted_output.contains("Session steps: 1."));
                 assert!(blocked_console_0_line_index < blocked_console_1_line_index);
-                assert!(blocked_console_1_line_index < serviced_console_0_line_index);
+                assert!(blocked_console_1_line_index < command_batch_line_index);
+                assert!(command_batch_line_index < serviced_console_0_line_index);
                 assert!(serviced_console_0_line_index < serviced_console_1_line_index);
                 assert!(serviced_console_1_line_index < first_frame_batch_line_index);
             })
@@ -795,6 +811,9 @@ mod tests {
                 let blocked_console_1_line_index = formatted_output
                     .find("\njoybus-blocked session=98 step=0 console=1 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x55667788")
                     .unwrap();
+                let command_batch_line_index = formatted_output
+                    .find("\njoybus-command-batch session=98 step=0 serviced-commands=2 consoles=2 digest=0x")
+                    .unwrap();
                 let serviced_console_0_line_index = formatted_output
                     .find("\njoybus-command session=98 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)")
                     .unwrap();
@@ -821,7 +840,8 @@ mod tests {
                 assert!(packet_batch_line_index < packet_line_index);
                 assert!(packet_line_index < blocked_console_0_line_index);
                 assert!(blocked_console_0_line_index < blocked_console_1_line_index);
-                assert!(blocked_console_1_line_index < serviced_console_0_line_index);
+                assert!(blocked_console_1_line_index < command_batch_line_index);
+                assert!(command_batch_line_index < serviced_console_0_line_index);
                 assert!(serviced_console_0_line_index < serviced_console_1_line_index);
                 assert!(serviced_console_1_line_index < first_frame_batch_line_index);
 
