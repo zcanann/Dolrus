@@ -85,7 +85,7 @@ fn load_machine_program_rejects_replacement_while_a_linked_serial_transfer_is_ac
             let mut session = GbaLinkedSession::new(SessionId(103), 2).unwrap();
             let replacement_cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"BUSY SLOT\0\0\0", b"BSY1", Some((0x0100, b"FLASH1M_V")));
 
-            configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
+            configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
 
             let load_error = session
                 .load_machine_program(1, GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&replacement_cartridge_rom_bytes))

@@ -67,9 +67,9 @@ fn step_coordinates_multiplayer_transfers_across_attached_machines() {
     let session_id = SessionId(26);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
-    configure_multiplayer_port(session.machine_mut(2).unwrap(), 0x3333, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
 
     let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
     let step_outcome = session.step(total_cycle_count).unwrap();
@@ -130,9 +130,9 @@ fn step_completes_multiplayer_transfers_that_are_already_active_before_tracking(
     let session_id = SessionId(129);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
-    configure_multiplayer_port(session.machine_mut(2).unwrap(), 0x3333, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
     session
         .machine_mut(1)
         .unwrap()
@@ -182,9 +182,9 @@ fn step_completes_multiplayer_transfers_that_are_already_ready_before_tracking()
     let session_id = SessionId(132);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
-    configure_multiplayer_port(session.machine_mut(2).unwrap(), 0x3333, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
     session
         .machine_mut(1)
         .unwrap()
@@ -253,9 +253,9 @@ fn step_advances_multiplayer_transfers_without_completing_them_until_every_machi
     let session_id = SessionId(31);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
-    configure_multiplayer_port(session.machine_mut(2).unwrap(), 0x3333, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
 
     let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
     let step_outcome = session.step(1).unwrap();
@@ -280,8 +280,8 @@ fn step_surfaces_post_completion_cycle_counts_for_linked_multiplayer_transfers()
     let session_id = SessionId(102);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2083);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2003);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2083);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2003);
 
     let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
     let step_outcome = session.step(total_cycle_count + 3).unwrap();
@@ -336,8 +336,8 @@ fn step_consumes_post_completion_cycles_for_linked_multiplayer_serial_irqs() {
                 0
             );
 
-            configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x6083);
-            configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x6003);
+            configure_multiplayer_port(&mut session, 0, 0x1111, 0x6083);
+            configure_multiplayer_port(&mut session, 1, 0x2222, 0x6003);
 
             let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
             let transfer_step_outcome = session.step(total_cycle_count + 3).unwrap();

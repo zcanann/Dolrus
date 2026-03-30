@@ -15,53 +15,88 @@ pub(super) const TEST_OFFICIAL_GBA_BIOS_CHECKSUM: u32 = 0xBAAE_187F;
 pub(super) const TEST_GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
 
 pub(super) fn configure_multiplayer_port(
-    machine: &mut GbaMachine,
+    session: &mut GbaLinkedSession,
+    console_index: usize,
     send_data: u16,
     serial_control_value: u16,
 ) {
-    machine.write_serial_mode_control(0x0000).unwrap();
-    machine.write_serial_multiplayer_send_data(send_data).unwrap();
-    machine.write_serial_control(serial_control_value).unwrap();
+    session
+        .write_serial_mode_control(console_index, 0x0000)
+        .unwrap();
+    session
+        .write_serial_multiplayer_send_data(console_index, send_data)
+        .unwrap();
+    session
+        .write_serial_control(console_index, serial_control_value)
+        .unwrap();
 }
 
 pub(super) fn configure_normal_8_primary_port(
-    machine: &mut GbaMachine,
+    session: &mut GbaLinkedSession,
+    console_index: usize,
     send_data: u8,
     serial_control_value: u16,
 ) {
-    machine.write_serial_mode_control(0x0000).unwrap();
-    machine.write_serial_normal_8_data(send_data).unwrap();
-    machine.write_serial_control(serial_control_value).unwrap();
+    session
+        .write_serial_mode_control(console_index, 0x0000)
+        .unwrap();
+    session
+        .write_serial_normal_8_data(console_index, send_data)
+        .unwrap();
+    session
+        .write_serial_control(console_index, serial_control_value)
+        .unwrap();
 }
 
 pub(super) fn configure_normal_8_secondary_port(
-    machine: &mut GbaMachine,
+    session: &mut GbaLinkedSession,
+    console_index: usize,
     send_data: u8,
     serial_control_value: u16,
 ) {
-    machine.write_serial_mode_control(0x0000).unwrap();
-    machine.write_serial_normal_8_data(send_data).unwrap();
-    machine.write_serial_control(serial_control_value).unwrap();
+    session
+        .write_serial_mode_control(console_index, 0x0000)
+        .unwrap();
+    session
+        .write_serial_normal_8_data(console_index, send_data)
+        .unwrap();
+    session
+        .write_serial_control(console_index, serial_control_value)
+        .unwrap();
 }
 
 pub(super) fn configure_normal_32_primary_port(
-    machine: &mut GbaMachine,
+    session: &mut GbaLinkedSession,
+    console_index: usize,
     send_data: u32,
     serial_control_value: u16,
 ) {
-    machine.write_serial_mode_control(0x0000).unwrap();
-    machine.write_serial_normal_32_data(send_data).unwrap();
-    machine.write_serial_control(serial_control_value).unwrap();
+    session
+        .write_serial_mode_control(console_index, 0x0000)
+        .unwrap();
+    session
+        .write_serial_normal_32_data(console_index, send_data)
+        .unwrap();
+    session
+        .write_serial_control(console_index, serial_control_value)
+        .unwrap();
 }
 
 pub(super) fn configure_normal_32_secondary_port(
-    machine: &mut GbaMachine,
+    session: &mut GbaLinkedSession,
+    console_index: usize,
     send_data: u32,
     serial_control_value: u16,
 ) {
-    machine.write_serial_mode_control(0x0000).unwrap();
-    machine.write_serial_normal_32_data(send_data).unwrap();
-    machine.write_serial_control(serial_control_value).unwrap();
+    session
+        .write_serial_mode_control(console_index, 0x0000)
+        .unwrap();
+    session
+        .write_serial_normal_32_data(console_index, send_data)
+        .unwrap();
+    session
+        .write_serial_control(console_index, serial_control_value)
+        .unwrap();
 }
 
 pub(super) fn active_multiplayer_cycle_count(machine: &GbaMachine) -> u32 {

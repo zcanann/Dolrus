@@ -5,8 +5,8 @@ fn step_rejects_normal_transfer_mode_mismatches_before_machine_state_advances() 
     let session_id = SessionId(29);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
-    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x55, 0x4000);
+    configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
+    configure_normal_8_secondary_port(&mut session, 1, 0x55, 0x4000);
 
     let step_error = session.step(128).unwrap_err();
 
@@ -29,8 +29,8 @@ fn step_rejects_secondary_started_normal_transfers_before_machine_state_advances
     let session_id = SessionId(30);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_8_secondary_port(session.machine_mut(0).unwrap(), 0x11, 0x4000);
-    configure_normal_8_primary_port(session.machine_mut(1).unwrap(), 0x22, 0x4082);
+    configure_normal_8_secondary_port(&mut session, 0, 0x11, 0x4000);
+    configure_normal_8_primary_port(&mut session, 1, 0x22, 0x4082);
 
     let step_error = session.step(64).unwrap_err();
 
@@ -53,9 +53,9 @@ fn step_rejects_partially_started_normal_transfers_before_start_propagation() {
     let session_id = SessionId(141);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
-    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
-    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
-    configure_normal_8_secondary_port(session.machine_mut(2).unwrap(), 0x33, 0x4000);
+    configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
+    configure_normal_8_secondary_port(&mut session, 2, 0x33, 0x4000);
     session
         .machine_mut(1)
         .unwrap()
@@ -92,8 +92,8 @@ fn step_rejects_primary_normal_transfer_start_after_machine_0_advanced_its_count
     let session_id = SessionId(106);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
-    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+    configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
 
     assert!(
         !session
@@ -117,8 +117,8 @@ fn step_rejects_diverged_normal_remaining_cycle_counts_when_all_transfers_are_al
     let session_id = SessionId(142);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
-    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+    configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
     session
         .machine_mut(1)
         .unwrap()
@@ -147,8 +147,8 @@ fn step_rejects_diverged_normal_transfer_cycle_counts_when_all_transfers_are_alr
     let session_id = SessionId(143);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
-    configure_normal_32_secondary_port(session.machine_mut(1).unwrap(), 0x5566_7788, 0x5000);
+    configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
+    configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
     session
         .machine_mut(1)
         .unwrap()
@@ -170,8 +170,8 @@ fn step_rejects_diverged_normal_remaining_cycle_counts_after_propagation() {
     let session_id = SessionId(107);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
-    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+    configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
 
     let propagation_step_outcome = session.step(1).unwrap();
 
@@ -225,8 +225,8 @@ fn step_rejects_prepared_normal_8_send_data_mutated_by_guest_execution_before_co
             )
             .unwrap();
 
-            configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
-            configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+            configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+            configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
 
             let step_error = session.step(64).unwrap_err();
 
@@ -281,8 +281,8 @@ fn step_rejects_prepared_normal_32_transfer_timing_reconfigured_by_guest_executi
             )
             .unwrap();
 
-            configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
-            configure_normal_32_secondary_port(session.machine_mut(1).unwrap(), 0x5566_7788, 0x5000);
+            configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
+            configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
 
             let step_error = session.step(256).unwrap_err();
 

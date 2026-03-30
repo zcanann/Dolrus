@@ -5,15 +5,11 @@ fn step_rejects_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress
     let session_id = SessionId(33);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     session.step(1).unwrap();
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
+    session.write_serial_mode_control(1, 0xC000).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -28,15 +24,11 @@ fn step_rejects_mode_switches_while_a_linked_normal_transfer_is_in_progress() {
     let session_id = SessionId(124);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
-    configure_normal_32_secondary_port(session.machine_mut(1).unwrap(), 0x5566_7788, 0x5000);
+    configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
+    configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
     session.step(1).unwrap();
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
+    session.write_serial_mode_control(1, 0xC000).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -51,15 +43,11 @@ fn step_rejects_cleared_linked_transfers_before_the_session_owner_completes_them
     let session_id = SessionId(34);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
-    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+    configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
     session.step(1).unwrap();
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x4000)
-        .unwrap();
+    session.write_serial_control(1, 0x4000).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -74,20 +62,12 @@ fn step_rejects_fully_cleared_linked_normal_transfers_before_the_session_owner_c
     let session_id = SessionId(125);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
-    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+    configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
     session.step(1).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_control(0x4002)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x4000)
-        .unwrap();
+    session.write_serial_control(0, 0x4002).unwrap();
+    session.write_serial_control(1, 0x4000).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -104,8 +84,8 @@ fn step_rejects_partially_cleared_linked_multiplayer_transfers_before_the_sessio
     let session_id = SessionId(122);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     session.step(1).unwrap();
 
     session
@@ -141,8 +121,8 @@ fn step_rejects_fully_cleared_linked_multiplayer_transfers_before_the_session_ow
     let session_id = SessionId(123);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     session.step(1).unwrap();
 
     session
@@ -181,21 +161,9 @@ fn step_rejects_unsupported_uart_activity_before_machine_state_advances() {
     let session_id = SessionId(36);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0x0000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_control(0x3000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_normal_8_data(0x7A)
-        .unwrap();
+    session.write_serial_mode_control(0, 0x0000).unwrap();
+    session.write_serial_control(0, 0x3000).unwrap();
+    session.write_serial_normal_8_data(0, 0x7A).unwrap();
 
     let step_error = session.step(0).unwrap_err();
     let uart_state = session.machine(0).unwrap().serial_port_state().unwrap();
@@ -215,11 +183,7 @@ fn step_rejects_unsupported_gpio_activity_before_machine_state_advances() {
     let session_id = SessionId(37);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0x81FF)
-        .unwrap();
+    session.write_serial_mode_control(0, 0x81FF).unwrap();
 
     let step_error = session.step(0).unwrap_err();
     let gpio_state = session.machine(0).unwrap().serial_port_state().unwrap();

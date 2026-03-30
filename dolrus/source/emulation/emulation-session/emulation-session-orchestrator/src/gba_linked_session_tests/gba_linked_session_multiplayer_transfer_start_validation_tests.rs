@@ -5,8 +5,8 @@ fn step_rejects_multiplayer_transfers_when_attached_topology_drifted() {
     let session_id = SessionId(32);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     session
         .machine_mut(1)
         .unwrap()
@@ -26,8 +26,8 @@ fn step_rejects_secondary_started_multiplayer_transfers_before_machine_0() {
     let session_id = SessionId(122);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2002);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2002);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     session
         .machine_mut(1)
         .unwrap()
@@ -59,8 +59,8 @@ fn step_rejects_primary_multiplayer_transfer_start_after_machine_0_advanced_its_
     let session_id = SessionId(123);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
 
     assert!(
         !session
@@ -87,8 +87,8 @@ fn step_rejects_duplicate_multiplayer_device_ids_before_start_propagation() {
     let session_id = SessionId(124);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     assert_eq!(
         session
             .machine_mut(1)
@@ -129,8 +129,8 @@ fn step_rejects_out_of_range_multiplayer_device_ids_before_start_propagation() {
     let session_id = SessionId(125);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     assert_eq!(
         session
             .machine_mut(1)
@@ -162,9 +162,9 @@ fn step_rejects_partially_started_multiplayer_transfers_before_start_propagation
     let session_id = SessionId(126);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
-    configure_multiplayer_port(session.machine_mut(2).unwrap(), 0x3333, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
     session
         .machine_mut(1)
         .unwrap()
@@ -196,9 +196,9 @@ fn step_rejects_diverged_multiplayer_transfer_cycle_counts_before_start_propagat
     let session_id = SessionId(127);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2003);
-    configure_multiplayer_port(session.machine_mut(2).unwrap(), 0x3333, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2003);
+    configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
 
     let master_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
     let diverged_machine_1_cycle_count = session
@@ -236,8 +236,8 @@ fn step_rejects_duplicate_multiplayer_device_ids_when_all_transfers_are_already_
     let session_id = SessionId(130);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     session
         .machine_mut(1)
         .unwrap()
@@ -285,8 +285,8 @@ fn step_rejects_multiplayer_connected_count_drift_when_all_transfers_are_already
     let session_id = SessionId(131);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-    configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     session
         .machine_mut(1)
         .unwrap()
@@ -332,8 +332,8 @@ fn step_rejects_prepared_multiplayer_transfers_cleared_by_guest_execution_before
             )
             .unwrap();
 
-            configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-            configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+            configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+            configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
 
             let step_error = session.step(64).unwrap_err();
 
@@ -366,8 +366,8 @@ fn step_rejects_guest_started_secondary_multiplayer_transfers_before_session_pro
             )
             .unwrap();
 
-            configure_multiplayer_port(session.machine_mut(0).unwrap(), 0x1111, 0x2082);
-            configure_multiplayer_port(session.machine_mut(1).unwrap(), 0x2222, 0x2002);
+            configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+            configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
 
             let step_error = session.step(64).unwrap_err();
             let expected_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());

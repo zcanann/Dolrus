@@ -9,6 +9,8 @@ mod serial_inflight_transfer_validation;
 mod serial_port_state;
 mod serial_prepared_multiplayer_validation;
 mod serial_prepared_normal_validation;
+#[cfg(test)]
+mod serial_registers;
 mod serial_step_plan;
 mod serial_step_preparation;
 mod step;

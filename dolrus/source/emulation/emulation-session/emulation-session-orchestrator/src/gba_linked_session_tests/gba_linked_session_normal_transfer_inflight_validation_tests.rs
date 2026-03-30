@@ -5,8 +5,8 @@ fn step_rejects_mutated_normal_8_send_data_after_zero_cycle_propagation() {
     let session_id = SessionId(117);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
-    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+    configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
 
     let propagation_step_outcome = session.step(0).unwrap();
 
@@ -68,8 +68,8 @@ fn step_rejects_primary_mutated_normal_8_send_data_after_zero_cycle_propagation(
     let session_id = SessionId(119);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
-    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+    configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
 
     let propagation_step_outcome = session.step(0).unwrap();
 
@@ -131,8 +131,8 @@ fn step_rejects_reconfigured_normal_8_transfer_cycle_counts_after_zero_cycle_pro
     let session_id = SessionId(115);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
-    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+    configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
 
     let propagation_step_outcome = session.step(0).unwrap();
 
@@ -201,8 +201,8 @@ fn step_rejects_mutated_normal_32_send_data_after_zero_cycle_propagation() {
     let session_id = SessionId(118);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
-    configure_normal_32_secondary_port(session.machine_mut(1).unwrap(), 0x5566_7788, 0x5000);
+    configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
+    configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
 
     let propagation_step_outcome = session.step(0).unwrap();
 
@@ -264,8 +264,8 @@ fn step_rejects_primary_mutated_normal_32_send_data_after_zero_cycle_propagation
     let session_id = SessionId(120);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
-    configure_normal_32_secondary_port(session.machine_mut(1).unwrap(), 0x5566_7788, 0x5000);
+    configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
+    configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
 
     let propagation_step_outcome = session.step(0).unwrap();
 
@@ -327,8 +327,8 @@ fn step_rejects_reconfigured_normal_32_transfer_cycle_counts_after_zero_cycle_pr
     let session_id = SessionId(116);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
-    configure_normal_32_secondary_port(session.machine_mut(1).unwrap(), 0x5566_7788, 0x5000);
+    configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
+    configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
 
     let propagation_step_outcome = session.step(0).unwrap();
 
@@ -397,8 +397,8 @@ fn step_rejects_diverged_normal_transfer_cycle_counts_after_propagation() {
     let session_id = SessionId(108);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
-    configure_normal_32_secondary_port(session.machine_mut(1).unwrap(), 0x5566_7788, 0x5000);
+    configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
+    configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
 
     let propagation_step_outcome = session.step(1).unwrap();
 
@@ -434,8 +434,8 @@ fn step_rejects_locally_restarted_normal_8_transfer_after_zero_cycle_propagation
     let session_id = SessionId(109);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_8_primary_port(session.machine_mut(0).unwrap(), 0x11, 0x4082);
-    configure_normal_8_secondary_port(session.machine_mut(1).unwrap(), 0x22, 0x4000);
+    configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
 
     let propagation_step_outcome = session.step(0).unwrap();
 
@@ -476,8 +476,8 @@ fn step_rejects_locally_restarted_normal_32_transfer_after_zero_cycle_propagatio
     let session_id = SessionId(110);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    configure_normal_32_primary_port(session.machine_mut(0).unwrap(), 0x1122_3344, 0x5082);
-    configure_normal_32_secondary_port(session.machine_mut(1).unwrap(), 0x5566_7788, 0x5000);
+    configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
+    configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
 
     let propagation_step_outcome = session.step(0).unwrap();
 
