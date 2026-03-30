@@ -9,6 +9,7 @@ use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionServicedJoybusCommand,
 };
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
+use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_test_cartridge_rom};
 
 use super::HeadlessGbaLinkedSessionDriver;
 
@@ -202,6 +203,93 @@ fn from_machine_count_and_owned_program_load_requests_builds_trailing_blank_cons
             assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
             assert!(driver.machine_load_report(1).unwrap().is_none());
             assert!(driver.machine_load_report(2).unwrap().is_none());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn load_machine_program_replaces_only_the_requested_console_and_discards_stale_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-load-machine-program-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(111);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 2);
+            assert!(driver.machine_load_report(0).unwrap().is_none());
+
+            let load_report = driver
+                .load_machine_program(
+                    1,
+                    GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&build_branch_to_self_multiboot_payload()),
+                )
+                .unwrap();
+
+            assert_eq!(load_report.boot_path(), GbaMachineBootPath::Multiboot);
+            assert!(driver.machine_load_report(0).unwrap().is_none());
+            assert_eq!(driver.machine_load_report(1).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
+            assert_eq!(
+                driver
+                    .linked_session()
+                    .machine(0)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .connected_device_count(),
+                1
+            );
+            assert_eq!(
+                driver
+                    .linked_session()
+                    .machine(1)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .connected_device_count(),
+                1
+            );
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn clear_machine_program_discards_existing_load_state_and_stale_frame_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-clear-machine-program-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(112);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+            let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+            cartridge_rom_bytes.extend_from_slice(b"EEPROM_V");
+            let cartridge_save_bytes = vec![0xA5; 0x200];
+
+            driver
+                .load_machine_program(
+                    0,
+                    GbaProgramLoadRequest::new()
+                        .with_cartridge_rom_bytes(&cartridge_rom_bytes)
+                        .with_cartridge_save_bytes(&cartridge_save_bytes),
+                )
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.cartridge_save_bytes(0).unwrap().as_deref(), Some(cartridge_save_bytes.as_slice()));
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+
+            driver.clear_machine_program(0).unwrap();
+
+            assert!(driver.machine_load_report(0).unwrap().is_none());
+            assert!(driver.cartridge_save_bytes(0).unwrap().is_none());
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
         })
         .unwrap()
         .join()

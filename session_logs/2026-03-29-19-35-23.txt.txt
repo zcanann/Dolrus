@@ -1,0 +1,44 @@
+Session: 2026-03-29 19:35:23
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the active GBA/session bring-up path, the architecture guardrails, and the recent addition of per-console linked-session media replacement.
+- Update the headless GBA linked-session driver to use the new session-owned per-console load/clear seam instead of treating media as construction-only state.
+
+Why this task was chosen:
+- The previous session added `GbaLinkedSession::load_machine_program()` and `clear_machine_program()`, but the owner-facing headless driver still initialized media only through construction helpers.
+- That left the app-layer seam behind the emulation-layer capability that was just added, which would keep future automation work rebuilding whole sessions when only one console slot needs to change.
+- Moving the driver to consume the session-owned load/clear API is a small, direct enabling step that stays within existing architecture and improves the embeddable automation path described in the README.
+- While wiring that seam through the driver, I also addressed the adjacent correctness issue that queued completed-frame publications become stale after media replacement.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Refactored the media-backed driver constructors to create blank linked sessions first and then load configured console media through `GbaLinkedSession::load_machine_program()`.
+  - Preserved the existing optional-slot count validation for the padded constructor path instead of silently truncating overlong input.
+  - Added driver-level `load_machine_program()` and `clear_machine_program()` methods so app-layer callers can replace or clear one console slot without rebuilding the full linked session.
+  - Cleared queued completed-frame publications whenever console media is replaced or cleared so the driver does not hand back stale frame batches from the pre-replacement machine state.
+  - Added a small private helper to load sparse optional request slots through the same session-owned seam.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Added coverage that loading a single console through the driver updates only that console, preserves linked topology, and discards stale queued frame publications.
+  - Added coverage that clearing a loaded console removes the load report and cartridge-backed save bytes while also dropping stale queued frame publications.
+  - Used the existing larger-stack test thread pattern for the new media-backed driver tests.
+
+Why this helps:
+- The headless driver now follows the same per-console media mutation path that the session/orchestrator layer owns, so future app-layer automation can evolve from real session mutation instead of constructor-only rebuilds.
+- Driver construction and later per-console replacement now share one media-loading seam, reducing divergence between initial setup and subsequent automation-driven media changes.
+- Dropping queued frame publications on media replacement avoids reporting frames from a machine state that no longer exists.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays within the documented layer flow: `app-headless` continues to depend downward on emulation/session crates, and no new cross-layer coupling was introduced.
+
+Next likely task:
+- Expose owner-facing scripted media replacement/clearing in the headless runner if that becomes useful for automation scenarios, or continue on the linked-session path with the next smallest app/session seam that removes whole-session rebuild assumptions without inventing new runtime architecture.

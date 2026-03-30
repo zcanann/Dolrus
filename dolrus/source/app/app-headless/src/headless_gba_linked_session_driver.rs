@@ -37,20 +37,22 @@ impl HeadlessGbaLinkedSessionDriver {
         session_id: SessionId,
         machine_load_requests: &[GbaProgramLoadRequest<'_>],
     ) -> Result<Self, DolrusError> {
-        Ok(Self::from_linked_session(GbaLinkedSession::from_program_load_requests(
-            session_id,
-            machine_load_requests,
-        )?))
+        let optional_machine_load_requests = machine_load_requests
+            .iter()
+            .copied()
+            .map(Some)
+            .collect::<Vec<_>>();
+
+        Self::from_optional_program_load_requests(session_id, &optional_machine_load_requests)
     }
 
     pub(crate) fn from_optional_program_load_requests(
         session_id: SessionId,
         machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
     ) -> Result<Self, DolrusError> {
-        Ok(Self::from_linked_session(GbaLinkedSession::from_optional_program_load_requests(
-            session_id,
-            machine_load_requests,
-        )?))
+        let mut driver = Self::new(session_id, machine_load_requests.len())?;
+        driver.load_optional_program_requests(machine_load_requests)?;
+        Ok(driver)
     }
 
     pub(crate) fn from_machine_count_and_optional_program_load_requests(
@@ -58,9 +60,16 @@ impl HeadlessGbaLinkedSessionDriver {
         machine_count: usize,
         machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
     ) -> Result<Self, DolrusError> {
-        Ok(Self::from_linked_session(
-            GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, machine_load_requests)?,
-        ))
+        if machine_load_requests.len() > machine_count {
+            return Err(DolrusError::new(format!(
+                "gba linked session expected at most {machine_count} optional program load request slots, but received {}",
+                machine_load_requests.len()
+            )));
+        }
+
+        let mut driver = Self::new(session_id, machine_count)?;
+        driver.load_optional_program_requests(machine_load_requests)?;
+        Ok(driver)
     }
 
     pub(crate) fn from_machine_count_and_owned_program_load_requests(
@@ -98,6 +107,27 @@ impl HeadlessGbaLinkedSessionDriver {
         self.linked_session
             .machine(console_index)?
             .cartridge_save_bytes()
+    }
+
+    pub(crate) fn load_machine_program(
+        &mut self,
+        console_index: usize,
+        load_request: GbaProgramLoadRequest<'_>,
+    ) -> Result<GbaProgramLoadReport, DolrusError> {
+        let load_report = self
+            .linked_session
+            .load_machine_program(console_index, load_request)?;
+        self.queued_completed_frame_publications.clear();
+        Ok(load_report)
+    }
+
+    pub(crate) fn clear_machine_program(
+        &mut self,
+        console_index: usize,
+    ) -> Result<(), DolrusError> {
+        self.linked_session.clear_machine_program(console_index)?;
+        self.queued_completed_frame_publications.clear();
+        Ok(())
     }
 
     pub(crate) fn set_pressed_keys(
@@ -249,6 +279,19 @@ impl HeadlessGbaLinkedSessionDriver {
     #[cfg(test)]
     pub(crate) fn queued_completed_frame_publication_count(&self) -> usize {
         self.queued_completed_frame_publications.len()
+    }
+
+    fn load_optional_program_requests(
+        &mut self,
+        machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
+    ) -> Result<(), DolrusError> {
+        for (console_index, machine_load_request) in machine_load_requests.iter().enumerate() {
+            if let Some(machine_load_request) = machine_load_request {
+                self.load_machine_program(console_index, *machine_load_request)?;
+            }
+        }
+
+        Ok(())
     }
 }
 
