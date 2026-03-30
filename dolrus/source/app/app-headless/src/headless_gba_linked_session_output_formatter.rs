@@ -145,7 +145,10 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
         for blocked_joybus_host_work_report in
             &blocked_joybus_host_work_reports[blocked_joybus_host_work_report_range_start..next_blocked_joybus_host_work_report_index]
         {
-            detail_lines.push(format_waited_joybus_host_work_line(blocked_joybus_host_work_report));
+            detail_lines.push(format_waited_joybus_host_work_line(
+                blocked_joybus_host_work_report,
+                completed_frame_publication_count_for_session_step(completed_frame_publication_batch_reports, session_step_index),
+            ));
             detail_lines.extend(format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report));
             detail_lines.extend(format_serviced_joybus_command_lines(blocked_joybus_host_work_report));
         }
@@ -178,6 +181,19 @@ fn format_optional_u64(value: Option<u64>) -> String {
 
 fn format_optional_u16(value: Option<u16>) -> String {
     value.map_or_else(|| "none".to_owned(), |value| value.to_string())
+}
+
+fn completed_frame_publication_count_for_session_step(
+    completed_frame_publication_batch_reports: &[crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport],
+    session_step_index: usize,
+) -> usize {
+    completed_frame_publication_batch_reports
+        .iter()
+        .filter(|completed_frame_publication_batch_report| completed_frame_publication_batch_report.session_step_index() == Some(session_step_index))
+        .map(
+            crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport::completed_frame_publication_count,
+        )
+        .sum()
 }
 
 #[cfg(test)]
@@ -508,7 +524,7 @@ mod tests {
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
 
         assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
-        assert!(formatted_output.contains("\njoybus-wait session=94 step=0 pending-commands=1 serviced-commands=1"));
+        assert!(formatted_output.contains("\njoybus-wait session=94 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=0"));
         assert!(
             formatted_output
                 .contains("\njoybus-blocked session=94 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
@@ -539,7 +555,7 @@ mod tests {
 
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
         let waited_line_index = formatted_output
-            .find("\njoybus-wait session=95 step=0 pending-commands=1 serviced-commands=1")
+            .find("\njoybus-wait session=95 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=1")
             .unwrap();
         let blocked_line_index = formatted_output
             .find("\njoybus-blocked session=95 step=0 console=0 kind=GameBoyAdvance command=Transfer")
@@ -582,7 +598,7 @@ mod tests {
 
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
         let waited_line_index = formatted_output
-            .find("\njoybus-wait session=96 step=0 pending-commands=2 serviced-commands=2")
+            .find("\njoybus-wait session=96 step=0 pending-commands=2 serviced-commands=2 completed-frame-publications=0")
             .unwrap();
         let blocked_console_0_line_index = formatted_output
             .find("\njoybus-blocked session=96 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")

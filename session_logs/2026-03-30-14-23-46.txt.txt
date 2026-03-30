@@ -1,0 +1,42 @@
+Session: 2026-03-30 14:23:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current owner-facing linked-session / JoyBus wait reporting path.
+- Complete one coherent implementation unit that makes waited JoyBus batches easier to diff when those same waits also surface completed frame publications.
+
+Why this task was chosen:
+- The previous two sessions intentionally narrowed follow-up work to the owner-facing `app-headless` JoyBus wait/reporting seam.
+- The repo already records completed frame-publication batches by session step, including frames surfaced while waiting for media-driven JoyBus host work.
+- The detailed CLI output still required scripts to infer whether a waited JoyBus batch also published frames by scanning later `frame-publication` lines.
+- Extending the existing `joybus-wait` summary line with a stable per-step completed-frame count is the smallest useful follow-up. It stays inside `app-headless`, matches the dependency rules, and improves real bring-up diffing without inventing new architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_output_formatter.rs`.
+  - Extended `format_waited_joybus_host_work_line(...)` to include `completed-frame-publications=...` in the stable batch-level `joybus-wait` output.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Threaded same-step completed frame-publication counts into each `joybus-wait` line by summing recorded frame-publication batches for that session step.
+  - Extended formatter tests to cover both zero-frame waited batches and a waited batch that also publishes a frame.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Adjusted end-to-end CLI tests for `gba-linked-wait-joybus-host-work` so the waited-batch output now asserts the richer `joybus-wait` line shape.
+
+Why this helps:
+- Waited JoyBus batches now directly report whether they also produced completed frames, which is useful for owner-facing Game Boy Player bring-up and output diffing.
+- Scripts can distinguish a pure host-work wait from a wait that also advanced frame production without parsing every subsequent `frame-publication` detail line.
+- The detailed output remains backward-compatible in structure: the lower-level blocked-command, serviced-command, and frame-publication lines are still emitted in the same order.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed in `app-headless`, which is the correct owner-facing CLI/reporting layer under `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Keep tightening the owner-facing JoyBus reporting seam with the next small diffing improvement justified by bring-up usage, most likely a similarly stable summary for same-step frame-publication batches themselves or another narrow wait-related reporting gap revealed by Game Boy Player workflows.

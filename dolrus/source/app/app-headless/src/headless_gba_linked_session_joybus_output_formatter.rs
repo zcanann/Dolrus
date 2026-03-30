@@ -51,7 +51,10 @@ pub(crate) fn format_serviced_joybus_command_lines(blocked_joybus_host_work_repo
         .collect()
 }
 
-pub(crate) fn format_waited_joybus_host_work_line(blocked_joybus_host_work_report: &HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport) -> String {
+pub(crate) fn format_waited_joybus_host_work_line(
+    blocked_joybus_host_work_report: &HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport,
+    completed_frame_publication_count: usize,
+) -> String {
     let session_id = blocked_joybus_host_work_report
         .pending_joybus_host_command_requests()
         .first()
@@ -65,11 +68,12 @@ pub(crate) fn format_waited_joybus_host_work_line(blocked_joybus_host_work_repor
         .unwrap_or(SessionId(0));
 
     format!(
-        "joybus-wait session={} step={} pending-commands={} serviced-commands={}",
+        "joybus-wait session={} step={} pending-commands={} serviced-commands={} completed-frame-publications={}",
         session_id.0,
         blocked_joybus_host_work_report.session_step_index(),
         blocked_joybus_host_work_report.pending_joybus_host_command_request_count(),
         blocked_joybus_host_work_report.serviced_joybus_commands().len(),
+        completed_frame_publication_count,
     )
 }
 
