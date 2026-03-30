@@ -1,0 +1,42 @@
+Session: 2026-03-29 21:47:34
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current repo state and active `app-headless` owner-reporting seam.
+- Split the JoyBus-specific detailed-report formatting out of `headless_gba_linked_session_output_formatter.rs` so future linked-session reporting work can change the JoyBus path without reopening the monolithic formatter file.
+
+Why this task was chosen:
+- The two most recent session logs both continued the `app-headless` linked-session reporting seam and explicitly called out the remaining formatter monolith as the next likely hotspot.
+- Recent commit history showed the last several commits were all part of the same reporting cleanup, so continuing that seam was the smallest coherent unblocker instead of jumping to a new architecture area mid-stream.
+- This stays inside the app layer, respects `docs/architecture/dependency-rules.md`, and reduces friction for future Game Boy Player / JoyBus reporting work without inventing new emulation architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_output_formatter.rs`.
+  - Moved JoyBus-specific output formatting there for applied JoyBus mode updates, host-transfer updates, packet updates, blocked JoyBus host work lines, serviced JoyBus command lines, and the compact command/response string helpers.
+  - Added focused unit tests covering the compact Game Boy Player command/response string formatting at the new module boundary.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Replaced the inline JoyBus formatting cluster with imports from the new JoyBus formatter module.
+  - Kept summary formatting, media/load-report formatting, and frame-publication digest/report formatting in place.
+  - Left the existing detailed output integration tests in place so the full report ordering and line content stayed covered.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Declared the new JoyBus formatter module.
+
+Why this helps:
+- `headless_gba_linked_session_output_formatter.rs` no longer owns both generic run formatting and the entire Game Boy Player / JoyBus reporting surface.
+- Future owner-reporting changes for JoyBus packets, blocked host work, or command formatting can now land in one dedicated module instead of reopening a single 60KB formatter file.
+- The split matches the earlier outcome/report-view extraction work, so the reporting surface is moving toward descriptive module seams instead of one large helper file.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `app-headless` and did not cross any layer boundaries from `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue trimming the active `app-headless` reporting hotspot by extracting the remaining non-JoyBus detailed-report helpers from `headless_gba_linked_session_output_formatter.rs`, most likely the program/media report formatting cluster, so future output changes stop depending on one large formatter file.

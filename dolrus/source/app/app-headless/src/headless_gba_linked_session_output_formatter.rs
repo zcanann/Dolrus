@@ -1,20 +1,18 @@
-use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
 use emulation_gba_loader::{GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
 use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
 use emulation_session_types::{ConsoleKind, SessionId};
 
 use crate::headless_app_command::HeadlessAppOutputDetail;
-use crate::headless_gba_linked_session_driver_reporting::{
-    HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport,
-    HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport, HeadlessGbaLinkedSessionServicedJoybusCommand,
+use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport;
+use crate::headless_gba_linked_session_joybus_output_formatter::{
+    format_applied_joybus_host_transfer_update_line, format_applied_joybus_mode_update_line, format_applied_joybus_packet_update_line,
+    format_blocked_joybus_host_work_lines, format_serviced_joybus_command_lines,
 };
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 use crate::headless_gba_linked_session_runner::{
-    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
-    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
+    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
     HeadlessGbaLinkedSessionAppliedProgramUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView, HeadlessGbaLinkedSessionFinalMachineMediaView,
-    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate,
-    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
+    HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
 };
 
 const FNV_OFFSET_BASIS: u64 = 14_695_981_039_346_656_037;
@@ -236,87 +234,6 @@ fn format_optional_cartridge_rom_source_path_field(cartridge_rom_source_path: Op
     }
 }
 
-fn format_applied_joybus_mode_update_line(
-    session_id: SessionId,
-    applied_joybus_mode_update: &HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
-) -> String {
-    match applied_joybus_mode_update {
-        HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::GameBoyPlayer(applied_joybus_mode_update) => {
-            format_game_boy_player_applied_joybus_mode_update_line(session_id, applied_joybus_mode_update)
-        }
-    }
-}
-
-fn format_applied_joybus_host_transfer_update_line(
-    session_id: SessionId,
-    applied_joybus_host_transfer_update: &HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate,
-) -> String {
-    match applied_joybus_host_transfer_update {
-        HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::GameBoyPlayer(applied_joybus_host_transfer_update) => {
-            format_game_boy_player_applied_joybus_host_transfer_update_line(session_id, applied_joybus_host_transfer_update)
-        }
-    }
-}
-
-fn format_game_boy_player_applied_joybus_mode_update_line(
-    session_id: SessionId,
-    applied_joybus_mode_update: &HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate,
-) -> String {
-    format!(
-        "joybus-mode-update session={} step={} console={} kind=GameBoyAdvance control=0x{:04X} status=0x{:04X}",
-        session_id.0,
-        applied_joybus_mode_update.session_step_index(),
-        applied_joybus_mode_update.console_index(),
-        applied_joybus_mode_update.joybus_control(),
-        applied_joybus_mode_update.joybus_status(),
-    )
-}
-
-fn format_game_boy_player_applied_joybus_host_transfer_update_line(
-    session_id: SessionId,
-    applied_joybus_host_transfer_update: &HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate,
-) -> String {
-    format!(
-        "joybus-host-transfer-update session={} step={} console={} kind=GameBoyAdvance control=0x{:04X} status=0x{:04X} transmit=0x{:08X}",
-        session_id.0,
-        applied_joybus_host_transfer_update.session_step_index(),
-        applied_joybus_host_transfer_update.console_index(),
-        applied_joybus_host_transfer_update.joybus_control(),
-        applied_joybus_host_transfer_update.joybus_status(),
-        applied_joybus_host_transfer_update.joybus_transmit_data(),
-    )
-}
-
-fn format_applied_joybus_packet_update_line(
-    session_id: SessionId,
-    applied_joybus_packet_update: &HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate,
-) -> String {
-    match applied_joybus_packet_update {
-        HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::GameBoyPlayer(applied_joybus_packet_update) => {
-            format_game_boy_player_applied_joybus_packet_update_line(session_id, applied_joybus_packet_update)
-        }
-    }
-}
-
-fn format_game_boy_player_applied_joybus_packet_update_line(
-    session_id: SessionId,
-    applied_joybus_packet_update: &HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
-) -> String {
-    let (command_packet, command_len) = applied_joybus_packet_update.command().encode();
-    let (response_packet, response_len) = applied_joybus_packet_update.response().encode();
-
-    format!(
-        "joybus-packet-update session={} step={} console={} kind=GameBoyAdvance command={} command-packet={} response={} response-packet={}",
-        session_id.0,
-        applied_joybus_packet_update.session_step_index(),
-        applied_joybus_packet_update.console_index(),
-        format_game_boy_player_joybus_command(applied_joybus_packet_update.command()),
-        format_packet_bytes(&command_packet[..command_len]),
-        format_game_boy_player_joybus_response(applied_joybus_packet_update.response()),
-        format_packet_bytes(&response_packet[..response_len]),
-    )
-}
-
 fn format_completed_frame_publication_lines(
     completed_frame_publication_batch_report: &HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport
 ) -> Vec<String> {
@@ -348,69 +265,6 @@ fn format_completed_frame_publication_line(
         visible_frame.captured_scanline_count(),
         completed_frame_publication_digest(completed_frame_publication),
     )
-}
-
-fn format_serviced_joybus_command_lines(blocked_joybus_host_work_report: &HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport) -> Vec<String> {
-    blocked_joybus_host_work_report
-        .serviced_joybus_commands()
-        .iter()
-        .map(|serviced_joybus_command| format_serviced_joybus_command_line(blocked_joybus_host_work_report.session_step_index(), serviced_joybus_command))
-        .collect()
-}
-
-fn format_serviced_joybus_command_line(
-    session_step_index: usize,
-    serviced_joybus_command: &HeadlessGbaLinkedSessionServicedJoybusCommand,
-) -> String {
-    match serviced_joybus_command {
-        HeadlessGbaLinkedSessionServicedJoybusCommand::GameBoyPlayer(serviced_command) => {
-            let request = serviced_command.request();
-            let console_handle = request.console_handle();
-
-            format!(
-                "joybus-command session={} step={} console={} kind={} command={} response={}",
-                console_handle.session_id.0,
-                session_step_index,
-                request.console_index(),
-                format_console_kind(console_handle.console_kind),
-                format_serviced_joybus_command_command(serviced_joybus_command),
-                format_serviced_joybus_command_response(serviced_joybus_command),
-            )
-        }
-    }
-}
-
-fn format_blocked_joybus_host_work_lines(blocked_joybus_host_work_report: &HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport) -> Vec<String> {
-    blocked_joybus_host_work_report
-        .pending_joybus_host_command_requests()
-        .iter()
-        .map(|pending_request| format_blocked_joybus_host_work_line(blocked_joybus_host_work_report.session_step_index(), pending_request))
-        .collect()
-}
-
-fn format_blocked_joybus_host_work_line(
-    session_step_index: usize,
-    pending_request: &HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest,
-) -> String {
-    match pending_request {
-        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => {
-            let request = blocked_request.request();
-            let console_handle = request.console_handle();
-            let pending_command = request.pending_command();
-
-            format!(
-                "joybus-blocked session={} step={} console={} kind={} command={} control=0x{:04X} status=0x{:04X} transmit=0x{:08X}",
-                console_handle.session_id.0,
-                session_step_index,
-                request.console_index(),
-                format_console_kind(console_handle.console_kind),
-                format_blocked_joybus_host_command_request_command(pending_request),
-                pending_command.joybus_control(),
-                pending_command.joybus_status(),
-                pending_command.joybus_transmit_data(),
-            )
-        }
-    }
 }
 
 fn format_console_kind(console_kind: ConsoleKind) -> &'static str {
@@ -465,51 +319,6 @@ fn format_cartridge_save_type_fragment(cartridge_metadata: &GbaCartridgeLoadMeta
     }
 }
 
-fn format_blocked_joybus_host_command_request_command(pending_request: &HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest) -> String {
-    match pending_request {
-        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => {
-            format_game_boy_player_joybus_command(blocked_request.request().pending_command().command())
-        }
-    }
-}
-
-fn format_serviced_joybus_command_command(serviced_joybus_command: &HeadlessGbaLinkedSessionServicedJoybusCommand) -> String {
-    match serviced_joybus_command {
-        HeadlessGbaLinkedSessionServicedJoybusCommand::GameBoyPlayer(serviced_command) => {
-            format_game_boy_player_joybus_command(serviced_command.request().pending_command().command())
-        }
-    }
-}
-
-fn format_serviced_joybus_command_response(serviced_joybus_command: &HeadlessGbaLinkedSessionServicedJoybusCommand) -> String {
-    match serviced_joybus_command {
-        HeadlessGbaLinkedSessionServicedJoybusCommand::GameBoyPlayer(serviced_command) => format_game_boy_player_joybus_response(serviced_command.response()),
-    }
-}
-
-fn format_game_boy_player_joybus_command(command: GbaGameBoyPlayerJoybusCommand) -> String {
-    match command {
-        GbaGameBoyPlayerJoybusCommand::Poll => "Poll".to_owned(),
-        GbaGameBoyPlayerJoybusCommand::Reset => "Reset".to_owned(),
-        GbaGameBoyPlayerJoybusCommand::Receive { received_data } => {
-            format!("Receive(0x{received_data:08X})")
-        }
-        GbaGameBoyPlayerJoybusCommand::Transfer => "Transfer".to_owned(),
-    }
-}
-
-fn format_game_boy_player_joybus_response(response: GbaGameBoyPlayerJoybusResponse) -> String {
-    match response {
-        GbaGameBoyPlayerJoybusResponse::Status { status } => {
-            format!("Status(0x{status:02X})")
-        }
-        GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status } => {
-            format!("ReceiveStatus(0x{status:02X})")
-        }
-        GbaGameBoyPlayerJoybusResponse::TransferData { transmit_data, status } => format!("TransferData(0x{transmit_data:08X},0x{status:02X})"),
-    }
-}
-
 fn format_optional_u64(value: Option<u64>) -> String {
     value.map_or_else(|| "none".to_owned(), |value| value.to_string())
 }
@@ -520,16 +329,6 @@ fn format_optional_u16(value: Option<u16>) -> String {
 
 fn format_session_step_index(session_step_index: Option<usize>) -> String {
     session_step_index.map_or_else(|| "pre-run".to_owned(), |session_step_index| session_step_index.to_string())
-}
-
-fn format_packet_bytes(packet_bytes: &[u8]) -> String {
-    let mut encoded_packet = String::from("0x");
-
-    for packet_byte in packet_bytes {
-        encoded_packet.push_str(&format!("{packet_byte:02X}"));
-    }
-
-    encoded_packet
 }
 
 // Use a lightweight stable digest so owners can diff frame output without dumping all pixels.
@@ -569,11 +368,11 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use common_errors::DolrusError;
-    use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
+    use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
     use emulation_gba_loader::GbaProgramLoadRequest;
     use emulation_session_types::SessionId;
 
-    use super::{format_game_boy_player_joybus_command, format_game_boy_player_joybus_response, format_gba_linked_session_run_output};
+    use super::format_gba_linked_session_run_output;
     use crate::headless_app_command::HeadlessAppOutputDetail;
     use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
@@ -1159,18 +958,6 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
-    }
-
-    #[test]
-    fn joybus_command_and_response_formatters_are_compact_and_diffable() {
-        assert_eq!(
-            format_game_boy_player_joybus_command(GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 }),
-            "Receive(0x11223344)"
-        );
-        assert_eq!(
-            format_game_boy_player_joybus_response(GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status: 0x3A }),
-            "ReceiveStatus(0x3A)"
-        );
     }
 
     fn game_boy_player_packet_step(
