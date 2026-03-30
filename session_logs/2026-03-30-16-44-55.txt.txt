@@ -1,0 +1,48 @@
+Session: 2026-03-30 16:44:55
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage cleanup task from the active GBA linked-session / JoyBus seam.
+- Complete one coherent cleanup unit that reduces responsibility sprawl in the active JoyBus regression surface without changing architecture or behavior.
+
+Why this task was chosen:
+- The recent sessions kept landing in the JoyBus host-work seam, and the largest maintenance hotspot in that area was no longer implementation code but the 42 KB `gba_linked_session_joybus_tests.rs` catch-all file.
+- The dependency rules explicitly call for splitting files once they hold multiple unrelated responsibilities, and this file had grown across wait behavior, batch servicing, stepping, direct commands, and pending-request validation.
+- Splitting the tests is a high-leverage cleanup because future JoyBus/link work can now add or update regressions in the correct behavior seam instead of extending one monolithic file.
+- This stays fully inside `emulation/*` test code and does not invent new architecture beyond the existing module boundaries.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+  - Replaced the single JoyBus test module declaration with five focused JoyBus test modules.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_wait_tests.rs`.
+  - Moved the JoyBus host-work wait and wait-and-service regression coverage into a dedicated module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_batch_tests.rs`.
+  - Moved the blocked-batch and pending-batch servicing regressions into a dedicated module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_step_tests.rs`.
+  - Moved the JoyBus stepping and blocked-step surfacing regressions into a dedicated module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_direct_command_tests.rs`.
+  - Moved the direct command packet and direct mode/host-work guard regressions into a dedicated module.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_pending_request_validation_tests.rs`.
+  - Moved the pending-request execution and request drift validation regressions into a dedicated module.
+- Removed `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - The old monolithic JoyBus regression file is gone; all existing coverage now lives in focused files named after the behavior they test.
+
+Why this helps:
+- The active JoyBus seam now has test files that match the implementation seams people are actually editing.
+- Future cleanup or behavior work can be scoped to a smaller file with a clearer responsibility boundary.
+- This reduces the chance that unrelated JoyBus regressions get mixed together in one oversized file, which aligns with the repo's file/module rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `emulation/emulation-session/*` tests and follows `docs/architecture/dependency-rules.md`: no new layer crossings or crate moves were introduced.
+
+Next likely task:
+- Continue the CODE CLEANUP RUNBOOK in the same active seam by checking whether any of the large linked-session implementation files, especially the JoyBus-adjacent coordination modules, now need the same responsibility split that the tests just received.
