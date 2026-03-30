@@ -352,12 +352,7 @@ mod tests {
             .with_pressed_keys_step(0, 1, 0x0000)
             .unwrap();
 
-        driver
-            .linked_session_mut()
-            .machine_mut(0)
-            .unwrap()
-            .write_key_control(0x4000 | 0x0001)
-            .unwrap();
+        driver.write_key_control_for_test(0, 0x4000 | 0x0001).unwrap();
 
         let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
             .with_session_id(session_id)

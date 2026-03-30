@@ -1,0 +1,48 @@
+Session: 2026-03-29 23:10:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current repo state, current linked-session milestone work, and the pending uncommitted cleanup from the previous session.
+- Complete one coherent unit that keeps app-headless bootstrap behavior on the linked-session orchestrator seam instead of direct machine mutation.
+
+Why this task was chosen:
+- The most recent logs had already narrowed app-headless test mutation through small helper methods, but production JoyBus bootstrap stepping still reached through `HeadlessGbaLinkedSessionDriver` into `GbaLinkedSession::machine_mut()`.
+- That remaining production path weakened the session ownership boundary in exactly the area recent work was tightening: multi-console linked-session coordination and owner-facing JoyBus/bootstrap flows.
+- Moving bootstrap stepping into `emulation-session-orchestrator` matches `docs/architecture/dependency-rules.md` because this is deterministic session-level orchestration, not app-layer logic.
+- This is a small enabling step that removes the last production `machine_mut()` dependency from app-headless without inventing new architecture.
+
+Worktree note:
+- The worktree was not clean at session start.
+- I kept the pending app-headless cleanup changes from the previous session because they are consistent with this boundary-tightening unit and passed verification together with the new orchestrator change.
+
+What changed this session:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/arm7tdmi_bootstrap.rs`.
+  - Introduced `GbaLinkedSession::step_console_until_executed_arm7tdmi_instruction_count()`.
+  - Moved the exact-instruction-count bootstrap stepping loop and zero-progress guard into the orchestrator.
+  - Added orchestrator-local tests for a successful multiboot bootstrap step and for zero-progress rejection on a blank console.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Registered the new bootstrap module.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Routed bootstrap stepping through the new orchestrator API instead of calling `machine_mut()` and stepping `GbaMachine` directly.
+  - Preserved the narrow test-only helpers from the previous pending cleanup so app-headless tests no longer require a broad mutable session escape hatch.
+- Retained and verified the pending previous-session updates in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/owner_script_application_tests.rs`
+
+Why this helps:
+- App-headless bootstrap behavior now stays on the linked-session orchestrator seam, which is the correct owner for multi-console deterministic stepping policy.
+- The app layer no longer contains production logic that reaches through the session into direct machine stepping.
+- The session layer now owns the bootstrap guardrail and its tests, which makes future linked-session bring-up work easier to extend without reopening the app/session boundary.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change stays within the existing architecture by moving deterministic linked-session bootstrap policy downward into `emulation-session-orchestrator`.
+
+Next likely task:
+- Continue auditing other owner-visible setup or reporting paths that still require direct `machine_mut()` access, starting in `emulation-session-orchestrator` tests and any remaining non-test app-headless paths around linked-session serial/bootstrap setup.

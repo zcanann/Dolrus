@@ -30,12 +30,7 @@ fn run_gba_linked_session_with_driver_and_input_script_applies_updates_once_per_
         .with_pressed_keys_step(0, 1, 0x0000)
         .unwrap();
 
-    driver
-        .linked_session_mut()
-        .machine_mut(0)
-        .unwrap()
-        .write_key_control(0x4000 | 0x0001)
-        .unwrap();
+    driver.write_key_control_for_test(0, 0x4000 | 0x0001).unwrap();
 
     let run_outcome = run_gba_linked_session_with_driver_and_input_script(
         HeadlessGbaLinkedSessionRunConfiguration::default()

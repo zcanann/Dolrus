@@ -1,3 +1,4 @@
+mod arm7tdmi_bootstrap;
 mod construction;
 mod frame_publication;
 mod keypad;

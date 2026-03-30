@@ -1,0 +1,46 @@
+Session: 2026-03-29 23:05:11
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage cleanup task from the current repo state and recent JoyBus/session safety work.
+- Complete one coherent cleanup unit that improves boundaries without inventing new session architecture.
+
+Why this task was chosen:
+- The recent sessions tightened JoyBus safety in `emulation-session-orchestrator`, but `app-headless` still exposed a test-only mutable escape hatch through `HeadlessGbaLinkedSessionDriver::linked_session_mut()`.
+- That API let app-layer tests reach through the driver and mutate session internals directly, which weakens the dependency boundary and makes future linked-session safety work easier to bypass accidentally.
+- The cleanup runbook explicitly calls for improving responsibility boundaries and exposing no more library surface than necessary.
+- Narrowing the `app-headless` boundary is a smaller enabling task than inventing new orchestrator APIs, and it keeps future GBA linked-session porting work routed through the intended driver/session seams.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Removed the test-only `linked_session_mut()` escape hatch.
+  - Added narrow test helpers for the two specific mutations still needed by app-headless tests: keypad IRQ control setup and JoyBus status refresh.
+  - Kept raw session mutation confined to the driver itself.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Replaced direct mutable session access with the new narrow driver helpers.
+  - Switched one bootstrap assertion to use the existing driver bootstrap stepping method instead of stepping the machine through leaked mutable session access.
+  - Replaced direct JoyBus mode priming with the existing guarded driver API.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Replaced direct mutable session access in keypad-reporting coverage with the narrow driver helper.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/owner_script_application_tests.rs`.
+  - Replaced direct mutable session access in input-script coverage with the narrow driver helper.
+
+Why this helps:
+- `app-headless` tests no longer depend on a broad mutable session backdoor just to set up a few targeted conditions.
+- Future app-layer work now has fewer opportunities to bypass session-level safety by reaching through the driver into arbitrary machine mutation.
+- The driver remains the clear owner-facing seam for linked-session setup, which better matches the placement rules in `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- I intentionally did not change `GbaLinkedSession::machine_mut()` in `emulation-session-orchestrator` during this unit. The remaining cross-crate use is the driver's production bootstrap stepping path, and replacing that cleanly would require introducing a new session-level API. That is a larger design choice than this cleanup unit justified.
+
+Next likely task:
+- Continue trimming unnecessary mutable escape hatches around linked-session setup, starting with whether the driver's production single-machine bootstrap stepping can be replaced by a narrower orchestrator API without weakening linked-session coordination.

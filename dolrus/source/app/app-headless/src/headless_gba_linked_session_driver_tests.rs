@@ -62,14 +62,9 @@ fn from_program_load_requests_builds_a_driver_from_explicit_multiboot_media() {
                     .is_none()
             );
 
-            let step_outcome = driver
-                .linked_session_mut()
-                .machine_mut(0)
-                .unwrap()
-                .step(1)
+            driver
+                .step_machine_until_executed_arm7tdmi_instruction_count(0, 1)
                 .unwrap();
-
-            assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 1);
             assert_eq!(
                 driver
                     .linked_session()
@@ -301,12 +296,7 @@ fn set_pressed_keys_routes_to_the_requested_console_only() {
     let session_id = SessionId(96);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
-    driver
-        .linked_session_mut()
-        .machine_mut(1)
-        .unwrap()
-        .write_key_control(0x4000 | 0x0001)
-        .unwrap();
+    driver.write_key_control_for_test(1, 0x4000 | 0x0001).unwrap();
 
     assert!(!driver.set_pressed_keys(0, 0x0001).unwrap());
     assert!(driver.set_pressed_keys(1, 0x0001).unwrap());
@@ -494,16 +484,7 @@ fn execute_joybus_command_packet_routes_direct_packet_work_through_the_session()
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
 
     driver
-        .linked_session_mut()
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    driver
-        .linked_session_mut()
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_joybus_control(0x0040)
+        .prime_game_boy_player_joybus_mode(1, 0x0040, 0x0000)
         .unwrap();
 
     let (encoded_command, command_len) = emulation_gba_link::GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 }.encode();
@@ -581,10 +562,7 @@ fn service_pending_joybus_host_command_batch_refreshes_request_snapshots_after_a
     let stale_request = step_report.pending_joybus_host_command_requests()[0];
 
     driver
-        .linked_session_mut()
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_joybus_status(0x0030)
+        .write_game_boy_player_joybus_status_for_test(0, 0x0030)
         .unwrap();
     let refreshed_request = driver
         .linked_session()
@@ -787,10 +765,7 @@ fn service_pending_joybus_host_command_batch_refreshes_remaining_requests_after_
         .unwrap();
 
     driver
-        .linked_session_mut()
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_joybus_status(0x0030)
+        .write_game_boy_player_joybus_status_for_test(1, 0x0030)
         .unwrap();
 
     let remaining_serviced_commands = driver.service_pending_joybus_host_command_batch(1).unwrap();
