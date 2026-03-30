@@ -299,11 +299,10 @@ impl HeadlessGbaLinkedSessionDriver {
         elapsed_cycles: u32,
     ) -> Result<HeadlessGbaLinkedSessionStepReport, DolrusError> {
         let step_outcome = self.linked_session.step(elapsed_cycles)?;
-        let step_report = Self::build_step_report(&step_outcome);
         self.queued_completed_frame_publications
             .extend(step_outcome.completed_frame_publications().iter().cloned());
 
-        Ok(step_report)
+        Ok(Self::build_step_report(step_outcome))
     }
 
     pub(crate) fn step_and_service_blocked_joybus_host_work(
@@ -314,27 +313,15 @@ impl HeadlessGbaLinkedSessionDriver {
             .linked_session
             .step_and_service_blocked_joybus_host_command_batch(elapsed_cycles)?;
         let (step_outcome, blocked_joybus_host_work_batch) = stepped_outcome.into_parts();
-        let step_report = Self::build_step_report(&step_outcome);
 
         self.queued_completed_frame_publications
             .extend(step_outcome.completed_frame_publications().iter().cloned());
 
-        Ok((step_report, blocked_joybus_host_work_batch))
+        Ok((Self::build_step_report(step_outcome), blocked_joybus_host_work_batch))
     }
 
-    fn build_step_report(step_outcome: &GbaLinkedSessionStepOutcome) -> HeadlessGbaLinkedSessionStepReport {
-        let completed_frame_publication_count = step_outcome.completed_frame_publications().len();
-        let pending_joybus_host_command_requests = step_outcome
-            .pending_joybus_host_command_requests()
-            .iter()
-            .copied()
-            .collect();
-
-        HeadlessGbaLinkedSessionStepReport::new(
-            completed_frame_publication_count,
-            step_outcome.machine_step_outcomes().len(),
-            pending_joybus_host_command_requests,
-        )
+    fn build_step_report(step_outcome: GbaLinkedSessionStepOutcome) -> HeadlessGbaLinkedSessionStepReport {
+        HeadlessGbaLinkedSessionStepReport::new(step_outcome)
     }
 
     pub(crate) fn drain_completed_frame_publications(&mut self) -> Vec<GbaLinkedSessionCompletedFramePublication> {
