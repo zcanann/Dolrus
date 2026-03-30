@@ -1,0 +1,51 @@
+Session: 2026-03-30 15:02:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA linked-session / JoyBus seam.
+- Complete one coherent implementation unit that moves deterministic JoyBus host-work batch orchestration down from `app-headless` into `emulation-session-orchestrator`.
+
+Why this task was chosen:
+- The recent sessions focused on JoyBus host-work batching and reporting, but the actual wait-and-service batch orchestration still lived in `app-headless`.
+- That orchestration is deterministic session coordination, which belongs in `emulation-session-orchestrator` under `docs/architecture/dependency-rules.md`, not in the owner-facing app layer.
+- Pulling that primitive down a layer is higher leverage than more CLI formatting because future runtime/API/app surfaces can now reuse the same emulation-layer behavior without reimplementing the batch logic.
+
+Worktree note:
+- The worktree was not clean at session start.
+- A carried-over `app-headless` cleanup change in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs` and its untracked prior session log `session_logs/2026-03-30-14-56-19.txt.txt` were already present from the previous iteration.
+- Those pre-existing changes did not conflict with this work, and `cargo test --workspace` passed with them present, so they were kept.
+
+What changed this session:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/joybus_host_command_batch.rs`.
+  - Added `GbaLinkedSession::service_pending_joybus_host_command_batch(...)`.
+  - Added `GbaLinkedSession::wait_for_and_service_pending_joybus_host_command_batch(...)`.
+  - Centralized the per-request pending JoyBus host-work service loop inside the emulation layer.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_waited_joybus_host_work_batch.rs`.
+  - Introduced `GbaLinkedSessionWaitedJoybusHostWorkBatch` to carry completed frame publications, blocked request snapshots, and serviced command snapshots together.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_joybus_host_command_wait_outcome.rs`.
+  - Added `into_parts(...)` so wait outcomes can be consumed without extra cloning when building the new batch type.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs` and `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`.
+  - Wired in the new JoyBus batch module and exported the new batch type.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Added coverage for wait-and-service batches preserving console order across multiple pending consoles.
+  - Added coverage for wait-and-service batches preserving completed frame publications gathered while waiting for media-driven JoyBus host work.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Replaced duplicated wait/service batch orchestration with calls into the new emulation-layer batch APIs.
+  - Kept `app-headless` focused on report translation and queued frame-publication capture.
+
+Why this helps:
+- The wait-and-service JoyBus host-work batch is now available at the emulation-session layer, which is the correct placement for deterministic multi-console coordination behavior.
+- `app-headless` no longer owns the core batch service loop, reducing the chance that future runtime or API consumers re-implement slightly different JoyBus host-work handling.
+- The new orchestrator tests lock down two batch guarantees that matter for future bring-up work: stable console ordering and preservation of frame publications observed while waiting.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change reinforces the documented placement rules by moving deterministic session behavior from `app/*` into `emulation/*`.
+
+Next likely task:
+- Continue the same GBA linked-session / JoyBus bring-up seam by moving any remaining deterministic batch or blocking coordination helpers out of `app-headless` and into `emulation-session-orchestrator`, especially where later runtime/API consumers would otherwise need to duplicate session logic.

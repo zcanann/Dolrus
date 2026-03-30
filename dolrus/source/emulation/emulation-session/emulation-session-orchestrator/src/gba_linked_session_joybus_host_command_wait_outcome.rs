@@ -24,4 +24,8 @@ impl GbaLinkedSessionJoybusHostCommandWaitOutcome {
     pub fn pending_joybus_host_command_requests(&self) -> &[GbaLinkedSessionJoybusHostCommandRequest] {
         &self.pending_joybus_host_command_requests
     }
+
+    pub fn into_parts(self) -> (Vec<GbaLinkedSessionCompletedFramePublication>, Vec<GbaLinkedSessionJoybusHostCommandRequest>) {
+        (self.completed_frame_publications, self.pending_joybus_host_command_requests)
+    }
 }

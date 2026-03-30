@@ -322,44 +322,47 @@ impl HeadlessGbaLinkedSessionDriver {
     }
 
     fn service_next_pending_joybus_host_command(&mut self) -> Result<Option<HeadlessGbaLinkedSessionServicedJoybusCommand>, DolrusError> {
-        let Some(request) = self
+        let Some(serviced_command) = self
             .linked_session
-            .pending_joybus_host_command_requests()?
+            .service_pending_joybus_host_command_batch(1)?
             .into_iter()
             .next()
         else {
             return Ok(None);
         };
 
-        Ok(Some(HeadlessGbaLinkedSessionServicedJoybusCommand::from(
-            self.linked_session
-                .execute_pending_joybus_host_command(request)?,
-        )))
+        Ok(Some(HeadlessGbaLinkedSessionServicedJoybusCommand::from(serviced_command)))
     }
 
     pub(crate) fn service_pending_joybus_host_command_batch(
         &mut self,
         target_request_count: usize,
     ) -> Result<Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>, DolrusError> {
-        let mut serviced_commands = Vec::new();
-
-        while serviced_commands.len() < target_request_count {
-            let Some(serviced_command) = self.service_next_pending_joybus_host_command()? else {
-                break;
-            };
-            serviced_commands.push(serviced_command);
-        }
-
-        Ok(serviced_commands)
+        Ok(self
+            .linked_session
+            .service_pending_joybus_host_command_batch(target_request_count)?
+            .into_iter()
+            .map(HeadlessGbaLinkedSessionServicedJoybusCommand::from)
+            .collect())
     }
 
     pub(crate) fn wait_for_and_service_pending_joybus_host_command_batch(&mut self) -> Result<HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch, DolrusError> {
-        let pending_joybus_host_command_requests = self.wait_until_pending_joybus_host_command_requests()?;
-        let serviced_joybus_commands = self.service_pending_joybus_host_command_batch(pending_joybus_host_command_requests.len())?;
+        let waited_batch = self
+            .linked_session
+            .wait_for_and_service_pending_joybus_host_command_batch()?;
+        let (completed_frame_publications, pending_joybus_host_command_requests, serviced_joybus_commands) = waited_batch.into_parts();
+        self.queued_completed_frame_publications
+            .extend(completed_frame_publications);
 
         Ok(HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch::new(
-            pending_joybus_host_command_requests,
-            serviced_joybus_commands,
+            pending_joybus_host_command_requests
+                .into_iter()
+                .map(HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::from)
+                .collect(),
+            serviced_joybus_commands
+                .into_iter()
+                .map(HeadlessGbaLinkedSessionServicedJoybusCommand::from)
+                .collect(),
         ))
     }
 
