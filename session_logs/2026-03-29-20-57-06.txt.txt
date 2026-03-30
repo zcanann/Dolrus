@@ -1,0 +1,56 @@
+Session: 2026-03-29 20:57:06
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the current linked-session `app-headless` media-observability thread.
+- Preserve final owner cartridge identity through the app-layer reporting path so detailed `final-media` and `cartridge-save-writeback` output can identify which owner-provided cartridge ROM produced the persisted save file.
+
+Why this task was chosen:
+- The previous two sessions made final media provenance and detailed save writeback provenance diffable.
+- The latest session log explicitly identified the remaining gap: writeback output still could not distinguish between different owner-provided cartridge ROMs across replacement steps without joining on console index or re-inferring media history.
+- The needed data is app-layer file identity, not emulation-core state, so the work fits cleanly in `app-headless` without inventing new lower-layer architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`.
+  - Extended `HeadlessOwnedGbaProgramLoadRequest` to retain an optional cartridge ROM source path alongside the existing loaded bytes and provenance.
+  - Preserved the owner cartridge ROM file path when materializing file-backed load requests.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`.
+  - Preserved cartridge ROM source paths for step-loaded owner media as those update requests are built.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added per-console cartridge ROM source path tracking alongside existing final media provenance tracking.
+  - Cleared source-path state when programs are removed and preserved `none` for direct-driver loads.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Collected final per-console cartridge ROM source paths into the run outcome.
+  - Routed program update loads through the new source-path-aware driver API.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Added final cartridge ROM source path storage and accessors.
+  - Exposed the path on `HeadlessGbaLinkedSessionFinalMachineMediaView`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Appended stable `cartridge-source-path=...` fields to detailed `final-media` lines.
+  - Added coverage for blank sessions, owner file-backed media, and direct-driver cartridge runs without a source path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+  - Extended detailed writeback reports to include the final cartridge ROM source path.
+  - Added coverage for owner-provided and direct-driver writeback cases.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Appended stable `cartridge-source-path=...` fields to detailed `cartridge-save-writeback` lines.
+  - Added CLI coverage for initial-load and step-load writeback reporting with cartridge source paths.
+
+Why this helps:
+- Detailed owner-facing output now carries the final cartridge ROM identity directly on the lines that automation actually consumes for final state and save persistence.
+- Save writeback consumers no longer have to join against separate `final-media` lines by console index just to know which owner-provided cartridge ROM a `.sav` belongs to after replacement steps.
+- Direct-driver runs remain distinguishable by reporting `cartridge-source-path=none`, which avoids pretending there was an owner file path when there was not.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change remains entirely in `app-headless` and treats source-path identity as owner-facing reporting metadata rather than emulation-core state.
+
+Next likely task:
+- Expose the same final cartridge source-path field on initial `load-report` and/or applied `program-update` load lines if owner automation needs the same cartridge identity without waiting for final-media or writeback output.

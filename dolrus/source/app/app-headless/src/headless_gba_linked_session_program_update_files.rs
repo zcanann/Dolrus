@@ -264,6 +264,7 @@ impl HeadlessGbaMachineProgramUpdateFiles {
                 HeadlessGbaProgramLoadFileKind::CartridgeRom,
                 cartridge_rom_file_path,
             )?);
+            load_request = load_request.with_cartridge_rom_source_path(cartridge_rom_file_path.clone());
         }
         if let Some(cartridge_save_file_path) = &self.cartridge_save_file_path {
             load_request = load_request.with_cartridge_save_bytes(read_program_load_file(

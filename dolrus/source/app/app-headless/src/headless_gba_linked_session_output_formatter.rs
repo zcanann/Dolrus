@@ -169,11 +169,12 @@ fn format_final_machine_media_line(
     final_machine_media_view: HeadlessGbaLinkedSessionFinalMachineMediaView<'_>,
 ) -> String {
     format!(
-        "final-media session={} console={} kind=GameBoyAdvance {} {}",
+        "final-media session={} console={} kind=GameBoyAdvance {} {} {}",
         session_id.0,
         final_machine_media_view.console_index(),
         format_optional_program_load_report_fields(final_machine_media_view.machine_load_report()),
         format_optional_program_media_provenance_field(final_machine_media_view.machine_media_provenance()),
+        format_optional_cartridge_rom_source_path_field(final_machine_media_view.cartridge_rom_source_path()),
     )
 }
 
@@ -221,6 +222,13 @@ fn format_optional_program_media_provenance_field(machine_media_provenance: Opti
         "source={}",
         machine_media_provenance.map_or("none", HeadlessGbaLinkedSessionProgramMediaProvenance::output_label)
     )
+}
+
+fn format_optional_cartridge_rom_source_path_field(cartridge_rom_source_path: Option<&str>) -> String {
+    match cartridge_rom_source_path {
+        Some(cartridge_rom_source_path) => format!("cartridge-source-path={cartridge_rom_source_path:?}"),
+        None => "cartridge-source-path=none".to_owned(),
+    }
 }
 
 fn format_applied_joybus_mode_update_line(
@@ -557,6 +565,7 @@ mod tests {
 
     use common_errors::DolrusError;
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
+    use emulation_gba_loader::GbaProgramLoadRequest;
     use emulation_session_types::SessionId;
 
     use super::{format_game_boy_player_joybus_command, format_game_boy_player_joybus_response, format_gba_linked_session_run_output};
@@ -578,9 +587,10 @@ mod tests {
     };
     use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
     use crate::headless_gba_linked_session_runner::{
-        HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread_with_input_script,
-        run_gba_linked_session_on_emulation_thread, run_gba_linked_session_program_load_requests_on_emulation_thread,
-        run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_owner_configuration,
+        HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread,
+        run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_on_emulation_thread,
+        run_gba_linked_session_program_load_requests_on_emulation_thread, run_gba_linked_session_program_load_requests_with_owner_configuration,
+        run_gba_linked_session_with_owner_configuration,
     };
     use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom};
 
@@ -615,7 +625,11 @@ mod tests {
             &run_outcome,
         );
 
-        assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none"));
+        assert!(
+            formatted_output.contains(
+                "\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none cartridge-source-path=none"
+            )
+        );
     }
 
     #[test]
@@ -686,10 +700,13 @@ mod tests {
                     "\nfinal-media session=91 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("
                 ));
                 assert!(formatted_output.contains(
-                    "\nfinal-media session=91 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided"
+                    &format!(
+                        "\nfinal-media session=91 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
+                        cartridge_rom_file_path.display().to_string(),
+                    )
                 ));
                 assert!(formatted_output.contains(
-                    "\nfinal-media session=91 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none source=owner-provided"
+                    "\nfinal-media session=91 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none source=owner-provided cartridge-source-path=none"
                 ));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
@@ -728,6 +745,33 @@ mod tests {
         assert!(formatted_output.contains("Applied JoyBus packet updates: 0."));
         assert!(formatted_output.contains("\ninput-update session=92 step=0 console=0 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=true"));
         assert!(formatted_output.contains("\ninput-update session=92 step=1 console=0 kind=GameBoyAdvance pressed-keys=0x0000 keypad-irq-requested=false"));
+    }
+
+    #[test]
+    fn detailed_output_reports_none_for_direct_driver_cartridge_source_paths() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-output-driver-cartridge-source-path-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let session_id = SessionId(911);
+                let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+                let program_load_request = GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes);
+                let linked_session_driver = HeadlessGbaLinkedSessionDriver::from_program_load_requests(session_id, &[program_load_request]).unwrap();
+                let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_target_completed_frame_publication_count(0);
+                let run_outcome = run_gba_linked_session_driver_on_emulation_thread(configuration, linked_session_driver).unwrap();
+
+                let formatted_output =
+                    format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+
+                assert!(formatted_output.contains(
+                    "\nfinal-media session=911 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=driver-provided cartridge-source-path=none"
+                ));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]

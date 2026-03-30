@@ -179,17 +179,25 @@ fn append_writeback_reports_to_output(
         for writeback_report in writeback_reports {
             formatted_output.push('\n');
             formatted_output.push_str(&format!(
-                "cartridge-save-writeback session={} console={} kind=GameBoyAdvance bytes={} path={:?} source={}",
+                "cartridge-save-writeback session={} console={} kind=GameBoyAdvance bytes={} path={:?} source={} cartridge-source-path={}",
                 session_id,
                 writeback_report.console_index(),
                 writeback_report.written_byte_count(),
                 writeback_report.output_file_path(),
                 writeback_report.machine_media_provenance().output_label(),
+                format_optional_cartridge_rom_source_path(writeback_report.cartridge_rom_source_path()),
             ));
         }
     }
 
     formatted_output
+}
+
+fn format_optional_cartridge_rom_source_path(cartridge_rom_source_path: Option<&str>) -> String {
+    match cartridge_rom_source_path {
+        Some(cartridge_rom_source_path) => format!("{cartridge_rom_source_path:?}"),
+        None => "none".to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -236,7 +244,9 @@ mod tests {
                 assert!(!formatted_output.contains("\nload-report session=0 console=1 kind=GameBoyAdvance"));
                 assert!(formatted_output.contains("\nload-report session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"));
                 assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("));
-                assert!(formatted_output.contains("\nfinal-media session=0 console=1 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none"));
+                assert!(formatted_output.contains(
+                    "\nfinal-media session=0 console=1 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none cartridge-source-path=none"
+                ));
                 assert!(formatted_output.contains("\nfinal-media session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
@@ -382,8 +392,9 @@ mod tests {
                 assert!(formatted_output.contains("Cartridge save write-backs: 1."));
                 assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
                 assert!(formatted_output.contains(&format!(
-                    "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} source=owner-provided",
+                    "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} source=owner-provided cartridge-source-path={:?}",
                     cartridge_save_output_file_path.display().to_string(),
+                    cartridge_rom_file_path.display().to_string(),
                 )));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
@@ -413,6 +424,7 @@ mod tests {
                     "0".to_owned(),
                     "--session-steps".to_owned(),
                     "1".to_owned(),
+                    "--detailed-report".to_owned(),
                     "--cartridge-rom-file-step".to_owned(),
                     format!("0=0={}", cartridge_rom_file_path.display()),
                     "--cartridge-save-output-file".to_owned(),
@@ -423,6 +435,16 @@ mod tests {
 
                 assert!(formatted_output.contains("Applied program updates: 1."));
                 assert!(formatted_output.contains("Cartridge save write-backs: 1."));
+                assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
+                assert!(formatted_output.contains(&format!(
+                    "source=owner-provided cartridge-source-path={:?}",
+                    cartridge_rom_file_path.display().to_string(),
+                )));
+                assert!(formatted_output.contains(&format!(
+                    "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} source=owner-provided cartridge-source-path={:?}",
+                    cartridge_save_output_file_path.display().to_string(),
+                    cartridge_rom_file_path.display().to_string(),
+                )));
                 assert_eq!(fs::read(&cartridge_save_output_file_path).unwrap(), vec![0xFF; 0x0000_8000]);
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
@@ -525,7 +547,11 @@ mod tests {
                         .contains("\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load boot=Multiboot firmware=none cartridge=none source=owner-provided")
                 );
                 assert!(formatted_output.contains("\nprogram-update session=0 step=1 console=0 kind=GameBoyAdvance action=clear"));
-                assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none"));
+                assert!(
+                    formatted_output.contains(
+                        "\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none cartridge-source-path=none"
+                    )
+                );
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

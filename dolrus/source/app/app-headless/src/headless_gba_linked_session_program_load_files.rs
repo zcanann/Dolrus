@@ -167,6 +167,7 @@ pub struct HeadlessOwnedGbaProgramLoadRequest {
     bios_bytes: Option<Vec<u8>>,
     cartridge_rom_bytes: Option<Vec<u8>>,
     cartridge_save_bytes: Option<Vec<u8>>,
+    cartridge_rom_source_path: Option<String>,
     multiboot_ewram_payload_bytes: Option<Vec<u8>>,
     provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
 }
@@ -181,6 +182,7 @@ impl HeadlessOwnedGbaProgramLoadRequest {
             bios_bytes: None,
             cartridge_rom_bytes: None,
             cartridge_save_bytes: None,
+            cartridge_rom_source_path: None,
             multiboot_ewram_payload_bytes: Some(multiboot_ewram_payload_bytes),
             provenance: HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
         }
@@ -202,6 +204,14 @@ impl HeadlessOwnedGbaProgramLoadRequest {
         self
     }
 
+    pub fn with_cartridge_rom_source_path(
+        mut self,
+        cartridge_rom_source_path: impl Into<String>,
+    ) -> Self {
+        self.cartridge_rom_source_path = Some(cartridge_rom_source_path.into());
+        self
+    }
+
     pub fn with_cartridge_save_bytes(
         mut self,
         cartridge_save_bytes: Vec<u8>,
@@ -220,6 +230,10 @@ impl HeadlessOwnedGbaProgramLoadRequest {
 
     pub const fn provenance(&self) -> HeadlessGbaLinkedSessionProgramMediaProvenance {
         self.provenance
+    }
+
+    pub fn cartridge_rom_source_path(&self) -> Option<&str> {
+        self.cartridge_rom_source_path.as_deref()
     }
 
     pub fn with_provenance(
@@ -334,6 +348,7 @@ impl HeadlessGbaMachineProgramLoadFiles {
                 .as_ref()
                 .map(|cartridge_save_file_path| read_program_load_file(console_index, HeadlessGbaProgramLoadFileKind::CartridgeSave, cartridge_save_file_path))
                 .transpose()?,
+            cartridge_rom_source_path: self.cartridge_rom_file_path.clone(),
             multiboot_ewram_payload_bytes: self
                 .multiboot_ewram_payload_file_path
                 .as_ref()

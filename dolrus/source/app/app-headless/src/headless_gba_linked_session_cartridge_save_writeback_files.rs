@@ -11,6 +11,7 @@ use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcom
 pub struct HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
     console_index: usize,
     machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
+    cartridge_rom_source_path: Option<String>,
     output_file_path: String,
     written_byte_count: usize,
 }
@@ -19,12 +20,14 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
     const fn new(
         console_index: usize,
         machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
+        cartridge_rom_source_path: Option<String>,
         output_file_path: String,
         written_byte_count: usize,
     ) -> Self {
         Self {
             console_index,
             machine_media_provenance,
+            cartridge_rom_source_path,
             output_file_path,
             written_byte_count,
         }
@@ -44,6 +47,10 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
 
     pub const fn machine_media_provenance(&self) -> HeadlessGbaLinkedSessionProgramMediaProvenance {
         self.machine_media_provenance
+    }
+
+    pub fn cartridge_rom_source_path(&self) -> Option<&str> {
+        self.cartridge_rom_source_path.as_deref()
     }
 }
 
@@ -159,6 +166,9 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
                         "app-headless expected final media provenance for GBA console {console_index} when --cartridge-save-output-file was configured"
                     ))
                 })?;
+            let cartridge_rom_source_path = run_outcome
+                .machine_cartridge_rom_source_path(console_index)
+                .map(ToOwned::to_owned);
 
             fs::write(output_file_path, cartridge_save_bytes).map_err(|error| {
                 DolrusError::new(format!(
@@ -169,6 +179,7 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
             writeback_reports.push(HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
                 console_index,
                 machine_media_provenance,
+                cartridge_rom_source_path,
                 output_file_path.clone(),
                 cartridge_save_bytes.len(),
             ));
@@ -276,6 +287,7 @@ mod tests {
                     vec![HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
                         0,
                         HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
+                        Some(cartridge_rom_file_path.display().to_string()),
                         cartridge_save_output_file_path.display().to_string(),
                         0x0000_8000,
                     )]
@@ -324,6 +336,7 @@ mod tests {
                     vec![HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
                         0,
                         HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided,
+                        None,
                         cartridge_save_output_file_path.display().to_string(),
                         0x0000_8000,
                     )]

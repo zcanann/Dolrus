@@ -17,6 +17,7 @@ const GBA_ARM7TDMI_BOOTSTRAP_ZERO_PROGRESS_STEP_LIMIT: u32 = 1_000_000;
 pub(crate) struct HeadlessGbaLinkedSessionDriver {
     linked_session: Box<GbaLinkedSession>,
     machine_media_provenances: Vec<Option<HeadlessGbaLinkedSessionProgramMediaProvenance>>,
+    machine_cartridge_rom_source_paths: Vec<Option<String>>,
     queued_completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
 }
 
@@ -33,6 +34,7 @@ impl HeadlessGbaLinkedSessionDriver {
         Self {
             linked_session: Box::new(linked_session),
             machine_media_provenances: vec![None; machine_count],
+            machine_cartridge_rom_source_paths: vec![None; machine_count],
             queued_completed_frame_publications: Vec::new(),
         }
     }
@@ -95,6 +97,7 @@ impl HeadlessGbaLinkedSessionDriver {
                     console_index,
                     owned_machine_load_request.as_program_load_request(),
                     owned_machine_load_request.provenance(),
+                    owned_machine_load_request.cartridge_rom_source_path(),
                 )?;
             }
         }
@@ -134,12 +137,28 @@ impl HeadlessGbaLinkedSessionDriver {
             .flatten())
     }
 
+    pub(crate) fn machine_cartridge_rom_source_path(
+        &self,
+        console_index: usize,
+    ) -> Result<Option<&str>, DolrusError> {
+        self.linked_session.machine(console_index)?;
+        Ok(self
+            .machine_cartridge_rom_source_paths
+            .get(console_index)
+            .and_then(Option::as_deref))
+    }
+
     pub(crate) fn load_machine_program(
         &mut self,
         console_index: usize,
         load_request: GbaProgramLoadRequest<'_>,
     ) -> Result<GbaProgramLoadReport, DolrusError> {
-        self.load_machine_program_with_provenance(console_index, load_request, HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided)
+        self.load_machine_program_with_provenance(
+            console_index,
+            load_request,
+            HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided,
+            None,
+        )
     }
 
     pub(crate) fn load_machine_program_with_provenance(
@@ -147,6 +166,7 @@ impl HeadlessGbaLinkedSessionDriver {
         console_index: usize,
         load_request: GbaProgramLoadRequest<'_>,
         provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
+        cartridge_rom_source_path: Option<&str>,
     ) -> Result<GbaProgramLoadReport, DolrusError> {
         let load_report = self
             .linked_session
@@ -156,6 +176,11 @@ impl HeadlessGbaLinkedSessionDriver {
             .get_mut(console_index)
             .ok_or_else(|| DolrusError::new(format!("gba linked session expected GBA console {console_index} to exist")))?;
         *machine_media_provenance_slot = Some(provenance);
+        let machine_cartridge_rom_source_path_slot = self
+            .machine_cartridge_rom_source_paths
+            .get_mut(console_index)
+            .ok_or_else(|| DolrusError::new(format!("gba linked session expected GBA console {console_index} to exist")))?;
+        *machine_cartridge_rom_source_path_slot = cartridge_rom_source_path.map(ToOwned::to_owned);
         self.queued_completed_frame_publications.clear();
         Ok(load_report)
     }
@@ -170,6 +195,11 @@ impl HeadlessGbaLinkedSessionDriver {
             .get_mut(console_index)
             .ok_or_else(|| DolrusError::new(format!("gba linked session expected GBA console {console_index} to exist")))?;
         *machine_media_provenance_slot = None;
+        let machine_cartridge_rom_source_path_slot = self
+            .machine_cartridge_rom_source_paths
+            .get_mut(console_index)
+            .ok_or_else(|| DolrusError::new(format!("gba linked session expected GBA console {console_index} to exist")))?;
+        *machine_cartridge_rom_source_path_slot = None;
         self.queued_completed_frame_publications.clear();
         Ok(())
     }
