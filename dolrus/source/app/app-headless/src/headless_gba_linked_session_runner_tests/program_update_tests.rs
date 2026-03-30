@@ -1,3 +1,5 @@
+use std::fs;
+
 use emulation_gba_loader::GbaProgramLoadRequest;
 use emulation_gba_machine::GbaMachineBootPath;
 use emulation_session_types::SessionId;
@@ -6,6 +8,7 @@ use super::super::{
     HeadlessGbaLinkedSessionAppliedProgramUpdate, HeadlessGbaLinkedSessionProgramMediaProvenance, HeadlessGbaLinkedSessionRunConfiguration,
     run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates,
 };
+use super::test_support::create_temporary_media_directory;
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
@@ -16,6 +19,7 @@ use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgr
 use crate::headless_gba_linked_session_program_update_script::{
     HeadlessGbaLinkedSessionProgramClearStep, HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateScript,
 };
+use crate::headless_gba_test_media::build_test_cartridge_rom;
 
 #[test]
 fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_loads_media_before_stepping() {
@@ -125,6 +129,65 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
             assert_eq!(run_outcome.session_step_count(), 2);
             assert!(run_outcome.machine_load_report(0).is_none());
             assert_eq!(run_outcome.machine_media_provenance(0), None);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_preserves_program_update_cartridge_source_paths() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-program-load-step-source-path-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let temporary_directory = create_temporary_media_directory("runner-program-update-source-path");
+            let cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+            let cartridge_rom_source_path = cartridge_rom_file_path.display().to_string();
+
+            fs::write(&cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+
+            let session_id = SessionId(114);
+            let driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramLoadStep::new(
+                        0,
+                        0,
+                        HeadlessOwnedGbaProgramLoadRequest::new()
+                            .with_cartridge_rom_bytes(build_test_cartridge_rom(0x0002_0000))
+                            .with_cartridge_rom_source_path(cartridge_rom_source_path.clone()),
+                    )
+                    .into(),
+                )
+                .unwrap();
+
+            let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_target_session_step_count(1)
+                    .with_elapsed_cycles_per_step(0),
+                driver,
+                program_update_script,
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap();
+
+            match &run_outcome.applied_program_updates()[0] {
+                HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(applied_program_load_update) => {
+                    assert_eq!(
+                        applied_program_load_update.cartridge_rom_source_path(),
+                        Some(cartridge_rom_source_path.as_str())
+                    );
+                }
+                HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(_) => panic!("expected a program load update"),
+            }
+
+            fs::remove_dir_all(&temporary_directory).unwrap();
         })
         .unwrap()
         .join()

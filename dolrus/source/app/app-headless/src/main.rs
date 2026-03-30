@@ -307,7 +307,7 @@ mod tests {
                     "\nload-report session=0 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
                 ));
                 assert!(formatted_output.contains(
-                    "\nload-report session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"
+                    "\nload-report session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none source=owner-provided cartridge-source-path=none"
                 ));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
@@ -521,9 +521,9 @@ mod tests {
             .stack_size(8 * 1024 * 1024)
             .spawn(|| {
                 let temporary_directory = create_temporary_media_directory("program-update-step");
-                let multiboot_ewram_file_path = temporary_directory.join("payload.mb");
+                let cartridge_rom_file_path = temporary_directory.join("replacement.gba");
 
-                fs::write(&multiboot_ewram_file_path, [0x01, 0x02, 0x03, 0x04]).unwrap();
+                fs::write(&cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
 
                 let arguments = vec![
                     "gba-linked-step-batch".to_owned(),
@@ -532,8 +532,8 @@ mod tests {
                     "--session-steps".to_owned(),
                     "2".to_owned(),
                     "--detailed-report".to_owned(),
-                    "--multiboot-ewram-file-step".to_owned(),
-                    format!("0=0={}", multiboot_ewram_file_path.display()),
+                    "--cartridge-rom-file-step".to_owned(),
+                    format!("0=0={}", cartridge_rom_file_path.display()),
                     "--clear-program-step".to_owned(),
                     "0=1".to_owned(),
                 ];
@@ -543,8 +543,10 @@ mod tests {
                 assert!(formatted_output.contains("Program load reports: 0."));
                 assert!(formatted_output.contains("Applied program updates: 2."));
                 assert!(
-                    formatted_output
-                        .contains("\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load boot=Multiboot firmware=none cartridge=none source=owner-provided")
+                    formatted_output.contains(&format!(
+                        "\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
+                        cartridge_rom_file_path.display().to_string(),
+                    ))
                 );
                 assert!(formatted_output.contains("\nprogram-update session=0 step=1 console=0 kind=GameBoyAdvance action=clear"));
                 assert!(

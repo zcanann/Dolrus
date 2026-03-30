@@ -162,7 +162,7 @@ impl HeadlessGbaLinkedSessionProgramLoadFiles {
     }
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessOwnedGbaProgramLoadRequest {
     bios_bytes: Option<Vec<u8>>,
     cartridge_rom_bytes: Option<Vec<u8>>,
@@ -265,6 +265,19 @@ impl HeadlessOwnedGbaProgramLoadRequest {
         }
 
         load_request
+    }
+}
+
+impl Default for HeadlessOwnedGbaProgramLoadRequest {
+    fn default() -> Self {
+        Self {
+            bios_bytes: None,
+            cartridge_rom_bytes: None,
+            cartridge_save_bytes: None,
+            cartridge_rom_source_path: None,
+            multiboot_ewram_payload_bytes: None,
+            provenance: HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
+        }
     }
 }
 

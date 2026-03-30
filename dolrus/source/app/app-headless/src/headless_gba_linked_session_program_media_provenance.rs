@@ -5,12 +5,6 @@ pub enum HeadlessGbaLinkedSessionProgramMediaProvenance {
     DriverProvided,
 }
 
-impl Default for HeadlessGbaLinkedSessionProgramMediaProvenance {
-    fn default() -> Self {
-        Self::OwnerProvided
-    }
-}
-
 impl HeadlessGbaLinkedSessionProgramMediaProvenance {
     pub const fn output_label(self) -> &'static str {
         match self {

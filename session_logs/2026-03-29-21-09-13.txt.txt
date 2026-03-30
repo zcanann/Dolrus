@@ -1,0 +1,53 @@
+Session: 2026-03-29 21:09:13
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the current `app-headless` media-observability thread.
+- Expose owner cartridge ROM source-path identity on earlier detailed-report surfaces so automation can identify file-backed cartridges from `load-report` and `program-update action=load` lines without waiting for `final-media` or save-writeback output.
+
+Why this task was chosen:
+- The two most recent logs had already preserved final cartridge source paths and then removed provenance synthesis that could hide regressions.
+- Their recorded next gap was earlier visibility: startup `load-report` lines and step `program-update` load lines still did not carry the same file identity that final-media and writeback output already exposed.
+- This is still app-layer reporting metadata, so it fits `app-headless` cleanly and stays within the dependency guardrails without inventing lower-layer architecture.
+
+Worktree note:
+- The worktree was not clean at session start.
+- I kept the existing uncommitted `app-headless` provenance cleanup from the prior session because it was coherent recent work in the same reporting thread:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_provenance.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`
+  - `session_logs/2026-03-29-21-02-24.txt.txt`
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Extended `HeadlessGbaLinkedSessionAppliedProgramLoadUpdate` to retain an optional cartridge ROM source path.
+  - Extended `HeadlessGbaLinkedSessionDetailedReportEntryView::MachineLoadReport` to expose optional cartridge source paths alongside optional provenance.
+  - Kept the earlier provenance-cleanup regression test aligned with the new view shape.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Preserved `cartridge_rom_source_path` from owner program-update load requests when recording applied load updates.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Appended stable `cartridge-source-path=...` fields to detailed `load-report` lines.
+  - Appended stable `cartridge-source-path=...` fields to detailed `program-update ... action=load` lines.
+  - Added/updated output assertions so owner file-backed loads report their source paths and direct-driver loads still report `cartridge-source-path=none`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`.
+  - Added a regression test that loads a file-backed cartridge through a program update and verifies the applied update preserves the source path.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Adjusted CLI-level detailed-report coverage so file-backed program-update loads must print the cartridge source path, and multiboot load-report lines now explicitly show `cartridge-source-path=none`.
+
+Why this helps:
+- Detailed owner-facing output now carries the same cartridge file identity at the moment media is first reported, not only at the end of the run.
+- Automation consuming `load-report` or `program-update` lines can now map owner-provided cartridges directly without joining against later `final-media` output.
+- Direct-driver and non-cartridge cases remain explicit by printing `cartridge-source-path=none`, so no owner file identity is invented.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change remains entirely in `app-headless` and treats cartridge source paths as owner-facing reporting metadata rather than emulation-core state.
+
+Next likely task:
+- Continue this reporting thread by checking whether any remaining detailed-report surfaces still derive or duplicate media identity instead of forwarding exactly tracked metadata, especially around mixed initial-media plus program-update runs.

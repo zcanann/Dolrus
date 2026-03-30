@@ -554,6 +554,10 @@ fn apply_program_load_step(
         program_load_step.console_index(),
         load_report,
         program_load_step.load_request().provenance(),
+        program_load_step
+            .load_request()
+            .cartridge_rom_source_path()
+            .map(ToOwned::to_owned),
     )
     .into())
 }

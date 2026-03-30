@@ -1,0 +1,44 @@
+Session: 2026-03-29 21:02:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Inspect the recent `app-headless` media-reporting thread for unnecessary code or tests that were now getting in the way.
+- Remove the obsolete provenance-synthesis path that still invented `driver-provided` output inside `HeadlessGbaLinkedSessionRunOutcome`.
+
+Why this task was chosen:
+- The last three sessions moved `app-headless` reporting to explicit per-console provenance and cartridge source-path tracking.
+- `HeadlessGbaLinkedSessionDriver` now records provenance directly for owner-provided, synthesized bootstrap, and direct-driver loads, so the fallback in `HeadlessGbaLinkedSessionRunOutcome` had become redundant.
+- That fallback was actively risky because it could hide future reporting bugs by silently fabricating `driver-provided` provenance whenever load metadata existed but provenance tracking regressed.
+- Removing the shim stays entirely inside `app-headless`, matches the dependency guardrails, and is a coherent controlled-burn cleanup of a compatibility crutch rather than new architecture work.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Removed the `driver-provided` fallback from `machine_media_provenance`.
+  - Changed detailed machine-load report entries to carry optional provenance instead of synthesizing a value.
+  - Added a regression test that constructs a run outcome with a load report but no recorded provenance and verifies the views preserve `none` rather than inventing `driver-provided`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Taught load-report formatting to accept optional provenance so it reflects recorded metadata exactly.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_provenance.rs`.
+  - Removed the enum-wide `Default` impl because it was no longer needed as a global compatibility shortcut.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`.
+  - Replaced the previous derive-based defaulting on `HeadlessOwnedGbaProgramLoadRequest` with an explicit struct `Default` impl so owner-provided defaults stay local to that type instead of the provenance enum.
+
+Why this helps:
+- `app-headless` reporting now exposes only provenance that was actually tracked by the driver.
+- Missing provenance can no longer be silently masked as `driver-provided`, which makes future regressions visible immediately in detailed output, final-media views, and writeback validation.
+- The owner-provided default for file-backed load requests remains intact, but the default now lives next to the type that needs it instead of on the shared enum.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change remains in `app-headless` and removes reporting-only synthesis rather than changing emulation-core behavior.
+
+Next likely task:
+- Continue the controlled burn in `app-headless` by removing now-unused wrapper paths or other dead reporting scaffolding that accumulated during the linked-session bring-up, as long as the removal does not conflict with current CLI entrypoints.

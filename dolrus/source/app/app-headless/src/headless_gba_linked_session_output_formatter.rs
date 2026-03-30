@@ -80,11 +80,13 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
                 console_index,
                 machine_load_report,
                 machine_media_provenance,
+                cartridge_rom_source_path,
             } => detail_lines.push(format_machine_load_report_line(
                 run_outcome.session_id(),
                 console_index,
                 machine_load_report,
                 machine_media_provenance,
+                cartridge_rom_source_path,
             )),
             HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedProgramUpdate(applied_program_update) => {
                 detail_lines.push(format_applied_program_update_line(run_outcome.session_id(), applied_program_update))
@@ -153,14 +155,16 @@ fn format_machine_load_report_line(
     session_id: SessionId,
     console_index: usize,
     machine_load_report: &GbaProgramLoadReport,
-    machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
+    machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>,
+    cartridge_rom_source_path: Option<&str>,
 ) -> String {
     format!(
-        "load-report session={} console={} kind=GameBoyAdvance {} {}",
+        "load-report session={} console={} kind=GameBoyAdvance {} {} {}",
         session_id.0,
         console_index,
         format_program_load_report_fields(machine_load_report),
-        format_optional_program_media_provenance_field(Some(machine_media_provenance)),
+        format_optional_program_media_provenance_field(machine_media_provenance),
+        format_optional_cartridge_rom_source_path_field(cartridge_rom_source_path),
     )
 }
 
@@ -183,12 +187,13 @@ fn format_applied_program_load_update_line(
     applied_program_load_update: &HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
 ) -> String {
     format!(
-        "program-update session={} step={} console={} kind=GameBoyAdvance action=load {} {}",
+        "program-update session={} step={} console={} kind=GameBoyAdvance action=load {} {} {}",
         session_id.0,
         applied_program_load_update.session_step_index(),
         applied_program_load_update.console_index(),
         format_program_load_report_fields(applied_program_load_update.machine_load_report()),
         format_optional_program_media_provenance_field(Some(applied_program_load_update.machine_media_provenance())),
+        format_optional_cartridge_rom_source_path_field(applied_program_load_update.cartridge_rom_source_path()),
     )
 }
 
@@ -691,10 +696,13 @@ mod tests {
                     "\nload-report session=91 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("
                 ));
                 assert!(formatted_output.contains(
-                    "\nload-report session=91 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                    &format!(
+                        "\nload-report session=91 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
+                        cartridge_rom_file_path.display().to_string(),
+                    )
                 ));
                 assert!(formatted_output.contains(
-                    "\nload-report session=91 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none source=owner-provided"
+                    "\nload-report session=91 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none source=owner-provided cartridge-source-path=none"
                 ));
                 assert!(formatted_output.contains(
                     "\nfinal-media session=91 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("
@@ -767,6 +775,9 @@ mod tests {
 
                 assert!(formatted_output.contains(
                     "\nfinal-media session=911 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=driver-provided cartridge-source-path=none"
+                ));
+                assert!(formatted_output.contains(
+                    "\nload-report session=911 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=driver-provided cartridge-source-path=none"
                 ));
             })
             .unwrap()
