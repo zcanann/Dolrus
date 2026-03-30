@@ -10,6 +10,35 @@ use crate::{
 };
 
 impl GbaLinkedSession {
+    pub fn set_game_boy_player_joybus_mode(
+        &mut self,
+        console_index: usize,
+        joybus_control: u16,
+        joybus_status: u16,
+    ) -> Result<(), DolrusError> {
+        self.ensure_game_boy_player_joybus_owner_mutation_is_safe(console_index, "rewrite Game Boy Player JoyBus mode")?;
+
+        let machine = self.machine_mut(console_index)?;
+        machine.write_serial_mode_control(0xC000)?;
+        machine.write_serial_joybus_control(joybus_control)?;
+        machine.write_serial_joybus_status(joybus_status)?;
+        Ok(())
+    }
+
+    pub fn set_game_boy_player_joybus_host_transfer_request(
+        &mut self,
+        console_index: usize,
+        joybus_control: u16,
+        joybus_status: u16,
+        joybus_transmit_data: u32,
+    ) -> Result<(), DolrusError> {
+        self.ensure_game_boy_player_joybus_owner_mutation_is_safe(console_index, "replace Game Boy Player JoyBus host work")?;
+        self.set_game_boy_player_joybus_mode(console_index, joybus_control, joybus_status)?;
+        self.machine_mut(console_index)?
+            .write_serial_joybus_transmit_data(joybus_transmit_data)?;
+        Ok(())
+    }
+
     pub fn execute_joybus_command_packet(
         &mut self,
         console_index: usize,
@@ -95,6 +124,24 @@ impl GbaLinkedSession {
         let current_serial_port_state = self.machine(console_index)?.serial_port_state()?;
         request.validate_console_handle(self.topology_summary().console_handles()[console_index])?;
         request.validate_pending_serial_port_state(&current_serial_port_state)
+    }
+
+    fn ensure_game_boy_player_joybus_owner_mutation_is_safe(
+        &self,
+        console_index: usize,
+        attempted_mutation: &str,
+    ) -> Result<(), DolrusError> {
+        let Some(pending_joybus_host_command) = self
+            .machine(console_index)?
+            .pending_serial_joybus_host_command()?
+        else {
+            return Ok(());
+        };
+
+        Err(DolrusError::new(format!(
+            "gba linked session cannot {attempted_mutation} for console {console_index} while pending JoyBus host command {:?} remains blocked",
+            pending_joybus_host_command
+        )))
     }
 
     fn ensure_direct_game_boy_player_joybus_command_is_safe(

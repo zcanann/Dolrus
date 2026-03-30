@@ -242,6 +242,84 @@ fn session_rejects_direct_joybus_command_packets_while_target_console_has_pendin
 }
 
 #[test]
+fn session_rejects_game_boy_player_joybus_mode_updates_while_target_console_has_pending_host_work() {
+    let session_id = SessionId(110);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_joybus_transmit_data(0x1122_3344)
+        .unwrap();
+
+    let mode_error = session
+        .set_game_boy_player_joybus_mode(1, 0x0040, 0x0030)
+        .unwrap_err();
+    let joybus_state = session.machine(1).unwrap().serial_port_state().unwrap();
+    let step_outcome = session.step(0).unwrap();
+
+    assert_eq!(
+        mode_error.message(),
+        "gba linked session cannot rewrite Game Boy Player JoyBus mode for console 1 while pending JoyBus host command Transfer remains blocked"
+    );
+    assert!(step_outcome.blocked_on_joybus_host_work());
+    assert_eq!(step_outcome.pending_joybus_host_command_requests().len(), 1);
+    assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
+    assert_eq!(joybus_state.joybus_control(), 0x0000);
+    assert_eq!(joybus_state.joybus_status(), 0x0008);
+    assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
+}
+
+#[test]
+fn session_rejects_game_boy_player_joybus_host_transfer_replacements_while_target_console_has_pending_host_work() {
+    let session_id = SessionId(111);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_joybus_control(0x0040)
+        .unwrap();
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_joybus_status(0x0030)
+        .unwrap();
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_joybus_transmit_data(0x1122_3344)
+        .unwrap();
+
+    let transfer_error = session
+        .set_game_boy_player_joybus_host_transfer_request(1, 0x0040, 0x0030, 0x5566_7788)
+        .unwrap_err();
+    let joybus_state = session.machine(1).unwrap().serial_port_state().unwrap();
+    let step_outcome = session.step(0).unwrap();
+
+    assert_eq!(
+        transfer_error.message(),
+        "gba linked session cannot replace Game Boy Player JoyBus host work for console 1 while pending JoyBus host command Transfer remains blocked"
+    );
+    assert!(step_outcome.blocked_on_joybus_host_work());
+    assert_eq!(step_outcome.pending_joybus_host_command_requests().len(), 1);
+    assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
+    assert_eq!(joybus_state.joybus_control(), 0x0040);
+    assert_eq!(joybus_state.joybus_status(), 0x0038);
+    assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
+}
+
+#[test]
 fn session_can_execute_pending_joybus_host_commands_and_then_step_normally() {
     let session_id = SessionId(39);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();

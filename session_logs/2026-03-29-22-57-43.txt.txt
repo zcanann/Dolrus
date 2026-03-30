@@ -1,0 +1,45 @@
+Session: 2026-03-29 22:57:43
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current repo state and recent linked-session safety work.
+- Complete one coherent unit of work that closes another pending JoyBus owner-mutation bypass without inventing new architecture.
+
+Why this task was chosen:
+- The two most recent session logs tightened linked-session safety around pending JoyBus host work for machine replacement and direct JoyBus `Transfer` packets.
+- The next remaining bypass on the same seam was owner-driven JoyBus priming through `app-headless`, which still mutated serial state directly via `machine_mut()` even after the session had already surfaced pending JoyBus host work.
+- That behavior could overwrite a blocked Game Boy Player host request before it was serviced, which conflicts with the README goals around tightly integrated GBA support, automation-first flows, and stability under unusual owner-driven interactions.
+- Guarding that contract belongs in `emulation-session-orchestrator` under `docs/architecture/dependency-rules.md` because it is session-level multi-console coordination, with `app-headless` merely routed through the safer emulation API.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Added `set_game_boy_player_joybus_mode()` and `set_game_boy_player_joybus_host_transfer_request()` as guarded session-level owner mutation APIs.
+  - Added a shared safety check that rejects owner-driven JoyBus rewrites on a console that already has pending JoyBus host work.
+  - Kept the guard narrow to the target console so unrelated consoles are not blocked by another console's pending JoyBus request.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Added a regression that rejects Game Boy Player JoyBus mode rewrites while the target console still has pending JoyBus host work.
+  - Added a regression that rejects replacement of an already-pending Game Boy Player JoyBus host transfer request on the same console.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Routed owner JoyBus mode priming and host-transfer priming through the new guarded session APIs instead of mutating the machine directly.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Added driver-level regressions that confirm owner JoyBus priming now rejects pending-request overwrite attempts and preserves the original blocked request state.
+
+Why this helps:
+- Owner-driven JoyBus setup now follows the same pending-host-work contract as the direct JoyBus command path.
+- `app-headless` can no longer silently rewrite a blocked Game Boy Player host request on the same console before the pending request is serviced.
+- The new regressions keep this contract pinned at both the session layer and the owner-facing driver layer, which reduces future automation bugs as more linked-session and Game Boy Player work lands.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The safety check lives in `emulation-session-orchestrator`, which matches the dependency and placement rules for session-level coordination.
+
+Next likely task:
+- Continue auditing other owner-visible direct mutation paths that still go through `machine_mut()` for ways they can invalidate pending linked-session state after the session has already surfaced it, especially around non-JoyBus serial transfer bookkeeping and bootstrap helpers.

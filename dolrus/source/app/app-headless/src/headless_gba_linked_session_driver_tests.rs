@@ -417,6 +417,78 @@ fn step_reports_pending_joybus_host_work_without_queuing_completed_frames() {
 }
 
 #[test]
+fn prime_game_boy_player_joybus_mode_rejects_rewriting_pending_host_work() {
+    let session_id = SessionId(113);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(0, 0x0000, 0x0000, 0x1122_3344)
+        .unwrap();
+
+    let mode_error = driver
+        .prime_game_boy_player_joybus_mode(0, 0x0040, 0x0030)
+        .unwrap_err();
+    let joybus_state = driver
+        .linked_session()
+        .machine(0)
+        .unwrap()
+        .serial_port_state()
+        .unwrap();
+
+    assert_eq!(
+        mode_error.message(),
+        "gba linked session cannot rewrite Game Boy Player JoyBus mode for console 0 while pending JoyBus host command Transfer remains blocked"
+    );
+    assert_eq!(
+        driver
+            .linked_session()
+            .pending_joybus_host_command_requests()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(joybus_state.joybus_control(), 0x0000);
+    assert_eq!(joybus_state.joybus_status(), 0x0008);
+    assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
+}
+
+#[test]
+fn prime_game_boy_player_joybus_host_transfer_request_rejects_overwriting_pending_host_work() {
+    let session_id = SessionId(114);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
+        .unwrap();
+
+    let transfer_error = driver
+        .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x5566_7788)
+        .unwrap_err();
+    let joybus_state = driver
+        .linked_session()
+        .machine(0)
+        .unwrap()
+        .serial_port_state()
+        .unwrap();
+
+    assert_eq!(
+        transfer_error.message(),
+        "gba linked session cannot replace Game Boy Player JoyBus host work for console 0 while pending JoyBus host command Transfer remains blocked"
+    );
+    assert_eq!(
+        driver
+            .linked_session()
+            .pending_joybus_host_command_requests()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(joybus_state.joybus_control(), 0x0040);
+    assert_eq!(joybus_state.joybus_status(), 0x0038);
+    assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
+}
+
+#[test]
 fn execute_joybus_command_packet_routes_direct_packet_work_through_the_session() {
     let session_id = SessionId(110);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
