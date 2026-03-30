@@ -259,8 +259,7 @@ mod tests {
         );
         let wait_report = HeadlessGbaLinkedSessionJoybusHostCommandWaitReport::new(GbaLinkedSessionWaitedJoybusHostWorkBatch::new(
             build_completed_frame_publications(2),
-            vec![GbaLinkedSessionJoybusHostCommandRequest::from(transfer_request)],
-            Vec::new(),
+            GbaLinkedSessionBlockedJoybusHostWorkBatch::new(vec![GbaLinkedSessionJoybusHostCommandRequest::from(transfer_request)], Vec::new()),
         ));
 
         assert_eq!(wait_report.completed_frame_publication_count(), 2);

@@ -1,0 +1,45 @@
+Session: 2026-03-30 16:01:54
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the active GBA linked-session / JoyBus seam.
+- Complete one coherent implementation unit that collapses `GbaLinkedSessionWaitedJoybusHostWorkBatch` onto the existing blocked-work batch carrier.
+
+Why this task was chosen:
+- The two most recent sessions removed the dedicated wait-outcome type and moved the remaining app-headless wait copies onto orchestrator-owned transport, leaving one explicit next task: check whether the waited JoyBus batch itself should store `GbaLinkedSessionBlockedJoybusHostWorkBatch` directly.
+- That remaining split still duplicated the same pending-request and serviced-command payload already modeled by `GbaLinkedSessionBlockedJoybusHostWorkBatch`, then reconstructed the blocked batch during extraction.
+- Collapsing the waited batch onto the blocked batch reduces transport duplication inside `emulation-session-orchestrator` and keeps the deterministic JoyBus reporting surface aligned with the dependency rules by staying inside `emulation/*`.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_waited_joybus_host_work_batch.rs`.
+  - Replaced the waited batch's parallel pending-request and serviced-command vectors with a single embedded `GbaLinkedSessionBlockedJoybusHostWorkBatch`.
+  - Added a direct accessor for the embedded blocked batch while keeping the existing pending-request and serviced-command accessors as delegating views.
+  - Simplified `into_parts()` so it now returns `(completed_frame_publications, blocked_joybus_host_work_batch)` directly.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/joybus_host_command_wait.rs`.
+  - Constructed wait results from `GbaLinkedSessionBlockedJoybusHostWorkBatch` instead of parallel vectors in both the already-blocked and stepped-until-blocked paths.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/joybus_host_command_batch.rs`.
+  - Consumed the unified waited-batch shape directly, then rebuilt the embedded blocked batch only after servicing the current pending requests.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Switched the wait-and-service path to consume `GbaLinkedSessionWaitedJoybusHostWorkBatch::into_parts()` directly instead of a now-redundant helper.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Adjusted the wait-report unit test fixture to construct the waited batch from an embedded blocked-work batch.
+
+Why this helps:
+- The waited JoyBus transport now matches its real semantics: completed frame publications plus a blocked-work snapshot, rather than another transport type with copied blocked-work fields.
+- Owners that need the blocked-work batch after a wait no longer force the waited batch to reconstruct it from parallel vectors.
+- The public access pattern stays stable for existing caller code and tests, while the orchestrator representation becomes smaller and harder to let drift.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This stays within the documented dependency direction in `docs/architecture/dependency-rules.md`: deterministic linked-session transport remains in `emulation/*`, with `app/*` consuming orchestrator-owned report shapes.
+
+Next likely task:
+- Continue the linked-session JoyBus cleanup only if another remaining transport seam materially duplicates blocked-work state; otherwise move to the next unblocked GBA serial or timer behavior seam where a smaller enabling port can unlock more hardware integration work.
