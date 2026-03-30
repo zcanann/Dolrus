@@ -8,7 +8,7 @@ use emulation_session_orchestrator::{
 use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_driver_reporting::{
-    HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport,
+    HeadlessGbaLinkedSessionJoybusHostCommandWaitReport, HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport,
 };
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
@@ -226,20 +226,14 @@ impl HeadlessGbaLinkedSessionDriver {
         Ok(())
     }
 
-    pub(crate) fn wait_until_pending_joybus_host_command_requests(
-        &mut self
-    ) -> Result<Vec<HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest>, DolrusError> {
+    pub(crate) fn wait_until_pending_joybus_host_command_requests(&mut self) -> Result<HeadlessGbaLinkedSessionJoybusHostCommandWaitReport, DolrusError> {
         let wait_outcome = self
             .linked_session
             .wait_until_pending_joybus_host_command_requests()?;
         self.queued_completed_frame_publications
             .extend(wait_outcome.completed_frame_publications().iter().cloned());
 
-        Ok(wait_outcome
-            .pending_joybus_host_command_requests()
-            .iter()
-            .copied()
-            .collect())
+        Ok(HeadlessGbaLinkedSessionJoybusHostCommandWaitReport::new(wait_outcome))
     }
 
     pub(crate) fn execute_joybus_command_packet(
@@ -356,14 +350,8 @@ impl HeadlessGbaLinkedSessionDriver {
         &mut self,
         step_report: &HeadlessGbaLinkedSessionStepReport,
     ) -> Result<GbaLinkedSessionBlockedJoybusHostWorkBatch, DolrusError> {
-        let blocked_requests = step_report
-            .pending_joybus_host_command_requests()
-            .iter()
-            .copied()
-            .collect::<Vec<_>>();
-
         self.linked_session
-            .service_blocked_joybus_host_command_batch(&blocked_requests)
+            .service_blocked_joybus_host_command_batch(step_report.pending_joybus_host_command_requests())
     }
 
     pub(crate) fn wait_for_and_service_pending_joybus_host_command_batch(&mut self) -> Result<GbaLinkedSessionBlockedJoybusHostWorkBatch, DolrusError> {

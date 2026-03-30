@@ -1,0 +1,43 @@
+Session: 2026-03-30 15:52:09
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA linked-session / JoyBus reporting seam.
+- Complete one coherent implementation unit that removes the remaining app-headless wait-path JoyBus request copy and tightens blocked-work servicing around orchestrator-owned request slices.
+
+Why this task was chosen:
+- The two most recent sessions had already moved blocked-batch and step-report JoyBus ownership into `emulation-session-orchestrator`, but `HeadlessGbaLinkedSessionDriver::wait_until_pending_joybus_host_command_requests(...)` still flattened the orchestrator wait outcome into an app-owned `Vec`.
+- That flattening left the wait path inconsistent with the newer step-report and blocked-batch patterns, and it preserved one last app-layer transport copy that did not add app-specific behavior.
+- While checking that seam, `HeadlessGbaLinkedSessionDriver::service_blocked_joybus_host_work(...)` also still rebuilt a temporary vector from an existing step-report slice before calling the orchestrator.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Added `HeadlessGbaLinkedSessionJoybusHostCommandWaitReport`, which wraps `GbaLinkedSessionJoybusHostCommandWaitOutcome` directly.
+  - Exposed owner-facing accessors for pending JoyBus request count and pending request slices, plus a test-only completed-frame-publication count.
+  - Added unit coverage for the new wait-report wrapper and refactored shared completed-frame-publication test support.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Changed `wait_until_pending_joybus_host_command_requests(...)` to return the new wait report instead of an app-owned copied request vector.
+  - Kept completed-frame publications queued in the driver as before.
+  - Removed the redundant temporary request-vector rebuild in `service_blocked_joybus_host_work(...)` and passed the step-report slice directly into the orchestrator.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Adjusted the wait-path test to assert through the new wait-report wrapper surface.
+
+Why this helps:
+- `app-headless` now treats waited JoyBus host work the same way it already treats stepped and blocked JoyBus host work: the deterministic payload remains owned by `emulation-session-orchestrator`, while `app-headless` keeps only the owner-facing wrapper surface it actually needs.
+- The driver no longer strips the wait outcome down to a copied `Vec`, which reduces another small transport-maintenance point as the linked-session seam grows.
+- Blocked-work servicing now uses the step report's existing request slice directly instead of rebuilding another temporary copy.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change continues the documented placement direction in `docs/architecture/dependency-rules.md`: deterministic linked-session transport stays in `emulation/*`, while `app/*` keeps owner-facing reporting wrappers only.
+
+Next likely task:
+- Check whether `GbaLinkedSessionJoybusHostCommandWaitOutcome` itself should collapse into an orchestrator-owned blocked/wait batch helper, or whether the next higher-leverage task has shifted back to another GBA serial or timer seam now that the app-headless JoyBus copy layers are effectively exhausted.

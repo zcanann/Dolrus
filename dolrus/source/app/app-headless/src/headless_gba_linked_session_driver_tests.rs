@@ -459,9 +459,10 @@ fn wait_until_pending_joybus_host_command_requests_queues_completed_frames_seen_
                 .unwrap();
             let queued_publications = driver.drain_completed_frame_publications();
 
-            assert_eq!(pending_requests.len(), 1);
+            assert_eq!(pending_requests.completed_frame_publication_count(), 1);
+            assert_eq!(pending_requests.pending_joybus_host_command_request_count(), 1);
             assert_eq!(
-                expect_game_boy_player_blocked_request(pending_requests[0])
+                expect_game_boy_player_blocked_request(pending_requests.pending_joybus_host_command_requests()[0])
                     .pending_command()
                     .joybus_transmit_data(),
                 0x1122_3344

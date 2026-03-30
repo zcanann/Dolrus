@@ -1,7 +1,7 @@
 use emulation_session_orchestrator::{
     GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
-    GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
-    GbaLinkedSessionStepOutcome,
+    GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandWaitOutcome,
+    GbaLinkedSessionServicedJoybusHostCommand, GbaLinkedSessionStepOutcome,
 };
 
 pub type HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest = GbaLinkedSessionJoybusHostCommandRequest;
@@ -39,6 +39,30 @@ impl HeadlessGbaLinkedSessionStepReport {
 
     pub(crate) fn pending_joybus_host_command_requests(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
         self.step_outcome.pending_joybus_host_command_requests()
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionJoybusHostCommandWaitReport {
+    wait_outcome: GbaLinkedSessionJoybusHostCommandWaitOutcome,
+}
+
+impl HeadlessGbaLinkedSessionJoybusHostCommandWaitReport {
+    pub(crate) fn new(wait_outcome: GbaLinkedSessionJoybusHostCommandWaitOutcome) -> Self {
+        Self { wait_outcome }
+    }
+
+    #[cfg(test)]
+    pub fn completed_frame_publication_count(&self) -> usize {
+        self.wait_outcome.completed_frame_publications().len()
+    }
+
+    pub fn pending_joybus_host_command_request_count(&self) -> usize {
+        self.wait_outcome.pending_joybus_host_command_requests().len()
+    }
+
+    pub fn pending_joybus_host_command_requests(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
+        self.wait_outcome.pending_joybus_host_command_requests()
     }
 }
 
@@ -188,14 +212,15 @@ mod tests {
     use emulation_gba_machine::{GbaMachineCompletedFrame, GbaMachineStepOutcome, GbaMachineVisibleFrame};
     use emulation_session_orchestrator::{
         GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
-        GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome,
+        GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandWaitOutcome, GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome,
+        GbaNormalLinkStepOutcome,
     };
     use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
     use super::{
         HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest,
-        HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionRunReport, HeadlessGbaLinkedSessionServicedJoybusCommand,
-        HeadlessGbaLinkedSessionStepReport,
+        HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionJoybusHostCommandWaitReport, HeadlessGbaLinkedSessionRunReport,
+        HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport,
     };
 
     #[test]
@@ -222,6 +247,29 @@ mod tests {
         );
         assert!(!unblocked_step_report.blocked_on_joybus_host_work());
         assert_eq!(unblocked_step_report.pending_joybus_host_command_request_count(), 0);
+    }
+
+    #[test]
+    fn wait_report_exposes_counts_from_pending_requests() {
+        let session_id = SessionId(108);
+        let console_handle = ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance);
+        let transfer_request = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_pending_command(
+            console_handle,
+            GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0000, 0x0008, 0x1122_3344),
+        );
+        let wait_report = HeadlessGbaLinkedSessionJoybusHostCommandWaitReport::new(GbaLinkedSessionJoybusHostCommandWaitOutcome::new(
+            build_completed_frame_publications(2),
+            vec![GbaLinkedSessionJoybusHostCommandRequest::from(transfer_request)],
+        ));
+
+        assert_eq!(wait_report.completed_frame_publication_count(), 2);
+        assert_eq!(wait_report.pending_joybus_host_command_request_count(), 1);
+        assert_eq!(
+            expect_game_boy_player_blocked_request(wait_report.pending_joybus_host_command_requests()[0])
+                .pending_command()
+                .command(),
+            GbaGameBoyPlayerJoybusCommand::Transfer
+        );
     }
 
     #[test]
@@ -386,22 +434,26 @@ mod tests {
         machine_step_outcome_count: usize,
         pending_joybus_host_command_requests: Vec<GbaLinkedSessionJoybusHostCommandRequest>,
     ) -> GbaLinkedSessionStepOutcome {
-        let test_console_handle = ConsoleHandle::new(SessionId(999), 0, ConsoleKind::GameBoyAdvance);
         GbaLinkedSessionStepOutcome::new(
             vec![GbaMachineStepOutcome::default(); machine_step_outcome_count],
             GbaMultiplayerLinkStepOutcome::default(),
             GbaNormalLinkStepOutcome::default(),
             Vec::new(),
-            (0..completed_frame_publication_count)
-                .map(|frame_offset| {
-                    GbaLinkedSessionCompletedFramePublication::new(
-                        test_console_handle,
-                        frame_offset as u32 + 1,
-                        GbaMachineCompletedFrame::new(Default::default(), GbaMachineVisibleFrame::default()),
-                    )
-                })
-                .collect(),
+            build_completed_frame_publications(completed_frame_publication_count),
             pending_joybus_host_command_requests,
         )
+    }
+
+    fn build_completed_frame_publications(completed_frame_publication_count: usize) -> Vec<GbaLinkedSessionCompletedFramePublication> {
+        let test_console_handle = ConsoleHandle::new(SessionId(999), 0, ConsoleKind::GameBoyAdvance);
+        (0..completed_frame_publication_count)
+            .map(|frame_offset| {
+                GbaLinkedSessionCompletedFramePublication::new(
+                    test_console_handle,
+                    frame_offset as u32 + 1,
+                    GbaMachineCompletedFrame::new(Default::default(), GbaMachineVisibleFrame::default()),
+                )
+            })
+            .collect()
     }
 }
