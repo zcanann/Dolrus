@@ -1,4 +1,7 @@
 mod gba_cartridge_state_section;
+mod gba_multiboot_state_section;
 
 pub use gba_cartridge_state_section::GBA_CARTRIDGE_STATE_SECTION_NAME;
 pub use gba_cartridge_state_section::GbaCartridgeStateSection;
+pub use gba_multiboot_state_section::GBA_MULTIBOOT_STATE_SECTION_NAME;
+pub use gba_multiboot_state_section::GbaMultibootStateSection;

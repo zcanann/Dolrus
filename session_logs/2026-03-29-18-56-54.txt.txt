@@ -1,0 +1,46 @@
+Session: 2026-03-29 18:56:54
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the new cartridge-backed state seam, and the current GBA milestone needs.
+- Add the next honest GBA state seam for machine-owned multiboot staging rather than jumping to a broader partial machine snapshot.
+
+Why this task was chosen:
+- The previous session created `emulation-gba-state` with cartridge-backed state capture/restore, but multiboot booting still depended on machine-owned staging state that had no export/import seam.
+- That staging state is already architecturally real today: `GbaMachine` stores the staged multiboot payload length separately from the EWRAM bytes, and `initialize_loaded_program_entry` uses it to decide whether a multiboot boot path exists.
+- Without a dedicated seam, future snapshot/loader/session work would be forced either to duplicate boot knowledge or to restore EWRAM bytes without the machine metadata that makes them bootable.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`.
+  - Added `GbaMachine::staged_multiboot_payload_bytes()` to export currently staged multiboot payload bytes directly from the machine-owned EWRAM staging window.
+  - Kept the behavior inside the machine boot surface, where the staging length and entry-address semantics already live.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs`.
+  - Added coverage proving a blank machine reports no staged multiboot payload and that staging bytes round-trips through the new machine accessor.
+- Updated `dolrus/source/emulation/gba/emulation-gba-state/src/lib.rs`.
+  - Registered a second state section export for multiboot staging.
+- Added `dolrus/source/emulation/gba/emulation-gba-state/src/gba_multiboot_state_section.rs`.
+  - Added `GbaMultibootStateSection` with a stable section header (`gba.multiboot`, format version `1`).
+  - Implemented `capture_from_machine` to serialize the currently staged multiboot payload bytes, if any.
+  - Implemented `apply_to_machine` to restore payload bytes through the existing machine loader path and to reject misleading “clear” applications against machines that already have staged multiboot media.
+  - Added focused tests covering an empty machine, multiboot payload capture/restore, successful restored multiboot boot selection, and rejection of destructive clear-style apply behavior.
+
+Why this helps:
+- `emulation-gba-state` now covers both cartridge-backed persistence and machine-owned multiboot staging, which are the two real boot media/state seams already present in the codebase.
+- Future loader/session/state work can restore multiboot-capable machines through a proper emulation-layer API instead of relying on ad hoc EWRAM manipulation.
+- The new seam stays honest about scope: it captures multiboot staging only, not a speculative partial CPU or full-memory savestate.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed within `emulation/gba/*` and respected `dependency-rules.md`: the state crate still depends downward on `emulation-common-serialization`, `emulation-gba-machine`, and existing GBA emulation crates only.
+- The multiboot section deliberately restores through `GbaMachine::load_multiboot_payload_bytes()` so the machine remains the owner of staging semantics and stale-byte cleanup.
+
+Next likely task:
+- Add the next machine-owned GBA state seam that is already concrete today, likely a narrow boot/runtime coordination section around low-power or boot-path coordination once it can be exposed honestly without implying a full CPU snapshot.

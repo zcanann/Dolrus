@@ -242,6 +242,20 @@ fn machine_step_executes_loaded_multiboot_instructions_once_the_program_entry_is
 }
 
 #[test]
+fn reports_staged_multiboot_payload_bytes() {
+    let multiboot_payload_bytes = build_test_arm_data_processing_multiboot_payload();
+    let mut machine = GbaMachine::new().unwrap();
+
+    assert_eq!(machine.staged_multiboot_payload_bytes().unwrap(), None);
+
+    machine
+        .load_multiboot_payload_bytes(&multiboot_payload_bytes)
+        .unwrap();
+
+    assert_eq!(machine.staged_multiboot_payload_bytes().unwrap(), Some(multiboot_payload_bytes));
+}
+
+#[test]
 fn machine_step_leaves_blank_machine_arm7tdmi_state_idle_until_a_program_entry_is_initialized() {
     let mut machine = GbaMachine::new().unwrap();
 
