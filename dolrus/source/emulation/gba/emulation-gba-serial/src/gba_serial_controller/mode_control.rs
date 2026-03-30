@@ -1,7 +1,5 @@
 use common_errors::DolrusError;
-use emulation_gba_io::{
-    GBA_IO_REGISTER_SIOMULTI0_OFFSET, GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
-};
+use emulation_gba_io::GbaIoRegisterBank;
 
 use crate::{GbaSerialControl, GbaSerialMode};
 
@@ -150,10 +148,7 @@ impl GbaSerialController {
         &self,
         register_bank: &mut GbaIoRegisterBank,
     ) -> Result<(), DolrusError> {
-        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI0_OFFSET), 0xFFFF)?;
-        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI1_OFFSET), 0xFFFF)?;
-        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI2_OFFSET), 0xFFFF)?;
-        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0xFFFF)?;
+        self.reset_multiplayer_receive_registers(register_bank)?;
         self.set_mode_control_signal(register_bank, GBA_SERIAL_CLOCK_SIGNAL_MASK, false);
         Ok(())
     }

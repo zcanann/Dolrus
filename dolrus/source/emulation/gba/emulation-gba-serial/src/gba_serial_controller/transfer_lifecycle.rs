@@ -182,7 +182,7 @@ impl GbaSerialController {
 
     pub(super) fn refresh_transfer_progress(
         &mut self,
-        register_bank: &GbaIoRegisterBank,
+        register_bank: &mut GbaIoRegisterBank,
         previous_mode: GbaSerialMode,
         previous_serial_control: GbaSerialControl,
         next_serial_control: GbaSerialControl,
@@ -210,7 +210,21 @@ impl GbaSerialController {
                 self.current_mode
             )));
         };
+        if self.current_mode == GbaSerialMode::Multiplayer && !previous_transfer_active {
+            self.reset_multiplayer_receive_registers(register_bank)?;
+        }
         self.begin_transfer(transfer_cycle_count);
+        Ok(())
+    }
+
+    pub(super) fn reset_multiplayer_receive_registers(
+        &self,
+        register_bank: &mut GbaIoRegisterBank,
+    ) -> Result<(), DolrusError> {
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI0_OFFSET), 0xFFFF)?;
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI1_OFFSET), 0xFFFF)?;
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI2_OFFSET), 0xFFFF)?;
+        register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0xFFFF)?;
         Ok(())
     }
 

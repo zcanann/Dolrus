@@ -1,0 +1,43 @@
+Session: 2026-03-30 16:08:40
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the active GBA serial / linked-session seam.
+- Complete one coherent implementation unit that prevents stale multiplayer receive state from surviving into a newly activated secondary multiplayer transfer.
+
+Why this task was chosen:
+- The recent JoyBus transport cleanup was complete enough that another pass there would have been mostly structural churn.
+- The next meaningful unblocked seam was GBA serial behavior itself, especially the multiplayer/link path that feeds future linked-session work.
+- `activate_secondary_multiplayer_transfer(...)` and the shared transfer-refresh path could start a secondary multiplayer transfer without clearing stale `SIOMULTI*` receive registers, which meant old receive data could remain visible until completion of the next transfer.
+- Fixing that stays within the documented `emulation/*` placement rules and improves a real hardware-facing behavior surface instead of adding more reporting reshaping.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/transfer_lifecycle.rs`.
+  - Changed `refresh_transfer_progress(...)` to take a mutable IO register bank so transfer-start bookkeeping can update visible multiplayer state.
+  - Added `reset_multiplayer_receive_registers(...)` and invoked it whenever a fresh multiplayer transfer becomes active through the shared refresh path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/mode_control.rs`.
+  - Reused the new multiplayer receive-reset helper from the primary multiplayer start path so primary and secondary activation now share the same `SIOMULTI* = 0xFFFF` reset behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`.
+  - Strengthened the secondary multiplayer activation test to seed stale receive registers first, then assert that activation resets both the visible register contents and `multiplayer_receive_data()`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Strengthened the machine-level secondary multiplayer activation test to verify the serial seam also clears stale visible receive data.
+
+Why this helps:
+- Secondary multiplayer starts now match the intended transfer-start semantics more closely by not exposing stale `SIOMULTI*` data from a previous transfer while the new one is in flight.
+- The fix lives at the single-console serial layer and automatically benefits machine and linked-session callers that activate secondary multiplayer transfers through existing seams.
+- This removes a subtle source of stale state that could otherwise confuse future linked-session work or serial-state comparisons during bring-up.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays inside `emulation/gba/emulation-gba-serial` and `emulation/gba/emulation-gba-machine` in line with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the GBA serial seam by checking whether direct secondary multiplayer busy writes and linked-session propagation need any additional visible transfer-start behavior locked in beyond the stale receive-register reset, or move to the next timer/serial integration gap that affects linked-session accuracy.

@@ -422,6 +422,18 @@ fn activates_secondary_multiplayer_transfers_without_rewriting_raw_serial_contro
     serial_controller
         .write_serial_control(&mut register_bank, 0x2002)
         .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI0_OFFSET), 0x1111)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI1_OFFSET), 0x2222)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI2_OFFSET), 0x3333)
+        .unwrap();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0x4444)
+        .unwrap();
 
     serial_controller
         .activate_secondary_multiplayer_transfer(&mut register_bank)
@@ -432,8 +444,13 @@ fn activates_secondary_multiplayer_transfers_without_rewriting_raw_serial_contro
     assert_eq!(serial_port_state.multiplayer_device_id(), 2);
     assert_eq!(serial_port_state.connected_device_count(), 2);
     assert_eq!(serial_port_state.multiplayer_send_data(), 0xCAFE);
+    assert_eq!(serial_port_state.multiplayer_receive_data(), [0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF]);
     assert!(serial_port_state.transfer_in_progress());
     assert_eq!(serial_port_state.remaining_transfer_cycle_count(), Some(16_241));
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI0_OFFSET), 0xFFFF);
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI1_OFFSET), 0xFFFF);
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI2_OFFSET), 0xFFFF);
+    assert_eq!(read_halfword(&register_bank, GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0xFFFF);
     assert_eq!(
         serial_controller.active_transfer(&register_bank).unwrap(),
         Some(GbaSerialTransferRequest::Multiplayer {

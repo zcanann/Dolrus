@@ -1127,8 +1127,19 @@ fn machine_activates_secondary_multiplayer_transfers_through_the_serial_seam() {
     assert_eq!(machine.set_serial_multiplayer_device_id(2).unwrap(), 2);
     machine.write_serial_multiplayer_send_data(0xCAFE).unwrap();
     assert_eq!(machine.write_serial_control(0x2002).unwrap(), 0x202E);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI0_OFFSET), 0x1111)?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI1_OFFSET), 0x2222)?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI2_OFFSET), 0x3333)?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI3_OFFSET), 0x4444)?;
+            Ok(())
+        })
+        .unwrap();
 
     machine.activate_secondary_multiplayer_transfer().unwrap();
+    let started_port_state = machine.serial_port_state().unwrap();
 
     assert_eq!(
         machine.active_serial_transfer().unwrap(),
@@ -1144,9 +1155,34 @@ fn machine_activates_secondary_multiplayer_transfers_through_the_serial_seam() {
         .memory_map
         .with_io_register_bank(|register_bank| {
             assert_eq!(register_bank.serial_control(), 0x20AE);
+            assert_eq!(
+                register_bank
+                    .read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI0_OFFSET))
+                    .unwrap(),
+                0xFFFF
+            );
+            assert_eq!(
+                register_bank
+                    .read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI1_OFFSET))
+                    .unwrap(),
+                0xFFFF
+            );
+            assert_eq!(
+                register_bank
+                    .read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI2_OFFSET))
+                    .unwrap(),
+                0xFFFF
+            );
+            assert_eq!(
+                register_bank
+                    .read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI3_OFFSET))
+                    .unwrap(),
+                0xFFFF
+            );
             Ok(())
         })
         .unwrap();
+    assert_eq!(started_port_state.multiplayer_receive_data(), [0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF]);
 }
 
 #[test]
