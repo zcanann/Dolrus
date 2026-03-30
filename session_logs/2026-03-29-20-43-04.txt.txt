@@ -1,0 +1,62 @@
+Session: 2026-03-29 20:43:04
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the current linked-session `app-headless` media-reporting thread.
+- Make owner-facing media reporting provenance-aware so detailed output can distinguish explicit owner media from synthesized Game Boy Player JoyBus bootstrap media.
+
+Why this task was chosen:
+- The previous two sessions made final media state and save writeback side effects diffable, but provenance was still implicit.
+- That left an observability gap for automation: final-media and program-update lines exposed what media ended up attached, but not whether it came from explicit owner input or synthesized JoyBus bootstrap setup.
+- Adding app-layer provenance is the next small implementation step that keeps the recent linked-session media-mutation seam diffable without pushing reporting concerns into emulation crates.
+- The work stays inside `app-headless`, which matches the dependency guardrails and avoids inventing cross-layer architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_provenance.rs`.
+  - Introduced `HeadlessGbaLinkedSessionProgramMediaProvenance` with `owner-provided`, synthesized Game Boy Player JoyBus bootstrap, and driver-provided variants plus stable output labels.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`.
+  - Extended `HeadlessOwnedGbaProgramLoadRequest` to carry app-layer provenance.
+  - Marked file-backed loads as owner-provided by default and exposed provenance accessors.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_bootstrap.rs`.
+  - Marked synthesized bootstrap multiboot requests with synthesized provenance.
+  - Adjusted bootstrap idempotence coverage to account for provenance.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added per-console media provenance tracking alongside the linked-session driver’s loaded media state.
+  - Preserved driver-provided provenance for direct `GbaProgramLoadRequest` construction paths.
+  - Added provenance-aware program loading and cleared provenance on program removal.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Routed program-update loads through provenance-aware driver loading.
+  - Collected final per-console provenance into the run outcome.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Added provenance to applied program-load updates, machine load-report views, and final-media views.
+  - Added `machine_media_provenance()` so callers can inspect final owner-facing source state without re-inferring it.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Appended stable `source=...` fields to `load-report`, load-style `program-update`, and `final-media` lines.
+  - Emitted `source=none` for blank final media and preserved a driver-provided fallback for externally preloaded driver cases.
+  - Added formatter assertions for blank final-media provenance and mixed-media/bootstrap provenance reporting.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Added CLI assertions for `source=owner-provided`, `source=synthesized-game-boy-player-joybus-bootstrap`, and `source=none`.
+- Updated runner tests in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_load_request_tests.rs`.
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`.
+  - Added coverage for direct-driver provenance, explicit owner media, synthesized bootstrap media, and clear-step provenance removal.
+
+Why this helps:
+- Owner-facing linked-session output now reports both final media content and where that media came from.
+- Scripted runs that combine explicit media with synthesized JoyBus bootstrap no longer require callers to infer provenance from CLI flags or missing files.
+- The provenance state lives in the app layer, so the change improves automation and diffability without distorting lower emulation layers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays in `app-headless` and uses app-layer tracking/reporting only.
+
+Next likely task:
+- Expose the same provenance field on per-console cartridge save writeback lines or summary-level reporting if owner automation needs to correlate persisted save output with the final media source in one pass.

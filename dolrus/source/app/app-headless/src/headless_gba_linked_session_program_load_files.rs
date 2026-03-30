@@ -3,6 +3,8 @@ use std::fs;
 use common_errors::DolrusError;
 use emulation_gba_loader::GbaProgramLoadRequest;
 
+use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionProgramLoadFiles {
     machine_program_load_files: Vec<HeadlessGbaMachineProgramLoadFiles>,
@@ -166,6 +168,7 @@ pub struct HeadlessOwnedGbaProgramLoadRequest {
     cartridge_rom_bytes: Option<Vec<u8>>,
     cartridge_save_bytes: Option<Vec<u8>>,
     multiboot_ewram_payload_bytes: Option<Vec<u8>>,
+    provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
 }
 
 impl HeadlessOwnedGbaProgramLoadRequest {
@@ -179,6 +182,7 @@ impl HeadlessOwnedGbaProgramLoadRequest {
             cartridge_rom_bytes: None,
             cartridge_save_bytes: None,
             multiboot_ewram_payload_bytes: Some(multiboot_ewram_payload_bytes),
+            provenance: HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
         }
     }
 
@@ -211,6 +215,18 @@ impl HeadlessOwnedGbaProgramLoadRequest {
         multiboot_ewram_payload_bytes: Vec<u8>,
     ) -> Self {
         self.multiboot_ewram_payload_bytes = Some(multiboot_ewram_payload_bytes);
+        self
+    }
+
+    pub const fn provenance(&self) -> HeadlessGbaLinkedSessionProgramMediaProvenance {
+        self.provenance
+    }
+
+    pub fn with_provenance(
+        mut self,
+        provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
+    ) -> Self {
+        self.provenance = provenance;
         self
     }
 
@@ -329,6 +345,7 @@ impl HeadlessGbaMachineProgramLoadFiles {
                     )
                 })
                 .transpose()?,
+            provenance: HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
         })
     }
 }

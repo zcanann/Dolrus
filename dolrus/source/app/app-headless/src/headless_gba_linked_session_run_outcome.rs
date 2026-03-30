@@ -6,12 +6,14 @@ use emulation_session_types::SessionId;
 use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport, HeadlessGbaLinkedSessionRunReport,
 };
+use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
     session_step_index: usize,
     console_index: usize,
     machine_load_report: GbaProgramLoadReport,
+    machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
 }
 
 impl HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
@@ -19,11 +21,13 @@ impl HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
         session_step_index: usize,
         console_index: usize,
         machine_load_report: GbaProgramLoadReport,
+        machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
     ) -> Self {
         Self {
             session_step_index,
             console_index,
             machine_load_report,
+            machine_media_provenance,
         }
     }
 
@@ -37,6 +41,10 @@ impl HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
 
     pub const fn machine_load_report(&self) -> &GbaProgramLoadReport {
         &self.machine_load_report
+    }
+
+    pub const fn machine_media_provenance(&self) -> HeadlessGbaLinkedSessionProgramMediaProvenance {
+        self.machine_media_provenance
     }
 }
 
@@ -415,6 +423,7 @@ pub enum HeadlessGbaLinkedSessionDetailedReportEntryView<'a> {
     MachineLoadReport {
         console_index: usize,
         machine_load_report: &'a GbaProgramLoadReport,
+        machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
     },
     AppliedProgramUpdate(&'a HeadlessGbaLinkedSessionAppliedProgramUpdate),
     AppliedInputUpdate(&'a HeadlessGbaLinkedSessionAppliedInputUpdate),
@@ -429,16 +438,19 @@ pub enum HeadlessGbaLinkedSessionDetailedReportEntryView<'a> {
 pub struct HeadlessGbaLinkedSessionFinalMachineMediaView<'a> {
     console_index: usize,
     machine_load_report: Option<&'a GbaProgramLoadReport>,
+    machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>,
 }
 
 impl<'a> HeadlessGbaLinkedSessionFinalMachineMediaView<'a> {
     pub(crate) const fn new(
         console_index: usize,
         machine_load_report: Option<&'a GbaProgramLoadReport>,
+        machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>,
     ) -> Self {
         Self {
             console_index,
             machine_load_report,
+            machine_media_provenance,
         }
     }
 
@@ -449,6 +461,10 @@ impl<'a> HeadlessGbaLinkedSessionFinalMachineMediaView<'a> {
     pub const fn machine_load_report(&self) -> Option<&'a GbaProgramLoadReport> {
         self.machine_load_report
     }
+
+    pub const fn machine_media_provenance(&self) -> Option<HeadlessGbaLinkedSessionProgramMediaProvenance> {
+        self.machine_media_provenance
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -456,6 +472,7 @@ pub struct HeadlessGbaLinkedSessionRunOutcome {
     session_id: SessionId,
     attached_console_count: usize,
     machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
+    machine_media_provenances: Vec<Option<HeadlessGbaLinkedSessionProgramMediaProvenance>>,
     machine_cartridge_save_bytes: Vec<Option<Vec<u8>>>,
     applied_program_updates: Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
     applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
@@ -470,6 +487,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         session_id: SessionId,
         attached_console_count: usize,
         machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
+        machine_media_provenances: Vec<Option<HeadlessGbaLinkedSessionProgramMediaProvenance>>,
         machine_cartridge_save_bytes: Vec<Option<Vec<u8>>>,
         applied_program_updates: Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
         applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
@@ -482,6 +500,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             session_id,
             attached_console_count,
             machine_load_reports,
+            machine_media_provenances,
             machine_cartridge_save_bytes,
             applied_program_updates,
             applied_input_updates,
@@ -524,9 +543,32 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             })
     }
 
+    pub fn machine_media_provenance(
+        &self,
+        console_index: usize,
+    ) -> Option<HeadlessGbaLinkedSessionProgramMediaProvenance> {
+        let machine_media_provenance = self
+            .machine_media_provenances
+            .get(console_index)
+            .copied()
+            .flatten();
+
+        machine_media_provenance.or_else(|| {
+            self.machine_load_report(console_index)
+                .is_some()
+                .then_some(HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided)
+        })
+    }
+
     pub fn final_machine_media_views(&self) -> Vec<HeadlessGbaLinkedSessionFinalMachineMediaView<'_>> {
         (0..self.attached_console_count)
-            .map(|console_index| HeadlessGbaLinkedSessionFinalMachineMediaView::new(console_index, self.machine_load_report(console_index)))
+            .map(|console_index| {
+                HeadlessGbaLinkedSessionFinalMachineMediaView::new(
+                    console_index,
+                    self.machine_load_report(console_index),
+                    self.machine_media_provenance(console_index),
+                )
+            })
             .collect()
     }
 
@@ -713,6 +755,9 @@ impl HeadlessGbaLinkedSessionRunOutcome {
                 |(console_index, machine_load_report)| HeadlessGbaLinkedSessionDetailedReportEntryView::MachineLoadReport {
                     console_index,
                     machine_load_report,
+                    machine_media_provenance: self
+                        .machine_media_provenance(console_index)
+                        .unwrap_or(HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided),
                 },
             ),
         );

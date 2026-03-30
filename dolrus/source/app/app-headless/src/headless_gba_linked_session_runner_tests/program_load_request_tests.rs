@@ -5,7 +5,7 @@ use emulation_gba_loader::GbaProgramLoadRequest;
 use emulation_session_types::SessionId;
 
 use super::super::{
-    HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread,
+    HeadlessGbaLinkedSessionProgramMediaProvenance, HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread,
     run_gba_linked_session_program_load_requests_on_emulation_thread,
     run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration,
     run_gba_linked_session_program_load_requests_with_owner_configuration,
@@ -57,6 +57,14 @@ fn run_gba_linked_session_with_driver_preserves_per_console_load_reports() {
             assert_eq!(run_outcome.applied_joybus_packet_update_count(), 0);
             assert_eq!(format!("{:?}", run_outcome.machine_load_report(0).unwrap().boot_path()), "Bios");
             assert_eq!(format!("{:?}", run_outcome.machine_load_report(1).unwrap().boot_path()), "Multiboot");
+            assert_eq!(
+                run_outcome.machine_media_provenance(0),
+                Some(HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided)
+            );
+            assert_eq!(
+                run_outcome.machine_media_provenance(1),
+                Some(HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided)
+            );
             assert!(
                 run_outcome
                     .machine_load_report(0)
@@ -125,6 +133,18 @@ fn run_gba_linked_session_program_load_requests_preserve_mixed_media_boot_preced
             assert_eq!(format!("{:?}", run_outcome.machine_load_report(0).unwrap().boot_path()), "Bios");
             assert_eq!(format!("{:?}", run_outcome.machine_load_report(1).unwrap().boot_path()), "SkipBios");
             assert_eq!(format!("{:?}", run_outcome.machine_load_report(2).unwrap().boot_path()), "Multiboot");
+            assert_eq!(
+                run_outcome.machine_media_provenance(0),
+                Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
+            );
+            assert_eq!(
+                run_outcome.machine_media_provenance(1),
+                Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
+            );
+            assert_eq!(
+                run_outcome.machine_media_provenance(2),
+                Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
+            );
             assert!(
                 run_outcome
                     .machine_load_report(0)
@@ -269,6 +289,18 @@ fn run_gba_linked_session_program_load_requests_preserve_mixed_media_boot_preced
             assert_eq!(format!("{:?}", run_outcome.machine_load_report(0).unwrap().boot_path()), "Bios");
             assert_eq!(format!("{:?}", run_outcome.machine_load_report(1).unwrap().boot_path()), "SkipBios");
             assert_eq!(format!("{:?}", run_outcome.machine_load_report(2).unwrap().boot_path()), "Multiboot");
+            assert_eq!(
+                run_outcome.machine_media_provenance(0),
+                Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
+            );
+            assert_eq!(
+                run_outcome.machine_media_provenance(1),
+                Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
+            );
+            assert_eq!(
+                run_outcome.machine_media_provenance(2),
+                Some(HeadlessGbaLinkedSessionProgramMediaProvenance::SynthesizedGameBoyPlayerJoybusBootstrap)
+            );
             assert!(
                 run_outcome
                     .machine_load_report(0)
@@ -366,6 +398,12 @@ fn run_gba_linked_session_program_load_requests_with_owner_configuration_expands
             assert_eq!(format!("{:?}", run_outcome.machine_load_report(2).unwrap().boot_path()), "Multiboot");
             assert!(run_outcome.machine_load_report(0).is_none());
             assert!(run_outcome.machine_load_report(1).is_none());
+            assert_eq!(run_outcome.machine_media_provenance(0), None);
+            assert_eq!(run_outcome.machine_media_provenance(1), None);
+            assert_eq!(
+                run_outcome.machine_media_provenance(2),
+                Some(HeadlessGbaLinkedSessionProgramMediaProvenance::SynthesizedGameBoyPlayerJoybusBootstrap)
+            );
             assert_eq!(run_outcome.applied_input_update_count(), 0);
             assert_eq!(run_outcome.applied_joybus_packet_update_count(), 1);
             assert_eq!(

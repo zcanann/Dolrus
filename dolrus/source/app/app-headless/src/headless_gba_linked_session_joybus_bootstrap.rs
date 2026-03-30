@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 
 use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
+use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 
 const GAME_BOY_PLAYER_JOYBUS_BOOTSTRAP_INSTRUCTION_STEP_COUNT: usize = 8;
 const GAME_BOY_PLAYER_JOYBUS_MULTIBOOT_PAYLOAD_BYTES: [u8; 32] = [
@@ -51,6 +52,7 @@ impl HeadlessGbaLinkedSessionJoybusBootstrapTarget {
         match self {
             Self::GameBoyPlayer(_) => {
                 HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(GAME_BOY_PLAYER_JOYBUS_MULTIBOOT_PAYLOAD_BYTES.to_vec())
+                    .with_provenance(HeadlessGbaLinkedSessionProgramMediaProvenance::SynthesizedGameBoyPlayerJoybusBootstrap)
             }
         }
     }
@@ -155,6 +157,7 @@ mod tests {
         HeadlessGbaLinkedSessionGameBoyPlayerJoybusBootstrapTarget, HeadlessGbaLinkedSessionJoybusBootstrap, HeadlessGbaLinkedSessionJoybusBootstrapTarget,
     };
     use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
+    use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 
     #[test]
     fn with_bootstrap_target_rejects_duplicate_console_entries() {
@@ -219,7 +222,8 @@ mod tests {
         let synthesized_request = HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(vec![
             0x01, 0x03, 0xA0, 0xE3, 0x01, 0x0C, 0x80, 0xE2, 0x03, 0x19, 0xA0, 0xE3, 0xB4, 0x13, 0xC0, 0xE1, 0x40, 0x10, 0xA0, 0xE3, 0xB0, 0x14, 0xC0, 0xE1,
             0x30, 0x10, 0xA0, 0xE3, 0xB8, 0x15, 0xC0, 0xE1,
-        ]);
+        ])
+        .with_provenance(HeadlessGbaLinkedSessionProgramMediaProvenance::SynthesizedGameBoyPlayerJoybusBootstrap);
         let mut program_load_request_slots = vec![Some(synthesized_request.clone())];
 
         HeadlessGbaLinkedSessionJoybusBootstrap::default()

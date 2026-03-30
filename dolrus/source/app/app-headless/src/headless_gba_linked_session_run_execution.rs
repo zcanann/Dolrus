@@ -13,6 +13,7 @@ use crate::headless_gba_linked_session_joybus_host_transfer_script::{
 use crate::headless_gba_linked_session_joybus_mode_script::{HeadlessGbaLinkedSessionJoybusModeScript, HeadlessGbaLinkedSessionJoybusModeStep};
 use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
+use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 use crate::headless_gba_linked_session_program_update_script::{
     HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateScript, HeadlessGbaLinkedSessionProgramUpdateStep,
 };
@@ -289,12 +290,14 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
 
     let topology_summary = linked_session_driver.linked_session().topology_summary();
     let machine_load_reports = collect_machine_load_reports(&linked_session_driver)?;
+    let machine_media_provenances = collect_machine_media_provenances(&linked_session_driver)?;
     let machine_cartridge_save_bytes = collect_machine_cartridge_save_bytes(&linked_session_driver)?;
 
     Ok(HeadlessGbaLinkedSessionRunOutcome::new(
         topology_summary.session_id(),
         topology_summary.console_handles().len(),
         machine_load_reports,
+        machine_media_provenances,
         machine_cartridge_save_bytes,
         applied_program_updates,
         applied_input_updates,
@@ -537,10 +540,19 @@ fn apply_program_load_step(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     program_load_step: &HeadlessGbaLinkedSessionProgramLoadStep,
 ) -> Result<HeadlessGbaLinkedSessionAppliedProgramUpdate, DolrusError> {
-    let load_report =
-        linked_session_driver.load_machine_program(program_load_step.console_index(), program_load_step.load_request().as_program_load_request())?;
+    let load_report = linked_session_driver.load_machine_program_with_provenance(
+        program_load_step.console_index(),
+        program_load_step.load_request().as_program_load_request(),
+        program_load_step.load_request().provenance(),
+    )?;
 
-    Ok(HeadlessGbaLinkedSessionAppliedProgramLoadUpdate::new(program_load_step.session_step_index(), program_load_step.console_index(), load_report).into())
+    Ok(HeadlessGbaLinkedSessionAppliedProgramLoadUpdate::new(
+        program_load_step.session_step_index(),
+        program_load_step.console_index(),
+        load_report,
+        program_load_step.load_request().provenance(),
+    )
+    .into())
 }
 
 fn apply_joybus_mode_updates_for_session_step(
@@ -825,6 +837,18 @@ fn collect_machine_load_reports(linked_session_driver: &HeadlessGbaLinkedSession
                 .machine_load_report(console_index)
                 .map(|machine_load_report| machine_load_report.cloned())
         })
+        .collect()
+}
+
+fn collect_machine_media_provenances(
+    linked_session_driver: &HeadlessGbaLinkedSessionDriver
+) -> Result<Vec<Option<HeadlessGbaLinkedSessionProgramMediaProvenance>>, DolrusError> {
+    (0..linked_session_driver
+        .linked_session()
+        .topology_summary()
+        .console_handles()
+        .len())
+        .map(|console_index| linked_session_driver.machine_media_provenance(console_index))
         .collect()
 }
 

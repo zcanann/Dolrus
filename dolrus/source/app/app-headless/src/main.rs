@@ -9,6 +9,7 @@ mod headless_gba_linked_session_joybus_mode_script;
 mod headless_gba_linked_session_joybus_packet_script;
 mod headless_gba_linked_session_output_formatter;
 mod headless_gba_linked_session_program_load_files;
+mod headless_gba_linked_session_program_media_provenance;
 mod headless_gba_linked_session_program_update_files;
 mod headless_gba_linked_session_program_update_script;
 mod headless_gba_linked_session_run_execution;
@@ -228,12 +229,13 @@ mod tests {
                 assert!(formatted_output.contains("GBA consoles: 3."));
                 assert!(formatted_output.contains("Program load reports: 2."));
                 assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("));
+                assert!(formatted_output.contains("source=owner-provided"));
                 assert!(formatted_output.contains("console=0 kind=GameBoyAdvance boot=Bios"));
                 assert!(formatted_output.contains("cartridge=none"));
                 assert!(!formatted_output.contains("\nload-report session=0 console=1 kind=GameBoyAdvance"));
                 assert!(formatted_output.contains("\nload-report session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"));
                 assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("));
-                assert!(formatted_output.contains("\nfinal-media session=0 console=1 kind=GameBoyAdvance boot=none firmware=none cartridge=none"));
+                assert!(formatted_output.contains("\nfinal-media session=0 console=1 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none"));
                 assert!(formatted_output.contains("\nfinal-media session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
@@ -519,10 +521,10 @@ mod tests {
                 assert!(formatted_output.contains("Applied program updates: 2."));
                 assert!(
                     formatted_output
-                        .contains("\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load boot=Multiboot firmware=none cartridge=none")
+                        .contains("\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load boot=Multiboot firmware=none cartridge=none source=owner-provided")
                 );
                 assert!(formatted_output.contains("\nprogram-update session=0 step=1 console=0 kind=GameBoyAdvance action=clear"));
-                assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=none firmware=none cartridge=none"));
+                assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none"));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })
@@ -571,7 +573,9 @@ mod tests {
 
                 assert!(formatted_output.contains("Program load reports: 1."));
                 assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
-                assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"));
+                assert!(formatted_output.contains(
+                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none source=synthesized-game-boy-player-joybus-bootstrap"
+                ));
                 assert!(formatted_output.contains("\njoybus-packet-update session=0 step=0 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00"));
                 assert!(formatted_output.contains("response=Status("));
             })

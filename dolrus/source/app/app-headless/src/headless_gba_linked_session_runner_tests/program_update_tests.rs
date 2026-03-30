@@ -3,7 +3,7 @@ use emulation_gba_machine::GbaMachineBootPath;
 use emulation_session_types::SessionId;
 
 use super::super::{
-    HeadlessGbaLinkedSessionAppliedProgramUpdate, HeadlessGbaLinkedSessionRunConfiguration,
+    HeadlessGbaLinkedSessionAppliedProgramUpdate, HeadlessGbaLinkedSessionProgramMediaProvenance, HeadlessGbaLinkedSessionRunConfiguration,
     run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates,
 };
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
@@ -57,11 +57,19 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
                     assert_eq!(applied_program_load_update.session_step_index(), 0);
                     assert_eq!(applied_program_load_update.console_index(), 0);
                     assert_eq!(applied_program_load_update.machine_load_report().boot_path(), GbaMachineBootPath::Multiboot);
+                    assert_eq!(
+                        applied_program_load_update.machine_media_provenance(),
+                        HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided
+                    );
                 }
                 HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(_) => panic!("expected a program load update"),
             }
             assert_eq!(run_outcome.machine_load_report_count(), 1);
             assert_eq!(run_outcome.machine_load_report(0).unwrap().boot_path(), GbaMachineBootPath::Multiboot);
+            assert_eq!(
+                run_outcome.machine_media_provenance(0),
+                Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
+            );
             assert_eq!(run_outcome.session_step_count(), 1);
         })
         .unwrap()
@@ -116,6 +124,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
             assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 1);
             assert_eq!(run_outcome.session_step_count(), 2);
             assert!(run_outcome.machine_load_report(0).is_none());
+            assert_eq!(run_outcome.machine_media_provenance(0), None);
         })
         .unwrap()
         .join()
