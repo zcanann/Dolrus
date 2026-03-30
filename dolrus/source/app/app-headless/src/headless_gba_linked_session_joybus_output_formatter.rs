@@ -26,6 +26,26 @@ pub(crate) fn format_applied_joybus_mode_update_line(
     }
 }
 
+pub(crate) fn format_applied_joybus_mode_update_batch_lines(
+    session_id: SessionId,
+    applied_joybus_mode_updates: &[HeadlessGbaLinkedSessionAppliedJoybusModeUpdate],
+) -> Vec<String> {
+    if applied_joybus_mode_updates.is_empty() {
+        return Vec::new();
+    }
+
+    let mut formatted_lines = vec![format_applied_joybus_mode_update_batch_line(
+        session_id,
+        applied_joybus_mode_updates,
+    )];
+    formatted_lines.extend(
+        applied_joybus_mode_updates
+            .iter()
+            .map(|applied_joybus_mode_update| format_applied_joybus_mode_update_line(session_id, applied_joybus_mode_update)),
+    );
+    formatted_lines
+}
+
 pub(crate) fn format_applied_joybus_host_transfer_update_line(
     session_id: SessionId,
     applied_joybus_host_transfer_update: &HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate,
@@ -35,6 +55,26 @@ pub(crate) fn format_applied_joybus_host_transfer_update_line(
             format_game_boy_player_applied_joybus_host_transfer_update_line(session_id, applied_joybus_host_transfer_update)
         }
     }
+}
+
+pub(crate) fn format_applied_joybus_host_transfer_update_batch_lines(
+    session_id: SessionId,
+    applied_joybus_host_transfer_updates: &[HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate],
+) -> Vec<String> {
+    if applied_joybus_host_transfer_updates.is_empty() {
+        return Vec::new();
+    }
+
+    let mut formatted_lines = vec![format_applied_joybus_host_transfer_update_batch_line(
+        session_id,
+        applied_joybus_host_transfer_updates,
+    )];
+    formatted_lines.extend(
+        applied_joybus_host_transfer_updates
+            .iter()
+            .map(|applied_joybus_host_transfer_update| format_applied_joybus_host_transfer_update_line(session_id, applied_joybus_host_transfer_update)),
+    );
+    formatted_lines
 }
 
 pub(crate) fn format_applied_joybus_packet_update_line(
@@ -124,6 +164,20 @@ fn format_game_boy_player_applied_joybus_mode_update_line(
     )
 }
 
+fn format_applied_joybus_mode_update_batch_line(
+    session_id: SessionId,
+    applied_joybus_mode_updates: &[HeadlessGbaLinkedSessionAppliedJoybusModeUpdate],
+) -> String {
+    format!(
+        "joybus-mode-batch session={} step={} mode-updates={} consoles={} digest=0x{:016X}",
+        session_id.0,
+        applied_joybus_mode_updates[0].session_step_index(),
+        applied_joybus_mode_updates.len(),
+        distinct_console_count_for_mode_updates(applied_joybus_mode_updates),
+        applied_joybus_mode_update_batch_digest(applied_joybus_mode_updates),
+    )
+}
+
 fn format_game_boy_player_applied_joybus_host_transfer_update_line(
     session_id: SessionId,
     applied_joybus_host_transfer_update: &HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate,
@@ -136,6 +190,20 @@ fn format_game_boy_player_applied_joybus_host_transfer_update_line(
         applied_joybus_host_transfer_update.joybus_control(),
         applied_joybus_host_transfer_update.joybus_status(),
         applied_joybus_host_transfer_update.joybus_transmit_data(),
+    )
+}
+
+fn format_applied_joybus_host_transfer_update_batch_line(
+    session_id: SessionId,
+    applied_joybus_host_transfer_updates: &[HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate],
+) -> String {
+    format!(
+        "joybus-host-transfer-batch session={} step={} host-transfer-updates={} consoles={} digest=0x{:016X}",
+        session_id.0,
+        applied_joybus_host_transfer_updates[0].session_step_index(),
+        applied_joybus_host_transfer_updates.len(),
+        distinct_console_count_for_host_transfer_updates(applied_joybus_host_transfer_updates),
+        applied_joybus_host_transfer_update_batch_digest(applied_joybus_host_transfer_updates),
     )
 }
 
@@ -290,6 +358,69 @@ fn distinct_console_count(applied_joybus_packet_updates: &[HeadlessGbaLinkedSess
         .len()
 }
 
+fn distinct_console_count_for_mode_updates(applied_joybus_mode_updates: &[HeadlessGbaLinkedSessionAppliedJoybusModeUpdate]) -> usize {
+    applied_joybus_mode_updates
+        .iter()
+        .map(mode_update_console_index)
+        .collect::<BTreeSet<_>>()
+        .len()
+}
+
+fn distinct_console_count_for_host_transfer_updates(applied_joybus_host_transfer_updates: &[HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate]) -> usize {
+    applied_joybus_host_transfer_updates
+        .iter()
+        .map(host_transfer_update_console_index)
+        .collect::<BTreeSet<_>>()
+        .len()
+}
+
+fn applied_joybus_mode_update_batch_digest(applied_joybus_mode_updates: &[HeadlessGbaLinkedSessionAppliedJoybusModeUpdate]) -> u64 {
+    let mut digest = FNV_OFFSET_BASIS;
+
+    for mode_update_count_byte in (applied_joybus_mode_updates.len() as u64).to_le_bytes() {
+        digest = digest_byte(digest, mode_update_count_byte);
+    }
+
+    for applied_joybus_mode_update in applied_joybus_mode_updates {
+        for console_index_byte in (mode_update_console_index(applied_joybus_mode_update) as u64).to_le_bytes() {
+            digest = digest_byte(digest, console_index_byte);
+        }
+        for joybus_control_byte in mode_update_control(applied_joybus_mode_update).to_le_bytes() {
+            digest = digest_byte(digest, joybus_control_byte);
+        }
+        for joybus_status_byte in mode_update_status(applied_joybus_mode_update).to_le_bytes() {
+            digest = digest_byte(digest, joybus_status_byte);
+        }
+    }
+
+    digest
+}
+
+fn applied_joybus_host_transfer_update_batch_digest(applied_joybus_host_transfer_updates: &[HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate]) -> u64 {
+    let mut digest = FNV_OFFSET_BASIS;
+
+    for host_transfer_update_count_byte in (applied_joybus_host_transfer_updates.len() as u64).to_le_bytes() {
+        digest = digest_byte(digest, host_transfer_update_count_byte);
+    }
+
+    for applied_joybus_host_transfer_update in applied_joybus_host_transfer_updates {
+        for console_index_byte in (host_transfer_update_console_index(applied_joybus_host_transfer_update) as u64).to_le_bytes() {
+            digest = digest_byte(digest, console_index_byte);
+        }
+        for joybus_control_byte in host_transfer_update_control(applied_joybus_host_transfer_update).to_le_bytes() {
+            digest = digest_byte(digest, joybus_control_byte);
+        }
+        for joybus_status_byte in host_transfer_update_status(applied_joybus_host_transfer_update).to_le_bytes() {
+            digest = digest_byte(digest, joybus_status_byte);
+        }
+        for joybus_transmit_data_byte in host_transfer_update_transmit_data(applied_joybus_host_transfer_update).to_le_bytes() {
+            digest = digest_byte(digest, joybus_transmit_data_byte);
+        }
+    }
+
+    digest
+}
+
 fn applied_joybus_packet_update_batch_digest(applied_joybus_packet_updates: &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate]) -> u64 {
     let mut digest = FNV_OFFSET_BASIS;
 
@@ -320,6 +451,56 @@ fn applied_joybus_packet_update_batch_digest(applied_joybus_packet_updates: &[He
     }
 
     digest
+}
+
+fn mode_update_console_index(applied_joybus_mode_update: &HeadlessGbaLinkedSessionAppliedJoybusModeUpdate) -> usize {
+    match applied_joybus_mode_update {
+        HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::GameBoyPlayer(applied_joybus_mode_update) => applied_joybus_mode_update.console_index(),
+    }
+}
+
+fn mode_update_control(applied_joybus_mode_update: &HeadlessGbaLinkedSessionAppliedJoybusModeUpdate) -> u16 {
+    match applied_joybus_mode_update {
+        HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::GameBoyPlayer(applied_joybus_mode_update) => applied_joybus_mode_update.joybus_control(),
+    }
+}
+
+fn mode_update_status(applied_joybus_mode_update: &HeadlessGbaLinkedSessionAppliedJoybusModeUpdate) -> u16 {
+    match applied_joybus_mode_update {
+        HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::GameBoyPlayer(applied_joybus_mode_update) => applied_joybus_mode_update.joybus_status(),
+    }
+}
+
+fn host_transfer_update_console_index(applied_joybus_host_transfer_update: &HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate) -> usize {
+    match applied_joybus_host_transfer_update {
+        HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::GameBoyPlayer(applied_joybus_host_transfer_update) => {
+            applied_joybus_host_transfer_update.console_index()
+        }
+    }
+}
+
+fn host_transfer_update_control(applied_joybus_host_transfer_update: &HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate) -> u16 {
+    match applied_joybus_host_transfer_update {
+        HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::GameBoyPlayer(applied_joybus_host_transfer_update) => {
+            applied_joybus_host_transfer_update.joybus_control()
+        }
+    }
+}
+
+fn host_transfer_update_status(applied_joybus_host_transfer_update: &HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate) -> u16 {
+    match applied_joybus_host_transfer_update {
+        HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::GameBoyPlayer(applied_joybus_host_transfer_update) => {
+            applied_joybus_host_transfer_update.joybus_status()
+        }
+    }
+}
+
+fn host_transfer_update_transmit_data(applied_joybus_host_transfer_update: &HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate) -> u32 {
+    match applied_joybus_host_transfer_update {
+        HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::GameBoyPlayer(applied_joybus_host_transfer_update) => {
+            applied_joybus_host_transfer_update.joybus_transmit_data()
+        }
+    }
 }
 
 fn packet_update_console_index(applied_joybus_packet_update: &HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate) -> usize {
@@ -360,7 +541,16 @@ mod tests {
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
     use emulation_session_types::SessionId;
 
-    use super::{format_applied_joybus_packet_update_batch_lines, format_game_boy_player_joybus_command, format_game_boy_player_joybus_response};
+    use super::{
+        format_applied_joybus_host_transfer_update_batch_lines, format_applied_joybus_mode_update_batch_lines, format_applied_joybus_packet_update_batch_lines,
+        format_game_boy_player_joybus_command, format_game_boy_player_joybus_response,
+    };
+    use crate::headless_gba_linked_session_applied_joybus_host_transfer_update::{
+        HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate,
+    };
+    use crate::headless_gba_linked_session_applied_joybus_mode_update::{
+        HeadlessGbaLinkedSessionAppliedJoybusModeUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate,
+    };
     use crate::headless_gba_linked_session_applied_joybus_packet_update::{
         HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
     };
@@ -378,6 +568,60 @@ mod tests {
         assert_eq!(
             format_game_boy_player_joybus_response(GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status: 0x3A }),
             "ReceiveStatus(0x3A)"
+        );
+    }
+
+    #[test]
+    fn joybus_mode_batch_formatter_is_stable_and_diffable() {
+        let mode_updates = vec![
+            HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::from(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate::new(4, 0, 0x0040, 0x0030)),
+            HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::from(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate::new(4, 2, 0x0000, 0x0008)),
+        ];
+
+        let formatted_lines = format_applied_joybus_mode_update_batch_lines(SessionId(41), &mode_updates);
+
+        assert_eq!(formatted_lines.len(), 3);
+        assert!(formatted_lines[0].starts_with("joybus-mode-batch session=41 step=4 mode-updates=2 consoles=2 digest=0x"));
+        assert_eq!(
+            formatted_lines[1],
+            "joybus-mode-update session=41 step=4 console=0 kind=GameBoyAdvance control=0x0040 status=0x0030"
+        );
+        assert_eq!(
+            formatted_lines[2],
+            "joybus-mode-update session=41 step=4 console=2 kind=GameBoyAdvance control=0x0000 status=0x0008"
+        );
+    }
+
+    #[test]
+    fn joybus_host_transfer_batch_formatter_is_stable_and_diffable() {
+        let host_transfer_updates = vec![
+            HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::from(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate::new(
+                4,
+                0,
+                0x0040,
+                0x0030,
+                0x1122_3344,
+            )),
+            HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::from(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate::new(
+                4,
+                2,
+                0x0000,
+                0x0008,
+                0x5566_7788,
+            )),
+        ];
+
+        let formatted_lines = format_applied_joybus_host_transfer_update_batch_lines(SessionId(41), &host_transfer_updates);
+
+        assert_eq!(formatted_lines.len(), 3);
+        assert!(formatted_lines[0].starts_with("joybus-host-transfer-batch session=41 step=4 host-transfer-updates=2 consoles=2 digest=0x"));
+        assert_eq!(
+            formatted_lines[1],
+            "joybus-host-transfer-update session=41 step=4 console=0 kind=GameBoyAdvance control=0x0040 status=0x0030 transmit=0x11223344"
+        );
+        assert_eq!(
+            formatted_lines[2],
+            "joybus-host-transfer-update session=41 step=4 console=2 kind=GameBoyAdvance control=0x0000 status=0x0008 transmit=0x55667788"
         );
     }
 

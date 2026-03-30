@@ -819,7 +819,9 @@ mod tests {
                 assert!(formatted_output.contains("Applied JoyBus host transfer updates: 0."));
                 assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
                 assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
+                assert!(formatted_output.contains("\njoybus-mode-batch session=0 step=0 mode-updates=1 consoles=1 digest=0x"));
                 assert!(formatted_output.contains("\njoybus-packet-batch session=0 step=0 packet-updates=1 consoles=1 digest=0x"));
+                assert!(formatted_output.contains("\njoybus-mode-update session=0 step=0 console=0 kind=GameBoyAdvance control=0x0040 status=0x0030"));
                 assert!(
                     formatted_output.contains(
                         "\njoybus-packet-update session=0 step=0 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00 response=Status(0x30)"
@@ -866,6 +868,7 @@ mod tests {
                 assert!(formatted_output.contains("Applied JoyBus host transfer updates: 1."));
                 assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
                 assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
+                assert!(formatted_output.contains("\njoybus-host-transfer-batch session=0 step=0 host-transfer-updates=1 consoles=1 digest=0x"));
                 assert!(formatted_output.contains("\njoybus-packet-batch session=0 step=0 packet-updates=1 consoles=1 digest=0x"));
                 assert!(
                     formatted_output.contains(

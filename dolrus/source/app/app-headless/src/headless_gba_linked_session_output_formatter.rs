@@ -2,7 +2,7 @@ use crate::headless_app_command::HeadlessAppOutputDetail;
 use crate::headless_gba_linked_session_frame_output_formatter::format_completed_frame_publication_batch_lines;
 use crate::headless_gba_linked_session_input_output_formatter::format_applied_input_update_line;
 use crate::headless_gba_linked_session_joybus_output_formatter::{
-    format_applied_joybus_host_transfer_update_line, format_applied_joybus_mode_update_line, format_applied_joybus_packet_update_batch_lines,
+    format_applied_joybus_host_transfer_update_batch_lines, format_applied_joybus_mode_update_batch_lines, format_applied_joybus_packet_update_batch_lines,
     format_blocked_joybus_host_work_lines, format_serviced_joybus_command_lines, format_waited_joybus_host_work_line,
 };
 use crate::headless_gba_linked_session_program_media_output_formatter::{
@@ -116,21 +116,18 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
         let applied_joybus_mode_update_range_start = next_applied_joybus_mode_update_index;
         next_applied_joybus_mode_update_index += applied_joybus_mode_updates[applied_joybus_mode_update_range_start..]
             .partition_point(|applied_joybus_mode_update| applied_joybus_mode_update.session_step_index() == session_step_index);
-        for applied_joybus_mode_update in &applied_joybus_mode_updates[applied_joybus_mode_update_range_start..next_applied_joybus_mode_update_index] {
-            detail_lines.push(format_applied_joybus_mode_update_line(run_outcome.session_id(), applied_joybus_mode_update));
-        }
+        detail_lines.extend(format_applied_joybus_mode_update_batch_lines(
+            run_outcome.session_id(),
+            &applied_joybus_mode_updates[applied_joybus_mode_update_range_start..next_applied_joybus_mode_update_index],
+        ));
 
         let applied_joybus_host_transfer_update_range_start = next_applied_joybus_host_transfer_update_index;
         next_applied_joybus_host_transfer_update_index += applied_joybus_host_transfer_updates[applied_joybus_host_transfer_update_range_start..]
             .partition_point(|applied_joybus_host_transfer_update| applied_joybus_host_transfer_update.session_step_index() == session_step_index);
-        for applied_joybus_host_transfer_update in
-            &applied_joybus_host_transfer_updates[applied_joybus_host_transfer_update_range_start..next_applied_joybus_host_transfer_update_index]
-        {
-            detail_lines.push(format_applied_joybus_host_transfer_update_line(
-                run_outcome.session_id(),
-                applied_joybus_host_transfer_update,
-            ));
-        }
+        detail_lines.extend(format_applied_joybus_host_transfer_update_batch_lines(
+            run_outcome.session_id(),
+            &applied_joybus_host_transfer_updates[applied_joybus_host_transfer_update_range_start..next_applied_joybus_host_transfer_update_index],
+        ));
 
         let applied_joybus_packet_update_range_start = next_applied_joybus_packet_update_index;
         next_applied_joybus_packet_update_index += applied_joybus_packet_updates[applied_joybus_packet_update_range_start..]
@@ -459,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn detailed_output_lists_applied_joybus_mode_and_host_transfer_update_lines_before_packets() {
+    fn detailed_output_lists_applied_joybus_mode_and_host_transfer_batches_before_packets() {
         let session_id = SessionId(931);
         let joybus_mode_script = HeadlessGbaLinkedSessionJoybusModeScript::default()
             .with_joybus_mode_step(0, 0, 0x0040, 0x0030)
@@ -486,8 +483,14 @@ mod tests {
         .unwrap();
 
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+        let mode_batch_line_index = formatted_output
+            .find("\njoybus-mode-batch session=931 step=0 mode-updates=1 consoles=1 digest=0x")
+            .unwrap();
         let mode_line_index = formatted_output
             .find("\njoybus-mode-update session=931 step=0 console=0 kind=GameBoyAdvance control=0x0040 status=0x0030")
+            .unwrap();
+        let host_transfer_batch_line_index = formatted_output
+            .find("\njoybus-host-transfer-batch session=931 step=0 host-transfer-updates=1 consoles=1 digest=0x")
             .unwrap();
         let host_transfer_line_index = formatted_output
             .find("\njoybus-host-transfer-update session=931 step=0 console=0 kind=GameBoyAdvance control=0x0040 status=0x0030 transmit=0x11223344")
@@ -502,7 +505,10 @@ mod tests {
         assert!(formatted_output.contains("Applied JoyBus mode updates: 1."));
         assert!(formatted_output.contains("Applied JoyBus host transfer updates: 1."));
         assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
+        assert!(mode_batch_line_index < mode_line_index);
         assert!(mode_line_index < host_transfer_line_index);
+        assert!(host_transfer_batch_line_index < host_transfer_line_index);
+        assert!(mode_line_index < host_transfer_batch_line_index);
         assert!(host_transfer_line_index < packet_batch_line_index);
         assert!(packet_batch_line_index < packet_line_index);
     }

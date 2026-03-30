@@ -1,0 +1,44 @@
+Session: 2026-03-30 14:44:32
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current owner-facing linked-session / JoyBus reporting seam.
+- Complete one coherent implementation unit that makes grouped JoyBus register updates easier to diff from the owner-facing CLI.
+
+Why this task was chosen:
+- The previous two sessions added stable batch summaries for completed frame publication output and JoyBus packet activity.
+- The remaining narrow reporting gap in the same owner-facing seam was same-step JoyBus register updates: `joybus-mode-update` and `joybus-host-transfer-update` still emitted only per-console detail lines, so scripts had to reconstruct same-step batches themselves.
+- Adding stable batch summaries for those two update groups was the next smallest useful follow-up. It stays entirely inside `app-headless`, matches the dependency rules, and improves Game Boy Player bring-up diffing without changing deterministic emulation behavior.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_output_formatter.rs`.
+  - Added `format_applied_joybus_mode_update_batch_lines(...)` and `format_applied_joybus_host_transfer_update_batch_lines(...)` so same-step JoyBus register updates emit stable batch summary lines ahead of the existing per-update detail lines.
+  - Added compact FNV-based digests and distinct-console counts for both batch types so owners can diff same-step mode or host-transfer groups without parsing every detail line first.
+  - Added focused formatter tests for the new `joybus-mode-batch` and `joybus-host-transfer-batch` lines.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Switched detailed output to emit JoyBus mode and host-transfer batch summary lines per session step ahead of the underlying `joybus-mode-update` and `joybus-host-transfer-update` lines.
+  - Extended ordering coverage so the new batch lines still stay ahead of packet batches and packet detail output.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Extended end-to-end CLI tests so media-backed JoyBus mode and host-transfer runs assert the new batch summary lines.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Refreshed the CLI help text so the documented detailed-report surface includes JoyBus mode and host-transfer batch lines.
+
+Why this helps:
+- Owner-facing scripts now get explicit same-step batch boundaries for all three JoyBus owner-script update classes: mode, host-transfer, and packet updates.
+- Multi-console Game Boy Player setup runs can be diffed at the batch level first through the digest and console count before inspecting lower-level detail lines.
+- The work remains localized to `app-headless`, which is the correct owner-facing reporting layer under `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundary changes were introduced.
+
+Next likely task:
+- Continue tightening the same owner-facing reporting seam with the next narrow diffing improvement justified by Game Boy Player bring-up workflows, most likely a stable batch summary for grouped serviced JoyBus command output or another same-step owner-facing report that still requires scripts to reconstruct batch boundaries manually.
