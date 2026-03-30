@@ -89,6 +89,18 @@ impl HeadlessGbaLinkedSessionProgramUpdateFiles {
             .max()
     }
 
+    pub fn final_program_has_cartridge_rom_file_for_console(
+        &self,
+        console_index: usize,
+    ) -> Option<bool> {
+        self.step_file_updates
+            .iter()
+            .rev()
+            .find_map(|((_, configured_console_index), machine_program_update_files)| {
+                (*configured_console_index == console_index).then_some(machine_program_update_files.has_cartridge_rom_file())
+            })
+    }
+
     pub fn validate_for_machine_count(
         &self,
         machine_count: usize,
@@ -153,6 +165,10 @@ struct HeadlessGbaMachineProgramUpdateFiles {
 }
 
 impl HeadlessGbaMachineProgramUpdateFiles {
+    fn has_cartridge_rom_file(&self) -> bool {
+        self.cartridge_rom_file_path.is_some()
+    }
+
     fn has_boot_media(&self) -> bool {
         self.bios_file_path.is_some() || self.cartridge_rom_file_path.is_some() || self.multiboot_ewram_payload_file_path.is_some()
     }
@@ -394,6 +410,24 @@ mod tests {
         );
 
         fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn final_program_has_cartridge_rom_file_for_console_tracks_the_last_update_for_each_console() {
+        let program_update_files = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_cartridge_rom_file_path_step(0, 1, "C:/roms/first.gba")
+            .unwrap()
+            .with_multiboot_ewram_payload_file_path_step(0, 2, "C:/roms/replace.mb")
+            .unwrap()
+            .with_clear_program_step(1, 3)
+            .unwrap()
+            .with_cartridge_rom_file_path_step(2, 4, "C:/roms/second.gba")
+            .unwrap();
+
+        assert_eq!(program_update_files.final_program_has_cartridge_rom_file_for_console(0), Some(false));
+        assert_eq!(program_update_files.final_program_has_cartridge_rom_file_for_console(1), Some(false));
+        assert_eq!(program_update_files.final_program_has_cartridge_rom_file_for_console(2), Some(true));
+        assert_eq!(program_update_files.final_program_has_cartridge_rom_file_for_console(3), None);
     }
 
     fn create_temporary_media_directory(test_name: &str) -> PathBuf {

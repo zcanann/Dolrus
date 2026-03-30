@@ -1,0 +1,48 @@
+Session: 2026-03-29 20:21:01
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage linked-session task from the current repo state and recent app-headless media-mutation work.
+- Make owner-facing cartridge save writeback compatible with step-based GBA program replacement so save round-tripping still works after the new per-step media update seam.
+
+Why this task was chosen:
+- The previous execution session exposed per-step program load and clear actions through `app-headless`, but `--cartridge-save-output-file` still validated only against startup cartridge media.
+- That left a direct owner-facing gap: runs that loaded a cartridge via `--cartridge-rom-file-step` could not round-trip save data through the same CLI surface, even though the run outcome already exposes final cartridge save bytes.
+- Tightening save writeback around the final configured media state is the next smallest implementation change that keeps the new step-update seam usable for future linked-session automation without inventing new runtime or emulation architecture.
+- The work stays inside `app-headless` and depends only on existing app-layer configuration types.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`.
+  - Added a helper to determine whether the last configured per-step program update for a console leaves cartridge ROM media attached.
+  - Added unit coverage proving that the helper tracks the final update per console across load and clear steps.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+  - Replaced startup-only writeback validation with final-media validation that considers both initial program loads and later per-step program updates.
+  - Rejected writeback configurations whose final configured program state no longer includes a cartridge ROM.
+  - Added tests covering both rejection of non-cartridge final states and acceptance of step-loaded cartridges.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Switched command parsing validation to use the new final-media-aware save writeback guard.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`.
+  - Added parser coverage showing that `--cartridge-save-output-file` now accepts cartridge media introduced by `--cartridge-rom-file-step`.
+  - Added rejection coverage for configurations that start with a cartridge and then remove it before the run finishes.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Added an end-to-end headless test that step-loads a cartridge, writes save output bytes, and verifies the expected seeded SRAM export.
+
+Why this helps:
+- Owner-facing linked-session runs can now round-trip cartridge save files through the same CLI even when the cartridge is attached later via a per-step media update.
+- Misconfigured writeback targets now fail early when the final configured media state is non-cartridge, instead of reaching a confusing missing-save-bytes error after the run.
+- This keeps the new step-based media mutation seam aligned with the existing save export surface, which removes friction for future linked-session automation scenarios.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays inside `app-headless` and does not introduce new cross-layer dependencies.
+
+Next likely task:
+- Extend owner-facing save/output handling further so step-based cartridge replacement can target multiple save-export destinations or expose richer per-console final-media summaries if linked-session automation needs more diffable writeback reporting.

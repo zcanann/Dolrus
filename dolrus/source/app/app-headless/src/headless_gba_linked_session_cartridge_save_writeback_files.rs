@@ -3,6 +3,7 @@ use std::fs;
 use common_errors::DolrusError;
 
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
+use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcome;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -70,18 +71,23 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
         Ok(())
     }
 
-    pub fn validate_against_program_load_files(
+    pub fn validate_against_program_media(
         &self,
         program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+        program_update_files: &HeadlessGbaLinkedSessionProgramUpdateFiles,
     ) -> Result<(), DolrusError> {
         for (console_index, output_file_path) in self.machine_cartridge_save_output_file_paths.iter().enumerate() {
             if output_file_path.is_none() {
                 continue;
             }
 
-            if !program_load_files.has_cartridge_rom_file_for_console(console_index) {
+            let final_program_has_cartridge_rom = program_update_files
+                .final_program_has_cartridge_rom_file_for_console(console_index)
+                .unwrap_or_else(|| program_load_files.has_cartridge_rom_file_for_console(console_index));
+
+            if !final_program_has_cartridge_rom {
                 return Err(DolrusError::new(format!(
-                    "app-headless expected a cartridge ROM file for GBA console {console_index} when a cartridge save output file was configured"
+                    "app-headless expected the final configured program for GBA console {console_index} to include a cartridge ROM when a cartridge save output file was configured"
                 )));
             }
         }
@@ -138,23 +144,41 @@ mod tests {
 
     use super::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
     use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
+    use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
     use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_program_load_requests};
     use crate::headless_gba_test_media::build_test_cartridge_rom;
 
     #[test]
-    fn validate_against_program_load_files_rejects_output_paths_without_matching_cartridge_rom_files() {
+    fn validate_against_program_media_rejects_output_paths_without_matching_final_cartridge_rom_files() {
         let writeback_files = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
             .with_cartridge_save_output_file_path(0, "C:/roms/test.sav")
             .unwrap();
 
         let validation_error = writeback_files
-            .validate_against_program_load_files(&HeadlessGbaLinkedSessionProgramLoadFiles::default())
+            .validate_against_program_media(
+                &HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+                &HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            )
             .unwrap_err();
 
         assert_eq!(
             validation_error.message(),
-            "app-headless expected a cartridge ROM file for GBA console 0 when a cartridge save output file was configured"
+            "app-headless expected the final configured program for GBA console 0 to include a cartridge ROM when a cartridge save output file was configured"
         );
+    }
+
+    #[test]
+    fn validate_against_program_media_accepts_output_paths_for_step_loaded_cartridges() {
+        let writeback_files = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
+            .with_cartridge_save_output_file_path(0, "C:/roms/test.sav")
+            .unwrap();
+        let program_update_files = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_cartridge_rom_file_path_step(0, 1, "C:/roms/test.gba")
+            .unwrap();
+
+        writeback_files
+            .validate_against_program_media(&HeadlessGbaLinkedSessionProgramLoadFiles::default(), &program_update_files)
+            .unwrap();
     }
 
     #[test]

@@ -274,7 +274,7 @@ impl HeadlessAppCommand {
         program_load_files.validate_for_machine_count(configuration.machine_count())?;
         program_update_files.validate_for_machine_count(configuration.machine_count())?;
         cartridge_save_writeback_files.validate_for_machine_count(configuration.machine_count())?;
-        cartridge_save_writeback_files.validate_against_program_load_files(&program_load_files)?;
+        cartridge_save_writeback_files.validate_against_program_media(&program_load_files, &program_update_files)?;
         joybus_bootstrap.validate_against_program_load_files(&program_load_files)?;
 
         Ok(Self::RunGbaLinkedSession {

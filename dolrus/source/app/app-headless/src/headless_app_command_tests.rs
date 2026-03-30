@@ -247,7 +247,64 @@ fn parse_rejects_cartridge_save_output_files_without_matching_cartridge_rom_file
 
     assert_eq!(
         error.message(),
-        "app-headless expected a cartridge ROM file for GBA console 0 when a cartridge save output file was configured"
+        "app-headless expected the final configured program for GBA console 0 to include a cartridge ROM when a cartridge save output file was configured"
+    );
+}
+
+#[test]
+fn parse_accepts_cartridge_save_output_files_for_step_loaded_cartridges() {
+    let arguments = vec![
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "1".to_owned(),
+        "--cartridge-rom-file-step".to_owned(),
+        "0=0=C:\\roms\\game.gba".to_owned(),
+        "--cartridge-save-output-file".to_owned(),
+        "0=C:\\roms\\game-output.sav".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(1),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+                .with_cartridge_rom_file_path_step(0, 0, "C:\\roms\\game.gba")
+                .unwrap(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
+                .with_cartridge_save_output_file_path(0, "C:\\roms\\game-output.sav")
+                .unwrap(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+}
+
+#[test]
+fn parse_rejects_cartridge_save_output_files_when_final_program_update_removes_the_cartridge() {
+    let arguments = vec![
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "2".to_owned(),
+        "--cartridge-rom-file".to_owned(),
+        "0=C:\\roms\\game.gba".to_owned(),
+        "--clear-program-step".to_owned(),
+        "0=1".to_owned(),
+        "--cartridge-save-output-file".to_owned(),
+        "0=C:\\roms\\game-output.sav".to_owned(),
+    ];
+
+    let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected the final configured program for GBA console 0 to include a cartridge ROM when a cartridge save output file was configured"
     );
 }
 

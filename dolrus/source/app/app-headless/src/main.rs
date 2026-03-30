@@ -328,6 +328,45 @@ mod tests {
     }
 
     #[test]
+    fn run_headless_app_with_arguments_writes_cartridge_save_output_files_for_step_loaded_cartridges() {
+        std::thread::Builder::new()
+            .name("app-headless-main-step-cartridge-save-writeback-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("step-save-writeback");
+                let cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+                let cartridge_save_output_file_path = temporary_directory.join("console-0-output.sav");
+
+                let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+                cartridge_rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+                fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-step-batch".to_owned(),
+                    "--cycles-per-step".to_owned(),
+                    "0".to_owned(),
+                    "--session-steps".to_owned(),
+                    "1".to_owned(),
+                    "--cartridge-rom-file-step".to_owned(),
+                    format!("0=0={}", cartridge_rom_file_path.display()),
+                    "--cartridge-save-output-file".to_owned(),
+                    format!("0={}", cartridge_save_output_file_path.display()),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains("Applied program updates: 1."));
+                assert!(formatted_output.contains("Cartridge save write-backs: 1."));
+                assert_eq!(fs::read(&cartridge_save_output_file_path).unwrap(), vec![0xFF; 0x0000_8000]);
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn run_headless_app_with_arguments_reports_provisioned_save_type_for_signatureless_seeded_carts() {
         std::thread::Builder::new()
             .name("app-headless-main-provisioned-save-type-test".to_owned())
