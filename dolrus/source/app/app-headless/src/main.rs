@@ -9,6 +9,8 @@ mod headless_gba_linked_session_joybus_mode_script;
 mod headless_gba_linked_session_joybus_packet_script;
 mod headless_gba_linked_session_output_formatter;
 mod headless_gba_linked_session_program_load_files;
+mod headless_gba_linked_session_program_update_files;
+mod headless_gba_linked_session_program_update_script;
 mod headless_gba_linked_session_run_execution;
 mod headless_gba_linked_session_run_outcome;
 mod headless_gba_linked_session_runner;
@@ -27,10 +29,11 @@ use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSess
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
 use crate::headless_gba_linked_session_output_formatter::format_gba_linked_session_run_output;
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
+use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
 use crate::headless_gba_linked_session_runner::{
-    HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_on_emulation_thread, run_gba_linked_session_on_emulation_thread_with_owner_configuration,
-    run_gba_linked_session_program_load_requests_on_emulation_thread,
-    run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration,
+    HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_on_emulation_thread,
+    run_gba_linked_session_on_emulation_thread_with_owner_configuration_and_program_updates, run_gba_linked_session_program_load_requests_on_emulation_thread,
+    run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates,
 };
 
 fn main() {
@@ -60,6 +63,7 @@ fn run_headless_app_with_arguments(arguments: &[String]) -> Result<Option<String
             configuration,
             output_detail,
             program_load_files,
+            program_update_files,
             cartridge_save_writeback_files,
             input_script,
             joybus_bootstrap,
@@ -70,6 +74,7 @@ fn run_headless_app_with_arguments(arguments: &[String]) -> Result<Option<String
             configuration,
             output_detail,
             &program_load_files,
+            &program_update_files,
             &cartridge_save_writeback_files,
             &input_script,
             &joybus_bootstrap,
@@ -84,6 +89,7 @@ fn run_gba_linked_session_command(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     output_detail: HeadlessAppOutputDetail,
     program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+    program_update_files: &HeadlessGbaLinkedSessionProgramUpdateFiles,
     cartridge_save_writeback_files: &HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles,
     input_script: &HeadlessGbaLinkedSessionInputScript,
     joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
@@ -92,16 +98,19 @@ fn run_gba_linked_session_command(
     joybus_packet_script: &HeadlessGbaLinkedSessionJoybusPacketScript,
 ) -> Result<Option<String>, DolrusError> {
     let run_mode = configuration.run_mode();
+    let program_update_script = program_update_files.load_program_update_script(configuration.machine_count())?;
     let has_input_or_joybus_scripts = input_script.has_pressed_keys_steps()
         || joybus_mode_script.has_joybus_mode_steps()
         || joybus_host_transfer_script.has_joybus_host_transfer_steps()
         || joybus_packet_script.has_joybus_packet_steps();
+    let has_program_update_steps = program_update_script.has_program_update_steps();
     let run_outcome = if program_load_files.has_program_load_files() {
         let owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
-        if joybus_bootstrap.has_bootstrap_targets() || has_input_or_joybus_scripts {
-            run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(
+        if joybus_bootstrap.has_bootstrap_targets() || has_input_or_joybus_scripts || has_program_update_steps {
+            run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates(
                 configuration,
                 owned_program_load_requests,
+                program_update_script.clone(),
                 input_script.clone(),
                 joybus_bootstrap.clone(),
                 joybus_mode_script.clone(),
@@ -113,18 +122,20 @@ fn run_gba_linked_session_command(
         }
     } else if joybus_bootstrap.has_bootstrap_targets() {
         let owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
-        run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(
+        run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates(
             configuration,
             owned_program_load_requests,
+            program_update_script.clone(),
             input_script.clone(),
             joybus_bootstrap.clone(),
             joybus_mode_script.clone(),
             joybus_host_transfer_script.clone(),
             joybus_packet_script.clone(),
         )?
-    } else if has_input_or_joybus_scripts {
-        run_gba_linked_session_on_emulation_thread_with_owner_configuration(
+    } else if has_input_or_joybus_scripts || has_program_update_steps {
+        run_gba_linked_session_on_emulation_thread_with_owner_configuration_and_program_updates(
             configuration,
+            program_update_script,
             input_script.clone(),
             joybus_bootstrap.clone(),
             joybus_mode_script.clone(),
@@ -374,6 +385,47 @@ mod tests {
         assert!(formatted_output.contains("\ninput-update session=0 step=0 console=0 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=false"));
         assert!(formatted_output.contains("\ninput-update session=0 step=1 console=0 kind=GameBoyAdvance pressed-keys=0x0000 keypad-irq-requested=false"));
         assert!(formatted_output.contains("Published frames: 0."));
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_applies_program_update_steps_and_reports_them() {
+        std::thread::Builder::new()
+            .name("app-headless-main-program-update-step-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("program-update-step");
+                let multiboot_ewram_file_path = temporary_directory.join("payload.mb");
+
+                fs::write(&multiboot_ewram_file_path, [0x01, 0x02, 0x03, 0x04]).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-step-batch".to_owned(),
+                    "--cycles-per-step".to_owned(),
+                    "0".to_owned(),
+                    "--session-steps".to_owned(),
+                    "2".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--multiboot-ewram-file-step".to_owned(),
+                    format!("0=0={}", multiboot_ewram_file_path.display()),
+                    "--clear-program-step".to_owned(),
+                    "0=1".to_owned(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 0."));
+                assert!(formatted_output.contains("Applied program updates: 2."));
+                assert!(
+                    formatted_output
+                        .contains("\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load boot=Multiboot firmware=none cartridge=none")
+                );
+                assert!(formatted_output.contains("\nprogram-update session=0 step=1 console=0 kind=GameBoyAdvance action=clear"));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]

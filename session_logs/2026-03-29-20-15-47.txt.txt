@@ -1,0 +1,68 @@
+Session: 2026-03-29 20:15:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the active linked-session GBA automation path, the architecture guardrails, and the recent driver/session media-mutation work.
+- Expose owner-facing per-step GBA media replacement and clearing through `app-headless` so linked-session automation can swap or clear one console without rebuilding the whole session.
+
+Why this task was chosen:
+- The previous execution session added driver/session-level `load_machine_program()` and `clear_machine_program()` seams, but the owner-facing runner and CLI still had no way to schedule those mutations during a run.
+- That gap kept linked-session automation tied to construction-time media setup even though the session layer could now mutate one console in place.
+- Adding a step-based program-update script is the next smallest implementation change that directly unblocks future owner automation without inventing new runtime or emulation architecture.
+- The work stays in `app-headless`, depends only downward on existing emulation/session crates, and reuses the already-added per-console mutation seam instead of creating a parallel path.
+
+Worktree note:
+- The worktree was not clean at session start.
+- I kept the uncommitted prior cleanup from the 2026-03-29 19:52:41 session and carried it forward with this implementation so the workspace can end in one coherent committed state.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_script.rs`.
+  - Introduced a runner-facing per-step program-update script with ordered load/clear steps keyed by `(session step, console)`.
+  - Added duplicate-step validation and unit tests for ordering and conflict rejection.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`.
+  - Added CLI/file-facing parsing support for step-based media update flags.
+  - Supported `--bios-file-step`, `--cartridge-rom-file-step`, `--cartridge-save-file-step`, `--multiboot-ewram-file-step`, and `--clear-program-step`.
+  - Kept per-step media validation consistent with startup media loading, including rejecting save files without matching ROM files.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`.
+  - Added builder helpers on `HeadlessOwnedGbaProgramLoadRequest` so the new step-update loader can assemble owned requests cleanly without reaching into private fields.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Added `...with_program_updates` execution entry points while preserving the existing owner-configuration call shape.
+  - Applied program updates before other same-step owner actions so later input/JoyBus scripts can target the newly loaded media.
+  - Reused the driver’s existing `load_machine_program()` and `clear_machine_program()` behavior, including stale completed-frame queue clearing.
+  - Included program updates in run validation so step-targeted media updates participate in `--gba-count` range checks.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Added applied-program-update reporting for both load and clear actions.
+  - Threaded program updates into session-step timeline views and detailed-report flattening order ahead of other same-step owner actions.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Added summary reporting for applied program update counts.
+  - Added detailed `program-update ... action=load` and `program-update ... action=clear` lines with the same compact load metadata formatting used by boot reports.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs` and `dolrus/source/app/app-headless/src/headless_app_command_parsing.rs`.
+  - Parsed the new step-based media flags.
+  - Included step-based media updates in owner-configuration machine-count inference and help text.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Loaded step-based program-update files into a runtime script before dispatching runs.
+  - Routed owner-facing runs through the new `...with_program_updates` thread entry points when step-based media updates are present.
+- Updated tests:
+  - Added parser coverage for accepted/rejected program-update flags in `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`.
+  - Added runner coverage for program load and clear step application in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`.
+  - Added CLI/output coverage for detailed `program-update` lines in `dolrus/source/app/app-headless/src/main.rs` tests.
+  - Updated existing detailed-report match sites to handle the new `AppliedProgramUpdate` report entry.
+- Kept the earlier uncommitted test split from `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs` and its new focused submodules.
+
+Why this helps:
+- Owner-facing linked-session runs can now replace or clear a single console’s media on a chosen session step without tearing down and rebuilding the full session.
+- This keeps the app-layer automation surface aligned with the session-owned per-console mutation seam added in the previous execution session.
+- Detailed reports and summaries now surface those mutations explicitly, making step-based media changes visible and diffable alongside input and JoyBus owner actions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays inside `app-headless` and continues to depend downward on emulation/session crates only.
+- No new cross-layer dependency direction was introduced.
+
+Next likely task:
+- Extend owner-facing automation further by letting step-based media updates and JoyBus/bootstrap scenarios interact in more complex linked-session flows, or move one layer down and expose the same step-based media mutation semantics through a reusable runtime/session API if app-level duplication starts to appear.

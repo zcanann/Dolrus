@@ -1,0 +1,413 @@
+use std::collections::BTreeMap;
+use std::fs;
+
+use common_errors::DolrusError;
+
+use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
+use crate::headless_gba_linked_session_program_update_script::{
+    HeadlessGbaLinkedSessionProgramClearStep, HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateScript,
+};
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionProgramUpdateFiles {
+    step_file_updates: BTreeMap<(usize, usize), HeadlessGbaMachineProgramUpdateFiles>,
+}
+
+impl HeadlessGbaLinkedSessionProgramUpdateFiles {
+    pub fn with_bios_file_path_step(
+        mut self,
+        console_index: usize,
+        session_step_index: usize,
+        bios_file_path: impl Into<String>,
+    ) -> Result<Self, DolrusError> {
+        self.set_file_path(console_index, session_step_index, HeadlessGbaProgramLoadFileKind::Bios, bios_file_path.into())?;
+        Ok(self)
+    }
+
+    pub fn with_cartridge_rom_file_path_step(
+        mut self,
+        console_index: usize,
+        session_step_index: usize,
+        cartridge_rom_file_path: impl Into<String>,
+    ) -> Result<Self, DolrusError> {
+        self.set_file_path(
+            console_index,
+            session_step_index,
+            HeadlessGbaProgramLoadFileKind::CartridgeRom,
+            cartridge_rom_file_path.into(),
+        )?;
+        Ok(self)
+    }
+
+    pub fn with_cartridge_save_file_path_step(
+        mut self,
+        console_index: usize,
+        session_step_index: usize,
+        cartridge_save_file_path: impl Into<String>,
+    ) -> Result<Self, DolrusError> {
+        self.set_file_path(
+            console_index,
+            session_step_index,
+            HeadlessGbaProgramLoadFileKind::CartridgeSave,
+            cartridge_save_file_path.into(),
+        )?;
+        Ok(self)
+    }
+
+    pub fn with_multiboot_ewram_payload_file_path_step(
+        mut self,
+        console_index: usize,
+        session_step_index: usize,
+        multiboot_ewram_payload_file_path: impl Into<String>,
+    ) -> Result<Self, DolrusError> {
+        self.set_file_path(
+            console_index,
+            session_step_index,
+            HeadlessGbaProgramLoadFileKind::MultibootEwramPayload,
+            multiboot_ewram_payload_file_path.into(),
+        )?;
+        Ok(self)
+    }
+
+    pub fn with_clear_program_step(
+        mut self,
+        console_index: usize,
+        session_step_index: usize,
+    ) -> Result<Self, DolrusError> {
+        let step_files = self
+            .step_file_updates
+            .entry((session_step_index, console_index))
+            .or_default();
+        step_files.set_clear_program(console_index, session_step_index)?;
+        Ok(self)
+    }
+
+    pub fn highest_configured_console_index(&self) -> Option<usize> {
+        self.step_file_updates
+            .keys()
+            .map(|(_, console_index)| *console_index)
+            .max()
+    }
+
+    pub fn validate_for_machine_count(
+        &self,
+        machine_count: usize,
+    ) -> Result<(), DolrusError> {
+        for ((session_step_index, console_index), machine_program_update_files) in &self.step_file_updates {
+            if *console_index >= machine_count {
+                return Err(DolrusError::new(format!(
+                    "app-headless expected --gba-count to include GBA console {console_index} because a program update was configured for session step {session_step_index}"
+                )));
+            }
+
+            machine_program_update_files.validate_dependencies(*console_index, *session_step_index)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn load_program_update_script(
+        &self,
+        machine_count: usize,
+    ) -> Result<HeadlessGbaLinkedSessionProgramUpdateScript, DolrusError> {
+        self.validate_for_machine_count(machine_count)?;
+
+        let mut program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default();
+        for ((session_step_index, console_index), machine_program_update_files) in &self.step_file_updates {
+            program_update_script =
+                program_update_script.with_program_update_step(machine_program_update_files.load_program_update_step(*console_index, *session_step_index)?)?;
+        }
+
+        Ok(program_update_script)
+    }
+
+    fn set_file_path(
+        &mut self,
+        console_index: usize,
+        session_step_index: usize,
+        file_kind: HeadlessGbaProgramLoadFileKind,
+        file_path: String,
+    ) -> Result<(), DolrusError> {
+        if file_path.is_empty() {
+            return Err(DolrusError::new(format!(
+                "app-headless expected a path after {} for GBA console {console_index} at session step {session_step_index}",
+                file_kind.step_flag_name()
+            )));
+        }
+
+        let step_files = self
+            .step_file_updates
+            .entry((session_step_index, console_index))
+            .or_default();
+        step_files.set_file_path(console_index, session_step_index, file_kind, file_path)
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct HeadlessGbaMachineProgramUpdateFiles {
+    bios_file_path: Option<String>,
+    cartridge_rom_file_path: Option<String>,
+    cartridge_save_file_path: Option<String>,
+    multiboot_ewram_payload_file_path: Option<String>,
+    clear_program: bool,
+}
+
+impl HeadlessGbaMachineProgramUpdateFiles {
+    fn has_boot_media(&self) -> bool {
+        self.bios_file_path.is_some() || self.cartridge_rom_file_path.is_some() || self.multiboot_ewram_payload_file_path.is_some()
+    }
+
+    fn has_program_load_files(&self) -> bool {
+        self.has_boot_media() || self.cartridge_save_file_path.is_some()
+    }
+
+    fn set_file_path(
+        &mut self,
+        console_index: usize,
+        session_step_index: usize,
+        file_kind: HeadlessGbaProgramLoadFileKind,
+        file_path: String,
+    ) -> Result<(), DolrusError> {
+        if self.clear_program {
+            return Err(duplicate_program_update_error(console_index, session_step_index));
+        }
+
+        let target_file_path = match file_kind {
+            HeadlessGbaProgramLoadFileKind::Bios => &mut self.bios_file_path,
+            HeadlessGbaProgramLoadFileKind::CartridgeRom => &mut self.cartridge_rom_file_path,
+            HeadlessGbaProgramLoadFileKind::CartridgeSave => &mut self.cartridge_save_file_path,
+            HeadlessGbaProgramLoadFileKind::MultibootEwramPayload => &mut self.multiboot_ewram_payload_file_path,
+        };
+
+        if target_file_path.is_some() {
+            return Err(DolrusError::new(format!(
+                "app-headless received multiple {} entries for GBA console {console_index} at session step {session_step_index}",
+                file_kind.display_name()
+            )));
+        }
+
+        *target_file_path = Some(file_path);
+        Ok(())
+    }
+
+    fn set_clear_program(
+        &mut self,
+        console_index: usize,
+        session_step_index: usize,
+    ) -> Result<(), DolrusError> {
+        if self.clear_program || self.has_program_load_files() {
+            return Err(duplicate_program_update_error(console_index, session_step_index));
+        }
+
+        self.clear_program = true;
+        Ok(())
+    }
+
+    fn validate_dependencies(
+        &self,
+        console_index: usize,
+        session_step_index: usize,
+    ) -> Result<(), DolrusError> {
+        if self.clear_program {
+            return Ok(());
+        }
+
+        if self.cartridge_save_file_path.is_some() && self.cartridge_rom_file_path.is_none() {
+            return Err(DolrusError::new(format!(
+                "app-headless expected a cartridge ROM file for GBA console {console_index} at session step {session_step_index} when a cartridge save file was configured"
+            )));
+        }
+
+        Ok(())
+    }
+
+    fn load_program_update_step(
+        &self,
+        console_index: usize,
+        session_step_index: usize,
+    ) -> Result<crate::headless_gba_linked_session_program_update_script::HeadlessGbaLinkedSessionProgramUpdateStep, DolrusError> {
+        self.validate_dependencies(console_index, session_step_index)?;
+
+        if self.clear_program {
+            return Ok(HeadlessGbaLinkedSessionProgramClearStep::new(console_index, session_step_index).into());
+        }
+
+        let mut load_request = HeadlessOwnedGbaProgramLoadRequest::new();
+        if let Some(bios_file_path) = &self.bios_file_path {
+            load_request = load_request.with_bios_bytes(read_program_load_file(
+                console_index,
+                session_step_index,
+                HeadlessGbaProgramLoadFileKind::Bios,
+                bios_file_path,
+            )?);
+        }
+        if let Some(cartridge_rom_file_path) = &self.cartridge_rom_file_path {
+            load_request = load_request.with_cartridge_rom_bytes(read_program_load_file(
+                console_index,
+                session_step_index,
+                HeadlessGbaProgramLoadFileKind::CartridgeRom,
+                cartridge_rom_file_path,
+            )?);
+        }
+        if let Some(cartridge_save_file_path) = &self.cartridge_save_file_path {
+            load_request = load_request.with_cartridge_save_bytes(read_program_load_file(
+                console_index,
+                session_step_index,
+                HeadlessGbaProgramLoadFileKind::CartridgeSave,
+                cartridge_save_file_path,
+            )?);
+        }
+        if let Some(multiboot_ewram_payload_file_path) = &self.multiboot_ewram_payload_file_path {
+            load_request = load_request.with_multiboot_ewram_payload_bytes(read_program_load_file(
+                console_index,
+                session_step_index,
+                HeadlessGbaProgramLoadFileKind::MultibootEwramPayload,
+                multiboot_ewram_payload_file_path,
+            )?);
+        }
+
+        if load_request.is_empty() {
+            return Err(duplicate_program_update_error(console_index, session_step_index));
+        }
+
+        Ok(HeadlessGbaLinkedSessionProgramLoadStep::new(console_index, session_step_index, load_request).into())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum HeadlessGbaProgramLoadFileKind {
+    Bios,
+    CartridgeRom,
+    CartridgeSave,
+    MultibootEwramPayload,
+}
+
+impl HeadlessGbaProgramLoadFileKind {
+    const fn display_name(self) -> &'static str {
+        match self {
+            Self::Bios => "BIOS file",
+            Self::CartridgeRom => "cartridge ROM file",
+            Self::CartridgeSave => "cartridge save file",
+            Self::MultibootEwramPayload => "multiboot EWRAM payload file",
+        }
+    }
+
+    const fn step_flag_name(self) -> &'static str {
+        match self {
+            Self::Bios => "--bios-file-step",
+            Self::CartridgeRom => "--cartridge-rom-file-step",
+            Self::CartridgeSave => "--cartridge-save-file-step",
+            Self::MultibootEwramPayload => "--multiboot-ewram-file-step",
+        }
+    }
+}
+
+fn duplicate_program_update_error(
+    console_index: usize,
+    session_step_index: usize,
+) -> DolrusError {
+    DolrusError::new(format!(
+        "app-headless already has a program update for GBA console {console_index} at session step {session_step_index}"
+    ))
+}
+
+fn read_program_load_file(
+    console_index: usize,
+    session_step_index: usize,
+    file_kind: HeadlessGbaProgramLoadFileKind,
+    file_path: &str,
+) -> Result<Vec<u8>, DolrusError> {
+    fs::read(file_path).map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not read the {} for GBA console {console_index} at session step {session_step_index} from '{}': {error}",
+            file_kind.display_name(),
+            file_path
+        ))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::HeadlessGbaLinkedSessionProgramUpdateFiles;
+
+    #[test]
+    fn load_program_update_script_orders_steps_by_session_step_then_console() {
+        let temporary_directory = create_temporary_media_directory("program-update-order");
+        let first_payload_file_path = temporary_directory.join("first.mb");
+        let second_payload_file_path = temporary_directory.join("second.mb");
+
+        fs::write(&first_payload_file_path, [0x01, 0x02, 0x03, 0x04]).unwrap();
+        fs::write(&second_payload_file_path, [0x05, 0x06, 0x07, 0x08]).unwrap();
+
+        let program_update_script = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_multiboot_ewram_payload_file_path_step(1, 2, first_payload_file_path.display().to_string())
+            .unwrap()
+            .with_clear_program_step(0, 1)
+            .unwrap()
+            .with_multiboot_ewram_payload_file_path_step(0, 2, second_payload_file_path.display().to_string())
+            .unwrap()
+            .load_program_update_script(2)
+            .unwrap();
+
+        assert_eq!(program_update_script.program_update_steps().len(), 3);
+        assert_eq!(program_update_script.program_update_steps()[0].session_step_index(), 1);
+        assert_eq!(program_update_script.program_update_steps()[0].console_index(), 0);
+        assert_eq!(program_update_script.program_update_steps()[1].session_step_index(), 2);
+        assert_eq!(program_update_script.program_update_steps()[1].console_index(), 0);
+        assert_eq!(program_update_script.program_update_steps()[2].session_step_index(), 2);
+        assert_eq!(program_update_script.program_update_steps()[2].console_index(), 1);
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn with_clear_program_step_rejects_same_console_and_step_as_media_load_files() {
+        let error = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_clear_program_step(0, 1)
+            .unwrap()
+            .with_multiboot_ewram_payload_file_path_step(0, 1, "C:/roms/payload.mb")
+            .unwrap_err();
+
+        assert_eq!(error.message(), "app-headless already has a program update for GBA console 0 at session step 1");
+    }
+
+    #[test]
+    fn load_program_update_script_rejects_save_files_without_matching_rom_files() {
+        let temporary_directory = create_temporary_media_directory("program-update-save-without-rom");
+        let cartridge_save_file_path = temporary_directory.join("test.sav");
+
+        fs::write(&cartridge_save_file_path, [0xA5; 32]).unwrap();
+
+        let error = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_cartridge_save_file_path_step(0, 1, cartridge_save_file_path.display().to_string())
+            .unwrap()
+            .load_program_update_script(1)
+            .unwrap_err();
+
+        assert_eq!(
+            error.message(),
+            "app-headless expected a cartridge ROM file for GBA console 0 at session step 1 when a cartridge save file was configured"
+        );
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    fn create_temporary_media_directory(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_directory = std::env::temp_dir().join(format!(
+            "dolrus-app-headless-program-update-files-{test_name}-{}-{unique_suffix}",
+            std::process::id()
+        ));
+
+        if temporary_directory.exists() {
+            fs::remove_dir_all(&temporary_directory).unwrap();
+        }
+        fs::create_dir_all(&temporary_directory).unwrap();
+
+        temporary_directory
+    }
+}

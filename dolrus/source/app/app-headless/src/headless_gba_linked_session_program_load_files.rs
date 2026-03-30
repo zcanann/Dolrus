@@ -169,6 +169,10 @@ pub struct HeadlessOwnedGbaProgramLoadRequest {
 }
 
 impl HeadlessOwnedGbaProgramLoadRequest {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
     pub fn from_multiboot_ewram_payload_bytes(multiboot_ewram_payload_bytes: Vec<u8>) -> Self {
         Self {
             bios_bytes: None,
@@ -176,6 +180,42 @@ impl HeadlessOwnedGbaProgramLoadRequest {
             cartridge_save_bytes: None,
             multiboot_ewram_payload_bytes: Some(multiboot_ewram_payload_bytes),
         }
+    }
+
+    pub fn with_bios_bytes(
+        mut self,
+        bios_bytes: Vec<u8>,
+    ) -> Self {
+        self.bios_bytes = Some(bios_bytes);
+        self
+    }
+
+    pub fn with_cartridge_rom_bytes(
+        mut self,
+        cartridge_rom_bytes: Vec<u8>,
+    ) -> Self {
+        self.cartridge_rom_bytes = Some(cartridge_rom_bytes);
+        self
+    }
+
+    pub fn with_cartridge_save_bytes(
+        mut self,
+        cartridge_save_bytes: Vec<u8>,
+    ) -> Self {
+        self.cartridge_save_bytes = Some(cartridge_save_bytes);
+        self
+    }
+
+    pub fn with_multiboot_ewram_payload_bytes(
+        mut self,
+        multiboot_ewram_payload_bytes: Vec<u8>,
+    ) -> Self {
+        self.multiboot_ewram_payload_bytes = Some(multiboot_ewram_payload_bytes);
+        self
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.bios_bytes.is_none() && self.cartridge_rom_bytes.is_none() && self.cartridge_save_bytes.is_none() && self.multiboot_ewram_payload_bytes.is_none()
     }
 
     pub fn as_program_load_request(&self) -> GbaProgramLoadRequest<'_> {

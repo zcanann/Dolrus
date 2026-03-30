@@ -12,6 +12,7 @@ use crate::headless_gba_linked_session_joybus_mode_script::{
 };
 use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
+use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
 use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,6 +41,7 @@ pub(super) fn finalize_machine_count_from_owner_configuration(
     mut configuration: HeadlessGbaLinkedSessionRunConfiguration,
     machine_count_was_explicitly_set: bool,
     program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+    program_update_files: &HeadlessGbaLinkedSessionProgramUpdateFiles,
     cartridge_save_writeback_files: &HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles,
     input_script: &HeadlessGbaLinkedSessionInputScript,
     joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
@@ -49,6 +51,7 @@ pub(super) fn finalize_machine_count_from_owner_configuration(
 ) -> Result<HeadlessGbaLinkedSessionRunConfiguration, DolrusError> {
     let highest_configured_console_index = [
         program_load_files.highest_configured_console_index(),
+        program_update_files.highest_configured_console_index(),
         cartridge_save_writeback_files.highest_configured_console_index(),
         input_script.highest_configured_console_index(),
         joybus_bootstrap.highest_configured_console_index(),
@@ -156,6 +159,92 @@ pub(super) fn parse_console_indexed_path_argument(
     })?;
 
     Ok((console_index, file_path.to_owned()))
+}
+
+pub(super) fn parse_console_indexed_step_argument(
+    arguments: &[String],
+    value_index: usize,
+    value_name: &str,
+    flag: &str,
+) -> Result<(usize, usize), DolrusError> {
+    let raw_value = arguments
+        .get(value_index)
+        .ok_or_else(|| DolrusError::new(format!("app-headless expected a {value_name} after {flag}")))?;
+
+    let Some((console_index_text, session_step_index_text)) = raw_value.split_once('=') else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+
+    let console_index = console_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the GBA console index '{}' before {flag}: {error}",
+            console_index_text
+        ))
+    })?;
+    let session_step_index = session_step_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the session step index '{}' before {flag}: {error}",
+            session_step_index_text
+        ))
+    })?;
+
+    Ok((console_index, session_step_index))
+}
+
+pub(super) fn parse_console_indexed_step_path_argument(
+    arguments: &[String],
+    value_index: usize,
+    value_name: &str,
+    flag: &str,
+) -> Result<(usize, usize, String), DolrusError> {
+    let raw_value = arguments
+        .get(value_index)
+        .ok_or_else(|| DolrusError::new(format!("app-headless expected a {value_name} after {flag}")))?;
+
+    let mut value_parts = raw_value.splitn(3, '=');
+    let Some(console_index_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=PATH form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(session_step_index_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=PATH form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(file_path) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=PATH form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+
+    if file_path.is_empty() {
+        return Err(DolrusError::new(format!(
+            "app-headless expected a path after the session step in '{}' for {flag}",
+            raw_value
+        )));
+    }
+
+    let console_index = console_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the GBA console index '{}' before {flag}: {error}",
+            console_index_text
+        ))
+    })?;
+    let session_step_index = session_step_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the session step index '{}' before {flag}: {error}",
+            session_step_index_text
+        ))
+    })?;
+
+    Ok((console_index, session_step_index, file_path.to_owned()))
 }
 
 pub(super) fn parse_console_indexed_step_mask_argument(

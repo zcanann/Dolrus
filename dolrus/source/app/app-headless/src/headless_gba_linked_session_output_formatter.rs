@@ -10,7 +10,8 @@ use crate::headless_gba_linked_session_driver_reporting::{
 };
 use crate::headless_gba_linked_session_runner::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
-    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
+    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
+    HeadlessGbaLinkedSessionAppliedProgramUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
     HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate,
     HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
 };
@@ -48,10 +49,11 @@ fn format_run_summary(
     };
 
     format!(
-        "{}. GBA consoles: {}. Program load reports: {}. Applied input updates: {}. Applied JoyBus packet updates: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}.",
+        "{}. GBA consoles: {}. Program load reports: {}. Applied program updates: {}. Applied input updates: {}. Applied JoyBus packet updates: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}.",
         run_label,
         run_outcome.attached_console_count(),
         run_outcome.machine_load_report_count(),
+        run_outcome.applied_program_update_count(),
         run_outcome.applied_input_update_count(),
         run_outcome.applied_joybus_packet_update_count(),
         run_outcome.completed_frame_publication_count(),
@@ -77,6 +79,9 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
                 console_index,
                 machine_load_report,
             } => detail_lines.push(format_machine_load_report_line(run_outcome.session_id(), console_index, machine_load_report)),
+            HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedProgramUpdate(applied_program_update) => {
+                detail_lines.push(format_applied_program_update_line(run_outcome.session_id(), applied_program_update))
+            }
             HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedInputUpdate(applied_input_update) => {
                 detail_lines.push(format_applied_input_update_line(run_outcome.session_id(), applied_input_update))
             }
@@ -116,15 +121,61 @@ fn format_applied_input_update_line(
     )
 }
 
+fn format_applied_program_update_line(
+    session_id: SessionId,
+    applied_program_update: &HeadlessGbaLinkedSessionAppliedProgramUpdate,
+) -> String {
+    match applied_program_update {
+        HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(applied_program_load_update) => {
+            format_applied_program_load_update_line(session_id, applied_program_load_update)
+        }
+        HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(applied_program_clear_update) => {
+            format_applied_program_clear_update_line(session_id, applied_program_clear_update)
+        }
+    }
+}
+
 fn format_machine_load_report_line(
     session_id: SessionId,
     console_index: usize,
     machine_load_report: &GbaProgramLoadReport,
 ) -> String {
     format!(
-        "load-report session={} console={} kind=GameBoyAdvance boot={} firmware={} cartridge={}",
+        "load-report session={} console={} kind=GameBoyAdvance {}",
         session_id.0,
         console_index,
+        format_program_load_report_fields(machine_load_report),
+    )
+}
+
+fn format_applied_program_load_update_line(
+    session_id: SessionId,
+    applied_program_load_update: &HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
+) -> String {
+    format!(
+        "program-update session={} step={} console={} kind=GameBoyAdvance action=load {}",
+        session_id.0,
+        applied_program_load_update.session_step_index(),
+        applied_program_load_update.console_index(),
+        format_program_load_report_fields(applied_program_load_update.machine_load_report()),
+    )
+}
+
+fn format_applied_program_clear_update_line(
+    session_id: SessionId,
+    applied_program_clear_update: &HeadlessGbaLinkedSessionAppliedProgramClearUpdate,
+) -> String {
+    format!(
+        "program-update session={} step={} console={} kind=GameBoyAdvance action=clear",
+        session_id.0,
+        applied_program_clear_update.session_step_index(),
+        applied_program_clear_update.console_index(),
+    )
+}
+
+fn format_program_load_report_fields(machine_load_report: &GbaProgramLoadReport) -> String {
+    format!(
+        "boot={} firmware={} cartridge={}",
         format!("{:?}", machine_load_report.boot_path()),
         format_firmware_metadata(machine_load_report.firmware_metadata()),
         format_cartridge_metadata(machine_load_report.cartridge_metadata()),

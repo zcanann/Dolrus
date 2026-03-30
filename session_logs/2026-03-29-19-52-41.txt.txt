@@ -1,0 +1,49 @@
+Session: 2026-03-29 19:52:41
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage cleanup task from the current repo state, the active GBA linked-session milestone work, the architecture guardrails, and the recent linked-session app-layer changes.
+- Split the monolithic headless linked-session runner test surface into focused modules with shared support helpers.
+
+Why this task was chosen:
+- The recent sessions kept extending `app-headless` linked-session automation behavior, and the runner test file had grown into a single 2k+ line module covering multiple unrelated responsibilities.
+- That test monolith was in the active change path for linked-session media loading, JoyBus automation, reporting order, and validation behavior, so each new change would keep increasing edit friction and review cost.
+- Splitting the test surface is the smallest cleanup that improves responsibility boundaries in the area currently absorbing new work, without inventing new runtime or emulation architecture.
+- The change stays within the current milestone and matches the runbook emphasis on splitting monolithic files/modules while preserving placement rules.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Replaced `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs` with a thin test-module root that points at focused submodules.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/test_support.rs`.
+  - Moved the temporary media directory helper, JoyBus blocked/serviced request adapters, script extension traits, and common Game Boy Player builder helpers into one shared support module.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`.
+  - Isolated the default run-configuration and basic frame-target/step-target behavior tests.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_load_request_tests.rs`.
+  - Grouped driver/program-load request coverage, mixed-media boot precedence checks, cartridge-save exposure, bootstrap-only sparse-slot expansion, and bootstrap/media conflict validation.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/owner_reporting_tests.rs`.
+  - Grouped the multi-step, multi-console, and reporting-order tests that exercise blocked JoyBus host work versus timeline/frame publication ordering.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/validation_tests.rs`.
+  - Grouped configuration mismatch and out-of-range owner script target validation for direct driver runs.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/owner_script_application_tests.rs`.
+  - Grouped the per-step input/JoyBus application behavior tests, including blocked-host-work retry scenarios.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/run_outcome_view_tests.rs`.
+  - Grouped the pre-run frame batch, timeline view, and detailed-report flattening behavior tests.
+
+Why this helps:
+- Future linked-session cleanup or behavior work can land in smaller, behavior-specific test modules instead of growing one large file further.
+- The shared Game Boy Player helper logic now lives in one place, reducing duplication and keeping category-specific tests focused on behavior assertions.
+- The runner test layout now mirrors the distinct owner-facing concerns in this area: basic runs, media loading, validation, owner scripts, reporting, and run-outcome views.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This was a test-organization cleanup only; no crate placement or dependency direction changed.
+
+Next likely task:
+- Continue cleanup in the same active app-headless area by splitting the next linked-session monolith that is still accumulating multiple responsibilities, or return to the linked-session/app automation path with the next smallest implementation change that removes friction for future GBA bring-up work.
