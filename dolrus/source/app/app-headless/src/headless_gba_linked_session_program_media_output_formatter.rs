@@ -1,0 +1,222 @@
+use emulation_gba_loader::{GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
+use emulation_session_types::SessionId;
+
+use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
+use crate::headless_gba_linked_session_runner::{
+    HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
+    HeadlessGbaLinkedSessionFinalMachineMediaView,
+};
+
+pub(crate) fn format_applied_program_update_line(
+    session_id: SessionId,
+    applied_program_update: &HeadlessGbaLinkedSessionAppliedProgramUpdate,
+) -> String {
+    match applied_program_update {
+        HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(applied_program_load_update) => {
+            format_applied_program_load_update_line(session_id, applied_program_load_update)
+        }
+        HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(applied_program_clear_update) => {
+            format_applied_program_clear_update_line(session_id, applied_program_clear_update)
+        }
+    }
+}
+
+pub(crate) fn format_machine_load_report_line(
+    session_id: SessionId,
+    console_index: usize,
+    machine_load_report: &GbaProgramLoadReport,
+    machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>,
+    cartridge_rom_source_path: Option<&str>,
+) -> String {
+    format!(
+        "load-report session={} console={} kind=GameBoyAdvance {} {} {}",
+        session_id.0,
+        console_index,
+        format_program_load_report_fields(machine_load_report),
+        format_optional_program_media_provenance_field(machine_media_provenance),
+        format_optional_cartridge_rom_source_path_field(cartridge_rom_source_path),
+    )
+}
+
+pub(crate) fn format_final_machine_media_line(
+    session_id: SessionId,
+    final_machine_media_view: HeadlessGbaLinkedSessionFinalMachineMediaView<'_>,
+) -> String {
+    format!(
+        "final-media session={} console={} kind=GameBoyAdvance {} {} {}",
+        session_id.0,
+        final_machine_media_view.console_index(),
+        format_optional_program_load_report_fields(final_machine_media_view.machine_load_report()),
+        format_optional_program_media_provenance_field(final_machine_media_view.machine_media_provenance()),
+        format_optional_cartridge_rom_source_path_field(final_machine_media_view.cartridge_rom_source_path()),
+    )
+}
+
+fn format_applied_program_load_update_line(
+    session_id: SessionId,
+    applied_program_load_update: &HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
+) -> String {
+    format!(
+        "program-update session={} step={} console={} kind=GameBoyAdvance action=load {} {} {}",
+        session_id.0,
+        applied_program_load_update.session_step_index(),
+        applied_program_load_update.console_index(),
+        format_program_load_report_fields(applied_program_load_update.machine_load_report()),
+        format_optional_program_media_provenance_field(Some(applied_program_load_update.machine_media_provenance())),
+        format_optional_cartridge_rom_source_path_field(applied_program_load_update.cartridge_rom_source_path()),
+    )
+}
+
+fn format_applied_program_clear_update_line(
+    session_id: SessionId,
+    applied_program_clear_update: &HeadlessGbaLinkedSessionAppliedProgramClearUpdate,
+) -> String {
+    format!(
+        "program-update session={} step={} console={} kind=GameBoyAdvance action=clear",
+        session_id.0,
+        applied_program_clear_update.session_step_index(),
+        applied_program_clear_update.console_index(),
+    )
+}
+
+fn format_program_load_report_fields(machine_load_report: &GbaProgramLoadReport) -> String {
+    format!(
+        "boot={} firmware={} cartridge={}",
+        format!("{:?}", machine_load_report.boot_path()),
+        format_firmware_metadata(machine_load_report.firmware_metadata()),
+        format_cartridge_metadata(machine_load_report.cartridge_metadata()),
+    )
+}
+
+fn format_optional_program_load_report_fields(machine_load_report: Option<&GbaProgramLoadReport>) -> String {
+    machine_load_report.map_or_else(|| "boot=none firmware=none cartridge=none".to_owned(), format_program_load_report_fields)
+}
+
+fn format_optional_program_media_provenance_field(machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>) -> String {
+    format!(
+        "source={}",
+        machine_media_provenance.map_or("none", HeadlessGbaLinkedSessionProgramMediaProvenance::output_label)
+    )
+}
+
+fn format_optional_cartridge_rom_source_path_field(cartridge_rom_source_path: Option<&str>) -> String {
+    match cartridge_rom_source_path {
+        Some(cartridge_rom_source_path) => format!("cartridge-source-path={cartridge_rom_source_path:?}"),
+        None => "cartridge-source-path=none".to_owned(),
+    }
+}
+
+fn format_firmware_metadata(firmware_metadata: Option<&GbaFirmwareLoadMetadata>) -> String {
+    match firmware_metadata {
+        Some(firmware_metadata) => {
+            format!("{:?}(checksum=0x{:08X})", firmware_metadata.image_kind(), firmware_metadata.bios_checksum())
+        }
+        None => "none".to_owned(),
+    }
+}
+
+fn format_cartridge_metadata(cartridge_metadata: Option<&GbaCartridgeLoadMetadata>) -> String {
+    match cartridge_metadata {
+        Some(cartridge_metadata) => {
+            let cartridge_header = cartridge_metadata.header();
+            let save_type_fragment = format_cartridge_save_type_fragment(cartridge_metadata);
+            let pristine_rom_byte_fragment = format!(",pristine_rom_bytes={}", cartridge_metadata.pristine_rom_byte_count());
+            format!(
+                "{}(code={},maker={}{}{},visible_rom_bytes={},header_check={})",
+                cartridge_header.game_title_text(),
+                cartridge_header.game_code_text(),
+                cartridge_header.maker_code_text(),
+                save_type_fragment,
+                pristine_rom_byte_fragment,
+                cartridge_metadata.visible_rom_byte_count(),
+                if cartridge_header.has_valid_complement_check() { "valid" } else { "invalid" }
+            )
+        }
+        None => "none".to_owned(),
+    }
+}
+
+fn format_cartridge_save_type_fragment(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {
+    match (cartridge_metadata.provisioned_save_type(), cartridge_metadata.detected_save_type()) {
+        (None, None) => String::new(),
+        (Some(provisioned_save_type), Some(detected_save_type)) if provisioned_save_type == detected_save_type => format!(",save={provisioned_save_type:?}"),
+        (Some(provisioned_save_type), detected_save_type) => {
+            let detected_save_type_text = detected_save_type
+                .map(|detected_save_type| format!("{detected_save_type:?}"))
+                .unwrap_or_else(|| "none".to_owned());
+            format!(",save={provisioned_save_type:?}(detected={})", detected_save_type_text)
+        }
+        (None, Some(detected_save_type)) => format!(",save=none(detected={detected_save_type:?})"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
+    use emulation_session_types::SessionId;
+
+    use super::{format_applied_program_update_line, format_machine_load_report_line};
+    use crate::headless_gba_linked_session_applied_program_update::{
+        HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
+    };
+    use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
+    use crate::headless_gba_test_media::build_test_cartridge_rom;
+
+    #[test]
+    fn machine_load_report_formatter_marks_provisioned_save_type_when_detection_is_missing() {
+        let machine_load_report = load_report_for_signatureless_cartridge_seeded_with_save_bytes();
+
+        let formatted_line = format_machine_load_report_line(
+            SessionId(201),
+            0,
+            &machine_load_report,
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            None,
+        );
+
+        assert!(formatted_line.contains("save=Eeprom(detected=none)"));
+        assert!(formatted_line.contains("source=owner-provided"));
+        assert!(formatted_line.ends_with("cartridge-source-path=none"));
+    }
+
+    #[test]
+    fn applied_program_load_formatter_quotes_source_path() {
+        let machine_load_report = load_report_for_signature_backed_sram_cartridge();
+        let applied_program_update = HeadlessGbaLinkedSessionAppliedProgramUpdate::from(HeadlessGbaLinkedSessionAppliedProgramLoadUpdate::new(
+            3,
+            1,
+            machine_load_report,
+            HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
+            Some("C:\\media\\replacement.gba".to_owned()),
+        ));
+
+        let formatted_line = format_applied_program_update_line(SessionId(202), &applied_program_update);
+
+        assert!(formatted_line.contains("program-update session=202 step=3 console=1 kind=GameBoyAdvance action=load"));
+        assert!(formatted_line.contains("save=Sram"));
+        assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\replacement.gba\""));
+    }
+
+    fn load_report_for_signatureless_cartridge_seeded_with_save_bytes() -> GbaProgramLoadReport {
+        let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        let cartridge_save_bytes = vec![0xFF; 0x0000_0200];
+
+        let (_machine, load_report) = GbaProgramLoader::load_machine(
+            GbaProgramLoadRequest::new()
+                .with_cartridge_rom_bytes(&cartridge_rom_bytes)
+                .with_cartridge_save_bytes(&cartridge_save_bytes),
+        )
+        .unwrap();
+
+        load_report
+    }
+
+    fn load_report_for_signature_backed_sram_cartridge() -> GbaProgramLoadReport {
+        let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        cartridge_rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+
+        let (_machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+
+        load_report
+    }
+}

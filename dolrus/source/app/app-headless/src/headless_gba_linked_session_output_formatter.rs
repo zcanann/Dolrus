@@ -1,4 +1,3 @@
-use emulation_gba_loader::{GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
 use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
 use emulation_session_types::{ConsoleKind, SessionId};
 
@@ -8,11 +7,12 @@ use crate::headless_gba_linked_session_joybus_output_formatter::{
     format_applied_joybus_host_transfer_update_line, format_applied_joybus_mode_update_line, format_applied_joybus_packet_update_line,
     format_blocked_joybus_host_work_lines, format_serviced_joybus_command_lines,
 };
-use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
+use crate::headless_gba_linked_session_program_media_output_formatter::{
+    format_applied_program_update_line, format_final_machine_media_line, format_machine_load_report_line,
+};
 use crate::headless_gba_linked_session_runner::{
-    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
-    HeadlessGbaLinkedSessionAppliedProgramUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView, HeadlessGbaLinkedSessionFinalMachineMediaView,
-    HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
+    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView, HeadlessGbaLinkedSessionRunMode,
+    HeadlessGbaLinkedSessionRunOutcome,
 };
 
 const FNV_OFFSET_BASIS: u64 = 14_695_981_039_346_656_037;
@@ -135,105 +135,6 @@ fn format_applied_input_update_line(
     )
 }
 
-fn format_applied_program_update_line(
-    session_id: SessionId,
-    applied_program_update: &HeadlessGbaLinkedSessionAppliedProgramUpdate,
-) -> String {
-    match applied_program_update {
-        HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(applied_program_load_update) => {
-            format_applied_program_load_update_line(session_id, applied_program_load_update)
-        }
-        HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(applied_program_clear_update) => {
-            format_applied_program_clear_update_line(session_id, applied_program_clear_update)
-        }
-    }
-}
-
-fn format_machine_load_report_line(
-    session_id: SessionId,
-    console_index: usize,
-    machine_load_report: &GbaProgramLoadReport,
-    machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>,
-    cartridge_rom_source_path: Option<&str>,
-) -> String {
-    format!(
-        "load-report session={} console={} kind=GameBoyAdvance {} {} {}",
-        session_id.0,
-        console_index,
-        format_program_load_report_fields(machine_load_report),
-        format_optional_program_media_provenance_field(machine_media_provenance),
-        format_optional_cartridge_rom_source_path_field(cartridge_rom_source_path),
-    )
-}
-
-fn format_final_machine_media_line(
-    session_id: SessionId,
-    final_machine_media_view: HeadlessGbaLinkedSessionFinalMachineMediaView<'_>,
-) -> String {
-    format!(
-        "final-media session={} console={} kind=GameBoyAdvance {} {} {}",
-        session_id.0,
-        final_machine_media_view.console_index(),
-        format_optional_program_load_report_fields(final_machine_media_view.machine_load_report()),
-        format_optional_program_media_provenance_field(final_machine_media_view.machine_media_provenance()),
-        format_optional_cartridge_rom_source_path_field(final_machine_media_view.cartridge_rom_source_path()),
-    )
-}
-
-fn format_applied_program_load_update_line(
-    session_id: SessionId,
-    applied_program_load_update: &HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
-) -> String {
-    format!(
-        "program-update session={} step={} console={} kind=GameBoyAdvance action=load {} {} {}",
-        session_id.0,
-        applied_program_load_update.session_step_index(),
-        applied_program_load_update.console_index(),
-        format_program_load_report_fields(applied_program_load_update.machine_load_report()),
-        format_optional_program_media_provenance_field(Some(applied_program_load_update.machine_media_provenance())),
-        format_optional_cartridge_rom_source_path_field(applied_program_load_update.cartridge_rom_source_path()),
-    )
-}
-
-fn format_applied_program_clear_update_line(
-    session_id: SessionId,
-    applied_program_clear_update: &HeadlessGbaLinkedSessionAppliedProgramClearUpdate,
-) -> String {
-    format!(
-        "program-update session={} step={} console={} kind=GameBoyAdvance action=clear",
-        session_id.0,
-        applied_program_clear_update.session_step_index(),
-        applied_program_clear_update.console_index(),
-    )
-}
-
-fn format_program_load_report_fields(machine_load_report: &GbaProgramLoadReport) -> String {
-    format!(
-        "boot={} firmware={} cartridge={}",
-        format!("{:?}", machine_load_report.boot_path()),
-        format_firmware_metadata(machine_load_report.firmware_metadata()),
-        format_cartridge_metadata(machine_load_report.cartridge_metadata()),
-    )
-}
-
-fn format_optional_program_load_report_fields(machine_load_report: Option<&GbaProgramLoadReport>) -> String {
-    machine_load_report.map_or_else(|| "boot=none firmware=none cartridge=none".to_owned(), format_program_load_report_fields)
-}
-
-fn format_optional_program_media_provenance_field(machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>) -> String {
-    format!(
-        "source={}",
-        machine_media_provenance.map_or("none", HeadlessGbaLinkedSessionProgramMediaProvenance::output_label)
-    )
-}
-
-fn format_optional_cartridge_rom_source_path_field(cartridge_rom_source_path: Option<&str>) -> String {
-    match cartridge_rom_source_path {
-        Some(cartridge_rom_source_path) => format!("cartridge-source-path={cartridge_rom_source_path:?}"),
-        None => "cartridge-source-path=none".to_owned(),
-    }
-}
-
 fn format_completed_frame_publication_lines(
     completed_frame_publication_batch_report: &HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport
 ) -> Vec<String> {
@@ -272,50 +173,6 @@ fn format_console_kind(console_kind: ConsoleKind) -> &'static str {
         ConsoleKind::GameCube => "GameCube",
         ConsoleKind::Wii => "Wii",
         ConsoleKind::GameBoyAdvance => "GameBoyAdvance",
-    }
-}
-
-fn format_firmware_metadata(firmware_metadata: Option<&GbaFirmwareLoadMetadata>) -> String {
-    match firmware_metadata {
-        Some(firmware_metadata) => {
-            format!("{:?}(checksum=0x{:08X})", firmware_metadata.image_kind(), firmware_metadata.bios_checksum())
-        }
-        None => "none".to_owned(),
-    }
-}
-
-fn format_cartridge_metadata(cartridge_metadata: Option<&GbaCartridgeLoadMetadata>) -> String {
-    match cartridge_metadata {
-        Some(cartridge_metadata) => {
-            let cartridge_header = cartridge_metadata.header();
-            let save_type_fragment = format_cartridge_save_type_fragment(cartridge_metadata);
-            let pristine_rom_byte_fragment = format!(",pristine_rom_bytes={}", cartridge_metadata.pristine_rom_byte_count());
-            format!(
-                "{}(code={},maker={}{}{},visible_rom_bytes={},header_check={})",
-                cartridge_header.game_title_text(),
-                cartridge_header.game_code_text(),
-                cartridge_header.maker_code_text(),
-                save_type_fragment,
-                pristine_rom_byte_fragment,
-                cartridge_metadata.visible_rom_byte_count(),
-                if cartridge_header.has_valid_complement_check() { "valid" } else { "invalid" }
-            )
-        }
-        None => "none".to_owned(),
-    }
-}
-
-fn format_cartridge_save_type_fragment(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {
-    match (cartridge_metadata.provisioned_save_type(), cartridge_metadata.detected_save_type()) {
-        (None, None) => String::new(),
-        (Some(provisioned_save_type), Some(detected_save_type)) if provisioned_save_type == detected_save_type => format!(",save={provisioned_save_type:?}"),
-        (Some(provisioned_save_type), detected_save_type) => {
-            let detected_save_type_text = detected_save_type
-                .map(|detected_save_type| format!("{detected_save_type:?}"))
-                .unwrap_or_else(|| "none".to_owned());
-            format!(",save={provisioned_save_type:?}(detected={})", detected_save_type_text)
-        }
-        (None, Some(detected_save_type)) => format!(",save=none(detected={detected_save_type:?})"),
     }
 }
 

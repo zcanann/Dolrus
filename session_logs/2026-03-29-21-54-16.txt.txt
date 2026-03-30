@@ -1,0 +1,42 @@
+Session: 2026-03-29 21:54:16
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current repo state and the active `app-headless` linked-session reporting seam.
+- Split the remaining program/media detail formatting out of `headless_gba_linked_session_output_formatter.rs` so future media-report changes stop depending on one large formatter file.
+
+Why this task was chosen:
+- The two most recent session logs both identified `headless_gba_linked_session_output_formatter.rs` as the remaining reporting hotspot after the JoyBus extraction.
+- Recent commit history showed the last several commits continuing the same owner-reporting cleanup, so finishing the next formatter seam was the smallest coherent unblocker instead of jumping to a new architecture area mid-stream.
+- This stays inside `app-headless`, respects `docs/architecture/dependency-rules.md`, and reduces friction for future media/provenance reporting changes without inventing new emulation-layer architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`.
+  - Moved the `load-report`, `program-update`, and `final-media` line formatting there.
+  - Moved the shared program/media field helpers there for boot path, firmware metadata, cartridge metadata, provenance, and cartridge source-path rendering.
+  - Added focused unit tests that build real `GbaProgramLoadReport` values through `GbaProgramLoader` and validate save-type/provenance formatting plus quoted source-path output.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Replaced the inline program/media formatting cluster with imports from the new module.
+  - Kept report assembly, input-update formatting, frame-publication formatting, summary generation, and the existing end-to-end detailed output ordering tests in place.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Declared the new program/media formatter module.
+
+Why this helps:
+- `headless_gba_linked_session_output_formatter.rs` no longer owns both the overall report orchestration and the full program/media formatting surface.
+- Future owner-reporting changes for load reports, final media identity, provenance, or cartridge path output can now land in one dedicated module without reopening the large formatter file.
+- The reporting surface now has matching descriptive seams for JoyBus formatting and program/media formatting, which lowers the cost of continuing this cleanup.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `app-headless` and did not cross any layer boundaries from `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue reducing `app-headless` reporting friction by extracting the remaining frame-publication and/or input-update helper cluster from `headless_gba_linked_session_output_formatter.rs`, or stop the split once that file is small enough that further separation no longer buys clarity.
