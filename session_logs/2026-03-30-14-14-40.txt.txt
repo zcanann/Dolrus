@@ -1,0 +1,56 @@
+Session: 2026-03-30 14:14:40
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current linked-session/Game Boy Player owner-facing repo state.
+- Complete one coherent implementation unit that improves the dedicated JoyBus wait flow without falling back to generic session-step choreography.
+
+Why this task was chosen:
+- The recent execution log added `gba-linked-wait-joybus-host-work`, but it still stopped after exactly one waited host-work batch.
+- That left a real owner-facing gap for Game Boy Player and other media-driven bring-up cases that surface multiple blocked JoyBus batches in sequence.
+- Extending the existing dedicated wait seam is the smallest useful implementation step: it stays inside `app-headless`, avoids inventing new cross-layer architecture, and gives future porting/testing work a more direct CLI path.
+
+Worktree note:
+- The worktree was not clean at session start.
+- Pre-existing uncommitted files from the prior `app-headless` cleanup session were present and were kept:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`
+  - `dolrus/source/app/app-headless/src/main.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_owner_step_updates.rs`
+  - `session_logs/2026-03-30-14-06-08.txt.txt`
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Replaced the single-shot JoyBus wait run-mode variant with `UntilPendingJoybusHostWorkBatchCount { ... }`.
+  - Added `with_target_pending_joybus_host_work_batch_count()` while keeping `with_pending_joybus_host_work_wait()` as the default one-batch convenience builder.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Changed the dedicated JoyBus wait execution path to loop for an owner-configured batch count.
+  - Preserved the existing semantics that each waited batch is recorded as one owner-visible session step and drains any completed frames surfaced while waiting.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs` and `dolrus/source/app/app-headless/src/headless_app_command_parsing.rs`.
+  - Added `--joybus-host-work-batches N` to `gba-linked-wait-joybus-host-work`.
+  - Updated help text to document the new option and the default wait-batch count.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_test_media.rs`.
+  - Added a deterministic multiboot helper that emits a sequence of pending Game Boy Player transfer requests so repeated waited-batch behavior can be tested without test-only driver mutation.
+- Added/updated tests in:
+  - `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_load_request_tests.rs`
+  - `dolrus/source/app/app-headless/src/main.rs`
+  - Covered CLI parsing, run-configuration shape, direct runner behavior for two waited batches, and end-to-end command output for a multi-batch JoyBus wait.
+
+Why this helps:
+- Owner-facing JoyBus bring-up no longer has to fall back to `--session-steps` just to service two or more media-driven blocked batches in order.
+- The dedicated wait command remains narrow and explicit, but it now scales to the common repeated-batch case that Game Boy Player host work naturally produces.
+- The change stayed within `app-headless`, which matches the dependency rules for owner-facing CLI orchestration over existing emulation/session behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change did not add any new cross-layer dependency or move behavior outside the existing `app/*` owner-facing boundary.
+
+Next likely task:
+- Extend the dedicated JoyBus wait/reporting path with the next narrow owner-facing affordance justified by real bring-up usage, most likely richer reporting for repeated waited batches or a similarly constrained follow-up command that makes multi-batch Game Boy Player workflows easier to script.

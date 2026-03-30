@@ -19,6 +19,7 @@ mod headless_gba_linked_session_joybus_output_formatter;
 mod headless_gba_linked_session_joybus_packet_script;
 mod headless_gba_linked_session_machine_media_snapshot;
 mod headless_gba_linked_session_output_formatter;
+mod headless_gba_linked_session_owner_step_updates;
 mod headless_gba_linked_session_program_load_files;
 mod headless_gba_linked_session_program_media_output_formatter;
 mod headless_gba_linked_session_program_media_provenance;
@@ -234,7 +235,8 @@ mod tests {
 
     use super::run_headless_app_with_arguments;
     use crate::headless_gba_test_media::{
-        build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_pending_joybus_host_transfer_multiboot_payload, build_test_cartridge_rom,
+        build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_pending_joybus_host_transfer_multiboot_payload,
+        build_pending_joybus_host_transfer_sequence_multiboot_payload, build_test_cartridge_rom,
     };
 
     #[test]
@@ -902,6 +904,58 @@ mod tests {
                 assert!(formatted_output.contains(
                     "\njoybus-command session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x38)"
                 ));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_can_wait_for_multiple_media_driven_joybus_host_work_batches() {
+        std::thread::Builder::new()
+            .name("app-headless-main-wait-multi-joybus-host-work-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("wait-multi-joybus-host-work");
+                let multiboot_ewram_file_path = temporary_directory.join("pending-host-work-sequence.mb");
+
+                fs::write(
+                    &multiboot_ewram_file_path,
+                    build_pending_joybus_host_transfer_sequence_multiboot_payload(&[0x1122_3344, 0x5566_7788]),
+                )
+                .unwrap();
+
+                let arguments = vec![
+                    "gba-linked-wait-joybus-host-work".to_owned(),
+                    "--joybus-host-work-batches".to_owned(),
+                    "2".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", multiboot_ewram_file_path.display()),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains("Dolrus headless linked-session JoyBus host-work wait completed."));
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Serviced JoyBus commands: 2."));
+                assert!(formatted_output.contains("Blocked JoyBus waits: 2."));
+                assert!(formatted_output.contains("Session steps: 2."));
+                assert!(formatted_output.contains(
+                    "\njoybus-blocked session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x11223344"
+                ));
+                assert!(
+                    formatted_output
+                        .contains("\njoybus-command session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x38)")
+                );
+                assert!(formatted_output.contains("\njoybus-blocked session=0 step=1 console=0 kind=GameBoyAdvance command=Transfer"));
+                assert!(formatted_output.contains("transmit=0x55667788"));
+                assert!(
+                    formatted_output
+                        .contains("\njoybus-command session=0 step=1 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x55667788,0x38)")
+                );
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

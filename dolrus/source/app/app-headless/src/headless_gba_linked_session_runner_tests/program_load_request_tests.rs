@@ -18,7 +18,8 @@ use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSess
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
 use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
 use crate::headless_gba_test_media::{
-    build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_pending_joybus_host_transfer_multiboot_payload, build_test_cartridge_rom,
+    build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_pending_joybus_host_transfer_multiboot_payload,
+    build_pending_joybus_host_transfer_sequence_multiboot_payload, build_test_cartridge_rom,
 };
 
 use super::test_support::{
@@ -229,6 +230,58 @@ fn run_gba_linked_session_program_load_requests_can_wait_until_media_surfaces_pe
         }
     );
     assert_eq!(run_outcome.session_step_count(), 1);
+}
+
+#[test]
+fn run_gba_linked_session_program_load_requests_can_wait_for_multiple_pending_joybus_host_work_batches() {
+    let session_id = SessionId(119);
+    let run_outcome = run_gba_linked_session_program_load_requests_on_emulation_thread(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_target_pending_joybus_host_work_batch_count(2),
+        vec![Some(
+            HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(build_pending_joybus_host_transfer_sequence_multiboot_payload(&[
+                0x1122_3344,
+                0x5566_7788,
+            ])),
+        )],
+    )
+    .unwrap();
+
+    assert_eq!(run_outcome.initial_machine_load_report_count(), 1);
+    assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(0).unwrap().boot_path()), "Multiboot");
+    assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 2);
+    assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
+    assert_eq!(run_outcome.blocked_joybus_host_work_reports()[1].session_step_index(), 1);
+    assert_eq!(
+        expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
+            .request()
+            .pending_command()
+            .joybus_transmit_data(),
+        0x1122_3344
+    );
+    assert_eq!(
+        expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0])
+            .request()
+            .pending_command()
+            .joybus_transmit_data(),
+        0x5566_7788
+    );
+    assert_eq!(
+        expect_game_boy_player_serviced_command(run_outcome.blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
+            transmit_data: 0x1122_3344,
+            status: 0x38,
+        }
+    );
+    assert_eq!(
+        expect_game_boy_player_serviced_command(run_outcome.blocked_joybus_host_work_reports()[1].serviced_joybus_commands()[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
+            transmit_data: 0x5566_7788,
+            status: 0x38,
+        }
+    );
+    assert_eq!(run_outcome.session_step_count(), 2);
 }
 
 #[test]

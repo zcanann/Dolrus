@@ -1,0 +1,43 @@
+Session: 2026-03-30 14:06:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage cleanup task from the recent `app-headless` linked-session/JoyBus work and complete one coherent unit that improves boundaries without changing behavior.
+
+Why this task was chosen:
+- The two recent session logs both landed new owner-facing JoyBus wait behavior in `app-headless`, and the most inflated follow-on file was `headless_gba_linked_session_run_execution.rs`.
+- That file was mixing two responsibilities: run-mode orchestration and all step-scoped owner update application/cursor bookkeeping.
+- Splitting those concerns is the smallest cleanup that materially lowers the cost of future linked-session CLI work while staying entirely inside `app/*`, which matches the dependency rules.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_owner_step_updates.rs`.
+  - Moved step-scoped owner update application into a dedicated module.
+  - Added `HeadlessGbaLinkedSessionOwnerStepScripts` to bundle the relevant owner scripts.
+  - Added `HeadlessGbaLinkedSessionOwnerStepCursor` to own the per-script step indices in one place.
+  - Moved the cartridge-save capture, program update, keypad update, JoyBus mode update, JoyBus host-transfer update, and JoyBus packet update helpers into this file.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Replaced the six separate script/index plumbing parameters in the run-mode helpers with the new script bundle and cursor.
+  - Kept `headless_gba_linked_session_run_execution.rs` focused on run orchestration, validation, wait handling, and final outcome assembly.
+  - Removed the in-file owner-update helper implementations that no longer belong in the execution orchestrator.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Registered the new owner-step-updates module.
+
+Why this helps:
+- `headless_gba_linked_session_run_execution.rs` now reads as the run orchestrator instead of a catch-all for every owner mutation path.
+- Future step-scoped owner features can extend the dedicated owner-update module instead of further inflating the execution file and its argument lists.
+- The cleanup stayed within the existing `app-headless` architecture and did not invent any new cross-layer dependency.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed within `app-headless`, which is the correct layer for owner-facing CLI orchestration and reporting.
+
+Next likely task:
+- Continue the same cleanup pass in `app-headless` by splitting another oversized owner-facing file in the recent path, most likely `main.rs` or `headless_gba_linked_session_output_formatter.rs`, so command orchestration and reporting stay manageable as more linked-session features land.

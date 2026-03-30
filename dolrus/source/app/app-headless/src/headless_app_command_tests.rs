@@ -158,6 +158,8 @@ fn parse_gba_linked_wait_joybus_host_work_command_accepts_media_and_bootstrap_co
         "gba-linked-wait-joybus-host-work".to_owned(),
         "--session-id".to_owned(),
         "13".to_owned(),
+        "--joybus-host-work-batches".to_owned(),
+        "2".to_owned(),
         "--bios-file".to_owned(),
         "0=C:\\roms\\gba_bios.bin".to_owned(),
         "--multiboot-ewram-file".to_owned(),
@@ -175,7 +177,7 @@ fn parse_gba_linked_wait_joybus_host_work_command_accepts_media_and_bootstrap_co
             configuration: HeadlessGbaLinkedSessionRunConfiguration::default()
                 .with_session_id(SessionId(13))
                 .with_machine_count(3)
-                .with_pending_joybus_host_work_wait(),
+                .with_target_pending_joybus_host_work_batch_count(2),
             output_detail: HeadlessAppOutputDetail::DetailedReport,
             program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
                 .with_bios_file_path(0, "C:\\roms\\gba_bios.bin")

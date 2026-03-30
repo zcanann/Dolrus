@@ -74,6 +74,8 @@ fn run_configuration_can_target_pending_joybus_host_work() {
         HeadlessGbaLinkedSessionRunConfiguration::default()
             .with_pending_joybus_host_work_wait()
             .run_mode(),
-        HeadlessGbaLinkedSessionRunMode::UntilPendingJoybusHostWork
+        HeadlessGbaLinkedSessionRunMode::UntilPendingJoybusHostWorkBatchCount {
+            target_pending_joybus_host_work_batch_count: 1,
+        }
     );
 }

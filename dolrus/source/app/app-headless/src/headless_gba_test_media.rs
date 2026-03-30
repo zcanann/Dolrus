@@ -12,24 +12,32 @@ pub(crate) fn build_branch_to_self_multiboot_payload() -> Vec<u8> {
 }
 
 pub(crate) fn build_pending_joybus_host_transfer_multiboot_payload(joybus_transmit_data: u32) -> Vec<u8> {
-    build_multiboot_serial_write_payload(&[
-        TestMultibootSerialWrite::Halfword {
+    build_pending_joybus_host_transfer_sequence_multiboot_payload(&[joybus_transmit_data])
+}
+
+pub(crate) fn build_pending_joybus_host_transfer_sequence_multiboot_payload(joybus_transmit_data_sequence: &[u32]) -> Vec<u8> {
+    let mut serial_writes = Vec::with_capacity(joybus_transmit_data_sequence.len() * 4);
+
+    for joybus_transmit_data in joybus_transmit_data_sequence {
+        serial_writes.push(TestMultibootSerialWrite::Halfword {
             register_offset: 0x0034,
             value: 0xC000,
-        },
-        TestMultibootSerialWrite::Halfword {
+        });
+        serial_writes.push(TestMultibootSerialWrite::Halfword {
             register_offset: 0x0040,
             value: 0x0040,
-        },
-        TestMultibootSerialWrite::Halfword {
+        });
+        serial_writes.push(TestMultibootSerialWrite::Halfword {
             register_offset: 0x0058,
             value: 0x0030,
-        },
-        TestMultibootSerialWrite::Word {
+        });
+        serial_writes.push(TestMultibootSerialWrite::Word {
             register_offset: 0x0054,
-            value: joybus_transmit_data,
-        },
-    ])
+            value: *joybus_transmit_data,
+        });
+    }
+
+    build_multiboot_serial_write_payload(&serial_writes)
 }
 
 pub(crate) fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
