@@ -1,0 +1,45 @@
+Session: 2026-03-29 21:20:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active `app-headless` reporting-identity thread.
+- Make initial versus final media identity explicit on `HeadlessGbaLinkedSessionRunOutcome` so future reporting and writeback code cannot silently read the wrong side of the run.
+
+Why this task was chosen:
+- The last two sessions split startup `load-report` identity from final media state, but the run-outcome API still exposed final provenance and cartridge source paths through generic accessor names.
+- Repo inspection showed `HeadlessGbaLinkedSessionRunOutcome` already carried separate initial and final snapshots internally, so the remaining risk was accidental misuse by later code rather than missing data collection.
+- This is a small, high-leverage enabling change inside `app-headless`: it hardens the owner-facing reporting seam without inventing new architecture or crossing layer boundaries.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Promoted explicit `initial_machine_media_provenance` and `initial_machine_cartridge_rom_source_path` accessors.
+  - Replaced ambiguous final-state accessors with `final_machine_media_provenance` and `final_machine_cartridge_rom_source_path`.
+  - Wired `final_machine_media_views` through the explicit final accessors.
+  - Added a direct regression test that constructs a run outcome with initial media but no final media and verifies the two identity surfaces stay distinct.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+  - Switched cartridge save writeback reporting to the explicit final media accessors so writeback metadata stays tied to final machine state by name as well as behavior.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`.
+  - Replaced old ambiguous accessor usage with explicit final accessors.
+  - Extended the initial-versus-final replacement regression to assert both initial and final provenance/source-path accessors directly.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_load_request_tests.rs`.
+  - Replaced old ambiguous accessor usage with explicit final accessors in the existing steady-state load-report tests.
+
+Why this helps:
+- The run outcome now makes the startup-versus-final distinction obvious at the API level instead of only in internal field names.
+- Later automation, reporting, and writeback work now has a narrower path to accidentally regressing back to “final state masquerading as startup identity.”
+- Existing behavior stays the same where initial and final media match, but mixed runs now have explicit access patterns that match the semantics already established in prior sessions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `app-headless` and follows the dependency guardrails as API clarification around owner-facing reporting state.
+
+Next likely task:
+- Continue this seam by checking whether any remaining owner-facing summary or export code still relies on `machine_load_report_count` or similar startup-only terminology where explicit initial/final naming would reduce ambiguity further, especially if later sessions add new report consumers outside the formatter.

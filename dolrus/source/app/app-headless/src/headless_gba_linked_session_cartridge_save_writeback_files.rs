@@ -160,14 +160,14 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
                 )));
             };
             let machine_media_provenance = run_outcome
-                .machine_media_provenance(console_index)
+                .final_machine_media_provenance(console_index)
                 .ok_or_else(|| {
                     DolrusError::new(format!(
                         "app-headless expected final media provenance for GBA console {console_index} when --cartridge-save-output-file was configured"
                     ))
                 })?;
             let cartridge_rom_source_path = run_outcome
-                .machine_cartridge_rom_source_path(console_index)
+                .final_machine_cartridge_rom_source_path(console_index)
                 .map(ToOwned::to_owned);
 
             fs::write(output_file_path, cartridge_save_bytes).map_err(|error| {

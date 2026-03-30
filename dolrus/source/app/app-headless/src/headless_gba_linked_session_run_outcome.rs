@@ -570,7 +570,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             })
     }
 
-    fn initial_machine_media_provenance(
+    pub fn initial_machine_media_provenance(
         &self,
         console_index: usize,
     ) -> Option<HeadlessGbaLinkedSessionProgramMediaProvenance> {
@@ -580,7 +580,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             .flatten()
     }
 
-    pub fn machine_media_provenance(
+    pub fn final_machine_media_provenance(
         &self,
         console_index: usize,
     ) -> Option<HeadlessGbaLinkedSessionProgramMediaProvenance> {
@@ -596,14 +596,14 @@ impl HeadlessGbaLinkedSessionRunOutcome {
                 HeadlessGbaLinkedSessionFinalMachineMediaView::new(
                     console_index,
                     self.final_machine_load_report(console_index),
-                    self.machine_media_provenance(console_index),
-                    self.machine_cartridge_rom_source_path(console_index),
+                    self.final_machine_media_provenance(console_index),
+                    self.final_machine_cartridge_rom_source_path(console_index),
                 )
             })
             .collect()
     }
 
-    fn initial_machine_cartridge_rom_source_path(
+    pub fn initial_machine_cartridge_rom_source_path(
         &self,
         console_index: usize,
     ) -> Option<&str> {
@@ -621,7 +621,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             .and_then(Option::as_ref)
     }
 
-    pub fn machine_cartridge_rom_source_path(
+    pub fn final_machine_cartridge_rom_source_path(
         &self,
         console_index: usize,
     ) -> Option<&str> {
@@ -910,7 +910,8 @@ mod tests {
             HeadlessGbaLinkedSessionRunReport::default(),
         );
 
-        assert_eq!(run_outcome.machine_media_provenance(0), None);
+        assert_eq!(run_outcome.initial_machine_media_provenance(0), None);
+        assert_eq!(run_outcome.final_machine_media_provenance(0), None);
         assert_eq!(run_outcome.final_machine_media_views()[0].machine_media_provenance(), None);
         assert_eq!(run_outcome.detailed_report_entry_views().len(), 1);
         assert_eq!(
@@ -922,5 +923,40 @@ mod tests {
                 cartridge_rom_source_path: None,
             }
         );
+    }
+
+    #[test]
+    fn run_outcome_exposes_initial_and_final_media_identity_independently() {
+        let run_outcome = HeadlessGbaLinkedSessionRunOutcome::new(
+            SessionId(107),
+            1,
+            vec![Some(GbaProgramLoadReport::new(
+                GbaMachineBootPath::SkipBios,
+                None,
+                None,
+            ))],
+            vec![Some(
+                crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
+            )],
+            vec![Some("C:/roms/initial.gba".to_owned())],
+            vec![None],
+            vec![None],
+            vec![None],
+            vec![None],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            HeadlessGbaLinkedSessionRunReport::default(),
+        );
+
+        assert_eq!(
+            run_outcome.initial_machine_media_provenance(0),
+            Some(crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
+        );
+        assert_eq!(run_outcome.final_machine_media_provenance(0), None);
+        assert_eq!(run_outcome.initial_machine_cartridge_rom_source_path(0), Some("C:/roms/initial.gba"));
+        assert_eq!(run_outcome.final_machine_cartridge_rom_source_path(0), None);
     }
 }
