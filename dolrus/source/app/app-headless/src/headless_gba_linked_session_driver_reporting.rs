@@ -171,6 +171,40 @@ impl HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch {
+    pending_joybus_host_command_requests: Vec<HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest>,
+    serviced_joybus_commands: Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>,
+}
+
+impl HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch {
+    pub(crate) fn new(
+        pending_joybus_host_command_requests: Vec<HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest>,
+        serviced_joybus_commands: Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>,
+    ) -> Self {
+        Self {
+            pending_joybus_host_command_requests,
+            serviced_joybus_commands,
+        }
+    }
+
+    pub fn pending_joybus_host_command_request_count(&self) -> usize {
+        self.pending_joybus_host_command_requests.len()
+    }
+
+    pub fn pending_joybus_host_command_requests(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
+        &self.pending_joybus_host_command_requests
+    }
+
+    pub fn serviced_joybus_command_count(&self) -> usize {
+        self.serviced_joybus_commands.len()
+    }
+
+    pub fn serviced_joybus_commands(&self) -> &[HeadlessGbaLinkedSessionServicedJoybusCommand] {
+        &self.serviced_joybus_commands
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport {
     completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
     session_step_index: Option<usize>,
@@ -275,7 +309,7 @@ mod tests {
     use super::{
         HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest,
         HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionRunReport, HeadlessGbaLinkedSessionServicedJoybusCommand,
-        HeadlessGbaLinkedSessionStepReport,
+        HeadlessGbaLinkedSessionStepReport, HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch,
     };
 
     #[test]
@@ -378,6 +412,48 @@ mod tests {
                 .pending_command()
                 .command(),
             GbaGameBoyPlayerJoybusCommand::Poll
+        );
+    }
+
+    #[test]
+    fn waited_joybus_host_work_batches_preserve_pending_and_serviced_command_snapshots() {
+        let session_id = SessionId(106);
+        let console_handle = ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance);
+        let transfer_request = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_pending_command(
+            console_handle,
+            GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0040, 0x0038, 0x1122_3344),
+        );
+        let waited_batch = HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch::new(
+            vec![HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::from(
+                GbaLinkedSessionJoybusHostCommandRequest::from(transfer_request),
+            )],
+            vec![
+                HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand::new(
+                    transfer_request,
+                    GbaGameBoyPlayerJoybusResponse::TransferData {
+                        transmit_data: 0x1122_3344,
+                        status: 0x38,
+                    },
+                )
+                .into(),
+            ],
+        );
+
+        assert_eq!(waited_batch.pending_joybus_host_command_request_count(), 1);
+        assert_eq!(
+            expect_game_boy_player_blocked_request(waited_batch.pending_joybus_host_command_requests()[0])
+                .request()
+                .pending_command()
+                .command(),
+            GbaGameBoyPlayerJoybusCommand::Transfer
+        );
+        assert_eq!(waited_batch.serviced_joybus_command_count(), 1);
+        assert_eq!(
+            expect_game_boy_player_serviced_command(waited_batch.serviced_joybus_commands()[0]).response(),
+            GbaGameBoyPlayerJoybusResponse::TransferData {
+                transmit_data: 0x1122_3344,
+                status: 0x38,
+            }
         );
     }
 

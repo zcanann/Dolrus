@@ -7,6 +7,7 @@ use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport,
+    HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch,
 };
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
@@ -350,6 +351,16 @@ impl HeadlessGbaLinkedSessionDriver {
         }
 
         Ok(serviced_commands)
+    }
+
+    pub(crate) fn wait_for_and_service_pending_joybus_host_command_batch(&mut self) -> Result<HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch, DolrusError> {
+        let pending_joybus_host_command_requests = self.wait_until_pending_joybus_host_command_requests()?;
+        let serviced_joybus_commands = self.service_pending_joybus_host_command_batch(pending_joybus_host_command_requests.len())?;
+
+        Ok(HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch::new(
+            pending_joybus_host_command_requests,
+            serviced_joybus_commands,
+        ))
     }
 
     #[cfg(test)]

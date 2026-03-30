@@ -1,0 +1,40 @@
+Session: 2026-03-30 13:27:42
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage removal in the recently touched linked-session/Game Boy Player area and complete one coherent unit of cleanup that reduces obsolete API surface without conflicting with current architecture.
+
+Why this task was chosen:
+- The last two sessions introduced outcome-based JoyBus wait/bootstrap APIs specifically to preserve completed-frame publications and keep owner-facing reporting deterministic.
+- Repo state still kept the older `step_until_pending_joybus_host_command_requests*` compatibility wrappers alive in `emulation-session-orchestrator`.
+- Those wrappers returned only pending requests, encouraged new callers to ignore preserved frame publications, and were already unused outside orchestrator tests.
+- Removing that lossy seam was the smallest controlled-burn task that directly reinforces the newer architecture instead of keeping a weaker transitional API around.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/joybus_host_command_wait.rs`.
+  - Removed the obsolete `step_until_pending_joybus_host_command_requests(...)` wrapper.
+  - Removed the test-only `step_until_pending_joybus_host_command_requests_with_zero_progress_limit(...)` wrapper.
+  - Kept the frame-preserving `wait_until_pending_joybus_host_command_requests(...)` and `wait_until_pending_joybus_host_command_requests_with_zero_progress_limit(...)` APIs as the single supported wait seam.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Rewrote the wait-path tests to assert against `GbaLinkedSessionJoybusHostCommandWaitOutcome`.
+  - Kept the same behavioral coverage for already-blocked requests, loaded-program waits, zero-progress rejection, and preserved frame publications.
+
+Why this helps:
+- New linked-session code can no longer accidentally choose a lossy JoyBus wait API that discards frame-publication context from the type system.
+- The orchestrator API surface now matches the direction established in the recent sessions: deterministic wait behavior is exposed through outcome types that carry all state higher layers may need.
+- This reduces cleanup debt around Game Boy Player host-work orchestration before more owner-facing wait/service flows are added.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The cleanup stayed inside `emulation-session-orchestrator`, which is the correct layer for deterministic linked-session stepping contracts under `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue the controlled burn in the linked-session/headless Game Boy Player path by removing other obsolete helper seams that keep weaker pre-outcome calling patterns alive, especially where owner-facing flows already rely on richer reporting.

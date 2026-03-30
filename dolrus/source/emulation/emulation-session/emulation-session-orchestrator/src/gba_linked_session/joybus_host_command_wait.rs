@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachineStepOutcome;
 
-use crate::{GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandWaitOutcome, GbaLinkedSessionStepOutcome};
+use crate::{GbaLinkedSessionJoybusHostCommandWaitOutcome, GbaLinkedSessionStepOutcome};
 
 use super::GbaLinkedSession;
 
@@ -10,24 +10,6 @@ const GBA_JOYBUS_HOST_COMMAND_WAIT_ZERO_PROGRESS_STEP_LIMIT: u32 = 1_000_000;
 impl GbaLinkedSession {
     pub fn wait_until_pending_joybus_host_command_requests(&mut self) -> Result<GbaLinkedSessionJoybusHostCommandWaitOutcome, DolrusError> {
         self.wait_until_pending_joybus_host_command_requests_with_zero_progress_limit(GBA_JOYBUS_HOST_COMMAND_WAIT_ZERO_PROGRESS_STEP_LIMIT)
-    }
-
-    pub fn step_until_pending_joybus_host_command_requests(&mut self) -> Result<Vec<GbaLinkedSessionJoybusHostCommandRequest>, DolrusError> {
-        Ok(self
-            .wait_until_pending_joybus_host_command_requests()?
-            .pending_joybus_host_command_requests()
-            .to_vec())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn step_until_pending_joybus_host_command_requests_with_zero_progress_limit(
-        &mut self,
-        zero_progress_step_limit: u32,
-    ) -> Result<Vec<GbaLinkedSessionJoybusHostCommandRequest>, DolrusError> {
-        Ok(self
-            .wait_until_pending_joybus_host_command_requests_with_zero_progress_limit(zero_progress_step_limit)?
-            .pending_joybus_host_command_requests()
-            .to_vec())
     }
 
     pub(crate) fn wait_until_pending_joybus_host_command_requests_with_zero_progress_limit(

@@ -1,0 +1,47 @@
+Session: 2026-03-30 13:35:51
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current linked-session/Game Boy Player repo state after the recent JoyBus wait outcome and cleanup work.
+- Complete one coherent owner-facing unit that uses the new wait seam in `app-headless` without guessing at broader runner semantics.
+
+Why this task was chosen:
+- The last execution-oriented session explicitly identified the next likely step as using the new driver/session JoyBus wait outcome in the next real owner-facing Game Boy Player/bootstrap flow.
+- Repo state showed `app-headless` still exposed wait and service as separate calls. Any owner-facing driver client that needed media-driven pending host work had to open-code the wait/service split itself, even though the session layer now owned the deterministic wait behavior.
+- A narrow driver-level "wait, then service the surfaced batch" seam was the smallest implementation step that exercised the new wait outcome in a real owner-facing flow while staying inside existing architecture.
+- This stays in `app/*` consuming `emulation/*` behavior, which matches `docs/architecture/dependency-rules.md`.
+
+Worktree note:
+- The worktree was already dirty at session start.
+- I preserved the existing uncommitted JoyBus wait cleanup in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/joybus_host_command_wait.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`
+  - `session_logs/2026-03-30-13-27-42.txt.txt`
+- This session adds one coherent `app-headless` unit on top of that state rather than revisiting the earlier cleanup.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Added `HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch` to represent the owner-facing result of waiting for pending JoyBus host work and then servicing the surfaced batch.
+  - Added unit coverage that the new batch preserves both the blocked request snapshot and the serviced command snapshot.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `HeadlessGbaLinkedSessionDriver::wait_for_and_service_pending_joybus_host_command_batch()`.
+  - The new method reuses the session-owned wait seam, preserves any wait-time frame publications already queued by the driver, and services exactly the surfaced pending batch through the existing session-backed service path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Added regression coverage that a driver can load a multiboot payload which eventually surfaces pending Game Boy Player host work, wait for it, service it, and keep wait-time completed-frame publications intact.
+
+Why this helps:
+- Owner-facing driver code no longer needs to manually sequence "wait for pending host work, then service the surfaced requests" just to handle media-driven Game Boy Player host transfers.
+- The new seam proves the recent wait outcome is usable above the emulation-session layer without dropping completed-frame publications that matter for reporting.
+- This gives a cleaner building block for any future runner/CLI integration that needs media-driven JoyBus host-work bring-up without reintroducing ad hoc polling glue.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The new batch type lives in `app-headless` because it is owner-facing reporting over existing driver/session behavior, not a deterministic emulation contract.
+
+Next likely task:
+- Wire the new driver-level wait-and-service seam into the next runner/CLI Game Boy Player flow that needs media-driven pending host work, so owner-facing automation can stop depending on step-boundary choreography to reach a serviceable blocked batch.

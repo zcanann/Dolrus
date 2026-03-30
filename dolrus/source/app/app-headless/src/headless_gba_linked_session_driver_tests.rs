@@ -490,6 +490,67 @@ fn wait_until_pending_joybus_host_command_requests_queues_completed_frames_seen_
 }
 
 #[test]
+fn wait_for_and_service_pending_joybus_host_command_batch_services_media_driven_host_work_without_losing_waited_frames() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-driver-wait-service-pending-joybus-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(117);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+            driver
+                .step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT - 1)
+                .unwrap();
+            driver
+                .load_machine_program(
+                    1,
+                    GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&build_pending_joybus_host_transfer_multiboot_payload(0x1122_3344)),
+                )
+                .unwrap();
+
+            let waited_batch = driver
+                .wait_for_and_service_pending_joybus_host_command_batch()
+                .unwrap();
+            let queued_publications = driver.drain_completed_frame_publications();
+            let follow_up_step_report = driver.step(0).unwrap();
+
+            assert_eq!(waited_batch.pending_joybus_host_command_request_count(), 1);
+            assert_eq!(
+                expect_game_boy_player_blocked_request(waited_batch.pending_joybus_host_command_requests()[0])
+                    .request()
+                    .pending_command()
+                    .joybus_transmit_data(),
+                0x1122_3344
+            );
+            assert_eq!(waited_batch.serviced_joybus_command_count(), 1);
+            assert_eq!(
+                expect_game_boy_player_serviced_command(waited_batch.serviced_joybus_commands()[0]).response(),
+                GbaGameBoyPlayerJoybusResponse::TransferData {
+                    transmit_data: 0x1122_3344,
+                    status: 0x38,
+                }
+            );
+            assert_eq!(queued_publications.len(), 1);
+            assert_eq!(
+                queued_publications[0].console_handle(),
+                ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
+            );
+            assert!(!follow_up_step_report.blocked_on_joybus_host_work());
+            assert!(
+                driver
+                    .linked_session()
+                    .pending_joybus_host_command_requests()
+                    .unwrap()
+                    .is_empty()
+            );
+            assert!(driver.drain_completed_frame_publications().is_empty());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn prime_game_boy_player_joybus_mode_rejects_rewriting_pending_host_work() {
     let session_id = SessionId(113);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
