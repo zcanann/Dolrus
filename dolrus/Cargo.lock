@@ -247,6 +247,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "emulation-gba-state"
+version = "0.1.0"
+dependencies = [
+ "common-errors",
+ "emulation-common-serialization",
+ "emulation-gba-cartridge",
+ "emulation-gba-machine",
+]
+
+[[package]]
 name = "emulation-gba-timers"
 version = "0.1.0"
 dependencies = [

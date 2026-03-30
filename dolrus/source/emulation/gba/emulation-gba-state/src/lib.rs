@@ -1,0 +1,4 @@
+mod gba_cartridge_state_section;
+
+pub use gba_cartridge_state_section::GBA_CARTRIDGE_STATE_SECTION_NAME;
+pub use gba_cartridge_state_section::GbaCartridgeStateSection;

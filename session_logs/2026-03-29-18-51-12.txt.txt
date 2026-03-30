@@ -1,0 +1,48 @@
+Session: 2026-03-29 18:51:12
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the recent cartridge save round-trip and metadata work, and the milestone/placement guardrails.
+- Add the first narrow GBA state seam as a dedicated crate, focused on cartridge-backed state capture and restore rather than pretending full-machine savestates already exist.
+
+Why this task was chosen:
+- The two most recent sessions completed the owner-facing cartridge save round-trip path and fixed load reporting so it now reflects the provisioned save hardware actually in use.
+- The next leverage point was to stop treating cartridge save bytes as ad hoc runner data and give the GBA layer a real state surface that later loader/session/reference work can depend on.
+- `emulation-gba-state` was still missing from the workspace, so creating a small honest slice inside that crate was a better enabling task than inventing a broader save-state format before the machine exposes full timing/state coverage.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-state/Cargo.toml`, `src/lib.rs`, and `src/gba_cartridge_state_section.rs`.
+  - Created the new `emulation-gba-state` crate in the GBA emulation layer.
+  - Added `GbaCartridgeStateSection` as the first concrete state section in that crate.
+  - Exposed a stable section header (`gba.cartridge`, format version `1`) through `emulation-common-serialization`.
+  - Implemented `capture_from_machine` to collect the currently provisioned cartridge save type and save bytes from `GbaMachine`.
+  - Implemented `apply_to_machine` to restore those save bytes into another loaded machine while guarding against misleading no-byte clears and verifying the expected provisioned save type after apply when the section records one.
+- Updated `dolrus/Cargo.toml`.
+  - Registered `emulation-gba-state` as a workspace member and workspace dependency.
+- Regenerated `dolrus/Cargo.lock`.
+- Added focused tests in `gba_cartridge_state_section.rs`.
+  - Covered capture from a blank machine.
+  - Covered SRAM-backed cartridge state capture/restore.
+  - Covered signatureless EEPROM capture/restore where save-byte seeding provisions storage even though the ROM has no save signature.
+  - Covered rejection when restoring an SRAM state section into a machine loaded with incompatible EEPROM-detected media.
+
+Why this helps:
+- The GBA layer now has an explicit state crate and a concrete, test-backed section instead of leaving cartridge state trapped in loader/app seams.
+- Future GBA state work can add more sections incrementally in the right crate without reopening the architectural question of where the state surface belongs.
+- Loader/session/reference code can build on a machine-owned cartridge state abstraction that already reflects real provisioned save hardware, including the signatureless cart case fixed in the prior session.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed inside the emulation layer and respected `dependency-rules.md`: `emulation-gba-state` depends downward on `common/*`, `emulation-common-*`, and GBA emulation crates only.
+- The crate intentionally captures only cartridge-backed state for now; it does not claim to be a full-machine savestate format because the machine still lacks a complete snapshot surface.
+
+Next likely task:
+- Extend `emulation-gba-state` with the next honest machine-owned section, likely boot/runtime coordination state or a small timing/checkpoint surface once the machine exposes the necessary deterministic anchors, instead of jumping straight to a monolithic savestate blob.
