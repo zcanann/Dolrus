@@ -1,12 +1,11 @@
 use common_errors::DolrusError;
-use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
 use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
 use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
 use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
-use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
+use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 
@@ -188,9 +187,8 @@ impl HeadlessAppCommand {
                     argument_index += 2;
                 }
                 "--joybus-packet-step" => {
-                    let (console_index, session_step_index, joybus_command) =
-                        parse_console_indexed_step_packet_argument(arguments, value_index, "JoyBus packet step", "--joybus-packet-step")?;
-                    joybus_packet_script = joybus_packet_script.with_joybus_packet_step(console_index, session_step_index, joybus_command)?;
+                    let joybus_packet_step = parse_console_indexed_step_packet_argument(arguments, value_index, "JoyBus packet step", "--joybus-packet-step")?;
+                    joybus_packet_script = joybus_packet_script.with_packet_step(joybus_packet_step)?;
                     argument_index += 2;
                 }
                 _ => {
@@ -422,7 +420,7 @@ fn parse_console_indexed_step_packet_argument(
     value_index: usize,
     value_name: &str,
     flag: &str,
-) -> Result<(usize, usize, GbaGameBoyPlayerJoybusCommand), DolrusError> {
+) -> Result<HeadlessGbaLinkedSessionJoybusPacketStep, DolrusError> {
     let raw_value = arguments
         .get(value_index)
         .ok_or_else(|| DolrusError::new(format!("app-headless expected a {value_name} after {flag}")))?;
@@ -460,9 +458,8 @@ fn parse_console_indexed_step_packet_argument(
         ))
     })?;
     let command_packet = parse_hex_bytes_argument(command_packet_text, value_name, flag)?;
-    let joybus_command = GbaGameBoyPlayerJoybusCommand::decode(&command_packet)?;
 
-    Ok((console_index, session_step_index, joybus_command))
+    HeadlessGbaLinkedSessionJoybusPacketStep::decode(console_index, session_step_index, &command_packet)
 }
 
 fn parse_console_indexed_step_mode_argument(
@@ -1141,6 +1138,19 @@ mod tests {
                     .unwrap(),
             }
         );
+    }
+
+    #[test]
+    fn parse_rejects_invalid_joybus_packet_steps() {
+        let arguments = vec![
+            "gba-linked-run".to_owned(),
+            "--joybus-packet-step".to_owned(),
+            "0=0=0x15AA".to_owned(),
+        ];
+
+        let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+        assert_eq!(error.message(), "game boy player receive packets must contain 5 bytes, but 2 were provided");
     }
 
     #[test]
