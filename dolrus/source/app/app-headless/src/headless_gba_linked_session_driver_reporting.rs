@@ -58,11 +58,16 @@ impl HeadlessGbaLinkedSessionJoybusHostCommandWaitReport {
     }
 
     pub fn pending_joybus_host_command_request_count(&self) -> usize {
-        self.waited_batch.pending_joybus_host_command_requests().len()
+        self.waited_batch
+            .blocked_joybus_host_work_batch()
+            .pending_joybus_host_command_requests()
+            .len()
     }
 
     pub fn pending_joybus_host_command_requests(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
-        self.waited_batch.pending_joybus_host_command_requests()
+        self.waited_batch
+            .blocked_joybus_host_work_batch()
+            .pending_joybus_host_command_requests()
     }
 }
 
@@ -158,18 +163,6 @@ impl HeadlessGbaLinkedSessionRunReport {
             ));
         self.completed_frame_publications
             .extend(completed_frame_publications);
-    }
-
-    pub(crate) fn record_blocked_on_joybus_host_work(
-        &mut self,
-        session_step_index: usize,
-        pending_joybus_host_command_requests: Vec<HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest>,
-        serviced_joybus_commands: Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>,
-    ) {
-        self.record_blocked_joybus_host_work_batch(
-            session_step_index,
-            GbaLinkedSessionBlockedJoybusHostWorkBatch::new(pending_joybus_host_command_requests, serviced_joybus_commands),
-        );
     }
 
     pub(crate) fn record_blocked_joybus_host_work_batch(
@@ -286,24 +279,28 @@ mod tests {
         );
         let mut run_report = HeadlessGbaLinkedSessionRunReport::default();
 
-        run_report.record_blocked_on_joybus_host_work(
+        run_report.record_blocked_joybus_host_work_batch(
             0,
-            vec![GbaLinkedSessionJoybusHostCommandRequest::from(transfer_request)],
-            vec![HeadlessGbaLinkedSessionServicedJoybusCommand::game_boy_player(
-                transfer_request,
-                GbaGameBoyPlayerJoybusResponse::TransferData {
-                    transmit_data: 0x1122_3344,
-                    status: 0x08,
-                },
-            )],
+            GbaLinkedSessionBlockedJoybusHostWorkBatch::new(
+                vec![GbaLinkedSessionJoybusHostCommandRequest::from(transfer_request)],
+                vec![HeadlessGbaLinkedSessionServicedJoybusCommand::game_boy_player(
+                    transfer_request,
+                    GbaGameBoyPlayerJoybusResponse::TransferData {
+                        transmit_data: 0x1122_3344,
+                        status: 0x08,
+                    },
+                )],
+            ),
         );
-        run_report.record_blocked_on_joybus_host_work(
+        run_report.record_blocked_joybus_host_work_batch(
             1,
-            vec![GbaLinkedSessionJoybusHostCommandRequest::from(poll_request)],
-            vec![HeadlessGbaLinkedSessionServicedJoybusCommand::game_boy_player(
-                poll_request,
-                GbaGameBoyPlayerJoybusResponse::Status { status: 0x02 },
-            )],
+            GbaLinkedSessionBlockedJoybusHostWorkBatch::new(
+                vec![GbaLinkedSessionJoybusHostCommandRequest::from(poll_request)],
+                vec![HeadlessGbaLinkedSessionServicedJoybusCommand::game_boy_player(
+                    poll_request,
+                    GbaGameBoyPlayerJoybusResponse::Status { status: 0x02 },
+                )],
+            ),
         );
 
         assert_eq!(run_report.blocked_joybus_host_work_reports().len(), 2);

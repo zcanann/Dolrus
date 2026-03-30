@@ -441,6 +441,7 @@ fn activates_secondary_multiplayer_transfers_without_rewriting_raw_serial_contro
     let serial_port_state = serial_controller.port_state(&register_bank).unwrap();
 
     assert_eq!(register_bank.serial_control(), 0x20AE);
+    assert_eq!(register_bank.mode_control(), 0x0004);
     assert_eq!(serial_port_state.multiplayer_device_id(), 2);
     assert_eq!(serial_port_state.connected_device_count(), 2);
     assert_eq!(serial_port_state.multiplayer_send_data(), 0xCAFE);

@@ -92,6 +92,7 @@ impl GbaSerialController {
             previous_serial_control,
             GbaSerialControl::new(register_bank.serial_control()),
         )?;
+        self.set_mode_control_signal(register_bank, GBA_SERIAL_CLOCK_SIGNAL_MASK, false);
 
         Ok(())
     }

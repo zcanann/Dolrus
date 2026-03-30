@@ -17,14 +17,6 @@ impl GbaLinkedSessionSteppedJoybusHostWorkOutcome {
         }
     }
 
-    pub fn step_outcome(&self) -> &GbaLinkedSessionStepOutcome {
-        &self.step_outcome
-    }
-
-    pub fn blocked_joybus_host_work_batch(&self) -> Option<&GbaLinkedSessionBlockedJoybusHostWorkBatch> {
-        self.blocked_joybus_host_work_batch.as_ref()
-    }
-
     pub fn into_parts(self) -> (GbaLinkedSessionStepOutcome, Option<GbaLinkedSessionBlockedJoybusHostWorkBatch>) {
         (self.step_outcome, self.blocked_joybus_host_work_batch)
     }

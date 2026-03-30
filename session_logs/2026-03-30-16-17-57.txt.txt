@@ -1,0 +1,46 @@
+Session: 2026-03-30 16:17:57
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA serial / linked-session seam.
+- Complete one coherent implementation unit that fixes secondary multiplayer transfer start visibility so linked-session propagation exposes the same active serial clock line state as a primary multiplayer start.
+
+Why this task was chosen:
+- The recent sessions tightened multiplayer transfer lifecycle and JoyBus transport shape, so the next useful task was a hardware-facing behavior gap rather than more wrapper cleanup.
+- In `emulation-gba-serial`, primary multiplayer starts already drove the RCNT serial clock line low through `begin_multiplayer_transfer(...)`, but `activate_secondary_multiplayer_transfer(...)` only set the busy bit and countdown state.
+- That meant linked-session propagation could start secondary multiplayer transfers that still exposed the idle clock line state, even though the transfer was already active.
+- Fixing that is a small, architecture-safe serial behavior change inside `emulation/*` that improves the visible linked-transfer seam without inventing new abstractions.
+
+Worktree note:
+- The worktree was not clean at session start.
+- Uncommitted JoyBus cleanup changes from the prior session were already present in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_stepped_joybus_host_work_outcome.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_waited_joybus_host_work_batch.rs`
+- I preserved those changes and limited this session’s code edits to the secondary multiplayer clock-line behavior and its tests.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/transfer_lifecycle.rs`.
+  - After secondary multiplayer activation refreshes the transfer countdown, it now also drives the RCNT serial clock signal low, matching the active-transfer state used by the primary multiplayer start path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`.
+  - Strengthened the secondary multiplayer activation test to assert that RCNT exposes `0x0004`, meaning the secondary still advertises its input line but no longer leaves the serial clock high once the transfer is active.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+  - Strengthened the machine-level secondary multiplayer activation test to assert the same visible RCNT line state through the machine seam.
+
+Why this helps:
+- Secondary multiplayer activation now matches the same visible active-transfer line state as primary multiplayer starts.
+- Linked-session propagation uses the machine seam for secondary activation, so this fixes the visible line state for coordinated linked multiplayer starts without adding new session-only behavior.
+- The new assertions lock in the behavior at both the serial-controller seam and the machine integration seam, which reduces the chance of future regressions while GBA serial/link work continues.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `emulation/gba/*` and follows `docs/architecture/dependency-rules.md`: deterministic serial line behavior remains in the GBA emulation layer, with no new higher-layer dependencies.
+
+Next likely task:
+- Continue the multiplayer/link seam by checking whether any other secondary-start-visible state still differs from the primary path during linked-session propagation, especially around line-state or ready-state transitions that are externally visible through MMIO.

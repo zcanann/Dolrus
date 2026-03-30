@@ -1,0 +1,44 @@
+Session: 2026-03-30 16:14:13
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage cleanup from the active GBA JoyBus / linked-session seam.
+- Complete one coherent removal pass that deletes redundant blocked-work wrapper surface left behind by the recent JoyBus batch-shape collapse.
+
+Why this task was chosen:
+- The last two sessions collapsed JoyBus wait transport onto `GbaLinkedSessionBlockedJoybusHostWorkBatch`, but several wrapper methods and a parallel-vector test helper were still preserving the older split shape.
+- Those wrappers were not adding behavior. They only forwarded into the embedded blocked batch and kept tests/reporting slightly farther from the single transport shape the recent cleanup established.
+- Removing them is a controlled-burn task that reduces transport churn in `emulation/*` and `app/*` without changing hardware behavior or inventing new architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_waited_joybus_host_work_batch.rs`.
+  - Removed the redundant waited-batch forwarding accessors for pending JoyBus requests and serviced JoyBus commands.
+  - Kept `blocked_joybus_host_work_batch()` as the single access path for blocked JoyBus work embedded in a waited batch.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_stepped_joybus_host_work_outcome.rs`.
+  - Removed unused accessor methods that duplicated the existing `into_parts()` consumption path.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Switched JoyBus wait assertions to read pending and serviced work from `blocked_joybus_host_work_batch()` directly.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Changed the wait report to read pending request counts and slices from the embedded blocked-work batch instead of the removed waited-batch forwarding methods.
+  - Removed the obsolete `record_blocked_on_joybus_host_work(...)` helper that rebuilt blocked batches from parallel vectors.
+  - Updated reporting tests to construct and record `GbaLinkedSessionBlockedJoybusHostWorkBatch` directly.
+
+Why this helps:
+- `GbaLinkedSessionBlockedJoybusHostWorkBatch` is now more clearly the single source of truth for blocked JoyBus work after waits and stepped blocked-work outcomes.
+- The orchestrator and headless reporting layers now consume the same transport shape instead of preserving leftover compatibility wrappers from the pre-collapse representation.
+- This trims unnecessary API surface that would otherwise keep future JoyBus cleanup and caller changes noisier than they need to be.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The cleanup stayed within the documented dependency direction in `docs/architecture/dependency-rules.md`: deterministic JoyBus/session transport remains in `emulation/*`, and app reporting consumes that transport without introducing new cross-layer dependencies.
+
+Next likely task:
+- Continue the controlled burn in the JoyBus seam by removing any remaining wrapper/reporting helpers that still preserve pre-batch-collapse shapes, or move to the next redundant linked-session validation/reporting surface if no more JoyBus transport duplication remains.

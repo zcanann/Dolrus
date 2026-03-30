@@ -1,7 +1,4 @@
-use crate::{
-    GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest,
-    GbaLinkedSessionServicedJoybusHostCommand,
-};
+use crate::{GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaLinkedSessionWaitedJoybusHostWorkBatch {
@@ -26,15 +23,6 @@ impl GbaLinkedSessionWaitedJoybusHostWorkBatch {
 
     pub fn blocked_joybus_host_work_batch(&self) -> &GbaLinkedSessionBlockedJoybusHostWorkBatch {
         &self.blocked_joybus_host_work_batch
-    }
-
-    pub fn pending_joybus_host_command_requests(&self) -> &[GbaLinkedSessionJoybusHostCommandRequest] {
-        self.blocked_joybus_host_work_batch
-            .pending_joybus_host_command_requests()
-    }
-
-    pub fn serviced_joybus_commands(&self) -> &[GbaLinkedSessionServicedJoybusHostCommand] {
-        self.blocked_joybus_host_work_batch.serviced_joybus_commands()
     }
 
     pub fn into_parts(self) -> (Vec<GbaLinkedSessionCompletedFramePublication>, GbaLinkedSessionBlockedJoybusHostWorkBatch) {

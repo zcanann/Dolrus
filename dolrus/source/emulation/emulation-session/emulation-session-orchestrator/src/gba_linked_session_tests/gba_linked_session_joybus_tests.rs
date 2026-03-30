@@ -11,12 +11,13 @@ fn session_can_wait_for_pending_joybus_host_work_that_is_already_blocking() {
     let wait_outcome = session
         .wait_until_pending_joybus_host_command_requests()
         .unwrap();
-    let waited_requests = wait_outcome.pending_joybus_host_command_requests();
+    let blocked_batch = wait_outcome.blocked_joybus_host_work_batch();
+    let waited_requests = blocked_batch.pending_joybus_host_command_requests();
     let joybus_state = session.machine(1).unwrap().serial_port_state().unwrap();
 
     assert_eq!(waited_requests, pending_requests.as_slice());
     assert_eq!(waited_requests.len(), 1);
-    assert!(wait_outcome.serviced_joybus_commands().is_empty());
+    assert!(blocked_batch.serviced_joybus_commands().is_empty());
     assert_eq!(
         expect_game_boy_player_request(waited_requests[0])
             .pending_command()
@@ -46,11 +47,12 @@ fn session_can_wait_until_a_loaded_program_surfaces_pending_joybus_host_work() {
             let wait_outcome = session
                 .wait_until_pending_joybus_host_command_requests()
                 .unwrap();
-            let waited_requests = wait_outcome.pending_joybus_host_command_requests();
+            let blocked_batch = wait_outcome.blocked_joybus_host_work_batch();
+            let waited_requests = blocked_batch.pending_joybus_host_command_requests();
             let joybus_state = session.machine(0).unwrap().serial_port_state().unwrap();
 
             assert_eq!(waited_requests.len(), 1);
-            assert!(wait_outcome.serviced_joybus_commands().is_empty());
+            assert!(blocked_batch.serviced_joybus_commands().is_empty());
             assert_eq!(
                 expect_game_boy_player_request(waited_requests[0])
                     .pending_command()
@@ -107,10 +109,11 @@ fn session_wait_for_pending_joybus_host_work_preserves_completed_frame_publicati
             let wait_outcome = session
                 .wait_until_pending_joybus_host_command_requests()
                 .unwrap();
+            let blocked_batch = wait_outcome.blocked_joybus_host_work_batch();
 
-            assert_eq!(wait_outcome.pending_joybus_host_command_requests().len(), 1);
+            assert_eq!(blocked_batch.pending_joybus_host_command_requests().len(), 1);
             assert_eq!(wait_outcome.completed_frame_publications().len(), 1);
-            assert!(wait_outcome.serviced_joybus_commands().is_empty());
+            assert!(blocked_batch.serviced_joybus_commands().is_empty());
             assert_eq!(
                 wait_outcome.completed_frame_publications()[0].console_handle(),
                 ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
@@ -122,7 +125,7 @@ fn session_wait_for_pending_joybus_host_work_preserves_completed_frame_publicati
                 FrameIndex(0)
             );
             assert_eq!(
-                expect_game_boy_player_request(wait_outcome.pending_joybus_host_command_requests()[0])
+                expect_game_boy_player_request(blocked_batch.pending_joybus_host_command_requests()[0])
                     .pending_command()
                     .joybus_transmit_data(),
                 0x1122_3344
@@ -144,30 +147,31 @@ fn session_can_wait_for_and_service_pending_joybus_host_work_batches_in_console_
     let waited_batch = session
         .wait_for_and_service_pending_joybus_host_command_batch()
         .unwrap();
+    let blocked_batch = waited_batch.blocked_joybus_host_work_batch();
     let step_outcome = session.step(0).unwrap();
     let machine_0_state = session.machine(0).unwrap().serial_port_state().unwrap();
     let machine_2_state = session.machine(2).unwrap().serial_port_state().unwrap();
 
     assert!(waited_batch.completed_frame_publications().is_empty());
-    assert_eq!(waited_batch.pending_joybus_host_command_requests().len(), 2);
+    assert_eq!(blocked_batch.pending_joybus_host_command_requests().len(), 2);
     assert_eq!(
-        waited_batch.pending_joybus_host_command_requests()[0].console_handle(),
+        blocked_batch.pending_joybus_host_command_requests()[0].console_handle(),
         ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(
-        waited_batch.pending_joybus_host_command_requests()[1].console_handle(),
+        blocked_batch.pending_joybus_host_command_requests()[1].console_handle(),
         ConsoleHandle::new(session_id, 2, ConsoleKind::GameBoyAdvance)
     );
-    assert_eq!(waited_batch.serviced_joybus_commands().len(), 2);
+    assert_eq!(blocked_batch.serviced_joybus_commands().len(), 2);
     assert_eq!(
-        expect_game_boy_player_serviced_command(waited_batch.serviced_joybus_commands()[0]).response(),
+        expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).response(),
         GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x1122_3344,
             status: 0x08,
         }
     );
     assert_eq!(
-        expect_game_boy_player_serviced_command(waited_batch.serviced_joybus_commands()[1]).response(),
+        expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[1]).response(),
         GbaGameBoyPlayerJoybusResponse::TransferData {
             transmit_data: 0x5566_7788,
             status: 0x08,
@@ -197,6 +201,7 @@ fn session_wait_and_service_pending_joybus_host_work_preserves_completed_frame_p
             let waited_batch = session
                 .wait_for_and_service_pending_joybus_host_command_batch()
                 .unwrap();
+            let blocked_batch = waited_batch.blocked_joybus_host_work_batch();
             let step_outcome = session.step(0).unwrap();
 
             assert_eq!(waited_batch.completed_frame_publications().len(), 1);
@@ -210,10 +215,10 @@ fn session_wait_and_service_pending_joybus_host_work_preserves_completed_frame_p
                     .frame_index(),
                 FrameIndex(0)
             );
-            assert_eq!(waited_batch.pending_joybus_host_command_requests().len(), 1);
-            assert_eq!(waited_batch.serviced_joybus_commands().len(), 1);
+            assert_eq!(blocked_batch.pending_joybus_host_command_requests().len(), 1);
+            assert_eq!(blocked_batch.serviced_joybus_commands().len(), 1);
             assert_eq!(
-                expect_game_boy_player_serviced_command(waited_batch.serviced_joybus_commands()[0]).response(),
+                expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).response(),
                 GbaGameBoyPlayerJoybusResponse::TransferData {
                     transmit_data: 0x1122_3344,
                     status: 0x38,

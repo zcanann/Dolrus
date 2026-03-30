@@ -1155,6 +1155,7 @@ fn machine_activates_secondary_multiplayer_transfers_through_the_serial_seam() {
         .memory_map
         .with_io_register_bank(|register_bank| {
             assert_eq!(register_bank.serial_control(), 0x20AE);
+            assert_eq!(register_bank.mode_control(), 0x0004);
             assert_eq!(
                 register_bank
                     .read_halfword(u32::from(GBA_IO_REGISTER_SIOMULTI0_OFFSET))
