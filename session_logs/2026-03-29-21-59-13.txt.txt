@@ -1,0 +1,41 @@
+Session: 2026-03-29 21:59:13
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current repo state and the active `app-headless` linked-session reporting seam.
+- Split the remaining frame-publication formatting and digest logic out of `headless_gba_linked_session_output_formatter.rs` so future frame-report changes stop depending on the monolithic formatter file.
+
+Why this task was chosen:
+- The two most recent session logs both identified `headless_gba_linked_session_output_formatter.rs` as the remaining reporting hotspot after the JoyBus and program/media extractions.
+- Recent commit history showed the owner-reporting cleanup was still active, and frame-publication formatting was the next self-contained seam with nontrivial logic still embedded in the large formatter.
+- This stays inside `app-headless`, respects `docs/architecture/dependency-rules.md`, and reduces friction for future reporting changes without inventing new emulation-layer architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_output_formatter.rs`.
+  - Moved frame-publication line formatting there for batch expansion, per-publication line assembly, session-step labeling, console-kind text, and the stable frame digest helper.
+  - Added a focused unit test that runs a default linked-session step and asserts the exact first formatted frame-publication line, including the digest, so the new seam has direct coverage.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Replaced the inline frame-publication formatting and digest helpers with an import from the new frame formatter module.
+  - Kept summary generation, detailed report assembly, input-update formatting, and the existing end-to-end detailed output ordering tests in place.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Declared the new frame formatter module.
+
+Why this helps:
+- `headless_gba_linked_session_output_formatter.rs` no longer owns the frame-publication digest implementation or the frame line rendering path.
+- Future owner-reporting changes for frame publication text, digest behavior, or pre-run/session-step labeling can now land in a dedicated module without reopening the larger formatter file.
+- The reporting surface now has dedicated formatter seams for JoyBus, program/media, and frame-publication details, which lowers the cost of continuing this cleanup.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `app-headless` and did not cross any layer boundaries from `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue reducing `app-headless` reporting friction by extracting the remaining applied-input formatting helper from `headless_gba_linked_session_output_formatter.rs`, or stop the split once the remaining logic is small enough that further separation no longer buys clarity.
