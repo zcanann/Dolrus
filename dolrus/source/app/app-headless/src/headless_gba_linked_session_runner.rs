@@ -43,6 +43,7 @@ const HEADLESS_EMULATION_THREAD_STACK_SIZE_BYTES: usize = 8 * 1024 * 1024;
 pub enum HeadlessGbaLinkedSessionRunMode {
     UntilCompletedFramePublicationCount { target_completed_frame_publication_count: usize },
     ForSessionStepCount { target_session_step_count: usize },
+    UntilPendingJoybusHostWork,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -125,6 +126,13 @@ impl HeadlessGbaLinkedSessionRunConfiguration {
     ) -> Self {
         Self {
             run_mode: HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count },
+            ..self
+        }
+    }
+
+    pub const fn with_pending_joybus_host_work_wait(self) -> Self {
+        Self {
+            run_mode: HeadlessGbaLinkedSessionRunMode::UntilPendingJoybusHostWork,
             ..self
         }
     }

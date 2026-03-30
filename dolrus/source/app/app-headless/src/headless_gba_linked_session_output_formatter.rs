@@ -36,6 +36,7 @@ fn format_run_summary(
     let run_label = match run_mode {
         HeadlessGbaLinkedSessionRunMode::UntilCompletedFramePublicationCount { .. } => "Dolrus headless linked-session run completed",
         HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { .. } => "Dolrus headless linked-session step batch completed",
+        HeadlessGbaLinkedSessionRunMode::UntilPendingJoybusHostWork => "Dolrus headless linked-session JoyBus host-work wait completed",
     };
 
     format!(

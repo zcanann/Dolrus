@@ -17,11 +17,13 @@ use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaL
 use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
 use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
-use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom};
+use crate::headless_gba_test_media::{
+    build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_pending_joybus_host_transfer_multiboot_payload, build_test_cartridge_rom,
+};
 
 use super::test_support::{
-    HeadlessGbaLinkedSessionJoybusPacketScriptTestExt, create_temporary_media_directory, game_boy_player_applied_joybus_packet_update,
-    game_boy_player_bootstrap_target,
+    HeadlessGbaLinkedSessionJoybusPacketScriptTestExt, create_temporary_media_directory, expect_game_boy_player_blocked_request,
+    expect_game_boy_player_serviced_command, game_boy_player_applied_joybus_packet_update, game_boy_player_bootstrap_target,
 };
 
 #[test]
@@ -186,6 +188,47 @@ fn run_gba_linked_session_program_load_requests_preserve_mixed_media_boot_preced
         .unwrap()
         .join()
         .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_program_load_requests_can_wait_until_media_surfaces_pending_joybus_host_work() {
+    let session_id = SessionId(118);
+    let run_outcome = run_gba_linked_session_program_load_requests_on_emulation_thread(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_pending_joybus_host_work_wait(),
+        vec![Some(
+            HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(build_pending_joybus_host_transfer_multiboot_payload(0x1122_3344)),
+        )],
+    )
+    .unwrap();
+
+    assert_eq!(run_outcome.initial_machine_load_report_count(), 1);
+    assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(0).unwrap().boot_path()), "Multiboot");
+    assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 1);
+    assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
+    assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_request_count(), 1);
+    assert_eq!(
+        expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
+            .request()
+            .pending_command()
+            .joybus_transmit_data(),
+        0x1122_3344
+    );
+    assert_eq!(
+        run_outcome.blocked_joybus_host_work_reports()[0]
+            .serviced_joybus_commands()
+            .len(),
+        1
+    );
+    assert_eq!(
+        expect_game_boy_player_serviced_command(run_outcome.blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
+            transmit_data: 0x1122_3344,
+            status: 0x38,
+        }
+    );
+    assert_eq!(run_outcome.session_step_count(), 1);
 }
 
 #[test]

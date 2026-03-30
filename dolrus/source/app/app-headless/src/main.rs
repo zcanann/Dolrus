@@ -233,7 +233,9 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::run_headless_app_with_arguments;
-    use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom};
+    use crate::headless_gba_test_media::{
+        build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_pending_joybus_host_transfer_multiboot_payload, build_test_cartridge_rom,
+    };
 
     #[test]
     fn run_headless_app_with_arguments_loads_media_files_and_reports_boot_paths() {
@@ -854,6 +856,52 @@ mod tests {
                         "\njoybus-packet-update session=0 step=0 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00 response=Status(0x38)"
                     )
                 );
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_waits_for_media_driven_joybus_host_work_without_a_step_target() {
+        std::thread::Builder::new()
+            .name("app-headless-main-wait-joybus-host-work-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("wait-joybus-host-work");
+                let multiboot_ewram_file_path = temporary_directory.join("pending-host-work.mb");
+
+                fs::write(
+                    &multiboot_ewram_file_path,
+                    build_pending_joybus_host_transfer_multiboot_payload(0x1122_3344),
+                )
+                .unwrap();
+
+                let arguments = vec![
+                    "gba-linked-wait-joybus-host-work".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", multiboot_ewram_file_path.display()),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains("Dolrus headless linked-session JoyBus host-work wait completed."));
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Serviced JoyBus commands: 1."));
+                assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
+                assert!(formatted_output.contains("Session steps: 1."));
+                assert!(formatted_output.contains(
+                    "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none source=owner-provided cartridge-source-path=none"
+                ));
+                assert!(formatted_output.contains(
+                    "\njoybus-blocked session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x11223344"
+                ));
+                assert!(formatted_output.contains(
+                    "\njoybus-command session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x38)"
+                ));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

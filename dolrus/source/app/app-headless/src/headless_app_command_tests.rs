@@ -153,6 +153,50 @@ fn parse_gba_linked_step_batch_command_accepts_explicit_configuration() {
 }
 
 #[test]
+fn parse_gba_linked_wait_joybus_host_work_command_accepts_media_and_bootstrap_configuration() {
+    let arguments = vec![
+        "gba-linked-wait-joybus-host-work".to_owned(),
+        "--session-id".to_owned(),
+        "13".to_owned(),
+        "--bios-file".to_owned(),
+        "0=C:\\roms\\gba_bios.bin".to_owned(),
+        "--multiboot-ewram-file".to_owned(),
+        "2=C:\\roms\\pending-host-work.mb".to_owned(),
+        "--game-boy-player-joybus-bootstrap-console".to_owned(),
+        "1".to_owned(),
+        "--detailed-report".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default()
+                .with_session_id(SessionId(13))
+                .with_machine_count(3)
+                .with_pending_joybus_host_work_wait(),
+            output_detail: HeadlessAppOutputDetail::DetailedReport,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                .with_bios_file_path(0, "C:\\roms\\gba_bios.bin")
+                .unwrap()
+                .with_multiboot_ewram_payload_file_path(2, "C:\\roms\\pending-host-work.mb")
+                .unwrap(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default()
+                .with_bootstrap_target(game_boy_player_bootstrap_target(1))
+                .unwrap(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+}
+
+#[test]
 fn parse_help_flag_returns_help_requested() {
     let arguments = vec!["--help".to_owned()];
 
@@ -177,6 +221,19 @@ fn parse_rejects_session_steps_without_the_step_batch_command() {
     let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
 
     assert_eq!(error.message(), "app-headless does not recognize option '--session-steps'");
+}
+
+#[test]
+fn parse_gba_linked_wait_joybus_host_work_rejects_step_scoped_flags() {
+    let arguments = vec![
+        "gba-linked-wait-joybus-host-work".to_owned(),
+        "--joybus-packet-step".to_owned(),
+        "0=0=0x00".to_owned(),
+    ];
+
+    let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+    assert_eq!(error.message(), "app-headless does not recognize option '--joybus-packet-step'");
 }
 
 #[test]

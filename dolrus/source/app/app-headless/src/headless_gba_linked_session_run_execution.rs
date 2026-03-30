@@ -318,6 +318,28 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
             &joybus_mode_script,
             &joybus_host_transfer_script,
         )?,
+        HeadlessGbaLinkedSessionRunMode::UntilPendingJoybusHostWork => run_until_pending_joybus_host_work_with_scripts(
+            &mut linked_session_driver,
+            &program_update_script,
+            &cartridge_save_writeback_script,
+            &input_script,
+            &joybus_packet_script,
+            &mut next_program_update_step_index,
+            &mut next_cartridge_save_writeback_step_index,
+            &mut next_input_step_index,
+            &mut next_joybus_mode_step_index,
+            &mut next_joybus_host_transfer_step_index,
+            &mut next_joybus_packet_step_index,
+            &mut run_report,
+            &mut applied_program_updates,
+            &mut captured_cartridge_save_writebacks,
+            &mut applied_input_updates,
+            &mut applied_joybus_mode_updates,
+            &mut applied_joybus_host_transfer_updates,
+            &mut applied_joybus_packet_updates,
+            &joybus_mode_script,
+            &joybus_host_transfer_script,
+        )?,
     }
 
     let topology_summary = linked_session_driver.linked_session().topology_summary();
@@ -487,6 +509,61 @@ fn run_for_session_step_count_with_scripts(
         )?;
         execute_next_session_step(linked_session_driver, run_report, elapsed_cycles_per_step)?;
     }
+
+    Ok(())
+}
+
+fn run_until_pending_joybus_host_work_with_scripts(
+    linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
+    program_update_script: &HeadlessGbaLinkedSessionProgramUpdateScript,
+    cartridge_save_writeback_script: &HeadlessGbaLinkedSessionCartridgeSaveWritebackScript,
+    input_script: &HeadlessGbaLinkedSessionInputScript,
+    joybus_packet_script: &HeadlessGbaLinkedSessionJoybusPacketScript,
+    next_program_update_step_index: &mut usize,
+    next_cartridge_save_writeback_step_index: &mut usize,
+    next_input_step_index: &mut usize,
+    next_joybus_mode_step_index: &mut usize,
+    next_joybus_host_transfer_step_index: &mut usize,
+    next_joybus_packet_step_index: &mut usize,
+    run_report: &mut HeadlessGbaLinkedSessionRunReport,
+    applied_program_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
+    captured_cartridge_save_writebacks: &mut Vec<HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback>,
+    applied_input_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
+    applied_joybus_mode_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
+    applied_joybus_host_transfer_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
+    applied_joybus_packet_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
+    joybus_mode_script: &HeadlessGbaLinkedSessionJoybusModeScript,
+    joybus_host_transfer_script: &HeadlessGbaLinkedSessionJoybusHostTransferScript,
+) -> Result<(), DolrusError> {
+    let session_step_index = run_report.session_step_count();
+    apply_owner_updates_for_session_step(
+        linked_session_driver,
+        program_update_script,
+        cartridge_save_writeback_script,
+        input_script,
+        joybus_packet_script,
+        next_program_update_step_index,
+        next_cartridge_save_writeback_step_index,
+        next_input_step_index,
+        next_joybus_mode_step_index,
+        next_joybus_host_transfer_step_index,
+        next_joybus_packet_step_index,
+        session_step_index,
+        applied_program_updates,
+        captured_cartridge_save_writebacks,
+        applied_input_updates,
+        applied_joybus_mode_updates,
+        applied_joybus_host_transfer_updates,
+        applied_joybus_packet_updates,
+        joybus_mode_script,
+        joybus_host_transfer_script,
+    )?;
+    run_report.record_waited_joybus_host_work(
+        session_step_index,
+        linked_session_driver.wait_for_and_service_pending_joybus_host_command_batch()?,
+    );
+    run_report.record_completed_frame_publication_batch(Some(session_step_index), linked_session_driver.drain_completed_frame_publications());
+    run_report.record_session_step();
 
     Ok(())
 }

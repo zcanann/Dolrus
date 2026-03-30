@@ -67,3 +67,13 @@ fn default_run_configuration_targets_completed_frame_publications() {
         }
     );
 }
+
+#[test]
+fn run_configuration_can_target_pending_joybus_host_work() {
+    assert_eq!(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_pending_joybus_host_work_wait()
+            .run_mode(),
+        HeadlessGbaLinkedSessionRunMode::UntilPendingJoybusHostWork
+    );
+}

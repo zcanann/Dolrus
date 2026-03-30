@@ -1,0 +1,49 @@
+Session: 2026-03-30 13:53:15
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current linked-session/Game Boy Player repo state after the driver/reporting JoyBus wait seams landed.
+- Complete one coherent owner-facing runner/CLI unit that waits for media-driven pending JoyBus host work without forcing callers to guess a session-step count or frame-publication target.
+
+Why this task was chosen:
+- The two most recent session logs both identified the same next gap: `app-headless` had the driver seam and the reporting seam for waited JoyBus batches, but it still lacked a first real owner-facing command that used them.
+- That gap was the narrowest implementation step that materially unblocks future Game Boy Player bring-up and CLI automation, because callers no longer need to encode "step until maybe blocked" choreography just to reach a serviceable host-work batch.
+- This work stays in `app/*`, consuming existing `emulation/*` behavior without crossing the dependency rules in `docs/architecture/dependency-rules.md`.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Added `HeadlessGbaLinkedSessionRunMode::UntilPendingJoybusHostWork`.
+  - Added `HeadlessGbaLinkedSessionRunConfiguration::with_pending_joybus_host_work_wait()`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Added a dedicated execution branch that applies owner updates for session step 0, waits until pending JoyBus host work surfaces, services that batch through the existing driver seam, records waited-batch reporting, records any completed frames surfaced during the wait, and marks the owner-facing wait as one session step.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Added a distinct summary label for the new JoyBus host-work wait run mode.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Added the `gba-linked-wait-joybus-host-work` subcommand.
+  - Kept this command intentionally narrow: initial media load flags, optional Game Boy Player JoyBus bootstrap, session id / machine count, and detailed-report output.
+  - Documented that the command keeps waiting if the selected media never surfaces pending JoyBus host work.
+- Added tests in:
+  - `dolrus/source/app/app-headless/src/headless_app_command_tests.rs` for parsing the new command and rejecting step-scoped flags on it.
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs` for the new run-mode builder.
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_load_request_tests.rs` for the owner-facing wait flow against a multiboot payload that raises pending JoyBus host work.
+  - `dolrus/source/app/app-headless/src/main.rs` for end-to-end CLI output from `gba-linked-wait-joybus-host-work`.
+
+Why this helps:
+- `app-headless` now has the first dedicated owner-facing path that consumes the existing wait-and-service JoyBus batch seam directly.
+- Media-driven Game Boy Player bring-up no longer has to guess a step target or frame target just to reach the first blocked host-work batch.
+- The command is intentionally narrow, which keeps the semantics clear and avoids inventing new multi-step behavior that was not yet justified by the architecture docs or recent logs.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed entirely inside `app-headless`, which is the correct layer for owner-facing CLI orchestration over existing deterministic emulation/session behavior.
+
+Next likely task:
+- Extend the new JoyBus wait command with the next smallest owner-facing affordance that is clearly justified by real usage, likely either bootstrap-plus-media reporting refinements or a similarly narrow follow-up command that targets repeated waited batches without reintroducing step-count choreography.
