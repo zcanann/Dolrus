@@ -669,6 +669,8 @@ mod tests {
                 let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
 
                 assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Applied JoyBus mode updates: 0."));
+                assert!(formatted_output.contains("Applied JoyBus host transfer updates: 0."));
                 assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
                 assert!(formatted_output.contains(
                     "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none source=synthesized-game-boy-player-joybus-bootstrap"
@@ -710,11 +712,64 @@ mod tests {
                 let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
 
                 assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Applied JoyBus mode updates: 1."));
+                assert!(formatted_output.contains("Applied JoyBus host transfer updates: 0."));
                 assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
                 assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
                 assert!(
                     formatted_output.contains(
                         "\njoybus-packet-update session=0 step=0 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00 response=Status(0x30)"
+                    )
+                );
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_applies_joybus_host_transfer_steps_for_media_backed_packet_scripts() {
+        std::thread::Builder::new()
+            .name("app-headless-main-joybus-host-transfer-step-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("joybus-host-transfer-step");
+                let cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+
+                fs::write(&cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-step-batch".to_owned(),
+                    "--cycles-per-step".to_owned(),
+                    "0".to_owned(),
+                    "--session-steps".to_owned(),
+                    "1".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", cartridge_rom_file_path.display()),
+                    "--joybus-host-transfer-step".to_owned(),
+                    "0=0=0x0040=0x0030=0x11223344".to_owned(),
+                    "--joybus-packet-step".to_owned(),
+                    "0=0=0x00".to_owned(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Applied JoyBus mode updates: 0."));
+                assert!(formatted_output.contains("Applied JoyBus host transfer updates: 1."));
+                assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
+                assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
+                assert!(
+                    formatted_output.contains(
+                        "\njoybus-host-transfer-update session=0 step=0 console=0 kind=GameBoyAdvance control=0x0040 status=0x0030 transmit=0x11223344"
+                    )
+                );
+                assert!(
+                    formatted_output.contains(
+                        "\njoybus-packet-update session=0 step=0 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00 response=Status(0x38)"
                     )
                 );
 

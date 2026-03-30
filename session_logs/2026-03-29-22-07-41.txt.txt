@@ -1,0 +1,40 @@
+Session: 2026-03-29 22:07:41
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from current repo state and the active linked-session reporting seam.
+- Close the headless linked-session summary reporting gap where JoyBus mode and JoyBus host-transfer owner updates were tracked in `run_outcome` but omitted from the summary line.
+
+Why this task was chosen:
+- The two most recent session logs focused on `app-headless` linked-session reporting, but the remaining formatter split work was cleanup rather than an actual behavior gap.
+- Current repo state already records `applied_joybus_mode_update_count()` and `applied_joybus_host_transfer_update_count()` in `HeadlessGbaLinkedSessionRunOutcome`, so surfacing them in the summary line was a direct, low-risk improvement to the owner automation/reporting seam.
+- This stays entirely inside `app-headless`, respects `docs/architecture/dependency-rules.md`, and improves the visibility of scripted owner actions without inventing new architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Added JoyBus mode-update and JoyBus host-transfer-update counts to the summary line.
+  - Expanded formatter tests so summary output now asserts zero-count stability for blank runs and nonzero counts for mode-step and host-transfer scenarios.
+  - Added summary assertions in existing mixed-media/bootstrap reporting tests so multi-console host-transfer counts remain visible.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Expanded CLI integration tests to assert the new JoyBus mode/host-transfer summary fields for bootstrap and media-backed JoyBus mode runs.
+  - Added a new CLI integration test covering `--joybus-host-transfer-step` with a media-backed Poll packet run so the command surface verifies the new summary count and detailed host-transfer line together.
+
+Why this helps:
+- Headless linked-session summary output now reports all three owner-controlled JoyBus update classes: mode, host transfer, and packet.
+- Automation and future bring-up sessions can distinguish “packet-only” runs from runs that also rewired JoyBus mode or transmit state without needing the full detailed report.
+- The CLI path now has direct regression coverage for both JoyBus mode-step and JoyBus host-transfer-step summary reporting.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `app-headless` and did not cross any layer boundaries from `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Re-evaluate whether the remaining linked-session summary/detail output should surface any other already-recorded owner actions or write-back counts more consistently, but only if another concrete reporting blind spot appears.

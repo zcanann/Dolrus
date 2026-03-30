@@ -41,12 +41,14 @@ fn format_run_summary(
     };
 
     format!(
-        "{}. GBA consoles: {}. Program load reports: {}. Applied program updates: {}. Applied input updates: {}. Applied JoyBus packet updates: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}.",
+        "{}. GBA consoles: {}. Program load reports: {}. Applied program updates: {}. Applied input updates: {}. Applied JoyBus mode updates: {}. Applied JoyBus host transfer updates: {}. Applied JoyBus packet updates: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}.",
         run_label,
         run_outcome.attached_console_count(),
         run_outcome.initial_machine_load_report_count(),
         run_outcome.applied_program_update_count(),
         run_outcome.applied_input_update_count(),
+        run_outcome.applied_joybus_mode_update_count(),
+        run_outcome.applied_joybus_host_transfer_update_count(),
         run_outcome.applied_joybus_packet_update_count(),
         run_outcome.completed_frame_publication_count(),
         run_outcome
@@ -172,6 +174,8 @@ mod tests {
         assert!(!formatted_output.contains('\n'));
         assert!(formatted_output.contains("Program load reports: 0."));
         assert!(formatted_output.contains("Applied input updates: 0."));
+        assert!(formatted_output.contains("Applied JoyBus mode updates: 0."));
+        assert!(formatted_output.contains("Applied JoyBus host transfer updates: 0."));
         assert!(formatted_output.contains("Applied JoyBus packet updates: 0."));
         assert!(formatted_output.contains("Blocked JoyBus waits: 0."));
     }
@@ -376,6 +380,8 @@ mod tests {
         let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
 
         assert!(formatted_output.contains("Applied input updates: 0."));
+        assert!(formatted_output.contains("Applied JoyBus mode updates: 1."));
+        assert!(formatted_output.contains("Applied JoyBus host transfer updates: 0."));
         assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
         assert!(formatted_output.contains(
             "\njoybus-packet-update session=93 step=0 console=0 kind=GameBoyAdvance command=Receive(0x11223344) command-packet=0x1544332211 response=ReceiveStatus(0x02) response-packet=0x02"
@@ -420,6 +426,9 @@ mod tests {
             .find("\njoybus-packet-update session=931 step=0 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00 response=Status(0x38) response-packet=0x000438")
             .unwrap();
 
+        assert!(formatted_output.contains("Applied JoyBus mode updates: 1."));
+        assert!(formatted_output.contains("Applied JoyBus host transfer updates: 1."));
+        assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
         assert!(mode_line_index < host_transfer_line_index);
         assert!(host_transfer_line_index < packet_line_index);
     }
@@ -589,6 +598,8 @@ mod tests {
 
                 assert!(formatted_output.contains("Program load reports: 1."));
                 assert!(formatted_output.contains("Applied input updates: 1."));
+                assert!(formatted_output.contains("Applied JoyBus mode updates: 0."));
+                assert!(formatted_output.contains("Applied JoyBus host transfer updates: 2."));
                 assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
                 assert!(formatted_output.contains("Serviced JoyBus commands: 2."));
                 assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
@@ -699,6 +710,8 @@ mod tests {
 
                 assert!(formatted_output.contains("Program load reports: 3."));
                 assert!(formatted_output.contains("Applied input updates: 1."));
+                assert!(formatted_output.contains("Applied JoyBus mode updates: 0."));
+                assert!(formatted_output.contains("Applied JoyBus host transfer updates: 2."));
                 assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
                 assert!(formatted_output.contains("Published frames: 3."));
                 assert!(formatted_output.contains("Serviced JoyBus commands: 2."));
