@@ -10,6 +10,7 @@ use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcom
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
     console_index: usize,
+    session_step_index: Option<usize>,
     machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
     cartridge_rom_source_path: Option<String>,
     output_file_path: String,
@@ -17,8 +18,9 @@ pub struct HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
 }
 
 impl HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
-    const fn new(
+    pub(crate) const fn new(
         console_index: usize,
+        session_step_index: Option<usize>,
         machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
         cartridge_rom_source_path: Option<String>,
         output_file_path: String,
@@ -26,6 +28,7 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
     ) -> Self {
         Self {
             console_index,
+            session_step_index,
             machine_media_provenance,
             cartridge_rom_source_path,
             output_file_path,
@@ -35,6 +38,10 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
 
     pub const fn console_index(&self) -> usize {
         self.console_index
+    }
+
+    pub const fn session_step_index(&self) -> Option<usize> {
+        self.session_step_index
     }
 
     pub fn output_file_path(&self) -> &str {
@@ -178,6 +185,7 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
             })?;
             writeback_reports.push(HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
                 console_index,
+                None,
                 machine_media_provenance,
                 cartridge_rom_source_path,
                 output_file_path.clone(),
@@ -286,6 +294,7 @@ mod tests {
                     writeback_reports,
                     vec![HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
                         0,
+                        None,
                         HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
                         Some(cartridge_rom_file_path.display().to_string()),
                         cartridge_save_output_file_path.display().to_string(),
@@ -335,6 +344,7 @@ mod tests {
                     writeback_reports,
                     vec![HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
                         0,
+                        None,
                         HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided,
                         None,
                         cartridge_save_output_file_path.display().to_string(),

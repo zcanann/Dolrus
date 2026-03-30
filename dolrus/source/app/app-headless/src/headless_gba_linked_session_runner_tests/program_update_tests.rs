@@ -9,6 +9,9 @@ use super::super::{
     HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates,
 };
 use super::test_support::create_temporary_media_directory;
+use crate::headless_gba_linked_session_cartridge_save_writeback_script::{
+    HeadlessGbaLinkedSessionCartridgeSaveWritebackScript, HeadlessGbaLinkedSessionCartridgeSaveWritebackStep,
+};
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
@@ -47,6 +50,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
                     .with_elapsed_cycles_per_step(0),
                 driver,
                 program_update_script,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
                 HeadlessGbaLinkedSessionInputScript::default(),
                 HeadlessGbaLinkedSessionJoybusBootstrap::default(),
                 HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -116,6 +120,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
                     .with_elapsed_cycles_per_step(0),
                 driver,
                 program_update_script,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
                 HeadlessGbaLinkedSessionInputScript::default(),
                 HeadlessGbaLinkedSessionJoybusBootstrap::default(),
                 HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -142,6 +147,81 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
                     .machine_load_report()
                     .is_none()
             );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_captures_step_writebacks_before_same_step_program_replacement() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-step-writeback-before-replacement-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(116);
+            let mut initial_cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+            let mut initial_cartridge_save_bytes = vec![0xFF; 0x0000_8000];
+            let mut replacement_cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+            initial_cartridge_rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+            replacement_cartridge_rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+            initial_cartridge_save_bytes[0x1234] = 0x5A;
+            initial_cartridge_save_bytes[0x7FFF] = 0xC3;
+
+            let driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                1,
+                &[Some(
+                    HeadlessOwnedGbaProgramLoadRequest::new()
+                        .with_cartridge_rom_bytes(initial_cartridge_rom_bytes)
+                        .with_cartridge_save_bytes(initial_cartridge_save_bytes.clone()),
+                )],
+            )
+            .unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramLoadStep::new(
+                        0,
+                        0,
+                        HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(replacement_cartridge_rom_bytes),
+                    )
+                    .into(),
+                )
+                .unwrap();
+            let writeback_script = HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default()
+                .with_writeback_step(HeadlessGbaLinkedSessionCartridgeSaveWritebackStep::new(0, 0, "C:/captures/before-replace.sav"))
+                .unwrap();
+
+            let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_target_session_step_count(1)
+                    .with_elapsed_cycles_per_step(0),
+                driver,
+                program_update_script,
+                writeback_script,
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap();
+
+            assert_eq!(run_outcome.captured_cartridge_save_writebacks().len(), 1);
+            let captured_writeback = &run_outcome.captured_cartridge_save_writebacks()[0];
+            assert_eq!(captured_writeback.console_index(), 0);
+            assert_eq!(captured_writeback.session_step_index(), 0);
+            assert_eq!(captured_writeback.output_file_path(), "C:/captures/before-replace.sav");
+            assert_eq!(captured_writeback.save_bytes(), initial_cartridge_save_bytes);
+            assert_eq!(
+                run_outcome.final_machine_media_views()[0]
+                    .machine_load_report()
+                    .unwrap()
+                    .boot_path(),
+                GbaMachineBootPath::SkipBios
+            );
+            assert_eq!(run_outcome.cartridge_save_bytes(0).unwrap(), vec![0xFF; 0x0000_8000]);
         })
         .unwrap()
         .join()
@@ -194,6 +274,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
                     .with_elapsed_cycles_per_step(0),
                 driver,
                 program_update_script,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
                 HeadlessGbaLinkedSessionInputScript::default(),
                 HeadlessGbaLinkedSessionJoybusBootstrap::default(),
                 HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -291,6 +372,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
                     .with_elapsed_cycles_per_step(0),
                 driver,
                 program_update_script,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
                 HeadlessGbaLinkedSessionInputScript::default(),
                 HeadlessGbaLinkedSessionJoybusBootstrap::default(),
                 HeadlessGbaLinkedSessionJoybusModeScript::default(),

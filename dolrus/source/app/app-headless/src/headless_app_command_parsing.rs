@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
+use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
 use crate::headless_gba_linked_session_joybus_host_transfer_script::{
@@ -43,6 +44,7 @@ pub(super) fn finalize_machine_count_from_owner_configuration(
     program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
     program_update_files: &HeadlessGbaLinkedSessionProgramUpdateFiles,
     cartridge_save_writeback_files: &HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles,
+    cartridge_save_writeback_script: &HeadlessGbaLinkedSessionCartridgeSaveWritebackScript,
     input_script: &HeadlessGbaLinkedSessionInputScript,
     joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
     joybus_mode_script: &HeadlessGbaLinkedSessionJoybusModeScript,
@@ -53,6 +55,7 @@ pub(super) fn finalize_machine_count_from_owner_configuration(
         program_load_files.highest_configured_console_index(),
         program_update_files.highest_configured_console_index(),
         cartridge_save_writeback_files.highest_configured_console_index(),
+        cartridge_save_writeback_script.highest_configured_console_index(),
         input_script.highest_configured_console_index(),
         joybus_bootstrap.highest_configured_console_index(),
         joybus_mode_script.highest_configured_console_index(),

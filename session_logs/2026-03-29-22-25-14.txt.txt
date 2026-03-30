@@ -1,0 +1,59 @@
+Session: 2026-03-29 22:25:14
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current repo state and the active `app-headless` linked-session automation seam.
+- Preserve cartridge save round-tripping across same-step GBA program replacement by adding step-scoped save export support instead of doing more formatter-only cleanup.
+
+Why this task was chosen:
+- The two most recent session logs were narrowly focused on linked-session reporting cleanup in `app-headless`, but they did not expose another concrete reporting blind spot that justified more summary/detail extraction.
+- Recent `app-headless` work had already made final-state cartridge save writeback diffable, yet scripted same-step cartridge replacement could still lose the outgoing cart save unless the owner inspected memory before the replacement.
+- Adding step-scoped save export stays inside `app-headless`, matches the README's automation-first and integrated-GBA goals, respects `docs/architecture/dependency-rules.md`, and unblocks future owner-facing cart swap workflows without inventing new emulation-layer architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_capture.rs`.
+  - Introduced a structured capture type for step-scoped cartridge save exports, including console index, session step, provenance, optional cartridge source path, output path, and captured save bytes.
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_script.rs`.
+  - Added ordered/deduplicated `--cartridge-save-output-file-step` script handling with machine-count validation and report materialization after the run.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Added `--cartridge-save-output-file-step CONSOLE=STEP=PATH` parsing and help text.
+  - Threaded the new writeback script through `HeadlessAppCommand::RunGbaLinkedSession`.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_parsing.rs`.
+  - Included step-scoped save writeback targets in owner-configuration machine-count expansion.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Threaded the new writeback script through the owner-configuration execution path.
+  - Captured cartridge save bytes before same-step owner updates, so save export happens before a same-step program load or clear replaces the machine media.
+  - Added runtime guards for missing cartridge save bytes or missing current media provenance on a configured save-export step.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Stored captured step-scoped save writebacks alongside the rest of the run outcome so app-layer reporting and file output can use them after the run finishes.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+  - Extended the writeback report shape with an optional session-step field so step-scoped and final writebacks can share one reporting/output path.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Combined step-scoped and final cartridge save writebacks into one output/reporting flow.
+  - Added `step=N` to detailed writeback lines when the writeback came from `--cartridge-save-output-file-step`.
+  - Added an end-to-end regression covering both a pre-replacement save export and the final replacement-cart save export in one run.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`.
+  - Added a parser regression that asserts `--cartridge-save-output-file-step` populates the new writeback script and expands machine count correctly.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`.
+  - Added a runner regression that proves step-scoped save capture records the outgoing cart save before a same-step program replacement.
+
+Why this helps:
+- Owner-facing linked-session runs can now preserve the outgoing SRAM/Flash/EEPROM file before a same-step cart replacement or clear, which closes a real automation gap in the existing step-update seam.
+- The new writeback path is explicit and diffable: detailed output now distinguishes step-scoped save exports from final-state save exports with a stable `step=` field.
+- Future save/export work can build on the new capture seam without forcing file I/O policy into emulation/session crates.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `app-headless` and did not cross any layer boundaries from `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Decide whether step-scoped cartridge save export needs pre-run validation against scripted media state transitions, or continue the owner-automation seam by making other step-scoped side effects as diffable as the new save export path.

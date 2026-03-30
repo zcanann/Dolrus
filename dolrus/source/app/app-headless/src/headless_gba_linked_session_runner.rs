@@ -16,6 +16,7 @@ pub use crate::headless_gba_linked_session_applied_joybus_packet_update::{
 pub use crate::headless_gba_linked_session_applied_program_update::{
     HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
 };
+use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
 pub use crate::headless_gba_linked_session_detailed_report_entry_view::HeadlessGbaLinkedSessionDetailedReportEntryView;
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
@@ -184,6 +185,7 @@ pub fn run_gba_linked_session_driver_on_emulation_thread_with_scripts(
         configuration,
         linked_session_driver,
         HeadlessGbaLinkedSessionProgramUpdateScript::default(),
+        HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
         input_script,
         HeadlessGbaLinkedSessionJoybusBootstrap::default(),
         HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -206,6 +208,7 @@ pub(crate) fn run_gba_linked_session_driver_on_emulation_thread_with_owner_confi
         configuration,
         linked_session_driver,
         HeadlessGbaLinkedSessionProgramUpdateScript::default(),
+        HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
         input_script,
         joybus_bootstrap,
         joybus_mode_script,
@@ -218,6 +221,7 @@ pub(crate) fn run_gba_linked_session_driver_on_emulation_thread_with_owner_confi
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     linked_session_driver: HeadlessGbaLinkedSessionDriver,
     program_update_script: HeadlessGbaLinkedSessionProgramUpdateScript,
+    cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript,
     input_script: HeadlessGbaLinkedSessionInputScript,
     joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
     joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
@@ -229,6 +233,7 @@ pub(crate) fn run_gba_linked_session_driver_on_emulation_thread_with_owner_confi
             configuration,
             linked_session_driver,
             program_update_script,
+            cartridge_save_writeback_script,
             input_script,
             joybus_bootstrap,
             joybus_mode_script,
@@ -250,6 +255,7 @@ pub(crate) fn run_gba_linked_session_on_emulation_thread_with_owner_configuratio
     run_gba_linked_session_on_emulation_thread_with_owner_configuration_and_program_updates(
         configuration,
         HeadlessGbaLinkedSessionProgramUpdateScript::default(),
+        HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
         input_script,
         joybus_bootstrap,
         joybus_mode_script,
@@ -261,6 +267,7 @@ pub(crate) fn run_gba_linked_session_on_emulation_thread_with_owner_configuratio
 pub(crate) fn run_gba_linked_session_on_emulation_thread_with_owner_configuration_and_program_updates(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     program_update_script: HeadlessGbaLinkedSessionProgramUpdateScript,
+    cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript,
     input_script: HeadlessGbaLinkedSessionInputScript,
     joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
     joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
@@ -271,6 +278,7 @@ pub(crate) fn run_gba_linked_session_on_emulation_thread_with_owner_configuratio
         run_gba_linked_session_with_owner_configuration_and_program_updates(
             configuration,
             program_update_script,
+            cartridge_save_writeback_script,
             input_script,
             joybus_bootstrap,
             joybus_mode_script,
@@ -300,6 +308,7 @@ pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread_w
         configuration,
         owned_program_load_requests,
         HeadlessGbaLinkedSessionProgramUpdateScript::default(),
+        HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
         input_script,
         joybus_bootstrap,
         joybus_mode_script,
@@ -312,6 +321,7 @@ pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread_w
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
     program_update_script: HeadlessGbaLinkedSessionProgramUpdateScript,
+    cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript,
     input_script: HeadlessGbaLinkedSessionInputScript,
     joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
     joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
@@ -323,6 +333,7 @@ pub(crate) fn run_gba_linked_session_program_load_requests_on_emulation_thread_w
             configuration,
             owned_program_load_requests,
             program_update_script,
+            cartridge_save_writeback_script,
             input_script,
             joybus_bootstrap,
             joybus_mode_script,

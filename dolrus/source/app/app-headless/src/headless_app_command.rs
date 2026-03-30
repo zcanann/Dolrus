@@ -11,6 +11,9 @@ use self::headless_app_command_parsing::{
     run_mode_target_description,
 };
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
+use crate::headless_gba_linked_session_cartridge_save_writeback_script::{
+    HeadlessGbaLinkedSessionCartridgeSaveWritebackScript, HeadlessGbaLinkedSessionCartridgeSaveWritebackStep,
+};
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::{
     HeadlessGbaLinkedSessionGameBoyPlayerJoybusBootstrapTarget, HeadlessGbaLinkedSessionJoybusBootstrap,
@@ -37,6 +40,7 @@ pub enum HeadlessAppCommand {
         program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles,
         program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles,
         cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles,
+        cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript,
         input_script: HeadlessGbaLinkedSessionInputScript,
         joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap,
         joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript,
@@ -54,6 +58,7 @@ impl HeadlessAppCommand {
                 program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
                 program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
                 cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+                cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
                 input_script: HeadlessGbaLinkedSessionInputScript::default(),
                 joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
                 joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -76,7 +81,7 @@ impl HeadlessAppCommand {
         let default_step_batch_configuration = HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(1);
 
         format!(
-            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--cartridge-save-file CONSOLE=PATH] [--cartridge-save-output-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--bios-file-step CONSOLE=STEP=PATH] [--cartridge-rom-file-step CONSOLE=STEP=PATH] [--cartridge-save-file-step CONSOLE=STEP=PATH] [--multiboot-ewram-file-step CONSOLE=STEP=PATH] [--clear-program-step CONSOLE=STEP] [--pressed-keys-step CONSOLE=STEP=MASK] [--game-boy-player-joybus-bootstrap-console CONSOLE] [--joybus-mode-step CONSOLE=STEP=CONTROLHEX=STATUSHEX] [--joybus-host-transfer-step CONSOLE=STEP=CONTROLHEX=STATUSHEX=TRANSMITHEX] [--joybus-packet-step CONSOLE=STEP=PACKETHEX] [--detailed-report]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--cartridge-save-file CONSOLE=PATH] [--cartridge-save-output-file CONSOLE=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--bios-file-step CONSOLE=STEP=PATH] [--cartridge-rom-file-step CONSOLE=STEP=PATH] [--cartridge-save-file-step CONSOLE=STEP=PATH] [--multiboot-ewram-file-step CONSOLE=STEP=PATH] [--clear-program-step CONSOLE=STEP] [--pressed-keys-step CONSOLE=STEP=MASK] [--game-boy-player-joybus-bootstrap-console CONSOLE] [--joybus-mode-step CONSOLE=STEP=CONTROLHEX=STATUSHEX] [--joybus-host-transfer-step CONSOLE=STEP=CONTROLHEX=STATUSHEX=TRANSMITHEX] [--joybus-packet-step CONSOLE=STEP=PACKETHEX] [--detailed-report]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nDetailed reports append one line per applied program update, applied input update, applied JoyBus mode update, applied JoyBus host-transfer update, applied JoyBus packet update, completed-frame publication, serviced JoyBus host command, and loaded-program boot report, including a stable frame digest for diffing.\n\nIf media-loading or scripted console-targeting options reference a console index beyond --gba-count, the command either expands to the highest configured console index + 1 or rejects the explicit --gba-count.\n\n`--cartridge-save-file` seeds SRAM, Flash, or EEPROM bytes alongside `--cartridge-rom-file` so owner-facing runs can start from existing cart-backed save data.\n\n`--cartridge-save-output-file` writes cartridge save bytes back out after the run so owner-facing CLI flows can round-trip SRAM, Flash, or EEPROM files through the same seam.\n\n`--bios-file-step`, `--cartridge-rom-file-step`, `--cartridge-save-file-step`, `--multiboot-ewram-file-step`, and `--clear-program-step` schedule per-console media replacement or clearing before a specific linked-session step without rebuilding the entire session.\n\n`--game-boy-player-joybus-bootstrap-console` synthesizes a tiny multiboot program for blank consoles and runs it before the linked-session loop so owner-facing JoyBus packet scripts can enter Game Boy Player mode without test-only setup.\n\n`--joybus-mode-step` primes JoyBus mode, control, and status for a specific step so packet scripts can target media-backed consoles without direct driver mutation.\n\n`--joybus-host-transfer-step` primes Game Boy Player JoyBus transfer registers on a specific step so the same owner-facing run can reproduce blocked host-work retries without test-only driver mutation.\n\nWithout media, media-update, keypad, Game Boy Player JoyBus bootstrap, JoyBus mode, JoyBus host-transfer, or JoyBus packet script flags, no command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
+            "Usage:\n  app-headless [gba-linked-run] [--session-id N] [--gba-count N] [--cycles-per-step N] [--completed-frame-publications N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--cartridge-save-file CONSOLE=PATH] [--cartridge-save-output-file CONSOLE=PATH] [--cartridge-save-output-file-step CONSOLE=STEP=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--bios-file-step CONSOLE=STEP=PATH] [--cartridge-rom-file-step CONSOLE=STEP=PATH] [--cartridge-save-file-step CONSOLE=STEP=PATH] [--multiboot-ewram-file-step CONSOLE=STEP=PATH] [--clear-program-step CONSOLE=STEP] [--pressed-keys-step CONSOLE=STEP=MASK] [--game-boy-player-joybus-bootstrap-console CONSOLE] [--joybus-mode-step CONSOLE=STEP=CONTROLHEX=STATUSHEX] [--joybus-host-transfer-step CONSOLE=STEP=CONTROLHEX=STATUSHEX=TRANSMITHEX] [--joybus-packet-step CONSOLE=STEP=PACKETHEX] [--detailed-report]\n  app-headless gba-linked-step-batch [--session-id N] [--gba-count N] [--cycles-per-step N] [--session-steps N] [--bios-file CONSOLE=PATH] [--cartridge-rom-file CONSOLE=PATH] [--cartridge-save-file CONSOLE=PATH] [--cartridge-save-output-file CONSOLE=PATH] [--cartridge-save-output-file-step CONSOLE=STEP=PATH] [--multiboot-ewram-file CONSOLE=PATH] [--bios-file-step CONSOLE=STEP=PATH] [--cartridge-rom-file-step CONSOLE=STEP=PATH] [--cartridge-save-file-step CONSOLE=STEP=PATH] [--multiboot-ewram-file-step CONSOLE=STEP=PATH] [--clear-program-step CONSOLE=STEP] [--pressed-keys-step CONSOLE=STEP=MASK] [--game-boy-player-joybus-bootstrap-console CONSOLE] [--joybus-mode-step CONSOLE=STEP=CONTROLHEX=STATUSHEX] [--joybus-host-transfer-step CONSOLE=STEP=CONTROLHEX=STATUSHEX=TRANSMITHEX] [--joybus-packet-step CONSOLE=STEP=PACKETHEX] [--detailed-report]\n\nDefault frame-target run:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  completed frame publications: {}\n\nDefault step batch:\n  session id: {}\n  gba count: {}\n  cycles per step: {}\n  session steps: {}\n\nDetailed reports append one line per applied program update, applied input update, applied JoyBus mode update, applied JoyBus host-transfer update, applied JoyBus packet update, completed-frame publication, serviced JoyBus host command, and loaded-program boot report, including a stable frame digest for diffing.\n\nIf media-loading or scripted console-targeting options reference a console index beyond --gba-count, the command either expands to the highest configured console index + 1 or rejects the explicit --gba-count.\n\n`--cartridge-save-file` seeds SRAM, Flash, or EEPROM bytes alongside `--cartridge-rom-file` so owner-facing runs can start from existing cart-backed save data.\n\n`--cartridge-save-output-file` writes cartridge save bytes back out after the run so owner-facing CLI flows can round-trip SRAM, Flash, or EEPROM files through the same seam.\n\n`--cartridge-save-output-file-step` writes current cartridge save bytes out before the targeted linked-session step runs, which lets owner-facing cart replacement scripts preserve the outgoing cartridge save before a same-step load or clear.\n\n`--bios-file-step`, `--cartridge-rom-file-step`, `--cartridge-save-file-step`, `--multiboot-ewram-file-step`, and `--clear-program-step` schedule per-console media replacement or clearing before a specific linked-session step without rebuilding the entire session.\n\n`--game-boy-player-joybus-bootstrap-console` synthesizes a tiny multiboot program for blank consoles and runs it before the linked-session loop so owner-facing JoyBus packet scripts can enter Game Boy Player mode without test-only setup.\n\n`--joybus-mode-step` primes JoyBus mode, control, and status for a specific step so packet scripts can target media-backed consoles without direct driver mutation.\n\n`--joybus-host-transfer-step` primes Game Boy Player JoyBus transfer registers on a specific step so the same owner-facing run can reproduce blocked host-work retries without test-only driver mutation.\n\nWithout media, media-update, keypad, Game Boy Player JoyBus bootstrap, JoyBus mode, JoyBus host-transfer, JoyBus packet, or step-scoped save-output flags, no command still runs the default single-GBA blank-frame probe through the owner-facing linked-session driver.",
             default_configuration.session_id().0,
             default_configuration.machine_count(),
             default_configuration.elapsed_cycles_per_step(),
@@ -114,6 +119,7 @@ impl HeadlessAppCommand {
         let mut program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default();
         let mut program_update_files = HeadlessGbaLinkedSessionProgramUpdateFiles::default();
         let mut cartridge_save_writeback_files = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default();
+        let mut cartridge_save_writeback_script = HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default();
         let mut input_script = HeadlessGbaLinkedSessionInputScript::default();
         let mut joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default();
         let mut joybus_mode_script = HeadlessGbaLinkedSessionJoybusModeScript::default();
@@ -181,6 +187,18 @@ impl HeadlessAppCommand {
                         parse_console_indexed_path_argument(arguments, value_index, "cartridge save output file", "--cartridge-save-output-file")?;
                     cartridge_save_writeback_files =
                         cartridge_save_writeback_files.with_cartridge_save_output_file_path(console_index, cartridge_save_output_file_path)?;
+                    argument_index += 2;
+                }
+                "--cartridge-save-output-file-step" => {
+                    let (console_index, session_step_index, cartridge_save_output_file_path) = parse_console_indexed_step_path_argument(
+                        arguments,
+                        value_index,
+                        "cartridge save output file step",
+                        "--cartridge-save-output-file-step",
+                    )?;
+                    cartridge_save_writeback_script = cartridge_save_writeback_script.with_writeback_step(
+                        HeadlessGbaLinkedSessionCartridgeSaveWritebackStep::new(console_index, session_step_index, cartridge_save_output_file_path),
+                    )?;
                     argument_index += 2;
                 }
                 "--multiboot-ewram-file" => {
@@ -265,6 +283,7 @@ impl HeadlessAppCommand {
             &program_load_files,
             &program_update_files,
             &cartridge_save_writeback_files,
+            &cartridge_save_writeback_script,
             &input_script,
             &joybus_bootstrap,
             &joybus_mode_script,
@@ -274,6 +293,7 @@ impl HeadlessAppCommand {
         program_load_files.validate_for_machine_count(configuration.machine_count())?;
         program_update_files.validate_for_machine_count(configuration.machine_count())?;
         cartridge_save_writeback_files.validate_for_machine_count(configuration.machine_count())?;
+        cartridge_save_writeback_script.validate_for_machine_count(configuration.machine_count())?;
         cartridge_save_writeback_files.validate_against_program_media(&program_load_files, &program_update_files)?;
         joybus_bootstrap.validate_against_program_load_files(&program_load_files)?;
 
@@ -283,6 +303,7 @@ impl HeadlessAppCommand {
             program_load_files,
             program_update_files,
             cartridge_save_writeback_files,
+            cartridge_save_writeback_script,
             input_script,
             joybus_bootstrap,
             joybus_mode_script,

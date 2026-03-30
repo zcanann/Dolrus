@@ -3,6 +3,9 @@ use emulation_session_types::SessionId;
 
 use super::{HeadlessAppCommand, HeadlessAppOutputDetail};
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
+use crate::headless_gba_linked_session_cartridge_save_writeback_script::{
+    HeadlessGbaLinkedSessionCartridgeSaveWritebackScript, HeadlessGbaLinkedSessionCartridgeSaveWritebackStep,
+};
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::{
     HeadlessGbaLinkedSessionGameBoyPlayerJoybusBootstrapTarget, HeadlessGbaLinkedSessionJoybusBootstrap,
@@ -30,6 +33,38 @@ fn parse_without_arguments_uses_the_default_gba_linked_run_configuration() {
             program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+}
+
+#[test]
+fn parse_step_scoped_cartridge_save_output_files_into_a_writeback_script() {
+    let command = HeadlessAppCommand::parse(&[
+        "gba-linked-step-batch".to_owned(),
+        "--cartridge-save-output-file-step".to_owned(),
+        "1=2=C:\\roms\\before-replace.sav".to_owned(),
+    ])
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default()
+                .with_target_session_step_count(1)
+                .with_machine_count(2),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default()
+                .with_writeback_step(HeadlessGbaLinkedSessionCartridgeSaveWritebackStep::new(1, 2, "C:\\roms\\before-replace.sav",))
+                .unwrap(),
             input_script: HeadlessGbaLinkedSessionInputScript::default(),
             joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
             joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -68,6 +103,7 @@ fn parse_gba_linked_run_command_accepts_explicit_configuration() {
             program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
             input_script: HeadlessGbaLinkedSessionInputScript::default(),
             joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
             joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -106,6 +142,7 @@ fn parse_gba_linked_step_batch_command_accepts_explicit_configuration() {
             program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
             input_script: HeadlessGbaLinkedSessionInputScript::default(),
             joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
             joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -183,6 +220,7 @@ fn parse_gba_linked_run_command_accepts_per_console_media_files() {
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
                 .with_cartridge_save_output_file_path(1, "C:\\roms\\game-output.sav")
                 .unwrap(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
             input_script: HeadlessGbaLinkedSessionInputScript::default(),
             joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
             joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -210,6 +248,7 @@ fn parse_allows_sparse_media_file_configurations() {
                 .unwrap(),
             program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
             input_script: HeadlessGbaLinkedSessionInputScript::default(),
             joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
             joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -277,6 +316,7 @@ fn parse_accepts_cartridge_save_output_files_for_step_loaded_cartridges() {
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
                 .with_cartridge_save_output_file_path(0, "C:\\roms\\game-output.sav")
                 .unwrap(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
             input_script: HeadlessGbaLinkedSessionInputScript::default(),
             joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
             joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -370,6 +410,7 @@ fn parse_gba_linked_step_batch_command_accepts_pressed_key_steps() {
             program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
             input_script: HeadlessGbaLinkedSessionInputScript::default()
                 .with_pressed_keys_step(0, 0, 0x0001)
                 .unwrap()
@@ -423,6 +464,7 @@ fn parse_gba_linked_run_command_accepts_joybus_bootstrap_consoles() {
             program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
             input_script: HeadlessGbaLinkedSessionInputScript::default(),
             joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default()
                 .with_bootstrap_target(game_boy_player_bootstrap_target(1))
@@ -494,6 +536,7 @@ fn parse_gba_linked_step_batch_command_accepts_joybus_host_transfer_steps() {
             program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
             input_script: HeadlessGbaLinkedSessionInputScript::default(),
             joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
             joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -531,6 +574,7 @@ fn parse_gba_linked_step_batch_command_accepts_joybus_mode_steps() {
             program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
             input_script: HeadlessGbaLinkedSessionInputScript::default(),
             joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
             joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default()
@@ -604,6 +648,7 @@ fn parse_gba_linked_step_batch_command_accepts_joybus_packet_steps() {
             program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
             program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
             input_script: HeadlessGbaLinkedSessionInputScript::default(),
             joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
             joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
@@ -680,6 +725,7 @@ fn parse_gba_linked_step_batch_command_accepts_program_update_steps() {
                 .with_clear_program_step(1, 1)
                 .unwrap(),
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
             input_script: HeadlessGbaLinkedSessionInputScript::default(),
             joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
             joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),

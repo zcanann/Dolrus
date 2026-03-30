@@ -7,6 +7,7 @@ use crate::headless_gba_linked_session_applied_joybus_host_transfer_update::Head
 use crate::headless_gba_linked_session_applied_joybus_mode_update::HeadlessGbaLinkedSessionAppliedJoybusModeUpdate;
 use crate::headless_gba_linked_session_applied_joybus_packet_update::HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate;
 use crate::headless_gba_linked_session_applied_program_update::HeadlessGbaLinkedSessionAppliedProgramUpdate;
+use crate::headless_gba_linked_session_cartridge_save_writeback_capture::HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback;
 use crate::headless_gba_linked_session_detailed_report_entry_view::HeadlessGbaLinkedSessionDetailedReportEntryView;
 use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport, HeadlessGbaLinkedSessionRunReport,
@@ -23,6 +24,7 @@ pub struct HeadlessGbaLinkedSessionRunOutcome {
     final_machine_media_snapshots: Vec<HeadlessGbaLinkedSessionMachineMediaSnapshot>,
     machine_cartridge_save_bytes: Vec<Option<Vec<u8>>>,
     applied_program_updates: Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
+    captured_cartridge_save_writebacks: Vec<HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback>,
     applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
     applied_joybus_mode_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
     applied_joybus_host_transfer_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
@@ -38,6 +40,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         final_machine_media_snapshots: Vec<HeadlessGbaLinkedSessionMachineMediaSnapshot>,
         machine_cartridge_save_bytes: Vec<Option<Vec<u8>>>,
         applied_program_updates: Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
+        captured_cartridge_save_writebacks: Vec<HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback>,
         applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
         applied_joybus_mode_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
         applied_joybus_host_transfer_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
@@ -51,6 +54,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             final_machine_media_snapshots,
             machine_cartridge_save_bytes,
             applied_program_updates,
+            captured_cartridge_save_writebacks,
             applied_input_updates,
             applied_joybus_mode_updates,
             applied_joybus_host_transfer_updates,
@@ -145,6 +149,10 @@ impl HeadlessGbaLinkedSessionRunOutcome {
 
     pub fn applied_program_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedProgramUpdate] {
         &self.applied_program_updates
+    }
+
+    pub fn captured_cartridge_save_writebacks(&self) -> &[HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback] {
+        &self.captured_cartridge_save_writebacks
     }
 
     pub fn applied_input_update_count(&self) -> usize {
@@ -419,6 +427,7 @@ mod tests {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
             HeadlessGbaLinkedSessionRunReport::default(),
         );
 
@@ -449,6 +458,7 @@ mod tests {
             )],
             vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default()],
             vec![None],
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
