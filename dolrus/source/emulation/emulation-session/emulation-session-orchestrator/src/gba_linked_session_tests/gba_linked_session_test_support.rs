@@ -283,19 +283,94 @@ fn compute_test_cartridge_header_checksum(rom_bytes: &[u8]) -> u8 {
 }
 
 pub(super) fn build_test_joybus_bootstrap_multiboot_payload() -> Vec<u8> {
-    [
-        0xE3A0_0301u32,
-        0xE280_0C01,
-        0xE3A0_1903,
-        0xE1C0_13B4,
-        0xE3A0_1040,
-        0xE1C0_14B0,
-        0xE3A0_1030,
-        0xE1C0_15B8,
-    ]
-    .into_iter()
-    .flat_map(u32::to_le_bytes)
-    .collect()
+    build_multiboot_serial_write_payload(&[
+        TestMultibootSerialWrite::Halfword {
+            register_offset: 0x0034,
+            value: 0xC000,
+        },
+        TestMultibootSerialWrite::Halfword {
+            register_offset: 0x0040,
+            value: 0x0040,
+        },
+        TestMultibootSerialWrite::Halfword {
+            register_offset: 0x0058,
+            value: 0x0030,
+        },
+    ])
+}
+
+pub(super) fn build_test_pending_joybus_host_transfer_multiboot_payload(joybus_transmit_data: u32) -> Vec<u8> {
+    build_multiboot_serial_write_payload(&[
+        TestMultibootSerialWrite::Halfword {
+            register_offset: 0x0034,
+            value: 0xC000,
+        },
+        TestMultibootSerialWrite::Halfword {
+            register_offset: 0x0040,
+            value: 0x0040,
+        },
+        TestMultibootSerialWrite::Halfword {
+            register_offset: 0x0058,
+            value: 0x0030,
+        },
+        TestMultibootSerialWrite::Word {
+            register_offset: 0x0054,
+            value: joybus_transmit_data,
+        },
+    ])
+}
+
+enum TestMultibootSerialWrite {
+    Halfword { register_offset: u16, value: u16 },
+    Word { register_offset: u16, value: u32 },
+}
+
+fn build_multiboot_serial_write_payload(serial_writes: &[TestMultibootSerialWrite]) -> Vec<u8> {
+    const ARM_OPCODE_BRANCH_TO_SELF: u32 = 0xEAFF_FFFE;
+    const GBA_SERIAL_CONTROL_WRITE_BASE_ADDRESS: u32 = 0x0400_0100;
+
+    let instruction_word_count = 1 + serial_writes.len() * 2 + 1;
+    let literal_word_count = 1 + serial_writes.len();
+    let mut payload_words = Vec::with_capacity(instruction_word_count + literal_word_count);
+
+    payload_words.push(arm_opcode_ldr_pc_relative(0, instruction_word_count as u32 * 4 - 8));
+    for (write_index, serial_write) in serial_writes.iter().enumerate() {
+        let literal_word_index = instruction_word_count + 1 + write_index;
+        let ldr_instruction_index = 1 + write_index * 2;
+        let literal_address = literal_word_index as u32 * 4;
+        let pc_address = ldr_instruction_index as u32 * 4 + 8;
+
+        payload_words.push(arm_opcode_ldr_pc_relative(1, literal_address - pc_address));
+        payload_words.push(match serial_write {
+            TestMultibootSerialWrite::Halfword { register_offset, .. } => arm_opcode_strh_r1_to_r0_plus_offset(*register_offset),
+            TestMultibootSerialWrite::Word { register_offset, .. } => arm_opcode_str_r1_to_r0_plus_offset(*register_offset),
+        });
+    }
+    payload_words.push(ARM_OPCODE_BRANCH_TO_SELF);
+    payload_words.push(GBA_SERIAL_CONTROL_WRITE_BASE_ADDRESS);
+    for serial_write in serial_writes {
+        payload_words.push(match serial_write {
+            TestMultibootSerialWrite::Halfword { value, .. } => u32::from(*value),
+            TestMultibootSerialWrite::Word { value, .. } => *value,
+        });
+    }
+
+    payload_words.into_iter().flat_map(u32::to_le_bytes).collect()
+}
+
+fn arm_opcode_ldr_pc_relative(
+    destination_register: u8,
+    byte_offset: u32,
+) -> u32 {
+    0xE59F_0000 | (u32::from(destination_register) << 12) | byte_offset
+}
+
+fn arm_opcode_strh_r1_to_r0_plus_offset(register_offset: u16) -> u32 {
+    0xE1C0_10B0 | ((u32::from(register_offset) & 0x00F0) << 4) | (u32::from(register_offset) & 0x000F)
+}
+
+fn arm_opcode_str_r1_to_r0_plus_offset(register_offset: u16) -> u32 {
+    0xE580_1000 | u32::from(register_offset)
 }
 
 pub(super) fn expect_game_boy_player_request(request: GbaLinkedSessionJoybusHostCommandRequest) -> GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest {

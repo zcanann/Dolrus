@@ -1,6 +1,91 @@
 use super::gba_linked_session_test_support::*;
 
 #[test]
+fn session_can_wait_for_pending_joybus_host_work_that_is_already_blocking() {
+    let session_id = SessionId(117);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 1, 0x1122_3344);
+
+    let pending_requests = session.pending_joybus_host_command_requests().unwrap();
+    let waited_requests = session
+        .step_until_pending_joybus_host_command_requests()
+        .unwrap();
+    let joybus_state = session.machine(1).unwrap().serial_port_state().unwrap();
+
+    assert_eq!(waited_requests, pending_requests);
+    assert_eq!(waited_requests.len(), 1);
+    assert_eq!(
+        expect_game_boy_player_request(waited_requests[0])
+            .pending_command()
+            .command(),
+        GbaGameBoyPlayerJoybusCommand::Transfer
+    );
+    assert_eq!(joybus_state.mode(), GbaSerialMode::JoyBus);
+    assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
+    assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
+    assert!(joybus_state.joybus_activity_pending());
+}
+
+#[test]
+fn session_can_wait_until_a_loaded_program_surfaces_pending_joybus_host_work() {
+    std::thread::Builder::new()
+        .name("emulation-session-joybus-host-wait-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(118);
+            let multiboot_payload_bytes = build_test_pending_joybus_host_transfer_multiboot_payload(0x1122_3344);
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes)],
+            )
+            .unwrap();
+
+            let waited_requests = session
+                .step_until_pending_joybus_host_command_requests()
+                .unwrap();
+            let joybus_state = session.machine(0).unwrap().serial_port_state().unwrap();
+
+            assert_eq!(waited_requests.len(), 1);
+            assert_eq!(
+                expect_game_boy_player_request(waited_requests[0])
+                    .pending_command()
+                    .command(),
+                GbaGameBoyPlayerJoybusCommand::Transfer
+            );
+            assert_eq!(
+                expect_game_boy_player_request(waited_requests[0])
+                    .pending_command()
+                    .joybus_transmit_data(),
+                0x1122_3344
+            );
+            assert_eq!(joybus_state.mode(), GbaSerialMode::JoyBus);
+            assert_eq!(joybus_state.joybus_control(), 0x0040);
+            assert_eq!(joybus_state.joybus_status(), 0x0038);
+            assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
+            assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
+            assert!(joybus_state.joybus_activity_pending());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn session_wait_for_pending_joybus_host_work_rejects_zero_progress_sessions() {
+    let mut session = GbaLinkedSession::new(SessionId(119), 1).unwrap();
+
+    let wait_error = session
+        .step_until_pending_joybus_host_command_requests_with_zero_progress_limit(3)
+        .unwrap_err();
+
+    assert_eq!(
+        wait_error.message(),
+        "gba linked session could not reach pending JoyBus host work because session stepping made no observable progress for 3 one-cycle steps"
+    );
+}
+
+#[test]
 fn session_step_advances_loaded_arm7tdmi_programs_during_normal_machine_stepping() {
     std::thread::Builder::new()
         .name("emulation-session-arm7-machine-step-test".to_owned())

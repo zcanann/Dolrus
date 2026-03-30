@@ -1,0 +1,48 @@
+Session: 2026-03-30 13:05:40
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state after the linked-session `machine_mut()` test seam cleanup.
+- Complete one coherent unit that adds a session-owned JoyBus host-work wait helper for future Game Boy Player/bootstrap orchestration instead of leaving callers to open-code `step()` polling loops.
+
+Why this task was chosen:
+- The two most recent session logs completed the remaining linked-session test seam cleanup and explicitly said to stop abstracting further unless a caller outside internal coordination genuinely needed another session-owned seam.
+- Repo state showed `machine_mut()` usage was now confined to internal orchestrator implementation and test helper modules, so more seam extraction would have been cleanup for its own sake.
+- The next smallest enabling gap was JoyBus host-work orchestration: callers still had to hand-roll one-cycle `step()` loops to wait for pending Game Boy Player host commands, which belongs in `emulation-session-orchestrator`.
+- This stays within the current GBA/link-session focus without inventing new runtime or platform architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Registered a new JoyBus host-work wait module on `GbaLinkedSession`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/joybus_host_command_wait.rs`.
+  - Added `GbaLinkedSession::step_until_pending_joybus_host_command_requests()`.
+  - Added a bounded zero-progress guard so waiting for host work fails cleanly instead of looping forever when no machine state can advance.
+  - Defined progress in terms of machine execution, frame publication, DMA/audio/timer/serial activity, and linked-serial coordination so the wait helper only times out when the session truly stalls.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Added coverage for:
+    - already-pending JoyBus host work returning immediately,
+    - a multiboot-loaded program stepping until it surfaces pending Game Boy Player host work,
+    - zero-progress timeout behavior.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+  - Added multiboot payload builders that synthesize deterministic JoyBus setup/write programs for session tests.
+  - Switched the pending-host-work payload to use a single 32-bit `JOY_TRANS` store so the surfaced host request carries the final transmit word instead of a partially written halfword.
+
+Why this helps:
+- Future Game Boy Player and JoyBus bring-up work can wait for host requests through a session-owned API instead of reimplementing fragile `step(1)` polling loops in tests or higher-level driver code.
+- The zero-progress guard gives deterministic failure behavior when a blank or stalled session can never surface pending host work.
+- The test payload builders now model JoyBus host-request timing more accurately by surfacing the final transmit payload atomically.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The helper lives in `emulation-session-orchestrator`, which matches `docs/architecture/dependency-rules.md`: deterministic multi-console orchestration stays in the emulation session layer, while the underlying JoyBus protocol details remain in GBA emulation crates.
+
+Next likely task:
+- Use the new session-owned JoyBus wait seam in the headless linked-session driver/bootstrap flow so Game Boy Player bring-up stops open-coding session polling, or continue the next smallest Game Boy Player/linked-session implementation slice that builds on this wait-and-service path.

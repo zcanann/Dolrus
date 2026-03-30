@@ -1,6 +1,7 @@
 mod arm7tdmi_bootstrap;
 mod construction;
 mod frame_publication;
+mod joybus_host_command_wait;
 mod keypad;
 mod multiplayer_transfer;
 mod normal_transfer;
