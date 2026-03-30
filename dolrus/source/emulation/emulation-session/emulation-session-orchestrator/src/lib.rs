@@ -1,4 +1,5 @@
 mod gba_linked_session;
+mod gba_linked_session_arm7tdmi_bootstrap_outcome;
 mod gba_linked_session_completed_frame_event;
 mod gba_linked_session_completed_frame_publication;
 mod gba_linked_session_game_boy_player_joybus;
@@ -15,6 +16,7 @@ mod gba_linked_session_tests;
 
 pub use emulation_gba_loader::GbaProgramLoadReport;
 pub use gba_linked_session::GbaLinkedSession;
+pub use gba_linked_session_arm7tdmi_bootstrap_outcome::GbaLinkedSessionArm7tdmiBootstrapOutcome;
 pub use gba_linked_session_completed_frame_event::GbaLinkedSessionCompletedFrameEvent;
 pub use gba_linked_session_completed_frame_publication::GbaLinkedSessionCompletedFramePublication;
 pub use gba_linked_session_game_boy_player_joybus_host_command_request::GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest;

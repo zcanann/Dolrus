@@ -216,8 +216,12 @@ impl HeadlessGbaLinkedSessionDriver {
         console_index: usize,
         target_instruction_count: u32,
     ) -> Result<(), DolrusError> {
-        self.linked_session
-            .step_console_until_executed_arm7tdmi_instruction_count(console_index, target_instruction_count)
+        let bootstrap_outcome = self
+            .linked_session
+            .step_console_until_executed_arm7tdmi_instruction_count_with_outcome(console_index, target_instruction_count)?;
+        self.queued_completed_frame_publications
+            .extend(bootstrap_outcome.completed_frame_publications().iter().cloned());
+        Ok(())
     }
 
     pub(crate) fn wait_until_pending_joybus_host_command_requests(

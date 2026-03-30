@@ -82,6 +82,44 @@ fn from_program_load_requests_builds_a_driver_from_explicit_multiboot_media() {
 }
 
 #[test]
+fn step_machine_until_executed_arm7tdmi_instruction_count_queues_completed_frames_seen_while_bootstrapping() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-bootstrap-frame-publication-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(116);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+            driver
+                .step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT - 1)
+                .unwrap();
+            driver
+                .load_machine_program(
+                    1,
+                    GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&0xE3A0_0001u32.to_le_bytes()),
+                )
+                .unwrap();
+
+            driver
+                .step_machine_until_executed_arm7tdmi_instruction_count(1, 1)
+                .unwrap();
+
+            let queued_publications = driver.drain_completed_frame_publications();
+
+            assert_eq!(queued_publications.len(), 1);
+            assert_eq!(
+                queued_publications[0].console_handle(),
+                ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
+            );
+            assert!(driver.drain_completed_frame_publications().is_empty());
+            assert_eq!(driver.queued_completed_frame_publication_count(), 0);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn from_optional_program_load_requests_builds_a_mixed_driver_with_blank_consoles() {
     std::thread::Builder::new()
         .name("app-headless-gba-mixed-load-test".to_owned())

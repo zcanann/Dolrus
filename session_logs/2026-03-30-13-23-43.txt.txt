@@ -1,0 +1,48 @@
+Session: 2026-03-30 13:23:43
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current linked-session/Game Boy Player repo state after the driver/session JoyBus wait outcome landed.
+- Complete one coherent unit that makes instruction-count bootstrap stepping safe for owner-facing linked-session flows by preserving completed-frame publications and respecting session-level JoyBus host-work blocking.
+
+Why this task was chosen:
+- The two most recent logs explicitly left the next step as wiring the new wait/reporting safety into the next real bootstrap/owner-facing flow.
+- Repo state showed `app-headless` bootstrap still relied on `step_machine_until_executed_arm7tdmi_instruction_count()`, which stepped a single machine directly through the session layer and therefore dropped companion frame publications.
+- That same helper also bypassed `GbaLinkedSession::step(...)`, so it could ignore session-level pending JoyBus host-work blocking during bootstrap bring-up.
+- Fixing that seam was the smallest enabling task that keeps deterministic orchestration in `emulation-session-orchestrator` and owner-facing frame/report handling in `app-headless`, matching `docs/architecture/dependency-rules.md`.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_arm7tdmi_bootstrap_outcome.rs`.
+  - Introduced `GbaLinkedSessionArm7tdmiBootstrapOutcome` to carry completed-frame publications observed while instruction-count bootstrap stepping runs.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`.
+  - Re-exported the new bootstrap outcome type.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/arm7tdmi_bootstrap.rs`.
+  - Added `step_console_until_executed_arm7tdmi_instruction_count_with_outcome(...)`.
+  - Switched instruction-count bootstrap stepping to run through `GbaLinkedSession::step(1)` instead of stepping a single machine directly.
+  - Preserved completed-frame publications seen during bootstrap stepping.
+  - Rejected bootstrap when the linked session is blocked on pending JoyBus host work instead of silently bypassing session ownership rules.
+  - Added regression coverage for preserved frame publications and blocked-bootstrap failure behavior.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Queued completed-frame publications returned from session-owned instruction-count bootstrap stepping so owner-facing pre-run reporting can drain them later.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Added coverage that driver-level bootstrap stepping does not lose companion frame publications encountered while bootstrapping another console.
+
+Why this helps:
+- Game Boy Player/bootstrap flows now use session-owned stepping semantics even during instruction-count bootstrap, so they no longer bypass linked-session JoyBus blocking rules.
+- Owner-facing bootstrap no longer drops completed-frame publications from companion consoles, which keeps pre-run reporting and future automation flows deterministic.
+- The new outcome mirrors the recent JoyBus wait-outcome work: deterministic session behavior stays in `emulation-session-orchestrator`, while `app-headless` remains responsible for queuing and reporting owner-visible publications.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The new outcome type lives in `emulation-session-orchestrator` because it describes deterministic linked-session bootstrap stepping results, not runtime or app behavior.
+
+Next likely task:
+- Use the now-safe bootstrap stepping and JoyBus wait seams in the next owner-facing Game Boy Player flow that must actively wait for pending host work, so bootstrap/packet orchestration can stop depending on run-step boundaries to surface serviceable host commands.
