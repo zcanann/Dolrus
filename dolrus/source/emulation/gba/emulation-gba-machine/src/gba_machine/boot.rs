@@ -94,23 +94,6 @@ impl GbaMachine {
         Ok(())
     }
 
-    /// Returns the currently staged multiboot payload bytes, if any.
-    pub fn staged_multiboot_payload_bytes(&self) -> Result<Option<Vec<u8>>, DolrusError> {
-        if self.staged_multiboot_payload_byte_count == 0 {
-            return Ok(None);
-        }
-
-        let mut payload_bytes = Vec::with_capacity(self.staged_multiboot_payload_byte_count);
-        for payload_byte_index in 0..self.staged_multiboot_payload_byte_count {
-            let payload_address = GBA_MULTIBOOT_ENTRY_ADDRESS
-                .checked_add(payload_byte_index as u32)
-                .ok_or_else(|| DolrusError::new("gba multiboot payload staging address overflowed"))?;
-            payload_bytes.push(self.memory_map.read_u8(payload_address)?);
-        }
-
-        Ok(Some(payload_bytes))
-    }
-
     fn initialize_skip_bios_boot_state(&mut self) -> Result<(), DolrusError> {
         self.initialize_non_bios_boot_state(GBA_GAME_PAK_ENTRY_ADDRESS)
     }

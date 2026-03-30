@@ -1,1 +1,5 @@
-pub(crate) use crate::GbaMachineLowPowerMode as GbaMachineArm7tdmiLowPowerState;
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum GbaMachineArm7tdmiLowPowerState {
+    Halt,
+    Stop,
+}

@@ -1,0 +1,55 @@
+Session: 2026-03-29 19:11:27
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the GBA porting order, the architecture guardrails, and the recent GBA state work.
+- Remove premature GBA savestate code that is not yet part of the active bring-up path and is adding unused surface area.
+
+Why this task was chosen:
+- The two most recent sessions added `emulation-gba-state` plus machine APIs that existed only to serve that crate.
+- `docs/architecture/gba-porting-order.md` places `emulation-gba-state` after the single-console machine and loader work, but the current GBA bring-up is still centered on machine, timing, serial, and loader behavior.
+- The state crate was not consumed anywhere else in the workspace, so it was pure maintenance drag: extra public APIs, extra tests, and extra crate plumbing without any active caller or milestone need.
+- Under the CONTROLLED BURN RUNBOOK, removing that premature surface is higher leverage than adding more speculative state seams.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/Cargo.toml`.
+  - Removed `source/emulation/gba/emulation-gba-state` from the workspace member list.
+  - Removed the workspace dependency entry for `emulation-gba-state`.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-state/`.
+  - Removed the entire premature GBA state crate, including cartridge, multiboot, and boot-coordinator state sections.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`.
+  - Removed public re-exports of `GbaMachineBootCoordinatorState` and `GbaMachineLowPowerMode`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Removed the private `boot_coordinator_state` module registration.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_low_power_state.rs`.
+  - Restored a private machine-local low-power enum instead of exposing it through the crate API for deleted savestate code.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`.
+  - Removed `GbaMachine::staged_multiboot_payload_bytes()`, which was only used by the deleted state crate.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs`.
+  - Removed the test that only covered the deleted `staged_multiboot_payload_bytes()` accessor.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot_coordinator_state.rs`.
+  - Removed the machine capture/restore API that existed only for the deleted state crate.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_boot_coordinator_state.rs`.
+  - Removed the public state type that only existed for the deleted state crate.
+- Updated `dolrus/Cargo.lock`.
+  - Regenerated lock metadata so the removed crate no longer appears in the workspace lockfile.
+
+Why this helps:
+- It puts the workspace back in line with the documented GBA bring-up order by removing an unused step-19 crate from a still-active earlier-stage bring-up.
+- It narrows `emulation-gba-machine` back to APIs that are exercised by loader/session/runtime work instead of speculative snapshot plumbing.
+- It reduces review and maintenance noise so future work can focus on real execution, timing, and device behavior rather than preserving partial state seams that are not yet architecturally justified.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The removal aligns better with `docs/architecture/gba-porting-order.md` and `docs/architecture/dependency-rules.md` than the deleted state crate did.
+
+Next likely task:
+- Continue controlled-burn review in the active GBA machine/loader path and remove the next unused or overexposed seam that is not part of the current bring-up, or return to implementation work on machine/timing behavior that directly advances the documented GBA porting order.

@@ -1,6 +1,4 @@
 use common_errors::DolrusError;
-use emulation_gba_cartridge::GbaCartridge;
-use emulation_gba_firmware::GbaFirmware;
 use emulation_gba_machine::GbaMachine;
 
 use crate::{GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport, GbaProgramLoadRequest};
@@ -22,15 +20,6 @@ impl GbaProgramLoader {
             ));
         }
 
-        let firmware_metadata = load_request
-            .bios_bytes()
-            .map(inspect_firmware_bytes)
-            .transpose()?;
-        let cartridge_metadata = load_request
-            .cartridge_rom_bytes()
-            .map(inspect_cartridge_rom_bytes)
-            .transpose()?;
-
         let mut machine = GbaMachine::new()?;
         if let Some(bios_bytes) = load_request.bios_bytes() {
             machine.load_bios_bytes(bios_bytes)?;
@@ -45,47 +34,43 @@ impl GbaProgramLoader {
             machine.load_multiboot_payload_bytes(multiboot_ewram_payload_bytes)?;
         }
 
-        let cartridge_metadata = cartridge_metadata
-            .map(|cartridge_metadata| {
-                machine
-                    .cartridge_provisioned_save_type()
-                    .map(|provisioned_save_type| cartridge_metadata.with_provisioned_save_type(provisioned_save_type))
-            })
-            .transpose()?;
-
+        let firmware_metadata = build_loaded_firmware_metadata(&machine)?;
+        let cartridge_metadata = build_loaded_cartridge_metadata(&machine)?;
         let boot_path = machine.initialize_loaded_program_entry()?;
         let load_report = GbaProgramLoadReport::new(boot_path, firmware_metadata, cartridge_metadata);
         Ok((machine, load_report))
     }
 }
 
-fn inspect_firmware_bytes(bios_bytes: &[u8]) -> Result<GbaFirmwareLoadMetadata, DolrusError> {
-    let mut firmware = GbaFirmware::new();
-    firmware.load_bios_bytes(bios_bytes)?;
-
-    let bios_checksum = firmware
-        .bios_checksum()
-        .ok_or_else(|| DolrusError::new("gba firmware metadata inspection expected a loaded BIOS checksum"))?;
-    let image_kind = firmware
-        .bios_image_kind()
-        .ok_or_else(|| DolrusError::new("gba firmware metadata inspection expected a loaded BIOS image kind"))?;
-
-    Ok(GbaFirmwareLoadMetadata::new(bios_checksum, image_kind))
+fn build_loaded_firmware_metadata(machine: &GbaMachine) -> Result<Option<GbaFirmwareLoadMetadata>, DolrusError> {
+    match (machine.bios_checksum()?, machine.bios_image_kind()?) {
+        (Some(bios_checksum), Some(image_kind)) => Ok(Some(GbaFirmwareLoadMetadata::new(bios_checksum, image_kind))),
+        (None, None) => Ok(None),
+        (Some(_), None) => Err(DolrusError::new(
+            "gba program loader expected a loaded BIOS image kind when a BIOS checksum was present",
+        )),
+        (None, Some(_)) => Err(DolrusError::new(
+            "gba program loader expected a loaded BIOS checksum when a BIOS image kind was present",
+        )),
+    }
 }
 
-fn inspect_cartridge_rom_bytes(cartridge_rom_bytes: &[u8]) -> Result<GbaCartridgeLoadMetadata, DolrusError> {
-    let mut cartridge = GbaCartridge::new();
-    cartridge.load_rom_bytes(cartridge_rom_bytes)?;
+fn build_loaded_cartridge_metadata(machine: &GbaMachine) -> Result<Option<GbaCartridgeLoadMetadata>, DolrusError> {
+    let cartridge_header = machine.cartridge_header()?;
+    let pristine_rom_byte_count = machine.cartridge_pristine_rom_byte_count()?;
+    let visible_rom_byte_count = machine.cartridge_visible_rom_byte_count()?;
 
-    let header = cartridge
-        .header()
-        .cloned()
-        .ok_or_else(|| DolrusError::new("gba cartridge metadata inspection expected a parsed cartridge header"))?;
-
-    Ok(GbaCartridgeLoadMetadata::new(
-        cartridge.detected_save_type(),
-        header,
-        cartridge.pristine_rom_byte_count(),
-        cartridge.visible_rom_byte_count(),
-    ))
+    match (cartridge_header, pristine_rom_byte_count, visible_rom_byte_count) {
+        (Some(header), Some(pristine_rom_byte_count), Some(visible_rom_byte_count)) => Ok(Some(
+            GbaCartridgeLoadMetadata::new(machine.cartridge_detected_save_type()?, header, pristine_rom_byte_count, visible_rom_byte_count)
+                .with_provisioned_save_type(machine.cartridge_provisioned_save_type()?),
+        )),
+        (None, None, None) => Ok(None),
+        (None, Some(_), _) | (None, _, Some(_)) => Err(DolrusError::new(
+            "gba program loader expected a parsed cartridge header before reporting loaded ROM sizes",
+        )),
+        (Some(_), None, _) | (Some(_), _, None) => Err(DolrusError::new(
+            "gba program loader expected loaded ROM sizes when a parsed cartridge header was present",
+        )),
+    }
 }

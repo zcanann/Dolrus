@@ -1,0 +1,47 @@
+Session: 2026-03-29 19:19:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the architecture guardrails, the active GBA milestone path, and the recent removal of premature GBA savestate work.
+- Refactor the GBA loader to derive firmware and cartridge load metadata from loaded machine state instead of re-parsing media through temporary helper instances.
+
+Why this task was chosen:
+- The previous session intentionally removed `emulation-gba-state`, narrowing the active path back to machine, loader, serial, timing, and session work.
+- `emulation-gba-loader` was still duplicating firmware and cartridge parsing logic in temporary inspectors before loading the same media into `GbaMachine`.
+- That duplication increases future drift risk as cartridge normalization, save-device provisioning, and firmware identification continue to evolve in the machine/memory path.
+- Exposing narrow media metadata getters from the machine layer is a smaller enabling task than inventing new subsystems, and it better matches the architecture goal that loader code should compose the machine rather than maintain parallel state derivation.
+
+Worktree note:
+- The worktree was not clean at session start.
+- I kept the existing uncommitted changes from the immediately prior session, which removed `emulation-gba-state` and related machine-owned savestate seams. Those changes aligned with the latest session log and the documented GBA porting order, so they were treated as intended baseline work rather than reverted noise.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/Cargo.toml`.
+  - Added the explicit `emulation-gba-firmware` dependency so `emulation-gba-machine` can expose BIOS image metadata without reintroducing parsing duplication in higher crates.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+  - Added narrow public getters for BIOS checksum/image kind and cartridge header, detected save type, and ROM size metadata.
+  - Kept the surface at the machine boundary so higher crates can query loaded-media state without reaching into memory internals.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+  - Added the backing firmware/cartridge metadata accessors used by `GbaMachine`.
+  - Returned `Option` for ROM size metadata so unloaded cartridges remain distinguishable from loaded carts with signatureless save detection.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`.
+  - Removed the temporary `GbaFirmware` and `GbaCartridge` inspection helpers.
+  - Built `GbaFirmwareLoadMetadata` and `GbaCartridgeLoadMetadata` from the loaded machine state after media and optional save bytes are applied.
+  - Added invariant checks so inconsistent machine metadata still fails loudly instead of silently constructing partial reports.
+
+Why this helps:
+- The loader now reports what the machine actually loaded, instead of what a duplicate parser happened to infer beforehand.
+- Future changes to cartridge normalization, save-type provisioning, or firmware identification only need to stay correct in the machine/memory path.
+- This keeps the GBA bring-up moving through real execution and load composition work rather than reviving speculative state plumbing.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The new accessors stay within the emulation layer and respect `dependency-rules.md`: `emulation-gba-loader` still depends downward on `emulation-gba-machine`, and `emulation-gba-machine` only gained a same-layer dependency on `emulation-gba-firmware`.
+
+Next likely task:
+- Continue tightening the active GBA load/session path with real behavior work, likely around additional machine-owned media/session seams that directly support linked execution or headless automation, rather than reintroducing premature snapshot/state crates.

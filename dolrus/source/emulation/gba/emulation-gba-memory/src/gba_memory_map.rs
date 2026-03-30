@@ -1,8 +1,10 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::{AddressRange, AddressTranslation, BusDevice, BusDeviceHandle, MappedBus};
-use emulation_gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeSaveType};
-use emulation_gba_firmware::GbaFirmware;
+use emulation_gba_cartridge::{
+    GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType,
+};
+use emulation_gba_firmware::{GbaFirmware, GbaFirmwareImageKind};
 use emulation_gba_io::{
     GBA_IO_REGISTER_JOY_RECV_HI_OFFSET, GBA_IO_REGISTER_JOY_RECV_LO_OFFSET, GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET,
     GBA_IO_REGISTER_JOYSTAT_OFFSET, GbaDisplayControl, GbaIoRegisterBank,
@@ -189,8 +191,42 @@ impl GbaMemoryMap {
         Ok(self.firmware()?.bios_loaded())
     }
 
+    pub fn bios_checksum(&self) -> Result<Option<u32>, DolrusError> {
+        Ok(self.firmware()?.bios_checksum())
+    }
+
+    pub fn bios_image_kind(&self) -> Result<Option<GbaFirmwareImageKind>, DolrusError> {
+        Ok(self.firmware()?.bios_image_kind())
+    }
+
     pub fn cartridge_rom_loaded(&self) -> Result<bool, DolrusError> {
         Ok(self.cartridge()?.rom_loaded())
+    }
+
+    pub fn cartridge_header(&self) -> Result<Option<GbaCartridgeHeader>, DolrusError> {
+        Ok(self.cartridge()?.header().cloned())
+    }
+
+    pub fn cartridge_detected_save_type(&self) -> Result<Option<GbaCartridgeSaveType>, DolrusError> {
+        Ok(self.cartridge()?.detected_save_type())
+    }
+
+    pub fn cartridge_pristine_rom_byte_count(&self) -> Result<Option<usize>, DolrusError> {
+        let cartridge = self.cartridge()?;
+        if !cartridge.rom_loaded() {
+            return Ok(None);
+        }
+
+        Ok(Some(cartridge.pristine_rom_byte_count()))
+    }
+
+    pub fn cartridge_visible_rom_byte_count(&self) -> Result<Option<usize>, DolrusError> {
+        let cartridge = self.cartridge()?;
+        if !cartridge.rom_loaded() {
+            return Ok(None);
+        }
+
+        Ok(Some(cartridge.visible_rom_byte_count()))
     }
 
     pub fn cartridge_save_bytes(&self) -> Result<Option<Vec<u8>>, DolrusError> {

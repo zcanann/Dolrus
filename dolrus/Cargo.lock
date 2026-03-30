@@ -206,6 +206,7 @@ dependencies = [
  "emulation-gba-audio",
  "emulation-gba-cartridge",
  "emulation-gba-dma",
+ "emulation-gba-firmware",
  "emulation-gba-input",
  "emulation-gba-interrupts",
  "emulation-gba-io",
@@ -244,16 +245,6 @@ dependencies = [
  "common-errors",
  "emulation-gba-interrupts",
  "emulation-gba-io",
-]
-
-[[package]]
-name = "emulation-gba-state"
-version = "0.1.0"
-dependencies = [
- "common-errors",
- "emulation-common-serialization",
- "emulation-gba-cartridge",
- "emulation-gba-machine",
 ]
 
 [[package]]

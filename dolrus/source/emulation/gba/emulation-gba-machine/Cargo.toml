@@ -13,6 +13,7 @@ emulation-arm-arm7tdmi.workspace = true
 emulation-gba-audio.workspace = true
 emulation-gba-cartridge.workspace = true
 emulation-gba-dma.workspace = true
+emulation-gba-firmware.workspace = true
 emulation-gba-input.workspace = true
 emulation-gba-interrupts.workspace = true
 emulation-gba-io.workspace = true

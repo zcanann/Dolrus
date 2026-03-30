@@ -6,7 +6,6 @@ mod arm7tdmi_timing;
 mod audio_dma_request;
 pub(crate) mod audio_mmio_replay;
 mod boot;
-mod boot_coordinator_state;
 mod dma_audio_binding;
 mod dma_destination_store;
 mod dma_service;
@@ -33,8 +32,9 @@ use common_errors::DolrusError;
 use common_types::FrameIndex;
 use emulation_arm_core::ArmRegisterFile;
 use emulation_gba_audio::GbaAudioController;
-use emulation_gba_cartridge::GbaCartridgeSaveType;
+use emulation_gba_cartridge::{GbaCartridgeHeader, GbaCartridgeSaveType};
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
+use emulation_gba_firmware::GbaFirmwareImageKind;
 use emulation_gba_input::GbaInputController;
 use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_ppu::GbaPpuController;
@@ -115,6 +115,30 @@ impl GbaMachine {
         save_bytes: &[u8],
     ) -> Result<(), DolrusError> {
         self.memory_map.load_cartridge_save_bytes(save_bytes)
+    }
+
+    pub fn bios_checksum(&self) -> Result<Option<u32>, DolrusError> {
+        self.memory_map.bios_checksum()
+    }
+
+    pub fn bios_image_kind(&self) -> Result<Option<GbaFirmwareImageKind>, DolrusError> {
+        self.memory_map.bios_image_kind()
+    }
+
+    pub fn cartridge_header(&self) -> Result<Option<GbaCartridgeHeader>, DolrusError> {
+        self.memory_map.cartridge_header()
+    }
+
+    pub fn cartridge_detected_save_type(&self) -> Result<Option<GbaCartridgeSaveType>, DolrusError> {
+        self.memory_map.cartridge_detected_save_type()
+    }
+
+    pub fn cartridge_pristine_rom_byte_count(&self) -> Result<Option<usize>, DolrusError> {
+        self.memory_map.cartridge_pristine_rom_byte_count()
+    }
+
+    pub fn cartridge_visible_rom_byte_count(&self) -> Result<Option<usize>, DolrusError> {
+        self.memory_map.cartridge_visible_rom_byte_count()
     }
 
     pub fn cartridge_save_bytes(&self) -> Result<Option<Vec<u8>>, DolrusError> {
