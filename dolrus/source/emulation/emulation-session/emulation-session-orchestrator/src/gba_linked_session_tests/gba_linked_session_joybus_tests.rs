@@ -275,6 +275,49 @@ fn session_can_service_blocked_joybus_host_work_batches_without_losing_the_block
 }
 
 #[test]
+fn session_can_step_and_service_blocked_joybus_host_work_without_reconstructing_the_blocked_snapshot() {
+    let session_id = SessionId(124);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .set_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0000, 0x1122_3344)
+        .unwrap();
+
+    let stepped_outcome = session
+        .step_and_service_blocked_joybus_host_command_batch(0)
+        .unwrap();
+    let (step_outcome, blocked_batch) = stepped_outcome.into_parts();
+    let follow_up_step_outcome = session.step(0).unwrap();
+
+    assert!(step_outcome.blocked_on_joybus_host_work());
+    assert_eq!(step_outcome.pending_joybus_host_command_requests().len(), 1);
+    assert_eq!(
+        step_outcome.pending_joybus_host_command_requests()[0].console_handle(),
+        ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
+    );
+
+    let blocked_batch = blocked_batch.expect("expected blocked JoyBus host-work batch");
+    assert_eq!(
+        blocked_batch.pending_joybus_host_command_requests(),
+        step_outcome.pending_joybus_host_command_requests()
+    );
+    assert_eq!(blocked_batch.serviced_joybus_commands().len(), 1);
+    assert_eq!(
+        expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
+            transmit_data: 0x1122_3344,
+            status: 0x08,
+        }
+    );
+    assert!(!follow_up_step_outcome.blocked_on_joybus_host_work());
+    assert!(
+        follow_up_step_outcome
+            .pending_joybus_host_command_requests()
+            .is_empty()
+    );
+}
+
+#[test]
 fn session_step_advances_loaded_arm7tdmi_programs_during_normal_machine_stepping() {
     std::thread::Builder::new()
         .name("emulation-session-arm7-machine-step-test".to_owned())

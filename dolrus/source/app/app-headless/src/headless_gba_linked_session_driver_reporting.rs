@@ -246,6 +246,28 @@ impl HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct HeadlessGbaLinkedSessionSteppedJoybusHostWorkOutcome {
+    step_report: HeadlessGbaLinkedSessionStepReport,
+    blocked_joybus_host_work_batch: Option<HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch>,
+}
+
+impl HeadlessGbaLinkedSessionSteppedJoybusHostWorkOutcome {
+    pub(crate) fn new(
+        step_report: HeadlessGbaLinkedSessionStepReport,
+        blocked_joybus_host_work_batch: Option<HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch>,
+    ) -> Self {
+        Self {
+            step_report,
+            blocked_joybus_host_work_batch,
+        }
+    }
+
+    pub(crate) fn into_parts(self) -> (HeadlessGbaLinkedSessionStepReport, Option<HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch>) {
+        (self.step_report, self.blocked_joybus_host_work_batch)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport {
     completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
     session_step_index: Option<usize>,

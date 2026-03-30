@@ -1,0 +1,51 @@
+Session: 2026-03-30 15:18:09
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA linked-session / JoyBus seam.
+- Complete one coherent implementation unit that moves blocked-step JoyBus step/service coordination down from `app-headless` into `emulation-session-orchestrator`.
+
+Why this task was chosen:
+- The last two sessions moved wait-and-service and blocked-batch primitives into `emulation-session-orchestrator`, but `app-headless` still owned the deterministic coordination of "step the session, detect a blocked JoyBus batch, then service it".
+- That coordination is emulation-session behavior, not owner-facing app logic, under `docs/architecture/dependency-rules.md`.
+- Pulling this final blocked-step orchestration down a layer means future runtime/API consumers can reuse the same step-and-service primitive without reconstructing the sequence in their own surface area.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_stepped_joybus_host_work_outcome.rs`.
+  - Introduced `GbaLinkedSessionSteppedJoybusHostWorkOutcome` to pair a step snapshot with the optional blocked JoyBus host-work batch serviced from that step.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/joybus_host_command_batch.rs`.
+  - Added `GbaLinkedSession::step_and_service_blocked_joybus_host_command_batch(...)`.
+  - Centralized the deterministic "step then service blocked JoyBus host work" sequence inside the orchestrator layer.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`.
+  - Exported the new stepped JoyBus host-work outcome type.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Added coverage that the new step-and-service helper preserves the blocked request snapshot while servicing the current pending command state.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Added an internal headless stepped outcome wrapper so the driver can hand the runner a single converted result from the new orchestrator primitive.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `HeadlessGbaLinkedSessionDriver::step_and_service_blocked_joybus_host_work(...)`.
+  - Reused a shared step-report builder for both plain stepping and the new stepped JoyBus host-work path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Replaced runner-owned blocked-step service coordination with the new driver/orchestrator helper.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Added coverage that the driver-level stepped helper routes blocked-step coordination through the new orchestrator API and leaves the follow-up step unblocked.
+
+Why this helps:
+- Blocked-step JoyBus host-work coordination now lives in `emulation-session-orchestrator`, which is the correct layer for deterministic linked-session behavior.
+- `app-headless` no longer owns the sequencing of step-plus-service for blocked JoyBus work, reducing duplication for later runtime/API surfaces.
+- The new stepped outcome makes the preserved blocked snapshot explicit and reusable for any future consumer that needs both the step snapshot and the serviced batch.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change continues the documented placement cleanup by moving deterministic linked-session coordination from `app/*` into `emulation/*`.
+
+Next likely task:
+- Continue the same seam by removing any remaining app-layer conversion or batching glue that exists only to translate emulation-session JoyBus step snapshots into owner-facing reporting, especially where later non-app consumers would otherwise need to duplicate the same conversions.

@@ -2,12 +2,26 @@ use common_errors::DolrusError;
 
 use crate::{
     GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
-    GbaLinkedSessionWaitedJoybusHostWorkBatch,
+    GbaLinkedSessionSteppedJoybusHostWorkOutcome, GbaLinkedSessionWaitedJoybusHostWorkBatch,
 };
 
 use super::GbaLinkedSession;
 
 impl GbaLinkedSession {
+    pub fn step_and_service_blocked_joybus_host_command_batch(
+        &mut self,
+        elapsed_cycles: u32,
+    ) -> Result<GbaLinkedSessionSteppedJoybusHostWorkOutcome, DolrusError> {
+        let step_outcome = self.step(elapsed_cycles)?;
+        let blocked_joybus_host_work_batch = if step_outcome.blocked_on_joybus_host_work() {
+            Some(self.service_blocked_joybus_host_command_batch(step_outcome.pending_joybus_host_command_requests())?)
+        } else {
+            None
+        };
+
+        Ok(GbaLinkedSessionSteppedJoybusHostWorkOutcome::new(step_outcome, blocked_joybus_host_work_batch))
+    }
+
     pub fn service_blocked_joybus_host_command_batch(
         &mut self,
         blocked_requests: &[GbaLinkedSessionJoybusHostCommandRequest],

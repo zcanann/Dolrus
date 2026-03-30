@@ -478,12 +478,11 @@ fn execute_next_session_step(
     run_report: &mut HeadlessGbaLinkedSessionRunReport,
     elapsed_cycles_per_step: u32,
 ) -> Result<(), DolrusError> {
-    let step_report = linked_session_driver.step(elapsed_cycles_per_step)?;
-    if step_report.blocked_on_joybus_host_work() {
-        run_report.record_waited_joybus_host_work(
-            run_report.session_step_count(),
-            linked_session_driver.service_blocked_joybus_host_work(&step_report)?,
-        );
+    let (_step_report, blocked_joybus_host_work_batch) = linked_session_driver
+        .step_and_service_blocked_joybus_host_work(elapsed_cycles_per_step)?
+        .into_parts();
+    if let Some(blocked_joybus_host_work_batch) = blocked_joybus_host_work_batch {
+        run_report.record_waited_joybus_host_work(run_report.session_step_count(), blocked_joybus_host_work_batch);
         return Ok(());
     }
 
