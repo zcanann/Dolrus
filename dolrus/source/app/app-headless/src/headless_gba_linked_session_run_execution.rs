@@ -15,7 +15,9 @@ use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedS
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_run_outcome::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
-    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunOutcome,
+    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate,
+    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
+    HeadlessGbaLinkedSessionRunOutcome,
 };
 use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode};
 
@@ -427,12 +429,7 @@ fn apply_joybus_mode_step(
         HeadlessGbaLinkedSessionJoybusModeStep::GameBoyPlayer(_) => {
             linked_session_driver.prime_game_boy_player_joybus_mode(console_index, joybus_control, joybus_status)?;
 
-            Ok(HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::new(
-                session_step_index,
-                console_index,
-                joybus_control,
-                joybus_status,
-            ))
+            Ok(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate::new(session_step_index, console_index, joybus_control, joybus_status).into())
         }
     }
 }
@@ -474,13 +471,14 @@ fn apply_joybus_host_transfer_step(
         HeadlessGbaLinkedSessionJoybusHostTransferStep::GameBoyPlayer(_) => {
             linked_session_driver.prime_game_boy_player_joybus_host_transfer_request(console_index, joybus_control, joybus_status, joybus_transmit_data)?;
 
-            Ok(HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::new(
+            Ok(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate::new(
                 session_step_index,
                 console_index,
                 joybus_control,
                 joybus_status,
                 joybus_transmit_data,
-            ))
+            )
+            .into())
         }
     }
 }

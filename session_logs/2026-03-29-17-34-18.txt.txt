@@ -1,0 +1,43 @@
+Session: 2026-03-29 17:34:18
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, current GBA JoyBus owner/report cleanup seam, and the architecture guardrails.
+- Variant-shape the remaining applied JoyBus mode and host-transfer reporting surface in `app-headless` so owner-facing JoyBus reporting is consistent with the already variant-shaped packet reporting.
+
+Why this task was chosen:
+- The two most recent sessions already made the scripted JoyBus packet, mode, and host-transfer owner inputs variant-shaped, but the applied mode and host-transfer report types still exposed raw Game Boy Player register payloads directly through generic structs.
+- That left the output/report side inconsistent with the input side and meant any future non-Game Boy Player JoyBus protocol would still have to delete or rewrite generic report types before it could fit cleanly.
+- This was the smallest coherent follow-up that continued the same seam without forcing a broader bootstrap naming or CLI decision.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Replaced the generic applied JoyBus mode and host-transfer structs with generic enums plus concrete Game Boy Player variant structs.
+  - Added `From<...>` conversions and preserved generic `session_step_index()` / `console_index()` accessors so timeline grouping stays variant-neutral.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Changed JoyBus mode and host-transfer execution to construct concrete Game Boy Player applied-update variants and convert them into the generic enums.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Routed applied JoyBus mode and host-transfer formatting through variant matches, mirroring the existing packet reporting path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Re-exported the new concrete Game Boy Player applied-update types alongside the generic enums.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`.
+  - Replaced expectations that depended on the removed generic constructors with explicit Game Boy Player applied-update helpers.
+
+Why this helps:
+- `app-headless` now treats scripted JoyBus inputs and applied JoyBus outputs consistently: packet, mode, and host-transfer reporting all have generic JoyBus enums with explicit Game Boy Player variants underneath.
+- Future JoyBus protocol growth can add reporting variants beside Game Boy Player instead of first deleting generic-but-single-protocol report constructors.
+- The change stayed inside the app layer and matched `dependency-rules.md`: it refined owner-facing reporting surfaces without inventing new emulation-core abstractions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session continued owner/report surface shaping inside `app-headless` and did not change crate boundaries or dependency direction.
+
+Next likely task:
+- Continue the JoyBus owner/report cleanup by deciding whether the remaining generic JoyBus bootstrap surface should become explicitly protocol-variant aware, or by variant-shaping blocked JoyBus host-work reporting if another generic report type still carries Game Boy Player-only payloads directly.

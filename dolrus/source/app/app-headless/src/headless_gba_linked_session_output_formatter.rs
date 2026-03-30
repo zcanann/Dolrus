@@ -11,6 +11,7 @@ use crate::headless_gba_linked_session_driver_reporting::{
 use crate::headless_gba_linked_session_runner::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
     HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
+    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate,
     HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
 };
 
@@ -134,6 +135,28 @@ fn format_applied_joybus_mode_update_line(
     session_id: SessionId,
     applied_joybus_mode_update: &HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
 ) -> String {
+    match applied_joybus_mode_update {
+        HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::GameBoyPlayer(applied_joybus_mode_update) => {
+            format_game_boy_player_applied_joybus_mode_update_line(session_id, applied_joybus_mode_update)
+        }
+    }
+}
+
+fn format_applied_joybus_host_transfer_update_line(
+    session_id: SessionId,
+    applied_joybus_host_transfer_update: &HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate,
+) -> String {
+    match applied_joybus_host_transfer_update {
+        HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::GameBoyPlayer(applied_joybus_host_transfer_update) => {
+            format_game_boy_player_applied_joybus_host_transfer_update_line(session_id, applied_joybus_host_transfer_update)
+        }
+    }
+}
+
+fn format_game_boy_player_applied_joybus_mode_update_line(
+    session_id: SessionId,
+    applied_joybus_mode_update: &HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate,
+) -> String {
     format!(
         "joybus-mode-update session={} step={} console={} kind=GameBoyAdvance control=0x{:04X} status=0x{:04X}",
         session_id.0,
@@ -144,9 +167,9 @@ fn format_applied_joybus_mode_update_line(
     )
 }
 
-fn format_applied_joybus_host_transfer_update_line(
+fn format_game_boy_player_applied_joybus_host_transfer_update_line(
     session_id: SessionId,
-    applied_joybus_host_transfer_update: &HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate,
+    applied_joybus_host_transfer_update: &HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate,
 ) -> String {
     format!(
         "joybus-host-transfer-update session={} step={} console={} kind=GameBoyAdvance control=0x{:04X} status=0x{:04X} transmit=0x{:08X}",

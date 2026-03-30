@@ -10,6 +10,7 @@ use emulation_session_types::SessionId;
 use super::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
     HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
+    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate,
     HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode,
     run_gba_linked_session, run_gba_linked_session_driver_on_emulation_thread, run_gba_linked_session_program_load_requests_on_emulation_thread,
     run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration,
@@ -1554,9 +1555,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_mod
     assert_eq!(run_outcome.applied_joybus_mode_update_count(), 1);
     assert_eq!(
         run_outcome.applied_joybus_mode_updates(),
-        &[HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::new(
-            1, 0, 0x0040, 0x0030
-        )]
+        &[game_boy_player_applied_joybus_mode_update(1, 0, 0x0040, 0x0030)]
     );
     assert_eq!(run_outcome.applied_joybus_host_transfer_update_count(), 0);
     assert_eq!(run_outcome.applied_joybus_packet_update_count(), 1);
@@ -1615,12 +1614,12 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_hos
     assert_eq!(run_outcome.applied_joybus_host_transfer_update_count(), 1);
     assert_eq!(
         run_outcome.applied_joybus_host_transfer_updates(),
-        &[HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::new(
+        &[game_boy_player_applied_joybus_host_transfer_update(
             1,
             0,
             0x0040,
             0x0030,
-            0x5566_7788,
+            0x5566_7788
         )]
     );
     assert_eq!(run_outcome.applied_joybus_packet_update_count(), 1);
@@ -1794,18 +1793,16 @@ fn session_step_timeline_views_group_owner_reports_by_session_step() {
     );
     assert_eq!(
         session_step_timeline_views[0].applied_joybus_mode_updates(),
-        &[HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::new(
-            0, 0, 0x0040, 0x0030
-        )]
+        &[game_boy_player_applied_joybus_mode_update(0, 0, 0x0040, 0x0030)]
     );
     assert_eq!(
         session_step_timeline_views[0].applied_joybus_host_transfer_updates(),
-        &[HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::new(
+        &[game_boy_player_applied_joybus_host_transfer_update(
             0,
             0,
             0x0040,
             0x0030,
-            0x1122_3344,
+            0x1122_3344
         )]
     );
     assert_eq!(
@@ -2085,4 +2082,30 @@ fn game_boy_player_applied_joybus_packet_update(
     response: GbaGameBoyPlayerJoybusResponse,
 ) -> HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate {
     HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate::new(session_step_index, console_index, command, response).into()
+}
+
+fn game_boy_player_applied_joybus_mode_update(
+    session_step_index: usize,
+    console_index: usize,
+    joybus_control: u16,
+    joybus_status: u16,
+) -> HeadlessGbaLinkedSessionAppliedJoybusModeUpdate {
+    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate::new(session_step_index, console_index, joybus_control, joybus_status).into()
+}
+
+fn game_boy_player_applied_joybus_host_transfer_update(
+    session_step_index: usize,
+    console_index: usize,
+    joybus_control: u16,
+    joybus_status: u16,
+    joybus_transmit_data: u32,
+) -> HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate {
+    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate::new(
+        session_step_index,
+        console_index,
+        joybus_control,
+        joybus_status,
+        joybus_transmit_data,
+    )
+    .into()
 }

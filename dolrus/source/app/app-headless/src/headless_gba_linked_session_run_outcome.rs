@@ -48,14 +48,14 @@ impl HeadlessGbaLinkedSessionAppliedInputUpdate {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct HeadlessGbaLinkedSessionAppliedJoybusModeUpdate {
+pub struct HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate {
     session_step_index: usize,
     console_index: usize,
     joybus_control: u16,
     joybus_status: u16,
 }
 
-impl HeadlessGbaLinkedSessionAppliedJoybusModeUpdate {
+impl HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate {
     pub const fn new(
         session_step_index: usize,
         console_index: usize,
@@ -88,7 +88,32 @@ impl HeadlessGbaLinkedSessionAppliedJoybusModeUpdate {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate {
+pub enum HeadlessGbaLinkedSessionAppliedJoybusModeUpdate {
+    GameBoyPlayer(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate),
+}
+
+impl From<HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate> for HeadlessGbaLinkedSessionAppliedJoybusModeUpdate {
+    fn from(applied_joybus_mode_update: HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate) -> Self {
+        Self::GameBoyPlayer(applied_joybus_mode_update)
+    }
+}
+
+impl HeadlessGbaLinkedSessionAppliedJoybusModeUpdate {
+    pub const fn session_step_index(&self) -> usize {
+        match self {
+            Self::GameBoyPlayer(applied_joybus_mode_update) => applied_joybus_mode_update.session_step_index(),
+        }
+    }
+
+    pub const fn console_index(&self) -> usize {
+        match self {
+            Self::GameBoyPlayer(applied_joybus_mode_update) => applied_joybus_mode_update.console_index(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate {
     session_step_index: usize,
     console_index: usize,
     joybus_control: u16,
@@ -96,7 +121,7 @@ pub struct HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate {
     joybus_transmit_data: u32,
 }
 
-impl HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate {
+impl HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate {
     pub const fn new(
         session_step_index: usize,
         console_index: usize,
@@ -131,6 +156,31 @@ impl HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate {
 
     pub const fn joybus_transmit_data(&self) -> u32 {
         self.joybus_transmit_data
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate {
+    GameBoyPlayer(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate),
+}
+
+impl From<HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate> for HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate {
+    fn from(applied_joybus_host_transfer_update: HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate) -> Self {
+        Self::GameBoyPlayer(applied_joybus_host_transfer_update)
+    }
+}
+
+impl HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate {
+    pub const fn session_step_index(&self) -> usize {
+        match self {
+            Self::GameBoyPlayer(applied_joybus_host_transfer_update) => applied_joybus_host_transfer_update.session_step_index(),
+        }
+    }
+
+    pub const fn console_index(&self) -> usize {
+        match self {
+            Self::GameBoyPlayer(applied_joybus_host_transfer_update) => applied_joybus_host_transfer_update.console_index(),
+        }
     }
 }
 
