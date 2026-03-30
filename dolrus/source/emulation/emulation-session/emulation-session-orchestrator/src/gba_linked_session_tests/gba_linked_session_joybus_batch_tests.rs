@@ -156,7 +156,36 @@ fn session_service_blocked_joybus_host_work_batches_rejects_console_order_drift_
 }
 
 #[test]
-fn session_service_blocked_joybus_host_work_batches_do_not_partially_service_earlier_requests_before_later_order_drift_is_reported() {
+fn session_service_blocked_joybus_host_work_batches_rejects_partial_blocked_snapshot_prefixes() {
+    let session_id = SessionId(139);
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
+
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 2, 0x5566_7788);
+
+    let blocked_requests = session.pending_joybus_host_command_requests().unwrap();
+    let batch_error = session
+        .service_blocked_joybus_host_command_batch(&blocked_requests[..1])
+        .unwrap_err();
+
+    assert_eq!(
+        batch_error.message(),
+        "gba linked session expected blocked JoyBus host command batch to contain 2 pending request(s), but the blocked snapshot contained 1"
+    );
+    let pending_requests = session.pending_joybus_host_command_requests().unwrap();
+    assert_eq!(pending_requests.len(), 2);
+    assert_eq!(
+        pending_requests[0].console_handle(),
+        ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
+    );
+    assert_eq!(
+        pending_requests[1].console_handle(),
+        ConsoleHandle::new(session_id, 2, ConsoleKind::GameBoyAdvance)
+    );
+}
+
+#[test]
+fn session_service_blocked_joybus_host_work_batches_do_not_partially_service_earlier_requests_when_additional_pending_work_is_inserted() {
     let session_id = SessionId(138);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
@@ -172,7 +201,7 @@ fn session_service_blocked_joybus_host_work_batches_do_not_partially_service_ear
 
     assert_eq!(
         batch_error.message(),
-        "gba linked session expected blocked JoyBus host command batch entry 1 for session 138 GameBoyAdvance console 2, but the next pending request is session 138 GameBoyAdvance console 1"
+        "gba linked session expected blocked JoyBus host command batch to contain 3 pending request(s), but the blocked snapshot contained 2"
     );
     let pending_requests = session.pending_joybus_host_command_requests().unwrap();
     assert_eq!(pending_requests.len(), 3);

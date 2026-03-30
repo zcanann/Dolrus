@@ -1,0 +1,40 @@
+Session: 2026-03-30 16:55:53
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA linked-session / JoyBus seam.
+- Complete one coherent implementation unit that tightens the blocked JoyBus batch contract so blocked-step snapshots cannot be partially serviced through an arbitrary prefix slice.
+
+Why this task was chosen:
+- The current milestone work in this repo is still centered on Phase 6 GBA linked-session / JoyBus behavior, and the most recent execution log called out remaining pending-command entry points as the next place to inspect for stale-snapshot drift.
+- `service_blocked_joybus_host_command_batch(...)` already avoided partial execution on stale reordered batches, but it still accepted any caller-supplied request slice, including a prefix shorter than the blocked batch surfaced by `step()` or `wait_*()`.
+- That weakened the blocked-step batch contract by allowing partial host-work consumption from a blocked snapshot without any explicit opt-in API for partial blocked-batch service.
+- Tightening that contract stays inside `emulation/emulation-session/*`, matches the dependency rules, and keeps future JoyBus/link work operating on coherent blocked batches.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/joybus_host_command_batch.rs`.
+  - Added a blocked-batch size check before per-entry validation so `service_blocked_joybus_host_command_batch(...)` now requires the blocked snapshot to represent the full currently pending batch.
+  - Preserved the existing per-entry console-order validation after the count check so stale blocked batches still fail before any host work is executed.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_batch_tests.rs`.
+  - Added a regression proving that passing only a prefix of a blocked JoyBus batch is rejected without consuming any pending host work.
+  - Updated the existing "additional pending work inserted" regression to assert the new count-mismatch contract, while still verifying that no earlier request is partially serviced.
+
+Why this helps:
+- Blocked JoyBus servicing now has a tighter contract: blocked-step and waited blocked batches must be serviced as full batches, not arbitrary prefixes.
+- This removes another path where callers could accidentally treat a blocked snapshot as partially consumable even though the surrounding orchestration now treats blocked host work as a coherent batch boundary.
+- Future JoyBus/session bring-up can rely on blocked-batch APIs surfacing either a full coherent batch or an error before any host work is drained.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `emulation/emulation-session/*` and followed `docs/architecture/dependency-rules.md`: no new layer crossings or crate moves were introduced.
+
+Next likely task:
+- Mirror this tightened blocked-batch contract at the highest owner-facing surfaces by checking whether any headless reporting or runner regression coverage is still missing for blocked-batch count drift versus blocked-batch order drift.

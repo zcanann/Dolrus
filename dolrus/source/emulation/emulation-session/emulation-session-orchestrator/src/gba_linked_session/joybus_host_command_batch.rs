@@ -67,6 +67,14 @@ impl GbaLinkedSession {
         blocked_requests: &[GbaLinkedSessionJoybusHostCommandRequest],
     ) -> Result<Vec<GbaLinkedSessionJoybusHostCommandRequest>, DolrusError> {
         let current_pending_requests = self.pending_joybus_host_command_requests()?;
+        let current_pending_request_count = current_pending_requests.len();
+        let blocked_request_count = blocked_requests.len();
+        if blocked_request_count != current_pending_request_count {
+            return Err(DolrusError::new(format!(
+                "gba linked session expected blocked JoyBus host command batch to contain {current_pending_request_count} pending request(s), but the blocked snapshot contained {blocked_request_count}"
+            )));
+        }
+
         let mut expected_pending_requests = Vec::with_capacity(blocked_requests.len());
 
         for (blocked_request_index, blocked_request) in blocked_requests.iter().copied().enumerate() {
