@@ -425,6 +425,32 @@ pub enum HeadlessGbaLinkedSessionDetailedReportEntryView<'a> {
     CompletedFramePublicationBatchReport(&'a HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionFinalMachineMediaView<'a> {
+    console_index: usize,
+    machine_load_report: Option<&'a GbaProgramLoadReport>,
+}
+
+impl<'a> HeadlessGbaLinkedSessionFinalMachineMediaView<'a> {
+    pub(crate) const fn new(
+        console_index: usize,
+        machine_load_report: Option<&'a GbaProgramLoadReport>,
+    ) -> Self {
+        Self {
+            console_index,
+            machine_load_report,
+        }
+    }
+
+    pub const fn console_index(&self) -> usize {
+        self.console_index
+    }
+
+    pub const fn machine_load_report(&self) -> Option<&'a GbaProgramLoadReport> {
+        self.machine_load_report
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionRunOutcome {
     session_id: SessionId,
@@ -496,6 +522,12 @@ impl HeadlessGbaLinkedSessionRunOutcome {
                     .as_ref()
                     .map(|machine_load_report| (console_index, machine_load_report))
             })
+    }
+
+    pub fn final_machine_media_views(&self) -> Vec<HeadlessGbaLinkedSessionFinalMachineMediaView<'_>> {
+        (0..self.attached_console_count)
+            .map(|console_index| HeadlessGbaLinkedSessionFinalMachineMediaView::new(console_index, self.machine_load_report(console_index)))
+            .collect()
     }
 
     pub fn cartridge_save_bytes(

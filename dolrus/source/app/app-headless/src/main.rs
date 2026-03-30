@@ -232,6 +232,9 @@ mod tests {
                 assert!(formatted_output.contains("cartridge=none"));
                 assert!(!formatted_output.contains("\nload-report session=0 console=1 kind=GameBoyAdvance"));
                 assert!(formatted_output.contains("\nload-report session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"));
+                assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("));
+                assert!(formatted_output.contains("\nfinal-media session=0 console=1 kind=GameBoyAdvance boot=none firmware=none cartridge=none"));
+                assert!(formatted_output.contains("\nfinal-media session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })
@@ -374,6 +377,7 @@ mod tests {
                 let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
 
                 assert!(formatted_output.contains("Cartridge save write-backs: 1."));
+                assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
                 assert!(formatted_output.contains(&format!(
                     "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?}",
                     cartridge_save_output_file_path.display().to_string()
@@ -518,6 +522,7 @@ mod tests {
                         .contains("\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load boot=Multiboot firmware=none cartridge=none")
                 );
                 assert!(formatted_output.contains("\nprogram-update session=0 step=1 console=0 kind=GameBoyAdvance action=clear"));
+                assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=none firmware=none cartridge=none"));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

@@ -11,7 +11,7 @@ use crate::headless_gba_linked_session_driver_reporting::{
 use crate::headless_gba_linked_session_runner::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
     HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
-    HeadlessGbaLinkedSessionAppliedProgramUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
+    HeadlessGbaLinkedSessionAppliedProgramUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView, HeadlessGbaLinkedSessionFinalMachineMediaView,
     HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate,
     HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
 };
@@ -104,6 +104,13 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
         }
     }
 
+    detail_lines.extend(
+        run_outcome
+            .final_machine_media_views()
+            .into_iter()
+            .map(|final_machine_media_view| format_final_machine_media_line(run_outcome.session_id(), final_machine_media_view)),
+    );
+
     detail_lines
 }
 
@@ -148,6 +155,18 @@ fn format_machine_load_report_line(
     )
 }
 
+fn format_final_machine_media_line(
+    session_id: SessionId,
+    final_machine_media_view: HeadlessGbaLinkedSessionFinalMachineMediaView<'_>,
+) -> String {
+    format!(
+        "final-media session={} console={} kind=GameBoyAdvance {}",
+        session_id.0,
+        final_machine_media_view.console_index(),
+        format_optional_program_load_report_fields(final_machine_media_view.machine_load_report()),
+    )
+}
+
 fn format_applied_program_load_update_line(
     session_id: SessionId,
     applied_program_load_update: &HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
@@ -180,6 +199,10 @@ fn format_program_load_report_fields(machine_load_report: &GbaProgramLoadReport)
         format_firmware_metadata(machine_load_report.firmware_metadata()),
         format_cartridge_metadata(machine_load_report.cartridge_metadata()),
     )
+}
+
+fn format_optional_program_load_report_fields(machine_load_report: Option<&GbaProgramLoadReport>) -> String {
+    machine_load_report.map_or_else(|| "boot=none firmware=none cartridge=none".to_owned(), format_program_load_report_fields)
 }
 
 fn format_applied_joybus_mode_update_line(
@@ -561,7 +584,7 @@ mod tests {
     }
 
     #[test]
-    fn detailed_output_reports_when_no_frame_or_joybus_details_exist() {
+    fn detailed_output_lists_final_media_lines_for_blank_sessions() {
         let run_outcome =
             run_gba_linked_session_on_emulation_thread(HeadlessGbaLinkedSessionRunConfiguration::default().with_target_completed_frame_publication_count(0))
                 .unwrap();
@@ -574,7 +597,7 @@ mod tests {
             &run_outcome,
         );
 
-        assert!(formatted_output.ends_with("report-detail none"));
+        assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=none firmware=none cartridge=none"));
     }
 
     #[test]
@@ -640,6 +663,15 @@ mod tests {
                 ));
                 assert!(formatted_output.contains(
                     "\nload-report session=91 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"
+                ));
+                assert!(formatted_output.contains(
+                    "\nfinal-media session=91 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("
+                ));
+                assert!(formatted_output.contains(
+                    "\nfinal-media session=91 console=1 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid)"
+                ));
+                assert!(formatted_output.contains(
+                    "\nfinal-media session=91 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"
                 ));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();

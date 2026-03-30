@@ -1,0 +1,46 @@
+Session: 2026-03-29 20:33:01
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the current linked-session `app-headless` media-mutation thread.
+- Expose final per-console media state in owner-facing detailed output so step-based program replacement and save writeback reporting can be correlated without inspecting the filesystem or inferring blank consoles from missing lines.
+
+Why this task was chosen:
+- The previous two sessions made step-based cartridge mutation and diffable save writeback reporting work, but detailed output still only showed `load-report` lines for consoles that ended with media attached.
+- That left a direct observability gap for automation: after `--clear-program-step` or mixed step-based media replacement, blank consoles disappeared from detailed media reporting even though writeback and program-update lines were present.
+- Adding explicit end-of-run final-media lines is the next small owner-facing implementation step that keeps the new media-mutation seam diffable without inventing new runtime or emulation architecture.
+- The work stays inside `app-headless` and uses the existing run outcome state that already reflects each console's final loaded program.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Added `HeadlessGbaLinkedSessionFinalMachineMediaView`.
+  - Added `final_machine_media_views()` so app-layer reporting can iterate over every attached console's final media state, including blank consoles.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Re-exported the new final-media view so formatter code can consume it through the existing runner surface.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Added detailed `final-media session=... console=... kind=GameBoyAdvance ...` lines for every attached console.
+  - Reused existing load-report field formatting for consoles that still have media attached.
+  - Emitted `boot=none firmware=none cartridge=none` for consoles that end blank after clears or never had media.
+  - Added formatter coverage for blank-session final media lines and loaded-session final media lines.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Added end-to-end CLI assertions covering final-media output for blank consoles, loaded consoles, cleared consoles, and runs that also emit cartridge save writeback lines.
+
+Why this helps:
+- Owner-facing detailed output now always includes one diffable final-media line per attached GBA console.
+- Step-based `load` and `clear` sequences no longer require callers to infer blank final state from missing `load-report` lines.
+- Final-media lines sit alongside the existing detailed output and precede detailed save writeback lines, making final cartridge state easier to correlate with writeback side effects.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays inside `app-headless` and does not introduce any new cross-layer dependencies.
+
+Next likely task:
+- Extend the same owner-facing final-state reporting pattern to distinguish bootstrapped/synthesized media from explicitly supplied media if linked-session automation needs to diff provenance as well as end state.
