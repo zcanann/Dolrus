@@ -179,11 +179,12 @@ fn append_writeback_reports_to_output(
         for writeback_report in writeback_reports {
             formatted_output.push('\n');
             formatted_output.push_str(&format!(
-                "cartridge-save-writeback session={} console={} kind=GameBoyAdvance bytes={} path={:?}",
+                "cartridge-save-writeback session={} console={} kind=GameBoyAdvance bytes={} path={:?} source={}",
                 session_id,
                 writeback_report.console_index(),
                 writeback_report.written_byte_count(),
                 writeback_report.output_file_path(),
+                writeback_report.machine_media_provenance().output_label(),
             ));
         }
     }
@@ -381,8 +382,8 @@ mod tests {
                 assert!(formatted_output.contains("Cartridge save write-backs: 1."));
                 assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
                 assert!(formatted_output.contains(&format!(
-                    "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?}",
-                    cartridge_save_output_file_path.display().to_string()
+                    "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} source=owner-provided",
+                    cartridge_save_output_file_path.display().to_string(),
                 )));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();

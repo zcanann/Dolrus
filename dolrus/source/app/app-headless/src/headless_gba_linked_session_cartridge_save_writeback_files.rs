@@ -3,12 +3,14 @@ use std::fs;
 use common_errors::DolrusError;
 
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
+use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcome;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
     console_index: usize,
+    machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
     output_file_path: String,
     written_byte_count: usize,
 }
@@ -16,11 +18,13 @@ pub struct HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
 impl HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
     const fn new(
         console_index: usize,
+        machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
         output_file_path: String,
         written_byte_count: usize,
     ) -> Self {
         Self {
             console_index,
+            machine_media_provenance,
             output_file_path,
             written_byte_count,
         }
@@ -36,6 +40,10 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackReport {
 
     pub const fn written_byte_count(&self) -> usize {
         self.written_byte_count
+    }
+
+    pub const fn machine_media_provenance(&self) -> HeadlessGbaLinkedSessionProgramMediaProvenance {
+        self.machine_media_provenance
     }
 }
 
@@ -144,6 +152,13 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
                     "app-headless expected cartridge save bytes for GBA console {console_index} when --cartridge-save-output-file was configured"
                 )));
             };
+            let machine_media_provenance = run_outcome
+                .machine_media_provenance(console_index)
+                .ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "app-headless expected final media provenance for GBA console {console_index} when --cartridge-save-output-file was configured"
+                    ))
+                })?;
 
             fs::write(output_file_path, cartridge_save_bytes).map_err(|error| {
                 DolrusError::new(format!(
@@ -153,6 +168,7 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
             })?;
             writeback_reports.push(HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
                 console_index,
+                machine_media_provenance,
                 output_file_path.clone(),
                 cartridge_save_bytes.len(),
             ));
@@ -177,12 +193,17 @@ mod tests {
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use emulation_gba_loader::GbaProgramLoadRequest;
     use emulation_session_types::SessionId;
 
     use super::{HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles, HeadlessGbaLinkedSessionCartridgeSaveWritebackReport};
+    use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
     use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
     use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
-    use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_program_load_requests};
+    use crate::headless_gba_linked_session_runner::{
+        HeadlessGbaLinkedSessionProgramMediaProvenance, HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_program_load_requests,
+        run_gba_linked_session_with_driver,
+    };
     use crate::headless_gba_test_media::build_test_cartridge_rom;
 
     #[test]
@@ -254,6 +275,55 @@ mod tests {
                     writeback_reports,
                     vec![HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
                         0,
+                        HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
+                        cartridge_save_output_file_path.display().to_string(),
+                        0x0000_8000,
+                    )]
+                );
+                assert_eq!(fs::read(&cartridge_save_output_file_path).unwrap(), vec![0xFF; 0x0000_8000]);
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn write_from_run_outcome_marks_direct_driver_media_as_driver_provided() {
+        std::thread::Builder::new()
+            .name("app-headless-save-writeback-driver-provenance-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("writeback-driver-provenance");
+                let cartridge_rom_file_path = temporary_directory.join("test.gba");
+                let cartridge_save_output_file_path = temporary_directory.join("test-output.sav");
+
+                let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+                cartridge_rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+                fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+
+                let program_load_request = GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes);
+                let linked_session_driver = HeadlessGbaLinkedSessionDriver::from_program_load_requests(SessionId(121), &[program_load_request]).unwrap();
+                let run_outcome = run_gba_linked_session_with_driver(
+                    HeadlessGbaLinkedSessionRunConfiguration::default()
+                        .with_session_id(SessionId(121))
+                        .with_target_completed_frame_publication_count(0),
+                    linked_session_driver,
+                )
+                .unwrap();
+
+                let writeback_reports = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
+                    .with_cartridge_save_output_file_path(0, cartridge_save_output_file_path.display().to_string())
+                    .unwrap()
+                    .write_reports_from_run_outcome(&run_outcome)
+                    .unwrap();
+
+                assert_eq!(
+                    writeback_reports,
+                    vec![HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
+                        0,
+                        HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided,
                         cartridge_save_output_file_path.display().to_string(),
                         0x0000_8000,
                     )]

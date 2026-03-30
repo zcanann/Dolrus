@@ -1,0 +1,42 @@
+Session: 2026-03-29 20:47:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the current linked-session `app-headless` media-observability thread.
+- Make detailed cartridge save writeback output provenance-aware so owner automation can correlate persisted save files with the final media source without cross-referencing separate lines.
+
+Why this task was chosen:
+- The previous two sessions made final per-console media state and media provenance diffable in owner-facing output.
+- Detailed `cartridge-save-writeback` lines still exposed only `bytes` and `path`, which forced automation to join those lines back to `final-media` output by console to understand whether the persisted save came from explicit owner media or a direct-driver preload.
+- Extending the existing app-layer writeback report is the next small, coherent step in the same thread.
+- The work stays inside `app-headless`, which matches the dependency guardrails and avoids inventing new runtime or emulation-layer architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+  - Extended `HeadlessGbaLinkedSessionCartridgeSaveWritebackReport` to carry final media provenance.
+  - Captured provenance from `HeadlessGbaLinkedSessionRunOutcome` when materializing writeback reports.
+  - Added a guard that rejects writeback report generation if save bytes exist but final media provenance is unexpectedly missing.
+  - Added coverage for owner-provided writeback provenance and direct-driver writeback provenance.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Appended stable `source=...` fields to detailed `cartridge-save-writeback` lines.
+  - Updated the detailed CLI assertion to require `source=owner-provided`.
+
+Why this helps:
+- Owner-facing detailed output now exposes the source of persisted cartridge save files directly on the writeback line.
+- Automation no longer has to join `cartridge-save-writeback` and `final-media` records to know whether a saved file came from owner-provided media or a direct-driver preload.
+- Provenance remains app-layer metadata and does not leak reporting concerns into lower emulation crates.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change remains inside `app-headless` and follows the existing reporting/data-flow pattern.
+
+Next likely task:
+- Extend the same owner-facing writeback reporting seam with enough final cartridge identity to distinguish between different owner-provided cartridge media across replacement steps without requiring consumers to match on console index alone.
