@@ -383,14 +383,11 @@ impl HeadlessGbaLinkedSessionDriver {
         let waited_batch = self
             .linked_session
             .wait_for_and_service_pending_joybus_host_command_batch()?;
-        let (completed_frame_publications, pending_joybus_host_command_requests, serviced_joybus_commands) = waited_batch.into_parts();
+        let (completed_frame_publications, blocked_joybus_host_work_batch) = waited_batch.into_completed_frame_publications_and_blocked_batch();
         self.queued_completed_frame_publications
             .extend(completed_frame_publications);
 
-        Ok(GbaLinkedSessionBlockedJoybusHostWorkBatch::new(
-            pending_joybus_host_command_requests,
-            serviced_joybus_commands,
-        ))
+        Ok(blocked_joybus_host_work_batch)
     }
 
     #[cfg(test)]

@@ -742,7 +742,8 @@ mod tests {
     use emulation_gba_link::GbaGameBoyPlayerPendingJoybusHostCommand;
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
     use emulation_session_orchestrator::{
-        GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
+        GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest,
+        GbaLinkedSessionServicedJoybusHostCommand,
     };
     use emulation_session_types::SessionId;
     use emulation_session_types::{ConsoleHandle, ConsoleKind};
@@ -918,23 +919,25 @@ mod tests {
 
         HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport::new(
             4,
-            vec![
-                GbaLinkedSessionJoybusHostCommandRequest::from(transfer_request),
-                GbaLinkedSessionJoybusHostCommandRequest::from(poll_request),
-            ],
-            vec![
-                HeadlessGbaLinkedSessionServicedJoybusCommand::from(GbaLinkedSessionServicedJoybusHostCommand::game_boy_player(
-                    transfer_request,
-                    GbaGameBoyPlayerJoybusResponse::TransferData {
-                        transmit_data: 0x1122_3344,
-                        status: 0x08,
-                    },
-                )),
-                HeadlessGbaLinkedSessionServicedJoybusCommand::from(GbaLinkedSessionServicedJoybusHostCommand::game_boy_player(
-                    poll_request,
-                    GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
-                )),
-            ],
+            GbaLinkedSessionBlockedJoybusHostWorkBatch::new(
+                vec![
+                    GbaLinkedSessionJoybusHostCommandRequest::from(transfer_request),
+                    GbaLinkedSessionJoybusHostCommandRequest::from(poll_request),
+                ],
+                vec![
+                    HeadlessGbaLinkedSessionServicedJoybusCommand::from(GbaLinkedSessionServicedJoybusHostCommand::game_boy_player(
+                        transfer_request,
+                        GbaGameBoyPlayerJoybusResponse::TransferData {
+                            transmit_data: 0x1122_3344,
+                            status: 0x08,
+                        },
+                    )),
+                    HeadlessGbaLinkedSessionServicedJoybusCommand::from(GbaLinkedSessionServicedJoybusHostCommand::game_boy_player(
+                        poll_request,
+                        GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
+                    )),
+                ],
+            ),
         )
     }
 }

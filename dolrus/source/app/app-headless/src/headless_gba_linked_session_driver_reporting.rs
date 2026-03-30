@@ -53,43 +53,34 @@ impl HeadlessGbaLinkedSessionStepReport {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport {
-    pending_joybus_host_command_requests: Vec<HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest>,
-    serviced_joybus_commands: Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>,
+    blocked_joybus_host_work_batch: GbaLinkedSessionBlockedJoybusHostWorkBatch,
     session_step_index: usize,
 }
 
 impl HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport {
     pub(crate) fn new(
         session_step_index: usize,
-        pending_joybus_host_command_requests: Vec<HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest>,
-        serviced_joybus_commands: Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>,
+        blocked_joybus_host_work_batch: GbaLinkedSessionBlockedJoybusHostWorkBatch,
     ) -> Self {
         Self {
-            pending_joybus_host_command_requests,
-            serviced_joybus_commands,
+            blocked_joybus_host_work_batch,
             session_step_index,
         }
     }
 
-    pub(crate) fn from_blocked_batch(
-        session_step_index: usize,
-        blocked_batch: GbaLinkedSessionBlockedJoybusHostWorkBatch,
-    ) -> Self {
-        let (pending_joybus_host_command_requests, serviced_joybus_commands) = blocked_batch.into_parts();
-
-        Self::new(session_step_index, pending_joybus_host_command_requests, serviced_joybus_commands)
-    }
-
     pub fn pending_joybus_host_command_request_count(&self) -> usize {
-        self.pending_joybus_host_command_requests.len()
+        self.blocked_joybus_host_work_batch
+            .pending_joybus_host_command_requests()
+            .len()
     }
 
     pub fn pending_joybus_host_command_requests(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
-        &self.pending_joybus_host_command_requests
+        self.blocked_joybus_host_work_batch
+            .pending_joybus_host_command_requests()
     }
 
     pub fn serviced_joybus_commands(&self) -> &[HeadlessGbaLinkedSessionServicedJoybusCommand] {
-        &self.serviced_joybus_commands
+        self.blocked_joybus_host_work_batch.serviced_joybus_commands()
     }
 
     pub const fn session_step_index(&self) -> usize {
@@ -160,12 +151,10 @@ impl HeadlessGbaLinkedSessionRunReport {
         pending_joybus_host_command_requests: Vec<HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest>,
         serviced_joybus_commands: Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>,
     ) {
-        self.blocked_joybus_host_work_reports
-            .push(HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport::new(
-                session_step_index,
-                pending_joybus_host_command_requests,
-                serviced_joybus_commands,
-            ));
+        self.record_blocked_joybus_host_work_batch(
+            session_step_index,
+            GbaLinkedSessionBlockedJoybusHostWorkBatch::new(pending_joybus_host_command_requests, serviced_joybus_commands),
+        );
     }
 
     pub(crate) fn record_blocked_joybus_host_work_batch(
@@ -174,10 +163,7 @@ impl HeadlessGbaLinkedSessionRunReport {
         blocked_batch: GbaLinkedSessionBlockedJoybusHostWorkBatch,
     ) {
         self.blocked_joybus_host_work_reports
-            .push(HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport::from_blocked_batch(
-                session_step_index,
-                blocked_batch,
-            ));
+            .push(HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport::new(session_step_index, blocked_batch));
     }
 
     pub(crate) fn record_session_step(&mut self) {

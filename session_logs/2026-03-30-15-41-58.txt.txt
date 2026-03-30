@@ -1,0 +1,43 @@
+Session: 2026-03-30 15:41:58
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA linked-session / JoyBus transport seam.
+- Complete one coherent implementation unit that removes the last app-headless blocked JoyBus report copy layer and lets waited orchestrator batches yield blocked work directly.
+
+Why this task was chosen:
+- The previous two sessions removed headless-only JoyBus request/command wrappers and waited/stepped transport wrappers, but `HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport` still copied orchestrator-owned blocked-batch payloads into app-owned vectors.
+- `HeadlessGbaLinkedSessionDriver::wait_for_and_service_pending_joybus_host_command_batch(...)` also still split a waited orchestrator batch apart and rebuilt a blocked batch locally.
+- Collapsing both remaining hops keeps deterministic JoyBus transport state in `emulation-session-orchestrator`, which matches `docs/architecture/dependency-rules.md` and reduces duplicated report-maintenance work in `app-headless`.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_waited_joybus_host_work_batch.rs`.
+  - Added `into_completed_frame_publications_and_blocked_batch(...)` so waited JoyBus batches can hand frame publications plus their blocked-work payload back without app-layer reconstruction.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Changed `HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport` to store `GbaLinkedSessionBlockedJoybusHostWorkBatch` directly alongside the app-specific `session_step_index`.
+  - Kept the existing owner-facing accessors, but delegated them to the wrapped orchestrator batch.
+  - Reworked `record_blocked_on_joybus_host_work(...)` to build a single orchestrator blocked batch instead of maintaining duplicated vector fields in the report type.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Switched waited JoyBus service handling to use the new orchestrator helper and return the blocked batch directly after queueing completed frame publications.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_output_formatter.rs`.
+  - Adjusted formatter test support to build blocked reports from orchestrator batches instead of the removed copied-vector constructor shape.
+
+Why this helps:
+- `app-headless` now keeps only the app-specific report wrapper (`session_step_index`) while the blocked JoyBus transport payload remains owned by `emulation-session-orchestrator`.
+- Waited JoyBus work no longer gets split and reconstructed between emulation and app layers just to preserve queued frame publications.
+- Future consumers of the same blocked JoyBus batch semantics can reuse the orchestrator type directly instead of copying another app-local transport container.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change continues the documented placement direction: deterministic linked-session transport stays in `emulation/*`, while `app/*` keeps owner-facing reporting state only.
+
+Next likely task:
+- Check whether `HeadlessGbaLinkedSessionStepReport` still needs to own copied pending JoyBus request vectors, or whether the remaining app-facing step summary can shrink further around orchestrator-owned step data without weakening the headless reporting surface.
