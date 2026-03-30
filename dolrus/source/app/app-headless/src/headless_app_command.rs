@@ -3,8 +3,13 @@ use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
-use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
-use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
+use crate::headless_gba_linked_session_joybus_host_transfer_script::{
+    HeadlessGbaLinkedSessionGameBoyPlayerJoybusHostTransferStep, HeadlessGbaLinkedSessionJoybusHostTransferScript,
+    HeadlessGbaLinkedSessionJoybusHostTransferStep,
+};
+use crate::headless_gba_linked_session_joybus_mode_script::{
+    HeadlessGbaLinkedSessionGameBoyPlayerJoybusModeStep, HeadlessGbaLinkedSessionJoybusModeScript, HeadlessGbaLinkedSessionJoybusModeStep,
+};
 use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
 use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
@@ -169,21 +174,14 @@ impl HeadlessAppCommand {
                     argument_index += 2;
                 }
                 "--joybus-mode-step" => {
-                    let (console_index, session_step_index, joybus_control, joybus_status) =
-                        parse_console_indexed_step_mode_argument(arguments, value_index, "JoyBus mode step", "--joybus-mode-step")?;
-                    joybus_mode_script = joybus_mode_script.with_joybus_mode_step(console_index, session_step_index, joybus_control, joybus_status)?;
+                    let joybus_mode_step = parse_console_indexed_step_mode_argument(arguments, value_index, "JoyBus mode step", "--joybus-mode-step")?;
+                    joybus_mode_script = joybus_mode_script.with_mode_step(joybus_mode_step)?;
                     argument_index += 2;
                 }
                 "--joybus-host-transfer-step" => {
-                    let (console_index, session_step_index, joybus_control, joybus_status, joybus_transmit_data) =
+                    let joybus_host_transfer_step =
                         parse_console_indexed_step_host_transfer_argument(arguments, value_index, "JoyBus host-transfer step", "--joybus-host-transfer-step")?;
-                    joybus_host_transfer_script = joybus_host_transfer_script.with_joybus_host_transfer_step(
-                        console_index,
-                        session_step_index,
-                        joybus_control,
-                        joybus_status,
-                        joybus_transmit_data,
-                    )?;
+                    joybus_host_transfer_script = joybus_host_transfer_script.with_host_transfer_step(joybus_host_transfer_step)?;
                     argument_index += 2;
                 }
                 "--joybus-packet-step" => {
@@ -467,7 +465,7 @@ fn parse_console_indexed_step_mode_argument(
     value_index: usize,
     value_name: &str,
     flag: &str,
-) -> Result<(usize, usize, u16, u16), DolrusError> {
+) -> Result<HeadlessGbaLinkedSessionJoybusModeStep, DolrusError> {
     let raw_value = arguments
         .get(value_index)
         .ok_or_else(|| DolrusError::new(format!("app-headless expected a {value_name} after {flag}")))?;
@@ -513,7 +511,7 @@ fn parse_console_indexed_step_mode_argument(
     let joybus_control = parse_u16_numeric_argument(joybus_control_text, "JoyBus control", flag)?;
     let joybus_status = parse_u16_numeric_argument(joybus_status_text, "JoyBus status", flag)?;
 
-    Ok((console_index, session_step_index, joybus_control, joybus_status))
+    Ok(HeadlessGbaLinkedSessionGameBoyPlayerJoybusModeStep::new(console_index, session_step_index, joybus_control, joybus_status).into())
 }
 
 fn parse_console_indexed_step_host_transfer_argument(
@@ -521,7 +519,7 @@ fn parse_console_indexed_step_host_transfer_argument(
     value_index: usize,
     value_name: &str,
     flag: &str,
-) -> Result<(usize, usize, u16, u16, u32), DolrusError> {
+) -> Result<HeadlessGbaLinkedSessionJoybusHostTransferStep, DolrusError> {
     let raw_value = arguments
         .get(value_index)
         .ok_or_else(|| DolrusError::new(format!("app-headless expected a {value_name} after {flag}")))?;
@@ -574,7 +572,16 @@ fn parse_console_indexed_step_host_transfer_argument(
     let joybus_status = parse_u16_numeric_argument(joybus_status_text, "JoyBus status", flag)?;
     let joybus_transmit_data = parse_u32_numeric_argument(joybus_transmit_data_text, "JoyBus transmit data", flag)?;
 
-    Ok((console_index, session_step_index, joybus_control, joybus_status, joybus_transmit_data))
+    Ok(
+        HeadlessGbaLinkedSessionGameBoyPlayerJoybusHostTransferStep::new(
+            console_index,
+            session_step_index,
+            joybus_control,
+            joybus_status,
+            joybus_transmit_data,
+        )
+        .into(),
+    )
 }
 
 fn parse_u16_mask_argument(
@@ -672,9 +679,15 @@ mod tests {
     use super::{HeadlessAppCommand, HeadlessAppOutputDetail};
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
     use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
-    use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
-    use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
-    use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
+    use crate::headless_gba_linked_session_joybus_host_transfer_script::{
+        HeadlessGbaLinkedSessionGameBoyPlayerJoybusHostTransferStep, HeadlessGbaLinkedSessionJoybusHostTransferScript,
+    };
+    use crate::headless_gba_linked_session_joybus_mode_script::{
+        HeadlessGbaLinkedSessionGameBoyPlayerJoybusModeStep, HeadlessGbaLinkedSessionJoybusModeScript,
+    };
+    use crate::headless_gba_linked_session_joybus_packet_script::{
+        HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep, HeadlessGbaLinkedSessionJoybusPacketScript,
+    };
     use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
     use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunConfiguration;
 
@@ -1025,9 +1038,9 @@ mod tests {
                 joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
                 joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
                 joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
-                    .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
+                    .with_host_transfer_step(game_boy_player_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344))
                     .unwrap()
-                    .with_joybus_host_transfer_step(1, 1, 0x0040, 0x0030, 0x5566_7788)
+                    .with_host_transfer_step(game_boy_player_host_transfer_step(1, 1, 0x0040, 0x0030, 0x5566_7788))
                     .unwrap(),
                 joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
             }
@@ -1059,9 +1072,9 @@ mod tests {
                 input_script: HeadlessGbaLinkedSessionInputScript::default(),
                 joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
                 joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default()
-                    .with_joybus_mode_step(0, 0, 0x0040, 0x0030)
+                    .with_mode_step(game_boy_player_mode_step(0, 0, 0x0040, 0x0030))
                     .unwrap()
-                    .with_joybus_mode_step(1, 1, 0x0000, 0x0008)
+                    .with_mode_step(game_boy_player_mode_step(1, 1, 0x0000, 0x0008))
                     .unwrap(),
                 joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
                 joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
@@ -1132,9 +1145,13 @@ mod tests {
                 joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
                 joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
                 joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default()
-                    .with_joybus_packet_step(0, 0, GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0xDDCC_BBAA },)
+                    .with_packet_step(game_boy_player_packet_step(
+                        0,
+                        0,
+                        GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0xDDCC_BBAA },
+                    ))
                     .unwrap()
-                    .with_joybus_packet_step(1, 1, GbaGameBoyPlayerJoybusCommand::Poll)
+                    .with_packet_step(game_boy_player_packet_step(1, 1, GbaGameBoyPlayerJoybusCommand::Poll))
                     .unwrap(),
             }
         );
@@ -1169,5 +1186,33 @@ mod tests {
             error.message(),
             "app-headless expected --gba-count to be at least 3 because owner configuration targeted GBA console 2"
         );
+    }
+
+    fn game_boy_player_packet_step(
+        console_index: usize,
+        session_step_index: usize,
+        command: GbaGameBoyPlayerJoybusCommand,
+    ) -> crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketStep {
+        HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep::new(console_index, session_step_index, command).into()
+    }
+
+    fn game_boy_player_mode_step(
+        console_index: usize,
+        session_step_index: usize,
+        joybus_control: u16,
+        joybus_status: u16,
+    ) -> crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeStep {
+        HeadlessGbaLinkedSessionGameBoyPlayerJoybusModeStep::new(console_index, session_step_index, joybus_control, joybus_status).into()
+    }
+
+    fn game_boy_player_host_transfer_step(
+        console_index: usize,
+        session_step_index: usize,
+        joybus_control: u16,
+        joybus_status: u16,
+        joybus_transmit_data: u32,
+    ) -> crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferStep {
+        HeadlessGbaLinkedSessionGameBoyPlayerJoybusHostTransferStep::new(console_index, session_step_index, joybus_control, joybus_status, joybus_transmit_data)
+            .into()
     }
 }

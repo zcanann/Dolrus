@@ -1,0 +1,44 @@
+Session: 2026-03-29 17:17:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, current milestone, architecture guardrails, and the recent JoyBus owner-surface cleanup work.
+- Remove lingering Game Boy Player-specific compatibility helpers from the generic `app-headless` JoyBus packet owner/report surface instead of preserving them for convenience.
+
+Why this task was chosen:
+- The last two sessions variant-shaped the owner-facing JoyBus packet script and packet report enums, but they intentionally kept generic `new(...)` and `with_joybus_packet_step(...)` convenience paths that still accepted Game Boy Player-specific payload types directly.
+- Those helpers were no longer needed for the current single-protocol implementation and were actively in the way of the intended owner-surface shape because the supposedly generic enums still exposed Game Boy Player-only construction paths.
+- Removing those helpers was the smallest coherent controlled-burn step that reduced architectural drag without inventing a broader protocol abstraction beyond what the docs justify.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_packet_script.rs`.
+  - Removed the generic `HeadlessGbaLinkedSessionJoybusPacketStep::new(...)` constructor that took `GbaGameBoyPlayerJoybusCommand`.
+  - Removed `HeadlessGbaLinkedSessionJoybusPacketScript::with_joybus_packet_step(...)`.
+  - Added `From<HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep>` for the generic packet-step enum so explicit variant construction remains straightforward.
+  - Kept generic packet decode through `HeadlessGbaLinkedSessionJoybusPacketStep::decode(...)`, but it now constructs the concrete Game Boy Player variant explicitly before converting into the generic enum.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Removed the generic `HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::new(...)` constructor that directly accepted Game Boy Player command/response types.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs` and `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Rewrote the packet-script expectations in tests to build explicit Game Boy Player packet-step variants instead of relying on the removed production convenience helper.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`.
+  - Replaced assertions that depended on the removed generic applied-packet constructor with explicit Game Boy Player packet update construction.
+  - Added test-local helpers so the test fixtures stay readable without restoring the deleted production API surface.
+
+Why this helps:
+- The generic `app-headless` JoyBus packet enums no longer claim to be protocol-shaped while still exposing Game Boy Player-only constructor signatures.
+- Future JoyBus protocol growth will not have to first delete these owner-facing compatibility helpers before adding a second variant.
+- This stayed inside the app layer and matched `dependency-rules.md`: it was owner-surface cleanup, not deterministic emulation-core work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This was removal of compatibility surface area, not a boundary or layering decision.
+
+Next likely task:
+- Continue the controlled-burn cleanup in `app-headless` by deleting the remaining JoyBus test-only Game Boy Player naming leaks from owner-surface fixtures and helpers where they are no longer carrying architectural weight, or move to the next smallest removal seam in the current GBA owner/report stack if a remaining helper is still coupling generic surfaces to a single protocol.

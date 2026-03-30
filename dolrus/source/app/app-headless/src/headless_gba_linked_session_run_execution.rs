@@ -418,18 +418,23 @@ fn apply_joybus_mode_step(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     joybus_mode_step: HeadlessGbaLinkedSessionJoybusModeStep,
 ) -> Result<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate, DolrusError> {
-    linked_session_driver.prime_game_boy_player_joybus_mode(
-        joybus_mode_step.console_index(),
-        joybus_mode_step.joybus_control(),
-        joybus_mode_step.joybus_status(),
-    )?;
+    let session_step_index = joybus_mode_step.session_step_index();
+    let console_index = joybus_mode_step.console_index();
+    let joybus_control = joybus_mode_step.joybus_control();
+    let joybus_status = joybus_mode_step.joybus_status();
 
-    Ok(HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::new(
-        joybus_mode_step.session_step_index(),
-        joybus_mode_step.console_index(),
-        joybus_mode_step.joybus_control(),
-        joybus_mode_step.joybus_status(),
-    ))
+    match joybus_mode_step {
+        HeadlessGbaLinkedSessionJoybusModeStep::GameBoyPlayer(_) => {
+            linked_session_driver.prime_game_boy_player_joybus_mode(console_index, joybus_control, joybus_status)?;
+
+            Ok(HeadlessGbaLinkedSessionAppliedJoybusModeUpdate::new(
+                session_step_index,
+                console_index,
+                joybus_control,
+                joybus_status,
+            ))
+        }
+    }
 }
 
 fn apply_joybus_host_transfer_updates_for_session_step(
@@ -459,20 +464,25 @@ fn apply_joybus_host_transfer_step(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     joybus_host_transfer_step: HeadlessGbaLinkedSessionJoybusHostTransferStep,
 ) -> Result<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, DolrusError> {
-    linked_session_driver.prime_game_boy_player_joybus_host_transfer_request(
-        joybus_host_transfer_step.console_index(),
-        joybus_host_transfer_step.joybus_control(),
-        joybus_host_transfer_step.joybus_status(),
-        joybus_host_transfer_step.joybus_transmit_data(),
-    )?;
+    let session_step_index = joybus_host_transfer_step.session_step_index();
+    let console_index = joybus_host_transfer_step.console_index();
+    let joybus_control = joybus_host_transfer_step.joybus_control();
+    let joybus_status = joybus_host_transfer_step.joybus_status();
+    let joybus_transmit_data = joybus_host_transfer_step.joybus_transmit_data();
 
-    Ok(HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::new(
-        joybus_host_transfer_step.session_step_index(),
-        joybus_host_transfer_step.console_index(),
-        joybus_host_transfer_step.joybus_control(),
-        joybus_host_transfer_step.joybus_status(),
-        joybus_host_transfer_step.joybus_transmit_data(),
-    ))
+    match joybus_host_transfer_step {
+        HeadlessGbaLinkedSessionJoybusHostTransferStep::GameBoyPlayer(_) => {
+            linked_session_driver.prime_game_boy_player_joybus_host_transfer_request(console_index, joybus_control, joybus_status, joybus_transmit_data)?;
+
+            Ok(HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate::new(
+                session_step_index,
+                console_index,
+                joybus_control,
+                joybus_status,
+                joybus_transmit_data,
+            ))
+        }
+    }
 }
 
 fn execute_next_session_step(

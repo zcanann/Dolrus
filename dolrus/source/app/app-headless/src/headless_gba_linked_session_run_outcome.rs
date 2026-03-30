@@ -186,20 +186,6 @@ impl From<HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate> for He
 }
 
 impl HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate {
-    pub const fn new(
-        session_step_index: usize,
-        console_index: usize,
-        command: GbaGameBoyPlayerJoybusCommand,
-        response: GbaGameBoyPlayerJoybusResponse,
-    ) -> Self {
-        Self::GameBoyPlayer(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate::new(
-            session_step_index,
-            console_index,
-            command,
-            response,
-        ))
-    }
-
     pub const fn console_index(&self) -> usize {
         match self {
             Self::GameBoyPlayer(applied_joybus_packet_update) => applied_joybus_packet_update.console_index(),

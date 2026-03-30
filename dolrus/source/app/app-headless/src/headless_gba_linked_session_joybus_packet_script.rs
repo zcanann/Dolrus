@@ -39,29 +39,24 @@ pub enum HeadlessGbaLinkedSessionJoybusPacketStep {
     GameBoyPlayer(HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep),
 }
 
-impl HeadlessGbaLinkedSessionJoybusPacketStep {
-    pub const fn new(
-        console_index: usize,
-        session_step_index: usize,
-        command: GbaGameBoyPlayerJoybusCommand,
-    ) -> Self {
-        Self::GameBoyPlayer(HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep::new(
-            console_index,
-            session_step_index,
-            command,
-        ))
+impl From<HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep> for HeadlessGbaLinkedSessionJoybusPacketStep {
+    fn from(joybus_packet_step: HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep) -> Self {
+        Self::GameBoyPlayer(joybus_packet_step)
     }
+}
 
+impl HeadlessGbaLinkedSessionJoybusPacketStep {
     pub fn decode(
         console_index: usize,
         session_step_index: usize,
         command_packet: &[u8],
     ) -> Result<Self, DolrusError> {
-        Ok(Self::new(
+        Ok(HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep::new(
             console_index,
             session_step_index,
             GbaGameBoyPlayerJoybusCommand::decode(command_packet)?,
-        ))
+        )
+        .into())
     }
 
     pub const fn console_index(&self) -> usize {
@@ -105,15 +100,6 @@ impl HeadlessGbaLinkedSessionJoybusPacketScript {
         Ok(self)
     }
 
-    pub fn with_joybus_packet_step(
-        self,
-        console_index: usize,
-        session_step_index: usize,
-        command: GbaGameBoyPlayerJoybusCommand,
-    ) -> Result<Self, DolrusError> {
-        self.with_packet_step(HeadlessGbaLinkedSessionJoybusPacketStep::new(console_index, session_step_index, command))
-    }
-
     pub fn has_joybus_packet_steps(&self) -> bool {
         !self.joybus_packet_steps.is_empty()
     }
@@ -134,40 +120,52 @@ impl HeadlessGbaLinkedSessionJoybusPacketScript {
 mod tests {
     use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
 
-    use super::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
+    use super::{HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep, HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
 
     #[test]
-    fn with_joybus_packet_step_orders_updates_by_session_step_then_console() {
+    fn with_packet_step_orders_updates_by_session_step_then_console() {
         let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
-            .with_joybus_packet_step(1, 2, GbaGameBoyPlayerJoybusCommand::Poll)
+            .with_packet_step(game_boy_player_packet_step(1, 2, GbaGameBoyPlayerJoybusCommand::Poll))
             .unwrap()
-            .with_joybus_packet_step(0, 1, GbaGameBoyPlayerJoybusCommand::Transfer)
+            .with_packet_step(game_boy_player_packet_step(0, 1, GbaGameBoyPlayerJoybusCommand::Transfer))
             .unwrap()
-            .with_joybus_packet_step(0, 2, GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 })
+            .with_packet_step(game_boy_player_packet_step(
+                0,
+                2,
+                GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 },
+            ))
             .unwrap();
 
         assert_eq!(
             joybus_packet_script.joybus_packet_steps(),
             &[
-                HeadlessGbaLinkedSessionJoybusPacketStep::new(0, 1, GbaGameBoyPlayerJoybusCommand::Transfer),
-                HeadlessGbaLinkedSessionJoybusPacketStep::new(0, 2, GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 },),
-                HeadlessGbaLinkedSessionJoybusPacketStep::new(1, 2, GbaGameBoyPlayerJoybusCommand::Poll),
+                game_boy_player_packet_step(0, 1, GbaGameBoyPlayerJoybusCommand::Transfer),
+                game_boy_player_packet_step(0, 2, GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 }),
+                game_boy_player_packet_step(1, 2, GbaGameBoyPlayerJoybusCommand::Poll),
             ]
         );
         assert_eq!(joybus_packet_script.highest_configured_console_index(), Some(1));
     }
 
     #[test]
-    fn with_joybus_packet_step_rejects_duplicate_console_and_step_pairs() {
+    fn with_packet_step_rejects_duplicate_console_and_step_pairs() {
         let error = HeadlessGbaLinkedSessionJoybusPacketScript::default()
-            .with_joybus_packet_step(0, 1, GbaGameBoyPlayerJoybusCommand::Poll)
+            .with_packet_step(game_boy_player_packet_step(0, 1, GbaGameBoyPlayerJoybusCommand::Poll))
             .unwrap()
-            .with_joybus_packet_step(0, 1, GbaGameBoyPlayerJoybusCommand::Reset)
+            .with_packet_step(game_boy_player_packet_step(0, 1, GbaGameBoyPlayerJoybusCommand::Reset))
             .unwrap_err();
 
         assert_eq!(
             error.message(),
             "app-headless already has a JoyBus packet update for GBA console 0 at session step 1"
         );
+    }
+
+    fn game_boy_player_packet_step(
+        console_index: usize,
+        session_step_index: usize,
+        command: GbaGameBoyPlayerJoybusCommand,
+    ) -> HeadlessGbaLinkedSessionJoybusPacketStep {
+        HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep::new(console_index, session_step_index, command).into()
     }
 }
