@@ -563,6 +563,62 @@ mod tests {
     }
 
     #[test]
+    fn run_headless_app_with_arguments_keeps_initial_load_reports_distinct_from_final_media_after_program_replacement() {
+        std::thread::Builder::new()
+            .name("app-headless-main-program-update-initial-load-report-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("program-update-initial-load-report");
+                let initial_cartridge_rom_file_path = temporary_directory.join("initial.gba");
+                let replacement_cartridge_rom_file_path = temporary_directory.join("replacement.gba");
+
+                fs::write(&initial_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&replacement_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-step-batch".to_owned(),
+                    "--cycles-per-step".to_owned(),
+                    "0".to_owned(),
+                    "--session-steps".to_owned(),
+                    "1".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", initial_cartridge_rom_file_path.display()),
+                    "--cartridge-rom-file-step".to_owned(),
+                    format!("0=0={}", replacement_cartridge_rom_file_path.display()),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Applied program updates: 1."));
+                assert!(
+                    formatted_output.contains(&format!(
+                        "\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
+                        initial_cartridge_rom_file_path.display().to_string(),
+                    ))
+                );
+                assert!(
+                    formatted_output.contains(&format!(
+                        "\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
+                        replacement_cartridge_rom_file_path.display().to_string(),
+                    ))
+                );
+                assert!(
+                    formatted_output.contains(&format!(
+                        "\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
+                        replacement_cartridge_rom_file_path.display().to_string(),
+                    ))
+                );
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn run_headless_app_with_arguments_reports_a_joybus_mode_error_for_blank_packet_scripts() {
         let arguments = vec![
             "gba-linked-step-batch".to_owned(),

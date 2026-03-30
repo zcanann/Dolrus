@@ -239,6 +239,9 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
     let mut next_joybus_mode_step_index = 0;
     let mut next_joybus_host_transfer_step_index = 0;
     let mut next_joybus_packet_step_index = 0;
+    let initial_machine_load_reports = collect_machine_load_reports(&linked_session_driver)?;
+    let initial_machine_media_provenances = collect_machine_media_provenances(&linked_session_driver)?;
+    let initial_machine_cartridge_rom_source_paths = collect_machine_cartridge_rom_source_paths(&linked_session_driver)?;
     run_report.record_completed_frame_publication_batch(None, linked_session_driver.drain_completed_frame_publications());
 
     match configuration.run_mode() {
@@ -289,17 +292,20 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
     }
 
     let topology_summary = linked_session_driver.linked_session().topology_summary();
-    let machine_load_reports = collect_machine_load_reports(&linked_session_driver)?;
-    let machine_media_provenances = collect_machine_media_provenances(&linked_session_driver)?;
-    let machine_cartridge_rom_source_paths = collect_machine_cartridge_rom_source_paths(&linked_session_driver)?;
+    let final_machine_load_reports = collect_machine_load_reports(&linked_session_driver)?;
+    let final_machine_media_provenances = collect_machine_media_provenances(&linked_session_driver)?;
+    let final_machine_cartridge_rom_source_paths = collect_machine_cartridge_rom_source_paths(&linked_session_driver)?;
     let machine_cartridge_save_bytes = collect_machine_cartridge_save_bytes(&linked_session_driver)?;
 
     Ok(HeadlessGbaLinkedSessionRunOutcome::new(
         topology_summary.session_id(),
         topology_summary.console_handles().len(),
-        machine_load_reports,
-        machine_media_provenances,
-        machine_cartridge_rom_source_paths,
+        initial_machine_load_reports,
+        initial_machine_media_provenances,
+        initial_machine_cartridge_rom_source_paths,
+        final_machine_load_reports,
+        final_machine_media_provenances,
+        final_machine_cartridge_rom_source_paths,
         machine_cartridge_save_bytes,
         applied_program_updates,
         applied_input_updates,

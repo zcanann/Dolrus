@@ -1,0 +1,50 @@
+Session: 2026-03-29 21:15:45
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from the active `app-headless` media-reporting thread.
+- Preserve startup `load-report` identity when a run begins with owner-provided media and later program updates replace or clear that media, so detailed output can distinguish initial loads from final media state.
+
+Why this task was chosen:
+- The recent logs tightened provenance and cartridge source-path reporting, then explicitly called out mixed initial-media plus program-update runs as the remaining likely gap.
+- Repo inspection showed `HeadlessGbaLinkedSessionRunOutcome` stored only one per-console load-report/provenance/source-path set, populated from final driver state after all program updates completed.
+- That meant `load-report` lines could silently drift from “initial program media” to “final program media” whenever a startup cartridge was replaced later in the run, which is exactly the kind of automation-facing identity regression the recent sessions were trying to eliminate.
+- The fix stays inside `app-headless`, respects the dependency guardrails, and unblocks future owner automation by making early and late reporting surfaces trustworthy again.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Snapshotted initial machine load reports, provenance, and cartridge ROM source paths before any owner program-update steps run.
+  - Continued collecting the final machine media state separately at the end of the run.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Split startup load-report state from final machine media state.
+  - Kept `machine_load_report*` focused on startup `load-report` surfaces.
+  - Kept `machine_media_provenance`, `machine_cartridge_rom_source_path`, and `final_machine_media_views` focused on final media state for writeback and final reporting.
+  - Changed detailed `MachineLoadReport` views to use the initial provenance/source-path snapshot instead of final state.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`.
+  - Adjusted program-update-only expectations so they distinguish initial load-report state from final media state.
+  - Added a regression test covering an initial file-backed cartridge replaced by a later program update, verifying initial load-report metadata remains stable while final media updates.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Added a CLI-level regression test that starts with one cartridge ROM, replaces it with another via `--cartridge-rom-file-step`, and verifies:
+    - `load-report` keeps the initial source path.
+    - `program-update action=load` reports the replacement source path.
+    - `final-media` reports the replacement source path.
+
+Why this helps:
+- Detailed output now preserves the semantic distinction between “what the run started with” and “what the console ended up running.”
+- Automation can trust `load-report` lines as immutable startup facts even when program updates mutate media later in the session.
+- Final-media and writeback flows still reflect the last loaded cartridge identity, so save/export behavior remains tied to the actual final machine state.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change remains in `app-headless` as reporting-state separation, not emulation-core architecture.
+
+Next likely task:
+- Continue this reporting seam by checking whether any remaining summary or export surfaces still implicitly read final per-console media where startup media identity is expected, especially around multi-console runs that mix initial media, synthesized bootstrap media, and later program replacements.

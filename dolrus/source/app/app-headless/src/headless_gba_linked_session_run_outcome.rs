@@ -486,9 +486,12 @@ impl<'a> HeadlessGbaLinkedSessionFinalMachineMediaView<'a> {
 pub struct HeadlessGbaLinkedSessionRunOutcome {
     session_id: SessionId,
     attached_console_count: usize,
-    machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
-    machine_media_provenances: Vec<Option<HeadlessGbaLinkedSessionProgramMediaProvenance>>,
-    machine_cartridge_rom_source_paths: Vec<Option<String>>,
+    initial_machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
+    initial_machine_media_provenances: Vec<Option<HeadlessGbaLinkedSessionProgramMediaProvenance>>,
+    initial_machine_cartridge_rom_source_paths: Vec<Option<String>>,
+    final_machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
+    final_machine_media_provenances: Vec<Option<HeadlessGbaLinkedSessionProgramMediaProvenance>>,
+    final_machine_cartridge_rom_source_paths: Vec<Option<String>>,
     machine_cartridge_save_bytes: Vec<Option<Vec<u8>>>,
     applied_program_updates: Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
     applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
@@ -502,9 +505,12 @@ impl HeadlessGbaLinkedSessionRunOutcome {
     pub(crate) fn new(
         session_id: SessionId,
         attached_console_count: usize,
-        machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
-        machine_media_provenances: Vec<Option<HeadlessGbaLinkedSessionProgramMediaProvenance>>,
-        machine_cartridge_rom_source_paths: Vec<Option<String>>,
+        initial_machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
+        initial_machine_media_provenances: Vec<Option<HeadlessGbaLinkedSessionProgramMediaProvenance>>,
+        initial_machine_cartridge_rom_source_paths: Vec<Option<String>>,
+        final_machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
+        final_machine_media_provenances: Vec<Option<HeadlessGbaLinkedSessionProgramMediaProvenance>>,
+        final_machine_cartridge_rom_source_paths: Vec<Option<String>>,
         machine_cartridge_save_bytes: Vec<Option<Vec<u8>>>,
         applied_program_updates: Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
         applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
@@ -516,9 +522,12 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         Self {
             session_id,
             attached_console_count,
-            machine_load_reports,
-            machine_media_provenances,
-            machine_cartridge_rom_source_paths,
+            initial_machine_load_reports,
+            initial_machine_media_provenances,
+            initial_machine_cartridge_rom_source_paths,
+            final_machine_load_reports,
+            final_machine_media_provenances,
+            final_machine_cartridge_rom_source_paths,
             machine_cartridge_save_bytes,
             applied_program_updates,
             applied_input_updates,
@@ -538,20 +547,20 @@ impl HeadlessGbaLinkedSessionRunOutcome {
     }
 
     pub fn machine_load_report_count(&self) -> usize {
-        self.machine_load_reports.iter().flatten().count()
+        self.initial_machine_load_reports.iter().flatten().count()
     }
 
     pub fn machine_load_report(
         &self,
         console_index: usize,
     ) -> Option<&GbaProgramLoadReport> {
-        self.machine_load_reports
+        self.initial_machine_load_reports
             .get(console_index)
             .and_then(Option::as_ref)
     }
 
     pub fn machine_load_reports(&self) -> impl Iterator<Item = (usize, &GbaProgramLoadReport)> + '_ {
-        self.machine_load_reports
+        self.initial_machine_load_reports
             .iter()
             .enumerate()
             .filter_map(|(console_index, machine_load_report)| {
@@ -561,11 +570,21 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             })
     }
 
+    fn initial_machine_media_provenance(
+        &self,
+        console_index: usize,
+    ) -> Option<HeadlessGbaLinkedSessionProgramMediaProvenance> {
+        self.initial_machine_media_provenances
+            .get(console_index)
+            .copied()
+            .flatten()
+    }
+
     pub fn machine_media_provenance(
         &self,
         console_index: usize,
     ) -> Option<HeadlessGbaLinkedSessionProgramMediaProvenance> {
-        self.machine_media_provenances
+        self.final_machine_media_provenances
             .get(console_index)
             .copied()
             .flatten()
@@ -576,7 +595,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             .map(|console_index| {
                 HeadlessGbaLinkedSessionFinalMachineMediaView::new(
                     console_index,
-                    self.machine_load_report(console_index),
+                    self.final_machine_load_report(console_index),
                     self.machine_media_provenance(console_index),
                     self.machine_cartridge_rom_source_path(console_index),
                 )
@@ -584,11 +603,29 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             .collect()
     }
 
+    fn initial_machine_cartridge_rom_source_path(
+        &self,
+        console_index: usize,
+    ) -> Option<&str> {
+        self.initial_machine_cartridge_rom_source_paths
+            .get(console_index)
+            .and_then(Option::as_deref)
+    }
+
+    fn final_machine_load_report(
+        &self,
+        console_index: usize,
+    ) -> Option<&GbaProgramLoadReport> {
+        self.final_machine_load_reports
+            .get(console_index)
+            .and_then(Option::as_ref)
+    }
+
     pub fn machine_cartridge_rom_source_path(
         &self,
         console_index: usize,
     ) -> Option<&str> {
-        self.machine_cartridge_rom_source_paths
+        self.final_machine_cartridge_rom_source_paths
             .get(console_index)
             .and_then(Option::as_deref)
     }
@@ -776,8 +813,8 @@ impl HeadlessGbaLinkedSessionRunOutcome {
                 |(console_index, machine_load_report)| HeadlessGbaLinkedSessionDetailedReportEntryView::MachineLoadReport {
                     console_index,
                     machine_load_report,
-                    machine_media_provenance: self.machine_media_provenance(console_index),
-                    cartridge_rom_source_path: self.machine_cartridge_rom_source_path(console_index),
+                    machine_media_provenance: self.initial_machine_media_provenance(console_index),
+                    cartridge_rom_source_path: self.initial_machine_cartridge_rom_source_path(console_index),
                 },
             ),
         );
@@ -850,6 +887,13 @@ mod tests {
         let run_outcome = HeadlessGbaLinkedSessionRunOutcome::new(
             SessionId(106),
             1,
+            vec![Some(GbaProgramLoadReport::new(
+                GbaMachineBootPath::SkipBios,
+                None,
+                None,
+            ))],
+            vec![None],
+            vec![None],
             vec![Some(GbaProgramLoadReport::new(
                 GbaMachineBootPath::SkipBios,
                 None,
