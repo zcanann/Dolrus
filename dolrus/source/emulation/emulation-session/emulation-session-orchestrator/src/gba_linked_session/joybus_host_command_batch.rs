@@ -1,10 +1,25 @@
 use common_errors::DolrusError;
 
-use crate::{GbaLinkedSessionServicedJoybusHostCommand, GbaLinkedSessionWaitedJoybusHostWorkBatch};
+use crate::{
+    GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
+    GbaLinkedSessionWaitedJoybusHostWorkBatch,
+};
 
 use super::GbaLinkedSession;
 
 impl GbaLinkedSession {
+    pub fn service_blocked_joybus_host_command_batch(
+        &mut self,
+        blocked_requests: &[GbaLinkedSessionJoybusHostCommandRequest],
+    ) -> Result<GbaLinkedSessionBlockedJoybusHostWorkBatch, DolrusError> {
+        let serviced_joybus_commands = self.service_pending_joybus_host_command_batch(blocked_requests.len())?;
+
+        Ok(GbaLinkedSessionBlockedJoybusHostWorkBatch::new(
+            blocked_requests.to_vec(),
+            serviced_joybus_commands,
+        ))
+    }
+
     pub fn service_pending_joybus_host_command_batch(
         &mut self,
         target_request_count: usize,

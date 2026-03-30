@@ -1,0 +1,52 @@
+Session: 2026-03-30 15:10:59
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA linked-session / JoyBus seam.
+- Complete one coherent implementation unit that moves blocked-step JoyBus host-work batch orchestration down from `app-headless` into `emulation-session-orchestrator`.
+
+Why this task was chosen:
+- The previous session moved wait-and-service JoyBus host-work batching into `emulation-session-orchestrator`, but the blocked `step()` path in `app-headless` still reconstructed its own pending-request batch before servicing host work.
+- That reconstruction is deterministic multi-console session coordination, which belongs in `emulation-session-orchestrator` under `docs/architecture/dependency-rules.md`, not in the owner-facing app layer.
+- Pulling this blocked-step batch primitive down a layer gives future runtime/API consumers the same preserved-snapshot behavior without forcing them to duplicate app-headless logic.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_blocked_joybus_host_work_batch.rs`.
+  - Introduced `GbaLinkedSessionBlockedJoybusHostWorkBatch` to carry a blocked-step JoyBus request snapshot together with the commands actually serviced from the current session state.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/joybus_host_command_batch.rs`.
+  - Added `GbaLinkedSession::service_blocked_joybus_host_command_batch(...)`.
+  - Kept the blocked-step snapshot in the emulation layer while still servicing the current pending request state.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`.
+  - Exported the new blocked JoyBus host-work batch type.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Added coverage that blocked-step batch servicing preserves the original blocked snapshot even if the pending JoyBus request mutates before service.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Added conversion helpers between headless blocked-request wrappers and the emulation-session request/batch types.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Added `HeadlessGbaLinkedSessionDriver::service_blocked_joybus_host_work(...)` so `app-headless` can delegate blocked-step servicing to the new orchestrator primitive.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Removed the local blocked-step JoyBus batch reconstruction helper and replaced it with the driver/orchestrator path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Added coverage that the headless driver preserves the blocked step snapshot while servicing refreshed current JoyBus requests through the orchestrator API.
+
+Why this helps:
+- Blocked-step JoyBus host-work batching is now an emulation-session concern instead of an app-headless reconstruction detail.
+- The new orchestrator batch type makes the distinction explicit between the original blocked snapshot and the commands serviced after any in-between state refresh.
+- `app-headless` now consumes a deterministic emulation-layer primitive for both wait-driven and already-blocked JoyBus host-work batches, reducing duplication for future runtime/API bring-up.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator session_can_service_blocked_joybus_host_work_batches_without_losing_the_blocked_step_snapshot` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless service_blocked_joybus_host_work_preserves_the_blocked_step_snapshot_while_servicing_current_requests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change continues the JoyBus-session cleanup by moving deterministic blocked-step orchestration from `app/*` into `emulation/*`, which matches the documented placement rules.
+
+Next likely task:
+- Continue the same JoyBus seam by moving any remaining owner-facing reporting or conversion glue that still depends on emulation-session request snapshots into reusable runtime/emulation-facing adapters, especially if later non-app consumers would otherwise need to duplicate them.

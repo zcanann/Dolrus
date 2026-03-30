@@ -346,6 +346,23 @@ impl HeadlessGbaLinkedSessionDriver {
             .collect())
     }
 
+    pub(crate) fn service_blocked_joybus_host_work(
+        &mut self,
+        step_report: &HeadlessGbaLinkedSessionStepReport,
+    ) -> Result<HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch, DolrusError> {
+        let blocked_requests = step_report
+            .pending_joybus_host_command_requests()
+            .iter()
+            .copied()
+            .map(HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::to_linked_session_request)
+            .collect::<Vec<_>>();
+
+        Ok(HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch::from_blocked_batch(
+            self.linked_session
+                .service_blocked_joybus_host_command_batch(&blocked_requests)?,
+        ))
+    }
+
     pub(crate) fn wait_for_and_service_pending_joybus_host_command_batch(&mut self) -> Result<HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch, DolrusError> {
         let waited_batch = self
             .linked_session

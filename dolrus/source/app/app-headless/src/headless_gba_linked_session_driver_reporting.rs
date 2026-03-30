@@ -1,7 +1,7 @@
 use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
 use emulation_session_orchestrator::{
-    GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand,
-    GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
+    GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
+    GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
 };
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -133,6 +133,14 @@ impl From<GbaLinkedSessionJoybusHostCommandRequest> for HeadlessGbaLinkedSession
     }
 }
 
+impl HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest {
+    pub(crate) const fn to_linked_session_request(self) -> GbaLinkedSessionJoybusHostCommandRequest {
+        match self {
+            Self::GameBoyPlayer(blocked_request) => GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(blocked_request.request()),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport {
     pending_joybus_host_command_requests: Vec<HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest>,
@@ -186,6 +194,21 @@ pub struct HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch {
 }
 
 impl HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch {
+    pub(crate) fn from_blocked_batch(blocked_batch: GbaLinkedSessionBlockedJoybusHostWorkBatch) -> Self {
+        let (pending_joybus_host_command_requests, serviced_joybus_commands) = blocked_batch.into_parts();
+
+        Self::new(
+            pending_joybus_host_command_requests
+                .into_iter()
+                .map(HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::from)
+                .collect(),
+            serviced_joybus_commands
+                .into_iter()
+                .map(HeadlessGbaLinkedSessionServicedJoybusCommand::from)
+                .collect(),
+        )
+    }
+
     pub(crate) fn new(
         pending_joybus_host_command_requests: Vec<HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest>,
         serviced_joybus_commands: Vec<HeadlessGbaLinkedSessionServicedJoybusCommand>,

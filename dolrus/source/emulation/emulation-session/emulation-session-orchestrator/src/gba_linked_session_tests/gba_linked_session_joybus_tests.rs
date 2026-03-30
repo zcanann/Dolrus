@@ -225,6 +225,56 @@ fn session_wait_and_service_pending_joybus_host_work_preserves_completed_frame_p
 }
 
 #[test]
+fn session_can_service_blocked_joybus_host_work_batches_without_losing_the_blocked_step_snapshot() {
+    let session_id = SessionId(123);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .set_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0000, 0x1122_3344)
+        .unwrap();
+
+    let blocked_step_outcome = session.step(0).unwrap();
+    let blocked_request = expect_game_boy_player_request(blocked_step_outcome.pending_joybus_host_command_requests()[0]);
+
+    session.write_game_boy_player_joybus_status(0, 0x0030).unwrap();
+
+    let refreshed_request = expect_game_boy_player_request(session.pending_joybus_host_command_requests().unwrap()[0]);
+    let blocked_batch = session
+        .service_blocked_joybus_host_command_batch(blocked_step_outcome.pending_joybus_host_command_requests())
+        .unwrap();
+    let follow_up_step_outcome = session.step(0).unwrap();
+
+    assert!(blocked_step_outcome.blocked_on_joybus_host_work());
+    assert_eq!(
+        blocked_batch.pending_joybus_host_command_requests(),
+        blocked_step_outcome.pending_joybus_host_command_requests()
+    );
+    assert_eq!(blocked_batch.pending_joybus_host_command_requests().len(), 1);
+    assert_eq!(blocked_batch.serviced_joybus_commands().len(), 1);
+    assert_ne!(
+        expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).request(),
+        blocked_request
+    );
+    assert_eq!(
+        expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).request(),
+        refreshed_request
+    );
+    assert_eq!(
+        expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
+            transmit_data: 0x1122_3344,
+            status: 0x38,
+        }
+    );
+    assert!(!follow_up_step_outcome.blocked_on_joybus_host_work());
+    assert!(
+        follow_up_step_outcome
+            .pending_joybus_host_command_requests()
+            .is_empty()
+    );
+}
+
+#[test]
 fn session_step_advances_loaded_arm7tdmi_programs_during_normal_machine_stepping() {
     std::thread::Builder::new()
         .name("emulation-session-arm7-machine-step-test".to_owned())

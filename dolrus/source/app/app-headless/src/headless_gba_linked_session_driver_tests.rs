@@ -752,6 +752,52 @@ fn service_pending_joybus_host_command_batch_refreshes_request_snapshots_after_a
 }
 
 #[test]
+fn service_blocked_joybus_host_work_preserves_the_blocked_step_snapshot_while_servicing_current_requests() {
+    let session_id = SessionId(124);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0000, 0x1122_3344)
+        .unwrap();
+
+    let step_report = driver.step(0).unwrap();
+    let stale_request = step_report.pending_joybus_host_command_requests()[0];
+
+    driver
+        .write_game_boy_player_joybus_status_for_test(0, 0x0030)
+        .unwrap();
+
+    let refreshed_request = driver
+        .linked_session()
+        .pending_joybus_host_command_requests()
+        .unwrap()[0];
+    let blocked_batch = driver.service_blocked_joybus_host_work(&step_report).unwrap();
+    let follow_up_step_report = driver.step(0).unwrap();
+
+    assert!(step_report.blocked_on_joybus_host_work());
+    assert_eq!(blocked_batch.pending_joybus_host_command_request_count(), 1);
+    assert_eq!(blocked_batch.pending_joybus_host_command_requests()[0], stale_request);
+    assert_eq!(blocked_batch.serviced_joybus_command_count(), 1);
+    assert_ne!(
+        expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).request(),
+        expect_game_boy_player_blocked_request(stale_request).request()
+    );
+    assert_eq!(
+        expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).request(),
+        expect_game_boy_player_request(refreshed_request)
+    );
+    assert_eq!(
+        expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).response(),
+        GbaGameBoyPlayerJoybusResponse::TransferData {
+            transmit_data: 0x1122_3344,
+            status: 0x38,
+        }
+    );
+    assert!(!follow_up_step_report.blocked_on_joybus_host_work());
+    assert_eq!(follow_up_step_report.machine_step_outcome_count(), 2);
+}
+
+#[test]
 fn service_pending_joybus_host_command_batch_executes_multiple_pending_host_commands_in_console_order() {
     let session_id = SessionId(102);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();

@@ -9,9 +9,7 @@ use crate::headless_gba_linked_session_applied_program_update::HeadlessGbaLinked
 use crate::headless_gba_linked_session_cartridge_save_writeback_capture::HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
-use crate::headless_gba_linked_session_driver_reporting::{
-    HeadlessGbaLinkedSessionRunReport, HeadlessGbaLinkedSessionStepReport, HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch,
-};
+use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
 use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
@@ -484,7 +482,7 @@ fn execute_next_session_step(
     if step_report.blocked_on_joybus_host_work() {
         run_report.record_waited_joybus_host_work(
             run_report.session_step_count(),
-            service_blocked_step_joybus_host_work(linked_session_driver, &step_report)?,
+            linked_session_driver.service_blocked_joybus_host_work(&step_report)?,
         );
         return Ok(());
     }
@@ -496,19 +494,6 @@ fn execute_next_session_step(
     );
 
     Ok(())
-}
-
-fn service_blocked_step_joybus_host_work(
-    linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
-    step_report: &HeadlessGbaLinkedSessionStepReport,
-) -> Result<HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch, DolrusError> {
-    let pending_joybus_host_command_requests = step_report.pending_joybus_host_command_requests().to_vec();
-    let serviced_joybus_commands = linked_session_driver.service_pending_joybus_host_command_batch(step_report.pending_joybus_host_command_request_count())?;
-
-    Ok(HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch::new(
-        pending_joybus_host_command_requests,
-        serviced_joybus_commands,
-    ))
 }
 
 fn validate_driver_matches_run_configuration(
