@@ -1,0 +1,46 @@
+Session: 2026-03-29 17:41:41
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the recent JoyBus owner-surface cleanup seam, and the architecture guardrails.
+- Variant-shape the remaining `app-headless` JoyBus bootstrap owner surface and make the documented CLI/help naming explicitly protocol-aware so the bootstrap path matches the already variant-shaped JoyBus script and report surfaces.
+
+Why this task was chosen:
+- The last two sessions completed the JoyBus packet, mode, host-transfer, and applied-report cleanup, but the bootstrap path still stored bare console indexes behind a generic `HeadlessGbaLinkedSessionJoybusBootstrap`.
+- That left one owner-facing JoyBus seam where the public shape still implied protocol neutrality while actually hard-coding Game Boy Player behavior.
+- Converting bootstrap to the same enum-plus-concrete-variant pattern was the smallest coherent follow-up that finished the remaining inconsistency without inventing lower-layer architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_bootstrap.rs`.
+  - Replaced the bare console-index list with `HeadlessGbaLinkedSessionJoybusBootstrapTarget`, plus a concrete `HeadlessGbaLinkedSessionGameBoyPlayerJoybusBootstrapTarget`.
+  - Added variant-neutral accessors for console index and instruction count, and moved synthesized multiboot payload creation behind the variant match.
+  - Renamed bootstrap insertion to `with_bootstrap_target(...)` and updated bootstrap conflict errors to name the explicit Game Boy Player bootstrap flag.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Changed the documented CLI/help surface from `--joybus-bootstrap-console` to `--game-boy-player-joybus-bootstrap-console`.
+  - Parsed the new explicit flag into the new bootstrap target enum while still accepting the old generic flag as an undocumented compatibility alias.
+  - Updated parser tests to build expected bootstrap configurations through the new explicit target helper.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Switched bootstrap execution and driver-media validation to iterate over bootstrap targets instead of raw console indexes.
+  - Routed bootstrap instruction counts through the target variant and updated direct-driver bootstrap errors to use the explicit Game Boy Player flag name.
+- Updated `dolrus/source/app/app-headless/src/main.rs`, `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`, and `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests.rs`.
+  - Replaced test/bootstrap construction with explicit Game Boy Player bootstrap targets.
+  - Updated owner-facing command coverage to use the new documented flag spelling.
+
+Why this helps:
+- `app-headless` now treats all owner-facing JoyBus configuration seams consistently: bootstrap, mode, host-transfer, and packet paths all expose generic JoyBus enums with explicit Game Boy Player variants underneath.
+- The documented CLI/help surface no longer implies that the bootstrap flag is protocol-generic when it is actually Game Boy Player-specific.
+- The change stayed inside the app layer and matched `dependency-rules.md`: it reshaped owner-facing configuration without adding new emulation-layer abstractions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This session completed an app-layer owner-surface cleanup and did not change crate boundaries or dependency direction.
+
+Next likely task:
+- Decide whether the remaining JoyBus mode, host-transfer, and packet CLI/help text should also become explicitly protocol-qualified at the documented command surface, or move down one layer and continue GBA bring-up work outside `app-headless` now that the JoyBus owner/report bootstrap seam is internally consistent.

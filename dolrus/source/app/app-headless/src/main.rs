@@ -93,7 +93,7 @@ fn run_gba_linked_session_command(
         || joybus_packet_script.has_joybus_packet_steps();
     let run_outcome = if program_load_files.has_program_load_files() {
         let owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
-        if joybus_bootstrap.has_bootstrap_consoles() || has_input_or_joybus_scripts {
+        if joybus_bootstrap.has_bootstrap_targets() || has_input_or_joybus_scripts {
             run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(
                 configuration,
                 owned_program_load_requests,
@@ -106,7 +106,7 @@ fn run_gba_linked_session_command(
         } else {
             run_gba_linked_session_program_load_requests_on_emulation_thread(configuration, owned_program_load_requests)?
         }
-    } else if joybus_bootstrap.has_bootstrap_consoles() {
+    } else if joybus_bootstrap.has_bootstrap_targets() {
         let owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
         run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration(
             configuration,
@@ -296,7 +296,7 @@ mod tests {
                     "0".to_owned(),
                     "--session-steps".to_owned(),
                     "1".to_owned(),
-                    "--joybus-bootstrap-console".to_owned(),
+                    "--game-boy-player-joybus-bootstrap-console".to_owned(),
                     "0".to_owned(),
                     "--joybus-packet-step".to_owned(),
                     "0=0=0x00".to_owned(),

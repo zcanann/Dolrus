@@ -225,11 +225,9 @@ fn apply_joybus_bootstrap_before_run(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
 ) -> Result<(), DolrusError> {
-    for console_index in joybus_bootstrap.console_indexes() {
-        linked_session_driver.step_machine_until_executed_arm7tdmi_instruction_count(
-            *console_index,
-            HeadlessGbaLinkedSessionJoybusBootstrap::boot_instruction_step_count() as u32,
-        )?;
+    for bootstrap_target in joybus_bootstrap.bootstrap_targets() {
+        linked_session_driver
+            .step_machine_until_executed_arm7tdmi_instruction_count(bootstrap_target.console_index(), bootstrap_target.instruction_step_count() as u32)?;
     }
 
     Ok(())
@@ -239,16 +237,17 @@ fn validate_joybus_bootstrap_driver_media(
     linked_session_driver: &HeadlessGbaLinkedSessionDriver,
     joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
 ) -> Result<(), DolrusError> {
-    for console_index in joybus_bootstrap.console_indexes() {
-        let Some(machine_load_report) = linked_session_driver.machine_load_report(*console_index)? else {
+    for bootstrap_target in joybus_bootstrap.bootstrap_targets() {
+        let console_index = bootstrap_target.console_index();
+        let Some(machine_load_report) = linked_session_driver.machine_load_report(console_index)? else {
             return Err(DolrusError::new(format!(
-                "app-headless cannot apply --joybus-bootstrap-console for GBA console {console_index} to a direct driver run because that console has no preloaded program media; direct driver bootstrap requires multiboot-backed media"
+                "app-headless cannot apply --game-boy-player-joybus-bootstrap-console for GBA console {console_index} to a direct driver run because that console has no preloaded program media; direct driver bootstrap requires multiboot-backed media"
             )));
         };
 
         if machine_load_report.boot_path() != GbaMachineBootPath::Multiboot {
             return Err(DolrusError::new(format!(
-                "app-headless cannot apply --joybus-bootstrap-console for GBA console {console_index} to a direct driver run because that console booted via {:?} instead of Multiboot",
+                "app-headless cannot apply --game-boy-player-joybus-bootstrap-console for GBA console {console_index} to a direct driver run because that console booted via {:?} instead of Multiboot",
                 machine_load_report.boot_path()
             )));
         }

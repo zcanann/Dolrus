@@ -24,7 +24,9 @@ use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionServicedJoybusCommand,
 };
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
-use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
+use crate::headless_gba_linked_session_joybus_bootstrap::{
+    HeadlessGbaLinkedSessionGameBoyPlayerJoybusBootstrapTarget, HeadlessGbaLinkedSessionJoybusBootstrap,
+};
 use crate::headless_gba_linked_session_joybus_host_transfer_script::{
     HeadlessGbaLinkedSessionGameBoyPlayerJoybusHostTransferStep, HeadlessGbaLinkedSessionJoybusHostTransferScript,
     HeadlessGbaLinkedSessionJoybusHostTransferStep,
@@ -274,7 +276,7 @@ fn run_gba_linked_session_program_load_requests_preserve_mixed_media_boot_preced
                 .with_target_session_step_count(1)
                 .with_elapsed_cycles_per_step(0);
             let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
-                .with_console(2)
+                .with_bootstrap_target(game_boy_player_bootstrap_target(2))
                 .unwrap();
             let owned_program_load_requests = HeadlessGbaLinkedSessionProgramLoadFiles::default()
                 .with_bios_file_path(0, console_0_bios_file_path.display().to_string())
@@ -383,7 +385,7 @@ fn run_gba_linked_session_program_load_requests_with_owner_configuration_expands
                 .with_target_session_step_count(1)
                 .with_elapsed_cycles_per_step(0);
             let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
-                .with_console(2)
+                .with_bootstrap_target(game_boy_player_bootstrap_target(2))
                 .unwrap();
 
             let run_outcome = run_gba_linked_session_program_load_requests_with_owner_configuration(
@@ -430,7 +432,7 @@ fn run_gba_linked_session_program_load_requests_rejects_joybus_bootstrap_media_c
         .with_machine_count(1)
         .with_target_completed_frame_publication_count(0);
     let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
-        .with_console(0)
+        .with_bootstrap_target(game_boy_player_bootstrap_target(0))
         .unwrap();
     let owned_program_load_requests = vec![Some(
         HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(build_branch_to_self_multiboot_payload()),
@@ -449,7 +451,7 @@ fn run_gba_linked_session_program_load_requests_rejects_joybus_bootstrap_media_c
 
     assert_eq!(
         run_error.message(),
-        "app-headless cannot combine --joybus-bootstrap-console for GBA console 0 with explicit program media for that console"
+        "app-headless cannot combine --game-boy-player-joybus-bootstrap-console for GBA console 0 with explicit program media for that console"
     );
 }
 
@@ -479,7 +481,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_step_r
                 .with_target_session_step_count(2)
                 .with_elapsed_cycles_per_step(0);
             let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
-                .with_console(2)
+                .with_bootstrap_target(game_boy_player_bootstrap_target(2))
                 .unwrap();
             let owned_program_load_requests = HeadlessGbaLinkedSessionProgramLoadFiles::default()
                 .with_bios_file_path(0, console_0_bios_file_path.display().to_string())
@@ -656,7 +658,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
                 .with_pressed_keys_step(1, 1, 0x0000)
                 .unwrap();
             let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
-                .with_console(2)
+                .with_bootstrap_target(game_boy_player_bootstrap_target(2))
                 .unwrap();
             let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
                 .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
@@ -851,7 +853,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
                 .with_pressed_keys_step(1, 0, 0x0001)
                 .unwrap();
             let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
-                .with_console(2)
+                .with_bootstrap_target(game_boy_player_bootstrap_target(2))
                 .unwrap();
             let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
                 .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
@@ -1004,7 +1006,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_mixed_media_
                 .with_pressed_keys_step(1, 0, 0x0001)
                 .unwrap();
             let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
-                .with_console(2)
+                .with_bootstrap_target(game_boy_player_bootstrap_target(2))
                 .unwrap();
             let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
                 .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
@@ -1183,7 +1185,7 @@ fn run_gba_linked_session_with_driver_and_input_script_rejects_out_of_range_cons
 fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_out_of_range_joybus_bootstrap_targets() {
     let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(95), 1).unwrap();
     let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
-        .with_console(1)
+        .with_bootstrap_target(game_boy_player_bootstrap_target(1))
         .unwrap();
 
     let run_error = run_gba_linked_session_with_driver_and_owner_configuration(
@@ -1207,7 +1209,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_out_of_ran
 fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_blank_driver_joybus_bootstrap_targets() {
     let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(108), 1).unwrap();
     let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
-        .with_console(0)
+        .with_bootstrap_target(game_boy_player_bootstrap_target(0))
         .unwrap();
 
     let run_error = run_gba_linked_session_with_driver_and_owner_configuration(
@@ -1223,7 +1225,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_blank_driv
 
     assert_eq!(
         run_error.message(),
-        "app-headless cannot apply --joybus-bootstrap-console for GBA console 0 to a direct driver run because that console has no preloaded program media; direct driver bootstrap requires multiboot-backed media"
+        "app-headless cannot apply --game-boy-player-joybus-bootstrap-console for GBA console 0 to a direct driver run because that console has no preloaded program media; direct driver bootstrap requires multiboot-backed media"
     );
 }
 
@@ -1240,7 +1242,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_non_multib
             )
             .unwrap();
             let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
-                .with_console(0)
+                .with_bootstrap_target(game_boy_player_bootstrap_target(0))
                 .unwrap();
 
             let run_error = run_gba_linked_session_with_driver_and_owner_configuration(
@@ -1256,7 +1258,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_non_multib
 
             assert_eq!(
                 run_error.message(),
-                "app-headless cannot apply --joybus-bootstrap-console for GBA console 0 to a direct driver run because that console booted via SkipBios instead of Multiboot"
+                "app-headless cannot apply --game-boy-player-joybus-bootstrap-console for GBA console 0 to a direct driver run because that console booted via SkipBios instead of Multiboot"
             );
         })
         .unwrap()
@@ -2073,6 +2075,12 @@ fn game_boy_player_host_transfer_step(
 ) -> HeadlessGbaLinkedSessionJoybusHostTransferStep {
     HeadlessGbaLinkedSessionGameBoyPlayerJoybusHostTransferStep::new(console_index, session_step_index, joybus_control, joybus_status, joybus_transmit_data)
         .into()
+}
+
+fn game_boy_player_bootstrap_target(
+    console_index: usize
+) -> crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrapTarget {
+    HeadlessGbaLinkedSessionGameBoyPlayerJoybusBootstrapTarget::new(console_index).into()
 }
 
 fn game_boy_player_applied_joybus_packet_update(

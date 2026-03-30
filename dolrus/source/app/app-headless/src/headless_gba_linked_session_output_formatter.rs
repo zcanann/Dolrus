@@ -454,7 +454,9 @@ mod tests {
     use crate::headless_app_command::HeadlessAppOutputDetail;
     use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
-    use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
+    use crate::headless_gba_linked_session_joybus_bootstrap::{
+        HeadlessGbaLinkedSessionGameBoyPlayerJoybusBootstrapTarget, HeadlessGbaLinkedSessionJoybusBootstrap,
+    };
     use crate::headless_gba_linked_session_joybus_host_transfer_script::{
         HeadlessGbaLinkedSessionGameBoyPlayerJoybusHostTransferStep, HeadlessGbaLinkedSessionJoybusHostTransferScript,
         HeadlessGbaLinkedSessionJoybusHostTransferStep,
@@ -815,7 +817,7 @@ mod tests {
                     .with_pressed_keys_step(1, 0, 0x0001)
                     .unwrap();
                 let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
-                    .with_console(2)
+                    .with_bootstrap_target(game_boy_player_bootstrap_target(2))
                     .unwrap();
                 let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
                     .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
@@ -895,7 +897,7 @@ mod tests {
                     .with_pressed_keys_step(1, 0, 0x0001)
                     .unwrap();
                 let joybus_bootstrap = HeadlessGbaLinkedSessionJoybusBootstrap::default()
-                    .with_console(2)
+                    .with_bootstrap_target(game_boy_player_bootstrap_target(2))
                     .unwrap();
                 let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
                     .with_joybus_host_transfer_step(0, 0, 0x0000, 0x0000, 0x1122_3344)
@@ -1080,6 +1082,12 @@ mod tests {
     ) -> HeadlessGbaLinkedSessionJoybusHostTransferStep {
         HeadlessGbaLinkedSessionGameBoyPlayerJoybusHostTransferStep::new(console_index, session_step_index, joybus_control, joybus_status, joybus_transmit_data)
             .into()
+    }
+
+    fn game_boy_player_bootstrap_target(
+        console_index: usize
+    ) -> crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrapTarget {
+        HeadlessGbaLinkedSessionGameBoyPlayerJoybusBootstrapTarget::new(console_index).into()
     }
 
     fn create_temporary_media_directory(test_name: &str) -> PathBuf {
