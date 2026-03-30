@@ -326,6 +326,68 @@ fn session_can_step_and_service_blocked_joybus_host_work_without_reconstructing_
 }
 
 #[test]
+fn session_service_pending_joybus_host_command_batch_rejects_short_batches_after_pending_work_disappears() {
+    let session_id = SessionId(136);
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
+
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 2, 0x5566_7788);
+
+    let first_request = session.pending_joybus_host_command_requests().unwrap()[0];
+    session
+        .execute_pending_joybus_host_command(first_request)
+        .unwrap();
+
+    let batch_error = session
+        .service_pending_joybus_host_command_batch(2)
+        .unwrap_err();
+
+    assert_eq!(
+        batch_error.message(),
+        "gba linked session expected to service 2 pending JoyBus host command request(s), but only 1 remained"
+    );
+    assert_eq!(session.pending_joybus_host_command_requests().unwrap().len(), 1);
+    assert_eq!(
+        session.pending_joybus_host_command_requests().unwrap()[0].console_handle(),
+        ConsoleHandle::new(session_id, 2, ConsoleKind::GameBoyAdvance)
+    );
+}
+
+#[test]
+fn session_service_blocked_joybus_host_work_batches_rejects_console_order_drift_from_the_blocked_snapshot() {
+    let session_id = SessionId(137);
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
+
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 2, 0x5566_7788);
+
+    let blocked_requests = session.pending_joybus_host_command_requests().unwrap();
+    session
+        .execute_pending_joybus_host_command(blocked_requests[0])
+        .unwrap();
+    configure_pending_game_boy_player_joybus_transfer(&mut session, 1, 0x99AA_BBCC);
+
+    let batch_error = session
+        .service_blocked_joybus_host_command_batch(&blocked_requests)
+        .unwrap_err();
+
+    assert_eq!(
+        batch_error.message(),
+        "gba linked session expected blocked JoyBus host command batch entry 0 for session 137 GameBoyAdvance console 0, but the next pending request is session 137 GameBoyAdvance console 1"
+    );
+    let pending_requests = session.pending_joybus_host_command_requests().unwrap();
+    assert_eq!(pending_requests.len(), 2);
+    assert_eq!(
+        pending_requests[0].console_handle(),
+        ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance)
+    );
+    assert_eq!(
+        pending_requests[1].console_handle(),
+        ConsoleHandle::new(session_id, 2, ConsoleKind::GameBoyAdvance)
+    );
+}
+
+#[test]
 fn session_step_advances_loaded_arm7tdmi_programs_during_normal_machine_stepping() {
     std::thread::Builder::new()
         .name("emulation-session-arm7-machine-step-test".to_owned())
