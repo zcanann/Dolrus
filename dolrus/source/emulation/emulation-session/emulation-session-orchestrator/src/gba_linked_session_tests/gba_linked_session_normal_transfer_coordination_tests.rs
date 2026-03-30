@@ -140,16 +140,8 @@ fn step_completes_normal_8_transfers_that_are_already_active_before_tracking() {
     configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
     configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
     configure_normal_8_secondary_port(&mut session, 2, 0x33, 0x4000);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_normal_transfer(64)
-        .unwrap();
-    session
-        .machine_mut(2)
-        .unwrap()
-        .activate_secondary_normal_transfer(64)
-        .unwrap();
+    session.activate_secondary_normal_transfer(1, 64).unwrap();
+    session.activate_secondary_normal_transfer(2, 64).unwrap();
 
     let step_outcome = session.step(64).unwrap();
 
@@ -208,35 +200,12 @@ fn step_completes_normal_8_transfers_that_are_already_ready_before_tracking() {
     configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
     configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
     configure_normal_8_secondary_port(&mut session, 2, 0x33, 0x4000);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_normal_transfer(64)
-        .unwrap();
-    session
-        .machine_mut(2)
-        .unwrap()
-        .activate_secondary_normal_transfer(64)
-        .unwrap();
+    session.activate_secondary_normal_transfer(1, 64).unwrap();
+    session.activate_secondary_normal_transfer(2, 64).unwrap();
 
-    assert!(
-        session
-            .machine_mut(0)
-            .unwrap()
-            .advance_serial_transfer_cycles(64)
-    );
-    assert!(
-        session
-            .machine_mut(1)
-            .unwrap()
-            .advance_serial_transfer_cycles(64)
-    );
-    assert!(
-        session
-            .machine_mut(2)
-            .unwrap()
-            .advance_serial_transfer_cycles(64)
-    );
+    assert!(session.advance_serial_transfer_cycles(0, 64).unwrap());
+    assert!(session.advance_serial_transfer_cycles(1, 64).unwrap());
+    assert!(session.advance_serial_transfer_cycles(2, 64).unwrap());
 
     let step_outcome = session.step(0).unwrap();
 
@@ -294,11 +263,7 @@ fn step_completes_normal_32_transfers_that_are_already_active_before_tracking() 
 
     configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
     configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_normal_transfer(256)
-        .unwrap();
+    session.activate_secondary_normal_transfer(1, 256).unwrap();
 
     let step_outcome = session.step(256).unwrap();
 
@@ -347,24 +312,10 @@ fn step_completes_normal_32_transfers_that_are_already_ready_before_tracking() {
 
     configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
     configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_normal_transfer(256)
-        .unwrap();
+    session.activate_secondary_normal_transfer(1, 256).unwrap();
 
-    assert!(
-        session
-            .machine_mut(0)
-            .unwrap()
-            .advance_serial_transfer_cycles(256)
-    );
-    assert!(
-        session
-            .machine_mut(1)
-            .unwrap()
-            .advance_serial_transfer_cycles(256)
-    );
+    assert!(session.advance_serial_transfer_cycles(0, 256).unwrap());
+    assert!(session.advance_serial_transfer_cycles(1, 256).unwrap());
 
     let step_outcome = session.step(0).unwrap();
 

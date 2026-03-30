@@ -13,6 +13,8 @@ mod serial_prepared_normal_validation;
 mod serial_registers;
 mod serial_step_plan;
 mod serial_step_preparation;
+#[cfg(test)]
+mod serial_test_mutations;
 mod step;
 
 use emulation_gba_loader::GbaProgramLoadReport;

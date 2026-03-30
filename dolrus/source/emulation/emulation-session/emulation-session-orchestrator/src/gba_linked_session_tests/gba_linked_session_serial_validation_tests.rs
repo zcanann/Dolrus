@@ -89,9 +89,8 @@ fn step_rejects_partially_cleared_linked_multiplayer_transfers_before_the_sessio
     session.step(1).unwrap();
 
     session
-        .machine_mut(1)
-        .unwrap()
         .finish_serial_transfer(
+            1,
             emulation_gba_serial::GbaSerialTransferCompletion::Multiplayer {
                 received_data: [0x1111, 0x2222, 0xFFFF, 0xFFFF],
             },
@@ -126,9 +125,8 @@ fn step_rejects_fully_cleared_linked_multiplayer_transfers_before_the_session_ow
     session.step(1).unwrap();
 
     session
-        .machine_mut(0)
-        .unwrap()
         .finish_serial_transfer(
+            0,
             emulation_gba_serial::GbaSerialTransferCompletion::Multiplayer {
                 received_data: [0x1111, 0x2222, 0xFFFF, 0xFFFF],
             },
@@ -136,9 +134,8 @@ fn step_rejects_fully_cleared_linked_multiplayer_transfers_before_the_session_ow
         )
         .unwrap();
     session
-        .machine_mut(1)
-        .unwrap()
         .finish_serial_transfer(
+            1,
             emulation_gba_serial::GbaSerialTransferCompletion::Multiplayer {
                 received_data: [0x1111, 0x2222, 0xFFFF, 0xFFFF],
             },

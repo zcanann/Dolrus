@@ -1,0 +1,46 @@
+Session: 2026-03-30 12:53:15
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state and recent linked-session boundary cleanup work.
+- Complete one coherent unit that removes the remaining direct `machine_mut()` test setup from linked-session serial transfer validation and coordination tests.
+
+Why this task was chosen:
+- The two most recent session logs explicitly pointed at the remaining linked-session transfer validation and coordination tests as the next cleanup slice after serial setup and JoyBus setup were moved behind session-owned helpers.
+- Those tests were still teaching future work to reach through `GbaLinkedSession` into `GbaMachine` directly for serial transfer activation, countdown mutation, topology drift setup, and forced completion.
+- Replacing that pattern with narrow test-only session helpers is a small enabling change that strengthens the owner-facing linked-session seam without inventing new runtime or platform architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+  - Registered a new test-only linked-session helper module for serial mutation/setup operations that previously required direct mutable machine reach-through.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_test_mutations.rs`.
+  - Added test-scoped `GbaLinkedSession` helpers for advancing active serial transfers, activating secondary normal/multiplayer transfers, forcing transfer completion, and mutating multiplayer topology fields through the session seam.
+- Updated linked-session transfer tests in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_validation_tests.rs`
+  - Replaced every remaining direct `machine_mut(...).unwrap()` setup path with session-owned helpers such as `write_serial_*`, `advance_serial_transfer_cycles`, `activate_secondary_*_transfer`, `set_serial_*`, and `finish_serial_transfer`.
+
+Why this helps:
+- Linked-session serial transfer tests now reinforce `GbaLinkedSession` as the owner-facing mutation seam instead of normalizing direct cross-file machine reach-through.
+- The remaining `machine_mut()` usage inside `emulation-session-orchestrator` is now limited to internal deterministic session implementation and test helper modules, rather than the tests themselves.
+- Future linked-session work can extend the session seam deliberately from a single test helper surface instead of proliferating direct machine mutation across multiple test files.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This stays within `docs/architecture/dependency-rules.md` by keeping deterministic linked-session behavior inside `emulation-session-orchestrator` and avoiding new higher-layer dependencies.
+
+Next likely task:
+- Review the remaining internal `machine_mut()` usage in `emulation-session-orchestrator` and only extract additional session-owned seams where a caller outside the internal coordination code genuinely needs them; otherwise shift back to the next blocking GBA implementation task instead of abstracting further for its own sake.

@@ -5,16 +5,8 @@ fn step_clears_multiplayer_readiness_when_attached_modes_diverge() {
     let session_id = SessionId(24);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0x0000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_control(0x2000)
-        .unwrap();
+    session.write_serial_mode_control(0, 0x0000).unwrap();
+    session.write_serial_control(0, 0x2000).unwrap();
 
     let step_outcome = session.step(0).unwrap();
     let multiplayer_state = session.machine(0).unwrap().serial_port_state().unwrap();
@@ -31,26 +23,10 @@ fn step_restores_multiplayer_readiness_when_all_attached_machines_match() {
     let session_id = SessionId(25);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_mode_control(0x0000)
-        .unwrap();
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_control(0x2000)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_mode_control(0x0000)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x2000)
-        .unwrap();
+    session.write_serial_mode_control(0, 0x0000).unwrap();
+    session.write_serial_control(0, 0x2000).unwrap();
+    session.write_serial_mode_control(1, 0x0000).unwrap();
+    session.write_serial_control(1, 0x2000).unwrap();
 
     session.step(0).unwrap();
     let machine_0_state = session.machine(0).unwrap().serial_port_state().unwrap();
@@ -133,16 +109,8 @@ fn step_completes_multiplayer_transfers_that_are_already_active_before_tracking(
     configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_multiplayer_transfer()
-        .unwrap();
-    session
-        .machine_mut(2)
-        .unwrap()
-        .activate_secondary_multiplayer_transfer()
-        .unwrap();
+    session.activate_secondary_multiplayer_transfer(1).unwrap();
+    session.activate_secondary_multiplayer_transfer(2).unwrap();
 
     let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
     let step_outcome = session.step(total_cycle_count).unwrap();
@@ -185,35 +153,24 @@ fn step_completes_multiplayer_transfers_that_are_already_ready_before_tracking()
     configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_multiplayer_transfer()
-        .unwrap();
-    session
-        .machine_mut(2)
-        .unwrap()
-        .activate_secondary_multiplayer_transfer()
-        .unwrap();
+    session.activate_secondary_multiplayer_transfer(1).unwrap();
+    session.activate_secondary_multiplayer_transfer(2).unwrap();
 
     let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
     assert!(
         session
-            .machine_mut(0)
+            .advance_serial_transfer_cycles(0, total_cycle_count)
             .unwrap()
-            .advance_serial_transfer_cycles(total_cycle_count)
     );
     assert!(
         session
-            .machine_mut(1)
+            .advance_serial_transfer_cycles(1, total_cycle_count)
             .unwrap()
-            .advance_serial_transfer_cycles(total_cycle_count)
     );
     assert!(
         session
-            .machine_mut(2)
+            .advance_serial_transfer_cycles(2, total_cycle_count)
             .unwrap()
-            .advance_serial_transfer_cycles(total_cycle_count)
     );
 
     let step_outcome = session.step(0).unwrap();

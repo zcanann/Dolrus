@@ -56,11 +56,7 @@ fn step_rejects_partially_started_normal_transfers_before_start_propagation() {
     configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
     configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
     configure_normal_8_secondary_port(&mut session, 2, 0x33, 0x4000);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_normal_transfer(64)
-        .unwrap();
+    session.activate_secondary_normal_transfer(1, 64).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -95,12 +91,7 @@ fn step_rejects_primary_normal_transfer_start_after_machine_0_advanced_its_count
     configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
     configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
 
-    assert!(
-        !session
-            .machine_mut(0)
-            .unwrap()
-            .advance_serial_transfer_cycles(1)
-    );
+    assert!(!session.advance_serial_transfer_cycles(0, 1).unwrap());
 
     let step_error = session.step(0).unwrap_err();
 
@@ -119,18 +110,9 @@ fn step_rejects_diverged_normal_remaining_cycle_counts_when_all_transfers_are_al
 
     configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
     configure_normal_8_secondary_port(&mut session, 1, 0x22, 0x4000);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_normal_transfer(64)
-        .unwrap();
+    session.activate_secondary_normal_transfer(1, 64).unwrap();
 
-    assert!(
-        !session
-            .machine_mut(1)
-            .unwrap()
-            .advance_serial_transfer_cycles(1)
-    );
+    assert!(!session.advance_serial_transfer_cycles(1, 1).unwrap());
 
     let step_error = session.step(0).unwrap_err();
 
@@ -149,11 +131,7 @@ fn step_rejects_diverged_normal_transfer_cycle_counts_when_all_transfers_are_alr
 
     configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
     configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_normal_transfer(2048)
-        .unwrap();
+    session.activate_secondary_normal_transfer(1, 2048).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -183,12 +161,7 @@ fn step_rejects_diverged_normal_remaining_cycle_counts_after_propagation() {
 
     let expected_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8);
     assert_eq!(expected_remaining_cycle_count, 63);
-    assert!(
-        !session
-            .machine_mut(1)
-            .unwrap()
-            .advance_serial_transfer_cycles(1)
-    );
+    assert!(!session.advance_serial_transfer_cycles(1, 1).unwrap());
 
     let step_error = session.step(0).unwrap_err();
 

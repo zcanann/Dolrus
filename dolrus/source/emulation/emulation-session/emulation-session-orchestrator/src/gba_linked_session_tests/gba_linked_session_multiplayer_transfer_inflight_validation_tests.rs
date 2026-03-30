@@ -37,11 +37,7 @@ fn step_rejects_mutated_multiplayer_send_data_after_zero_cycle_propagation() {
         total_cycle_count: expected_cycle_count,
     };
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_multiplayer_send_data(0x9999)
-        .unwrap();
+    session.write_serial_multiplayer_send_data(1, 0x9999).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -101,11 +97,7 @@ fn step_rejects_primary_mutated_multiplayer_send_data_after_zero_cycle_propagati
         total_cycle_count: expected_cycle_count,
     };
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_multiplayer_send_data(0x8888)
-        .unwrap();
+    session.write_serial_multiplayer_send_data(0, 0x8888).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -167,12 +159,7 @@ fn step_rejects_diverged_multiplayer_remaining_cycle_counts_after_propagation() 
     };
 
     assert_eq!(expected_remaining_cycle_count, expected_total_cycle_count - 1);
-    assert!(
-        !session
-            .machine_mut(1)
-            .unwrap()
-            .advance_serial_transfer_cycles(1)
-    );
+    assert!(!session.advance_serial_transfer_cycles(1, 1).unwrap());
 
     let step_error = session.step(0).unwrap_err();
 
@@ -200,20 +187,11 @@ fn step_rejects_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_s
 
     configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_multiplayer_transfer()
-        .unwrap();
+    session.activate_secondary_multiplayer_transfer(1).unwrap();
 
     let expected_remaining_cycle_count = active_multiplayer_remaining_cycle_count(session.machine(0).unwrap());
 
-    assert!(
-        !session
-            .machine_mut(1)
-            .unwrap()
-            .advance_serial_transfer_cycles(1)
-    );
+    assert!(!session.advance_serial_transfer_cycles(1, 1).unwrap());
 
     let step_error = session.step(0).unwrap_err();
 
@@ -261,11 +239,7 @@ fn step_rejects_reconfigured_multiplayer_transfer_cycle_counts_after_zero_cycle_
         .unwrap();
     let expected_transfer_generation = initial_machine_1_state.active_transfer_generation().unwrap();
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x2003)
-        .unwrap();
+    session.write_serial_control(1, 0x2003).unwrap();
 
     let reconfigured_machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
     let mutated_transfer_cycle_count = reconfigured_machine_1_state
@@ -317,21 +291,9 @@ fn step_rejects_locally_restarted_multiplayer_transfer_after_zero_cycle_propagat
             .completed_transfer()
     );
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_mode_control(0xC000)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_mode_control(0x0000)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x2082)
-        .unwrap();
+    session.write_serial_mode_control(1, 0xC000).unwrap();
+    session.write_serial_mode_control(1, 0x0000).unwrap();
+    session.write_serial_control(1, 0x2082).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 

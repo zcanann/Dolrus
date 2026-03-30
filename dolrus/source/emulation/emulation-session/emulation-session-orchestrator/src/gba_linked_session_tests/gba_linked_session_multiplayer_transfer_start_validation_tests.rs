@@ -7,11 +7,7 @@ fn step_rejects_multiplayer_transfers_when_attached_topology_drifted() {
 
     configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .set_serial_connected_device_count(0)
-        .unwrap();
+    session.set_serial_connected_device_count(1, 0).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -28,11 +24,7 @@ fn step_rejects_secondary_started_multiplayer_transfers_before_machine_0() {
 
     configure_multiplayer_port(&mut session, 0, 0x1111, 0x2002);
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_multiplayer_transfer()
-        .unwrap();
+    session.activate_secondary_multiplayer_transfer(1).unwrap();
     let expected_cycle_count = active_multiplayer_cycle_count(session.machine(1).unwrap());
 
     let step_error = session.step(0).unwrap_err();
@@ -62,12 +54,7 @@ fn step_rejects_primary_multiplayer_transfer_start_after_machine_0_advanced_its_
     configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
 
-    assert!(
-        !session
-            .machine_mut(0)
-            .unwrap()
-            .advance_serial_transfer_cycles(1)
-    );
+    assert!(!session.advance_serial_transfer_cycles(0, 1).unwrap());
 
     let step_error = session.step(0).unwrap_err();
 
@@ -89,14 +76,7 @@ fn step_rejects_duplicate_multiplayer_device_ids_before_start_propagation() {
 
     configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-    assert_eq!(
-        session
-            .machine_mut(1)
-            .unwrap()
-            .set_serial_multiplayer_device_id(0)
-            .unwrap(),
-        0
-    );
+    assert_eq!(session.set_serial_multiplayer_device_id(1, 0).unwrap(), 0);
 
     let step_error = session.step(0).unwrap_err();
 
@@ -131,14 +111,7 @@ fn step_rejects_out_of_range_multiplayer_device_ids_before_start_propagation() {
 
     configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-    assert_eq!(
-        session
-            .machine_mut(1)
-            .unwrap()
-            .set_serial_multiplayer_device_id(2)
-            .unwrap(),
-        2
-    );
+    assert_eq!(session.set_serial_multiplayer_device_id(1, 2).unwrap(), 2);
 
     let step_error = session.step(0).unwrap_err();
 
@@ -165,11 +138,7 @@ fn step_rejects_partially_started_multiplayer_transfers_before_start_propagation
     configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
     configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_multiplayer_transfer()
-        .unwrap();
+    session.activate_secondary_multiplayer_transfer(1).unwrap();
     let expected_cycle_count = active_multiplayer_cycle_count(session.machine(1).unwrap());
 
     let step_error = session.step(0).unwrap_err();
@@ -238,19 +207,8 @@ fn step_rejects_duplicate_multiplayer_device_ids_when_all_transfers_are_already_
 
     configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_multiplayer_transfer()
-        .unwrap();
-    assert_eq!(
-        session
-            .machine_mut(1)
-            .unwrap()
-            .set_serial_multiplayer_device_id(0)
-            .unwrap(),
-        0
-    );
+    session.activate_secondary_multiplayer_transfer(1).unwrap();
+    assert_eq!(session.set_serial_multiplayer_device_id(1, 0).unwrap(), 0);
 
     let step_error = session.step(0).unwrap_err();
 
@@ -287,16 +245,8 @@ fn step_rejects_multiplayer_connected_count_drift_when_all_transfers_are_already
 
     configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
-    session
-        .machine_mut(1)
-        .unwrap()
-        .activate_secondary_multiplayer_transfer()
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .set_serial_connected_device_count(0)
-        .unwrap();
+    session.activate_secondary_multiplayer_transfer(1).unwrap();
+    session.set_serial_connected_device_count(1, 0).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 

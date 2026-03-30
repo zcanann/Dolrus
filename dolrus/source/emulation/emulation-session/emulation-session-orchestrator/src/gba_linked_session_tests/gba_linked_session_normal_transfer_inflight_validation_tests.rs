@@ -33,11 +33,7 @@ fn step_rejects_mutated_normal_8_send_data_after_zero_cycle_propagation() {
         total_cycle_count: expected_cycle_count,
     };
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_normal_8_data(0x99)
-        .unwrap();
+    session.write_serial_normal_8_data(1, 0x99).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -96,11 +92,7 @@ fn step_rejects_primary_mutated_normal_8_send_data_after_zero_cycle_propagation(
         total_cycle_count: expected_cycle_count,
     };
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_normal_8_data(0x44)
-        .unwrap();
+    session.write_serial_normal_8_data(0, 0x44).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -154,11 +146,7 @@ fn step_rejects_reconfigured_normal_8_transfer_cycle_counts_after_zero_cycle_pro
     let expected_transfer_generation = initial_machine_1_state.active_transfer_generation().unwrap();
     let expected_active_transfer_cycle_count = active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal8);
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x4082)
-        .unwrap();
+    session.write_serial_control(1, 0x4082).unwrap();
 
     let reconfigured_machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
     let mutated_transfer_cycle_count = reconfigured_machine_1_state
@@ -229,11 +217,7 @@ fn step_rejects_mutated_normal_32_send_data_after_zero_cycle_propagation() {
         total_cycle_count: expected_cycle_count,
     };
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_normal_32_data(0x99AA_BBCC)
-        .unwrap();
+    session.write_serial_normal_32_data(1, 0x99AA_BBCC).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -292,11 +276,7 @@ fn step_rejects_primary_mutated_normal_32_send_data_after_zero_cycle_propagation
         total_cycle_count: expected_cycle_count,
     };
 
-    session
-        .machine_mut(0)
-        .unwrap()
-        .write_serial_normal_32_data(0xAABB_CCDD)
-        .unwrap();
+    session.write_serial_normal_32_data(0, 0xAABB_CCDD).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -350,11 +330,7 @@ fn step_rejects_reconfigured_normal_32_transfer_cycle_counts_after_zero_cycle_pr
     let expected_transfer_generation = initial_machine_1_state.active_transfer_generation().unwrap();
     let expected_active_transfer_cycle_count = active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32);
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x5082)
-        .unwrap();
+    session.write_serial_control(1, 0x5082).unwrap();
 
     let reconfigured_machine_1_state = session.machine(1).unwrap().serial_port_state().unwrap();
     let mutated_transfer_cycle_count = reconfigured_machine_1_state
@@ -408,16 +384,8 @@ fn step_rejects_diverged_normal_transfer_cycle_counts_after_propagation() {
             .propagated_primary_transfer_start()
     );
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x5000)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x5080)
-        .unwrap();
+    session.write_serial_control(1, 0x5000).unwrap();
+    session.write_serial_control(1, 0x5080).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -450,16 +418,8 @@ fn step_rejects_locally_restarted_normal_8_transfer_after_zero_cycle_propagation
             .completed_transfer()
     );
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x4000)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x4082)
-        .unwrap();
+    session.write_serial_control(1, 0x4000).unwrap();
+    session.write_serial_control(1, 0x4082).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
@@ -492,16 +452,8 @@ fn step_rejects_locally_restarted_normal_32_transfer_after_zero_cycle_propagatio
             .completed_transfer()
     );
 
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x5000)
-        .unwrap();
-    session
-        .machine_mut(1)
-        .unwrap()
-        .write_serial_control(0x5082)
-        .unwrap();
+    session.write_serial_control(1, 0x5000).unwrap();
+    session.write_serial_control(1, 0x5082).unwrap();
 
     let step_error = session.step(0).unwrap_err();
 
