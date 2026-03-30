@@ -1,7 +1,7 @@
 use emulation_session_orchestrator::{
     GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
-    GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandWaitOutcome,
-    GbaLinkedSessionServicedJoybusHostCommand, GbaLinkedSessionStepOutcome,
+    GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
+    GbaLinkedSessionStepOutcome, GbaLinkedSessionWaitedJoybusHostWorkBatch,
 };
 
 pub type HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest = GbaLinkedSessionJoybusHostCommandRequest;
@@ -44,25 +44,25 @@ impl HeadlessGbaLinkedSessionStepReport {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionJoybusHostCommandWaitReport {
-    wait_outcome: GbaLinkedSessionJoybusHostCommandWaitOutcome,
+    waited_batch: GbaLinkedSessionWaitedJoybusHostWorkBatch,
 }
 
 impl HeadlessGbaLinkedSessionJoybusHostCommandWaitReport {
-    pub(crate) fn new(wait_outcome: GbaLinkedSessionJoybusHostCommandWaitOutcome) -> Self {
-        Self { wait_outcome }
+    pub(crate) fn new(waited_batch: GbaLinkedSessionWaitedJoybusHostWorkBatch) -> Self {
+        Self { waited_batch }
     }
 
     #[cfg(test)]
     pub fn completed_frame_publication_count(&self) -> usize {
-        self.wait_outcome.completed_frame_publications().len()
+        self.waited_batch.completed_frame_publications().len()
     }
 
     pub fn pending_joybus_host_command_request_count(&self) -> usize {
-        self.wait_outcome.pending_joybus_host_command_requests().len()
+        self.waited_batch.pending_joybus_host_command_requests().len()
     }
 
     pub fn pending_joybus_host_command_requests(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
-        self.wait_outcome.pending_joybus_host_command_requests()
+        self.waited_batch.pending_joybus_host_command_requests()
     }
 }
 
@@ -212,7 +212,7 @@ mod tests {
     use emulation_gba_machine::{GbaMachineCompletedFrame, GbaMachineStepOutcome, GbaMachineVisibleFrame};
     use emulation_session_orchestrator::{
         GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
-        GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandWaitOutcome, GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome,
+        GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionStepOutcome, GbaLinkedSessionWaitedJoybusHostWorkBatch, GbaMultiplayerLinkStepOutcome,
         GbaNormalLinkStepOutcome,
     };
     use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
@@ -257,9 +257,10 @@ mod tests {
             console_handle,
             GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, 0x0000, 0x0008, 0x1122_3344),
         );
-        let wait_report = HeadlessGbaLinkedSessionJoybusHostCommandWaitReport::new(GbaLinkedSessionJoybusHostCommandWaitOutcome::new(
+        let wait_report = HeadlessGbaLinkedSessionJoybusHostCommandWaitReport::new(GbaLinkedSessionWaitedJoybusHostWorkBatch::new(
             build_completed_frame_publications(2),
             vec![GbaLinkedSessionJoybusHostCommandRequest::from(transfer_request)],
+            Vec::new(),
         ));
 
         assert_eq!(wait_report.completed_frame_publication_count(), 2);

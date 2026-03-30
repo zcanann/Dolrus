@@ -16,6 +16,7 @@ fn session_can_wait_for_pending_joybus_host_work_that_is_already_blocking() {
 
     assert_eq!(waited_requests, pending_requests.as_slice());
     assert_eq!(waited_requests.len(), 1);
+    assert!(wait_outcome.serviced_joybus_commands().is_empty());
     assert_eq!(
         expect_game_boy_player_request(waited_requests[0])
             .pending_command()
@@ -49,6 +50,7 @@ fn session_can_wait_until_a_loaded_program_surfaces_pending_joybus_host_work() {
             let joybus_state = session.machine(0).unwrap().serial_port_state().unwrap();
 
             assert_eq!(waited_requests.len(), 1);
+            assert!(wait_outcome.serviced_joybus_commands().is_empty());
             assert_eq!(
                 expect_game_boy_player_request(waited_requests[0])
                     .pending_command()
@@ -108,6 +110,7 @@ fn session_wait_for_pending_joybus_host_work_preserves_completed_frame_publicati
 
             assert_eq!(wait_outcome.pending_joybus_host_command_requests().len(), 1);
             assert_eq!(wait_outcome.completed_frame_publications().len(), 1);
+            assert!(wait_outcome.serviced_joybus_commands().is_empty());
             assert_eq!(
                 wait_outcome.completed_frame_publications()[0].console_handle(),
                 ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)

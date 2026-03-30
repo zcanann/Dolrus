@@ -52,7 +52,7 @@ impl GbaLinkedSession {
 
     pub fn wait_for_and_service_pending_joybus_host_command_batch(&mut self) -> Result<GbaLinkedSessionWaitedJoybusHostWorkBatch, DolrusError> {
         let wait_outcome = self.wait_until_pending_joybus_host_command_requests()?;
-        let (completed_frame_publications, pending_joybus_host_command_requests) = wait_outcome.into_parts();
+        let (completed_frame_publications, pending_joybus_host_command_requests, _) = wait_outcome.into_parts();
         let serviced_joybus_commands = self.service_pending_joybus_host_command_batch(pending_joybus_host_command_requests.len())?;
 
         Ok(GbaLinkedSessionWaitedJoybusHostWorkBatch::new(

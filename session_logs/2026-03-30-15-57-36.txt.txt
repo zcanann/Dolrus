@@ -1,0 +1,46 @@
+Session: 2026-03-30 15:57:36
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA linked-session / JoyBus reporting seam.
+- Complete one coherent implementation unit that removes the dedicated orchestrator JoyBus wait outcome type and collapses wait-only reporting onto the existing waited-batch transport.
+
+Why this task was chosen:
+- The two most recent sessions removed the last app-headless transport copies around stepped and waited JoyBus request snapshots, and the next likely task explicitly called out checking whether `GbaLinkedSessionJoybusHostCommandWaitOutcome` should collapse into an orchestrator-owned batch helper.
+- `GbaLinkedSessionJoybusHostCommandWaitOutcome` still duplicated the same pending-request payload already carried by `GbaLinkedSessionWaitedJoybusHostWorkBatch`, differing only by always omitting serviced commands.
+- Removing that dedicated type tightens the deterministic transport surface inside `emulation-session-orchestrator` without moving behavior across layers or inventing new architecture beyond the documented `emulation/*` placement rules.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/joybus_host_command_wait.rs`.
+  - Changed `wait_until_pending_joybus_host_command_requests(...)` and its zero-progress-limited helper to return `GbaLinkedSessionWaitedJoybusHostWorkBatch`.
+  - Constructed wait-only batches with preserved completed-frame publications, pending JoyBus host command snapshots, and an empty serviced-command list.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/joybus_host_command_batch.rs`.
+  - Switched wait-and-service batching to consume the unified waited-batch transport and ignore its empty serviced-command slice before servicing current requests.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/lib.rs`.
+  - Removed the now-redundant `gba_linked_session_joybus_host_command_wait_outcome` module export.
+- Deleted `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_joybus_host_command_wait_outcome.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Changed `HeadlessGbaLinkedSessionJoybusHostCommandWaitReport` to wrap `GbaLinkedSessionWaitedJoybusHostWorkBatch` directly while preserving its owner-facing pending-request/count surface.
+  - Updated wait-report tests to construct the unified waited batch.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Added assertions that wait-only batches publish no serviced commands, locking in the new shared transport semantics.
+
+Why this helps:
+- The orchestrator now has one waited JoyBus transport carrier instead of separate wait-only and wait-and-service payload types with overlapping fields.
+- Wait-only and wait-and-service paths now agree on the same deterministic snapshot shape: completed-frame publications plus the blocked JoyBus request batch, with wait-only calls simply leaving the serviced-command slice empty.
+- `app-headless` continues to expose the same owner-facing wait-report surface while depending on a smaller, less redundant orchestrator API.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change stays within the documented dependency direction in `docs/architecture/dependency-rules.md`: deterministic linked-session transport remains in `emulation/*`, while `app/*` keeps only owner-facing wrappers.
+
+Next likely task:
+- Check whether `GbaLinkedSessionWaitedJoybusHostWorkBatch` itself should store `GbaLinkedSessionBlockedJoybusHostWorkBatch` directly instead of parallel pending/serviced vectors, or shift back to the next unblocked GBA serial/timer behavior seam if further JoyBus transport cleanup would only be cosmetic.

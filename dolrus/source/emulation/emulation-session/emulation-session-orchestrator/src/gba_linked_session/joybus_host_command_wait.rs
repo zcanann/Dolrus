@@ -1,26 +1,27 @@
 use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachineStepOutcome;
 
-use crate::{GbaLinkedSessionJoybusHostCommandWaitOutcome, GbaLinkedSessionStepOutcome};
+use crate::{GbaLinkedSessionStepOutcome, GbaLinkedSessionWaitedJoybusHostWorkBatch};
 
 use super::GbaLinkedSession;
 
 const GBA_JOYBUS_HOST_COMMAND_WAIT_ZERO_PROGRESS_STEP_LIMIT: u32 = 1_000_000;
 
 impl GbaLinkedSession {
-    pub fn wait_until_pending_joybus_host_command_requests(&mut self) -> Result<GbaLinkedSessionJoybusHostCommandWaitOutcome, DolrusError> {
+    pub fn wait_until_pending_joybus_host_command_requests(&mut self) -> Result<GbaLinkedSessionWaitedJoybusHostWorkBatch, DolrusError> {
         self.wait_until_pending_joybus_host_command_requests_with_zero_progress_limit(GBA_JOYBUS_HOST_COMMAND_WAIT_ZERO_PROGRESS_STEP_LIMIT)
     }
 
     pub(crate) fn wait_until_pending_joybus_host_command_requests_with_zero_progress_limit(
         &mut self,
         zero_progress_step_limit: u32,
-    ) -> Result<GbaLinkedSessionJoybusHostCommandWaitOutcome, DolrusError> {
+    ) -> Result<GbaLinkedSessionWaitedJoybusHostWorkBatch, DolrusError> {
         let pending_joybus_host_command_requests = self.pending_joybus_host_command_requests()?;
         if !pending_joybus_host_command_requests.is_empty() {
-            return Ok(GbaLinkedSessionJoybusHostCommandWaitOutcome::new(
+            return Ok(GbaLinkedSessionWaitedJoybusHostWorkBatch::new(
                 Vec::new(),
                 pending_joybus_host_command_requests,
+                Vec::new(),
             ));
         }
 
@@ -30,9 +31,10 @@ impl GbaLinkedSession {
             let step_outcome = self.step(1)?;
             completed_frame_publications.extend(step_outcome.completed_frame_publications().iter().cloned());
             if step_outcome.blocked_on_joybus_host_work() {
-                return Ok(GbaLinkedSessionJoybusHostCommandWaitOutcome::new(
+                return Ok(GbaLinkedSessionWaitedJoybusHostWorkBatch::new(
                     completed_frame_publications,
                     step_outcome.pending_joybus_host_command_requests().to_vec(),
+                    Vec::new(),
                 ));
             }
 
