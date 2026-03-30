@@ -1,0 +1,44 @@
+Session: 2026-03-29 17:04:23
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, architecture guardrails, and the active JoyBus owner-surface cleanup seam.
+- Make the owner-facing JoyBus packet script and applied packet reporting surfaces variant-shaped in `app-headless` without inventing a broader emulation-layer packet abstraction that the docs do not yet justify.
+
+Why this task was chosen:
+- The previous two sessions removed Game Boy Player-specific naming leaks from the blocked-host-work and direct packet execution boundaries, but the owner-facing packet script and run-outcome packet update types were still structurally hard-coded to `GbaGameBoyPlayerJoybusCommand` and `GbaGameBoyPlayerJoybusResponse`.
+- That meant `app-headless` still had one remaining packet-specific seam that would need another cleanup before any second JoyBus protocol could fit the owner/report surface cleanly.
+- The smallest coherent follow-up was to make the script/update types variant-shaped now while keeping the current single-protocol convenience constructors so existing callers and tests stay stable.
+
+Worktree note:
+- The workspace was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_packet_script.rs`.
+  - Split the packet step representation into a Game Boy Player-specific struct plus a generic `HeadlessGbaLinkedSessionJoybusPacketStep` enum.
+  - Kept the existing `new`/`with_joybus_packet_step` convenience path so current owner call sites still build packet steps without a broad rename.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Split applied JoyBus packet updates into a Game Boy Player-specific struct plus a generic `HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate` enum.
+  - Added generic per-update accessors used by timeline grouping while preserving the current convenience constructor.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Switched packet-step execution to match on the generic packet-step enum and build the matching generic applied-update enum.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Switched detailed packet-update formatting to match on the generic applied-update enum and format the Game Boy Player variant through a dedicated helper.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`.
+  - Re-exported the new Game Boy Player-specific applied packet update type for formatter use.
+
+Why this helps:
+- The owner-facing JoyBus packet script and packet-report surfaces now mirror the variant-shaped blocked-request and serviced-command surfaces added in the previous sessions.
+- `app-headless` can grow additional JoyBus packet protocol variants later without first replacing the packet script storage type or packet report type.
+- The change stayed within the app layer, which matches `dependency-rules.md`: this is owner/report shaping work, not deterministic emulation-core behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. This change did not alter layer boundaries or introduce a new cross-layer abstraction.
+
+Next likely task:
+- Continue the JoyBus owner-surface cleanup by deciding whether the packet CLI parsing and formatting helpers should also become protocol-variant entrypoints, or move to the next remaining JoyBus seam that still assumes Game Boy Player is the only packet protocol.

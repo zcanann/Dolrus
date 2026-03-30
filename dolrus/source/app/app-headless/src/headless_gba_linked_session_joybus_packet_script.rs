@@ -2,13 +2,13 @@ use common_errors::DolrusError;
 use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct HeadlessGbaLinkedSessionJoybusPacketStep {
+pub struct HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep {
     command: GbaGameBoyPlayerJoybusCommand,
     console_index: usize,
     session_step_index: usize,
 }
 
-impl HeadlessGbaLinkedSessionJoybusPacketStep {
+impl HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep {
     pub const fn new(
         console_index: usize,
         session_step_index: usize,
@@ -34,6 +34,37 @@ impl HeadlessGbaLinkedSessionJoybusPacketStep {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HeadlessGbaLinkedSessionJoybusPacketStep {
+    GameBoyPlayer(HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep),
+}
+
+impl HeadlessGbaLinkedSessionJoybusPacketStep {
+    pub const fn new(
+        console_index: usize,
+        session_step_index: usize,
+        command: GbaGameBoyPlayerJoybusCommand,
+    ) -> Self {
+        Self::GameBoyPlayer(HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep::new(
+            console_index,
+            session_step_index,
+            command,
+        ))
+    }
+
+    pub const fn console_index(&self) -> usize {
+        match self {
+            Self::GameBoyPlayer(joybus_packet_step) => joybus_packet_step.console_index(),
+        }
+    }
+
+    pub const fn session_step_index(&self) -> usize {
+        match self {
+            Self::GameBoyPlayer(joybus_packet_step) => joybus_packet_step.session_step_index(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionJoybusPacketScript {
     joybus_packet_steps: Vec<HeadlessGbaLinkedSessionJoybusPacketStep>,
@@ -49,7 +80,10 @@ impl HeadlessGbaLinkedSessionJoybusPacketScript {
         if self
             .joybus_packet_steps
             .iter()
-            .any(|joybus_packet_step| joybus_packet_step.console_index == console_index && joybus_packet_step.session_step_index == session_step_index)
+            .any(|joybus_packet_step| {
+                joybus_packet_step.console_index() == console_index
+                    && joybus_packet_step.session_step_index() == session_step_index
+            })
         {
             return Err(DolrusError::new(format!(
                 "app-headless already has a JoyBus packet update for GBA console {console_index} at session step {session_step_index}"
@@ -59,7 +93,7 @@ impl HeadlessGbaLinkedSessionJoybusPacketScript {
         self.joybus_packet_steps
             .push(HeadlessGbaLinkedSessionJoybusPacketStep::new(console_index, session_step_index, command));
         self.joybus_packet_steps
-            .sort_by_key(|joybus_packet_step| (joybus_packet_step.session_step_index, joybus_packet_step.console_index));
+            .sort_by_key(|joybus_packet_step| (joybus_packet_step.session_step_index(), joybus_packet_step.console_index()));
 
         Ok(self)
     }

@@ -15,7 +15,7 @@ use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedS
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_run_outcome::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
-    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunOutcome,
+    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunOutcome,
 };
 use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode};
 
@@ -559,17 +559,22 @@ fn apply_joybus_packet_step(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     joybus_packet_step: HeadlessGbaLinkedSessionJoybusPacketStep,
 ) -> Result<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, DolrusError> {
-    let (command_packet, command_len) = joybus_packet_step.command().encode();
-    let (response_packet, response_len) =
-        linked_session_driver.execute_joybus_command_packet(joybus_packet_step.console_index(), &command_packet[..command_len])?;
-    let response = GbaGameBoyPlayerJoybusResponse::decode(joybus_packet_step.command(), &response_packet[..response_len])?;
+    match joybus_packet_step {
+        HeadlessGbaLinkedSessionJoybusPacketStep::GameBoyPlayer(joybus_packet_step) => {
+            let (command_packet, command_len) = joybus_packet_step.command().encode();
+            let (response_packet, response_len) =
+                linked_session_driver.execute_joybus_command_packet(joybus_packet_step.console_index(), &command_packet[..command_len])?;
+            let response = GbaGameBoyPlayerJoybusResponse::decode(joybus_packet_step.command(), &response_packet[..response_len])?;
 
-    Ok(HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::new(
-        joybus_packet_step.session_step_index(),
-        joybus_packet_step.console_index(),
-        joybus_packet_step.command(),
-        response,
-    ))
+            Ok(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate::new(
+                joybus_packet_step.session_step_index(),
+                joybus_packet_step.console_index(),
+                joybus_packet_step.command(),
+                response,
+            )
+            .into())
+        }
+    }
 }
 
 fn validate_driver_matches_run_configuration(

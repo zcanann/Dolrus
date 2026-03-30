@@ -10,8 +10,8 @@ use crate::headless_gba_linked_session_driver_reporting::{
 };
 use crate::headless_gba_linked_session_runner::{
     HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionAppliedJoybusModeUpdate,
-    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView, HeadlessGbaLinkedSessionRunMode,
-    HeadlessGbaLinkedSessionRunOutcome,
+    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView,
+    HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
 };
 
 const FNV_OFFSET_BASIS: u64 = 14_695_981_039_346_656_037;
@@ -162,6 +162,17 @@ fn format_applied_joybus_host_transfer_update_line(
 fn format_applied_joybus_packet_update_line(
     session_id: SessionId,
     applied_joybus_packet_update: &HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate,
+) -> String {
+    match applied_joybus_packet_update {
+        HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::GameBoyPlayer(applied_joybus_packet_update) => {
+            format_game_boy_player_applied_joybus_packet_update_line(session_id, applied_joybus_packet_update)
+        }
+    }
+}
+
+fn format_game_boy_player_applied_joybus_packet_update_line(
+    session_id: SessionId,
+    applied_joybus_packet_update: &HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
 ) -> String {
     let (command_packet, command_len) = applied_joybus_packet_update.command().encode();
     let (response_packet, response_len) = applied_joybus_packet_update.response().encode();
