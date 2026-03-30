@@ -1,0 +1,41 @@
+Session: 2026-03-29 22:02:54
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current repo state and the active `app-headless` linked-session reporting seam.
+- Split the remaining applied-input line formatting out of `headless_gba_linked_session_output_formatter.rs` so future input-report changes stop depending on the large formatter file.
+
+Why this task was chosen:
+- The two most recent session logs both identified `headless_gba_linked_session_output_formatter.rs` as the remaining reporting hotspot after the JoyBus, program/media, and frame-publication extractions.
+- Recent commit history showed the owner-reporting cleanup was still active, and the only remaining dedicated formatting helper still embedded in the large formatter was the applied-input line formatter.
+- This stays inside `app-headless`, respects `docs/architecture/dependency-rules.md`, and reduces friction for future reporting changes without inventing new emulation-layer architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_input_output_formatter.rs`.
+  - Moved applied-input line rendering there for session id, step, console, pressed key mask, and keypad IRQ reporting.
+  - Added a focused unit test that asserts the exact formatted input-update line so the new seam has direct coverage without needing the larger report harness.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Replaced the inline input-update formatter with an import from the new input formatter module.
+  - Kept summary generation, detailed report assembly, ordering tests, and the existing end-to-end detailed output coverage in place.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Declared the new input formatter module.
+
+Why this helps:
+- `headless_gba_linked_session_output_formatter.rs` no longer owns a dedicated input-update string-formatting helper.
+- Future owner-reporting changes for input update text can now land in one small formatter module with direct tests instead of reopening the larger report assembly file.
+- The linked-session reporting surface now has dedicated formatter seams for program/media, JoyBus, frame-publication, and input-update details, which lowers the cost of further cleanup if needed.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `app-headless` and did not cross any layer boundaries from `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Re-evaluate whether `headless_gba_linked_session_output_formatter.rs` is now small enough to stop splitting, or extract the remaining summary/detail assembly helpers only if another concrete reporting change shows that extra separation would still buy clarity.

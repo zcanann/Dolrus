@@ -1,7 +1,6 @@
-use emulation_session_types::SessionId;
-
 use crate::headless_app_command::HeadlessAppOutputDetail;
 use crate::headless_gba_linked_session_frame_output_formatter::format_completed_frame_publication_lines;
+use crate::headless_gba_linked_session_input_output_formatter::format_applied_input_update_line;
 use crate::headless_gba_linked_session_joybus_output_formatter::{
     format_applied_joybus_host_transfer_update_line, format_applied_joybus_mode_update_line, format_applied_joybus_packet_update_line,
     format_blocked_joybus_host_work_lines, format_serviced_joybus_command_lines,
@@ -10,8 +9,7 @@ use crate::headless_gba_linked_session_program_media_output_formatter::{
     format_applied_program_update_line, format_final_machine_media_line, format_machine_load_report_line,
 };
 use crate::headless_gba_linked_session_runner::{
-    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView, HeadlessGbaLinkedSessionRunMode,
-    HeadlessGbaLinkedSessionRunOutcome,
+    HeadlessGbaLinkedSessionDetailedReportEntryView, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
 };
 
 pub fn format_gba_linked_session_run_output(
@@ -114,20 +112,6 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
     );
 
     detail_lines
-}
-
-fn format_applied_input_update_line(
-    session_id: SessionId,
-    applied_input_update: &HeadlessGbaLinkedSessionAppliedInputUpdate,
-) -> String {
-    format!(
-        "input-update session={} step={} console={} kind=GameBoyAdvance pressed-keys=0x{:04X} keypad-irq-requested={}",
-        session_id.0,
-        applied_input_update.session_step_index(),
-        applied_input_update.console_index(),
-        applied_input_update.pressed_keys_mask(),
-        applied_input_update.keypad_irq_requested(),
-    )
 }
 
 fn format_optional_u64(value: Option<u64>) -> String {
