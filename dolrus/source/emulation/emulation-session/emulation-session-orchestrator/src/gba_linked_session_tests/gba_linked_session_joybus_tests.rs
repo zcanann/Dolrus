@@ -208,6 +208,40 @@ fn session_can_execute_direct_joybus_command_packets_against_a_target_console() 
 }
 
 #[test]
+fn session_rejects_direct_joybus_command_packets_while_target_console_has_pending_host_work() {
+    let session_id = SessionId(109);
+    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_mode_control(0xC000)
+        .unwrap();
+    session
+        .machine_mut(1)
+        .unwrap()
+        .write_serial_joybus_transmit_data(0x1122_3344)
+        .unwrap();
+
+    let (encoded_command, command_len) = GbaGameBoyPlayerJoybusCommand::Transfer.encode();
+    let packet_error = session
+        .execute_joybus_command_packet(1, &encoded_command[..command_len])
+        .unwrap_err();
+    let joybus_state = session.machine(1).unwrap().serial_port_state().unwrap();
+    let step_outcome = session.step(0).unwrap();
+
+    assert_eq!(
+        packet_error.message(),
+        "gba linked session cannot execute a direct Game Boy Player JoyBus command for console 1 while pending JoyBus host command Transfer remains blocked; use the pending JoyBus host command API instead"
+    );
+    assert!(step_outcome.blocked_on_joybus_host_work());
+    assert_eq!(step_outcome.pending_joybus_host_command_requests().len(), 1);
+    assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
+    assert!(joybus_state.joybus_activity_pending());
+    assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
+}
+
+#[test]
 fn session_can_execute_pending_joybus_host_commands_and_then_step_normally() {
     let session_id = SessionId(39);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();

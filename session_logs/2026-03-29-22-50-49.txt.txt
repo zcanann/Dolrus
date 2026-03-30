@@ -1,0 +1,41 @@
+Session: 2026-03-29 22:50:49
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current repo state and recent linked-session work.
+- Complete one emulation-layer unit of work that tightens GBA JoyBus session safety without inventing new architecture.
+
+Why this task was chosen:
+- The two most recent session logs both focused on integrated GBA linked-session behavior, especially protecting owner-visible JoyBus and program-loading flows from silent state loss.
+- After the previous session blocked machine replacement during pending JoyBus host work, the next obvious risk in the same seam was the direct Game Boy Player JoyBus command path.
+- `GbaLinkedSession::execute_joybus_command_packet()` could still execute a direct `Transfer` against a console that already had pending host-visible JoyBus work, which would let callers consume that pending transfer outside the request-validation/service path.
+- Guarding that behavior belongs in `emulation-session-orchestrator` under `docs/architecture/dependency-rules.md` because it is multi-console coordination and owner-visible session safety, not app formatting or platform work.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_game_boy_player_joybus.rs`.
+  - Added a direct-command safety check before executing Game Boy Player JoyBus commands through the linked session.
+  - Narrowed the guard deliberately so only direct `Transfer` commands are rejected when the target console already has pending JoyBus host work.
+  - Left direct non-consuming JoyBus commands such as `Poll` available so owner scripts can still inspect or prepare JoyBus state without bypassing the pending-host-work service path.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_tests.rs`.
+  - Added a regression that rejects direct JoyBus `Transfer` packets when the target console is already blocked on pending JoyBus host work.
+  - Asserted that the pending request, transfer payload, and blocked-step behavior remain intact after the rejection.
+
+Why this helps:
+- The linked-session API now preserves the distinction between direct JoyBus traffic and pending host-visible JoyBus work.
+- Owner-facing callers can no longer accidentally consume a pending Game Boy Player transfer through the wrong API path.
+- Existing owner scripting behavior that uses direct packet steps for non-consuming commands remains intact, so this improves safety without regressing the current automation surface.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `emulation-session-orchestrator`, which matches the layer and placement rules for linked multi-console coordination.
+
+Next likely task:
+- Continue auditing linked-session mutation paths for other ways pending owner-visible serial/JoyBus work could be consumed through the wrong API, especially where direct machine mutation is still exposed for tests and driver helpers.

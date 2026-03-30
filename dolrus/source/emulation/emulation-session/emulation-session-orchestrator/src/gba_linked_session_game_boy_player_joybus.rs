@@ -23,6 +23,8 @@ impl GbaLinkedSession {
         console_index: usize,
         command: GbaGameBoyPlayerJoybusCommand,
     ) -> Result<GbaGameBoyPlayerJoybusResponse, DolrusError> {
+        self.ensure_direct_game_boy_player_joybus_command_is_safe(console_index, command)?;
+
         execute_game_boy_player_joybus_command(command, |serial_command| {
             self.machine_mut(console_index)?
                 .execute_serial_joybus_command(serial_command)
@@ -93,5 +95,27 @@ impl GbaLinkedSession {
         let current_serial_port_state = self.machine(console_index)?.serial_port_state()?;
         request.validate_console_handle(self.topology_summary().console_handles()[console_index])?;
         request.validate_pending_serial_port_state(&current_serial_port_state)
+    }
+
+    fn ensure_direct_game_boy_player_joybus_command_is_safe(
+        &self,
+        console_index: usize,
+        command: GbaGameBoyPlayerJoybusCommand,
+    ) -> Result<(), DolrusError> {
+        if command != GbaGameBoyPlayerJoybusCommand::Transfer {
+            return Ok(());
+        }
+
+        let Some(pending_joybus_host_command) = self
+            .machine(console_index)?
+            .pending_serial_joybus_host_command()?
+        else {
+            return Ok(());
+        };
+
+        Err(DolrusError::new(format!(
+            "gba linked session cannot execute a direct Game Boy Player JoyBus command for console {console_index} while pending JoyBus host command {:?} remains blocked; use the pending JoyBus host command API instead",
+            pending_joybus_host_command
+        )))
     }
 }
