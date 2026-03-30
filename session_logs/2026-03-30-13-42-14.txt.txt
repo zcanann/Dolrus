@@ -1,0 +1,42 @@
+Session: 2026-03-30 13:42:14
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current linked-session/Game Boy Player repo state after the new driver-level JoyBus wait-and-service seam landed.
+- Complete one coherent enabling unit inside `app-headless` that makes the runner/reporting path consume the new waited-batch seam instead of continuing to thread raw pending/service vectors through blocked-work reporting.
+
+Why this task was chosen:
+- The most obvious next milestone step from the latest session log was a new owner-facing runner or CLI flow that waits for pending JoyBus host work without step-boundary choreography.
+- That direct flow is still larger than one narrow session because it needs a dedicated owner-facing outcome and output path, not just another helper call.
+- The smallest enabling task was to move the existing runner reporting path onto `HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch` first, so the next wait-based runner/CLI entrypoint can reuse the same reporting seam instead of adding another ad hoc pending/service tuple path.
+- This stays in `app-headless`, consuming existing `emulation/*` behavior without crossing any dependency-rule boundary.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Added `HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch::into_parts()` so waited batches can be consumed directly by owner-facing reporting.
+  - Added `HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport::from_waited_batch(...)`.
+  - Added `HeadlessGbaLinkedSessionRunReport::record_waited_joybus_host_work(...)`.
+  - Added unit coverage that a run report can record a waited JoyBus host-work batch at a specific session step while preserving both blocked-request and serviced-command snapshots.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Added `service_blocked_step_joybus_host_work(...)` to build a `HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch` from a blocked step and the existing driver-backed servicing path.
+  - Switched `execute_next_session_step(...)` to record blocked JoyBus host work through `record_waited_joybus_host_work(...)` instead of manually passing raw request and serviced-command vectors into the run report.
+
+Why this helps:
+- The owner-facing run-report seam now understands the same waited-batch type that the driver exposes for media-driven JoyBus host-work waits.
+- The existing runner path no longer duplicates blocked-work report assembly at the call site, which reduces the amount of custom plumbing the next dedicated wait-based runner/CLI flow will need.
+- This keeps blocked Game Boy Player host-work reporting aligned around a single batch shape before further owner-facing JoyBus wait integration lands.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed entirely in `app-headless`, which is the correct layer for owner-facing reporting and runner orchestration over existing deterministic emulation behavior.
+
+Next likely task:
+- Add the first dedicated owner-facing runner/CLI path that loads media, applies optional Game Boy Player bootstrap, waits until pending JoyBus host work surfaces, and reports the resulting waited batch without forcing callers to guess a step count or frame target.
