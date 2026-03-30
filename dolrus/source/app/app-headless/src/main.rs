@@ -1,4 +1,5 @@
 mod headless_app_command;
+mod headless_gba_linked_session_cartridge_save_writeback_files;
 mod headless_gba_linked_session_driver;
 mod headless_gba_linked_session_driver_reporting;
 mod headless_gba_linked_session_input_script;
@@ -18,6 +19,7 @@ use common_errors::DolrusError;
 use common_logging::initialize_logging;
 
 use crate::headless_app_command::{HeadlessAppCommand, HeadlessAppOutputDetail};
+use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
 use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
@@ -58,6 +60,7 @@ fn run_headless_app_with_arguments(arguments: &[String]) -> Result<Option<String
             configuration,
             output_detail,
             program_load_files,
+            cartridge_save_writeback_files,
             input_script,
             joybus_bootstrap,
             joybus_mode_script,
@@ -67,6 +70,7 @@ fn run_headless_app_with_arguments(arguments: &[String]) -> Result<Option<String
             configuration,
             output_detail,
             &program_load_files,
+            &cartridge_save_writeback_files,
             &input_script,
             &joybus_bootstrap,
             &joybus_mode_script,
@@ -80,6 +84,7 @@ fn run_gba_linked_session_command(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     output_detail: HeadlessAppOutputDetail,
     program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+    cartridge_save_writeback_files: &HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles,
     input_script: &HeadlessGbaLinkedSessionInputScript,
     joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
     joybus_mode_script: &HeadlessGbaLinkedSessionJoybusModeScript,
@@ -130,7 +135,29 @@ fn run_gba_linked_session_command(
         run_gba_linked_session_on_emulation_thread(configuration)?
     };
 
-    Ok(Some(format_gba_linked_session_run_output(run_mode, output_detail, &run_outcome)))
+    let written_save_file_count = cartridge_save_writeback_files.write_from_run_outcome(&run_outcome)?;
+    Ok(Some(append_writeback_count_to_summary(
+        format_gba_linked_session_run_output(run_mode, output_detail, &run_outcome),
+        written_save_file_count,
+    )))
+}
+
+fn append_writeback_count_to_summary(
+    mut formatted_output: String,
+    written_save_file_count: usize,
+) -> String {
+    if written_save_file_count == 0 {
+        return formatted_output;
+    }
+
+    let summary_suffix = format!(" Cartridge save write-backs: {written_save_file_count}.");
+    if let Some(first_detail_line_index) = formatted_output.find('\n') {
+        formatted_output.insert_str(first_detail_line_index, &summary_suffix);
+        return formatted_output;
+    }
+
+    formatted_output.push_str(&summary_suffix);
+    formatted_output
 }
 
 #[cfg(test)]
@@ -236,6 +263,51 @@ mod tests {
                 assert!(formatted_output.contains(
                     "\nload-report session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"
                 ));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_writes_cartridge_save_output_files() {
+        std::thread::Builder::new()
+            .name("app-headless-main-cartridge-save-writeback-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("save-writeback");
+                let cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+                let cartridge_save_file_path = temporary_directory.join("console-0.sav");
+                let cartridge_save_output_file_path = temporary_directory.join("console-0-output.sav");
+
+                let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+                let mut cartridge_save_bytes = vec![0xFF; 0x0000_8000];
+                cartridge_rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+                cartridge_save_bytes[0x1234] = 0x5A;
+                cartridge_save_bytes[0x7FFF] = 0xC3;
+
+                fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+                fs::write(&cartridge_save_file_path, &cartridge_save_bytes).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--completed-frame-publications".to_owned(),
+                    "0".to_owned(),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", cartridge_rom_file_path.display()),
+                    "--cartridge-save-file".to_owned(),
+                    format!("0={}", cartridge_save_file_path.display()),
+                    "--cartridge-save-output-file".to_owned(),
+                    format!("0={}", cartridge_save_output_file_path.display()),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Cartridge save write-backs: 1."));
+                assert_eq!(fs::read(&cartridge_save_output_file_path).unwrap(), cartridge_save_bytes);
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

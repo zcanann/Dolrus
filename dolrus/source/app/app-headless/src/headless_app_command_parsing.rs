@@ -1,5 +1,6 @@
 use common_errors::DolrusError;
 
+use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
 use crate::headless_gba_linked_session_joybus_host_transfer_script::{
@@ -39,6 +40,7 @@ pub(super) fn finalize_machine_count_from_owner_configuration(
     mut configuration: HeadlessGbaLinkedSessionRunConfiguration,
     machine_count_was_explicitly_set: bool,
     program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+    cartridge_save_writeback_files: &HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles,
     input_script: &HeadlessGbaLinkedSessionInputScript,
     joybus_bootstrap: &HeadlessGbaLinkedSessionJoybusBootstrap,
     joybus_mode_script: &HeadlessGbaLinkedSessionJoybusModeScript,
@@ -47,6 +49,7 @@ pub(super) fn finalize_machine_count_from_owner_configuration(
 ) -> Result<HeadlessGbaLinkedSessionRunConfiguration, DolrusError> {
     let highest_configured_console_index = [
         program_load_files.highest_configured_console_index(),
+        cartridge_save_writeback_files.highest_configured_console_index(),
         input_script.highest_configured_console_index(),
         joybus_bootstrap.highest_configured_console_index(),
         joybus_mode_script.highest_configured_console_index(),

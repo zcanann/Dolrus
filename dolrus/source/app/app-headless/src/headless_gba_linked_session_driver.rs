@@ -91,6 +91,15 @@ impl HeadlessGbaLinkedSessionDriver {
         self.linked_session.machine_load_report(console_index)
     }
 
+    pub(crate) fn cartridge_save_bytes(
+        &self,
+        console_index: usize,
+    ) -> Result<Option<Vec<u8>>, DolrusError> {
+        self.linked_session
+            .machine(console_index)?
+            .cartridge_save_bytes()
+    }
+
     pub(crate) fn set_pressed_keys(
         &mut self,
         console_index: usize,

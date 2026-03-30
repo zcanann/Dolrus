@@ -70,6 +70,15 @@ impl HeadlessGbaLinkedSessionProgramLoadFiles {
             .is_some_and(HeadlessGbaMachineProgramLoadFiles::has_program_load_files)
     }
 
+    pub fn has_cartridge_rom_file_for_console(
+        &self,
+        console_index: usize,
+    ) -> bool {
+        self.machine_program_load_files
+            .get(console_index)
+            .is_some_and(HeadlessGbaMachineProgramLoadFiles::has_cartridge_rom_file)
+    }
+
     pub fn validate_for_machine_count(
         &self,
         machine_count: usize,
@@ -198,6 +207,10 @@ struct HeadlessGbaMachineProgramLoadFiles {
 }
 
 impl HeadlessGbaMachineProgramLoadFiles {
+    fn has_cartridge_rom_file(&self) -> bool {
+        self.cartridge_rom_file_path.is_some()
+    }
+
     fn has_boot_media(&self) -> bool {
         self.bios_file_path.is_some() || self.cartridge_rom_file_path.is_some() || self.multiboot_ewram_payload_file_path.is_some()
     }

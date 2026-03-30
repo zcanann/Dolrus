@@ -1,0 +1,213 @@
+use std::fs;
+
+use common_errors::DolrusError;
+
+use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
+use crate::headless_gba_linked_session_runner::HeadlessGbaLinkedSessionRunOutcome;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
+    machine_cartridge_save_output_file_paths: Vec<Option<String>>,
+}
+
+impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
+    pub fn with_cartridge_save_output_file_path(
+        mut self,
+        console_index: usize,
+        cartridge_save_output_file_path: impl Into<String>,
+    ) -> Result<Self, DolrusError> {
+        let cartridge_save_output_file_path = cartridge_save_output_file_path.into();
+        if cartridge_save_output_file_path.is_empty() {
+            return Err(DolrusError::new(format!(
+                "app-headless expected a path after --cartridge-save-output-file for GBA console {console_index}"
+            )));
+        }
+
+        self.ensure_machine_output_file_paths(console_index);
+        let target_output_file_path = &mut self.machine_cartridge_save_output_file_paths[console_index];
+        if target_output_file_path.is_some() {
+            return Err(DolrusError::new(format!(
+                "app-headless received multiple cartridge save output file entries for GBA console {console_index}"
+            )));
+        }
+
+        *target_output_file_path = Some(cartridge_save_output_file_path);
+        Ok(self)
+    }
+
+    pub fn has_writeback_file_paths(&self) -> bool {
+        self.machine_cartridge_save_output_file_paths
+            .iter()
+            .any(Option::is_some)
+    }
+
+    pub fn highest_configured_console_index(&self) -> Option<usize> {
+        self.machine_cartridge_save_output_file_paths
+            .iter()
+            .rposition(Option::is_some)
+    }
+
+    pub fn validate_for_machine_count(
+        &self,
+        machine_count: usize,
+    ) -> Result<(), DolrusError> {
+        if !self.has_writeback_file_paths() {
+            return Ok(());
+        }
+
+        if let Some(first_out_of_range_console_index) = self
+            .machine_cartridge_save_output_file_paths
+            .iter()
+            .enumerate()
+            .skip(machine_count)
+            .find_map(|(console_index, output_file_path)| output_file_path.as_ref().map(|_| console_index))
+        {
+            return Err(DolrusError::new(format!(
+                "app-headless expected --gba-count to include GBA console {first_out_of_range_console_index} because cartridge save output files were configured for it"
+            )));
+        }
+
+        Ok(())
+    }
+
+    pub fn validate_against_program_load_files(
+        &self,
+        program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+    ) -> Result<(), DolrusError> {
+        for (console_index, output_file_path) in self.machine_cartridge_save_output_file_paths.iter().enumerate() {
+            if output_file_path.is_none() {
+                continue;
+            }
+
+            if !program_load_files.has_cartridge_rom_file_for_console(console_index) {
+                return Err(DolrusError::new(format!(
+                    "app-headless expected a cartridge ROM file for GBA console {console_index} when a cartridge save output file was configured"
+                )));
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn write_from_run_outcome(
+        &self,
+        run_outcome: &HeadlessGbaLinkedSessionRunOutcome,
+    ) -> Result<usize, DolrusError> {
+        self.validate_for_machine_count(run_outcome.attached_console_count())?;
+
+        let mut written_output_file_count = 0;
+        for (console_index, output_file_path) in self.machine_cartridge_save_output_file_paths.iter().enumerate() {
+            let Some(output_file_path) = output_file_path.as_ref() else {
+                continue;
+            };
+            let Some(cartridge_save_bytes) = run_outcome.cartridge_save_bytes(console_index) else {
+                return Err(DolrusError::new(format!(
+                    "app-headless expected cartridge save bytes for GBA console {console_index} when --cartridge-save-output-file was configured"
+                )));
+            };
+
+            fs::write(output_file_path, cartridge_save_bytes).map_err(|error| {
+                DolrusError::new(format!(
+                    "app-headless could not write the cartridge save output file for GBA console {console_index} to '{}': {error}",
+                    output_file_path
+                ))
+            })?;
+            written_output_file_count += 1;
+        }
+
+        Ok(written_output_file_count)
+    }
+
+    fn ensure_machine_output_file_paths(
+        &mut self,
+        console_index: usize,
+    ) {
+        while self.machine_cartridge_save_output_file_paths.len() <= console_index {
+            self.machine_cartridge_save_output_file_paths.push(None);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use emulation_session_types::SessionId;
+
+    use super::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
+    use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
+    use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_program_load_requests};
+    use crate::headless_gba_test_media::build_test_cartridge_rom;
+
+    #[test]
+    fn validate_against_program_load_files_rejects_output_paths_without_matching_cartridge_rom_files() {
+        let writeback_files = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
+            .with_cartridge_save_output_file_path(0, "C:/roms/test.sav")
+            .unwrap();
+
+        let validation_error = writeback_files
+            .validate_against_program_load_files(&HeadlessGbaLinkedSessionProgramLoadFiles::default())
+            .unwrap_err();
+
+        assert_eq!(
+            validation_error.message(),
+            "app-headless expected a cartridge ROM file for GBA console 0 when a cartridge save output file was configured"
+        );
+    }
+
+    #[test]
+    fn write_from_run_outcome_persists_exported_cartridge_save_bytes() {
+        std::thread::Builder::new()
+            .name("app-headless-save-writeback-files-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("writeback-files");
+                let cartridge_rom_file_path = temporary_directory.join("test.gba");
+                let cartridge_save_output_file_path = temporary_directory.join("test-output.sav");
+
+                let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+                cartridge_rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+                fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+
+                let run_outcome = run_gba_linked_session_program_load_requests(
+                    HeadlessGbaLinkedSessionRunConfiguration::default()
+                        .with_session_id(SessionId(120))
+                        .with_target_completed_frame_publication_count(0),
+                    HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                        .with_cartridge_rom_file_path(0, cartridge_rom_file_path.display().to_string())
+                        .unwrap()
+                        .load_program_request_slots(1)
+                        .unwrap(),
+                )
+                .unwrap();
+
+                let written_output_file_count = HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
+                    .with_cartridge_save_output_file_path(0, cartridge_save_output_file_path.display().to_string())
+                    .unwrap()
+                    .write_from_run_outcome(&run_outcome)
+                    .unwrap();
+
+                assert_eq!(written_output_file_count, 1);
+                assert_eq!(fs::read(&cartridge_save_output_file_path).unwrap(), vec![0xFF; 0x0000_8000]);
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    fn create_temporary_media_directory(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_directory = std::env::temp_dir().join(format!("dolrus-app-headless-save-writeback-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+        if temporary_directory.exists() {
+            fs::remove_dir_all(&temporary_directory).unwrap();
+        }
+        fs::create_dir_all(&temporary_directory).unwrap();
+
+        temporary_directory
+    }
+}

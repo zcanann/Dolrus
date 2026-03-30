@@ -1,0 +1,59 @@
+Session: 2026-03-29 18:36:18
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current repo state, the current milestone, the recent cartridge save import work, and the dependency guardrails.
+- Add an owner-facing cartridge save write-back path to `app-headless` so GBA save files can round-trip through the same CLI seam that now supports save seeding.
+
+Why this task was chosen:
+- The two most recent logs completed the lower-layer cartridge save import/export seam and then exposed save seeding through `app-headless`, but owner-facing runs still had no way to write the resulting SRAM/Flash/EEPROM bytes back out.
+- This is the next smallest enabling task after save seeding: it stays in `app/app-headless`, reuses the existing emulation/session seams, and makes future loader, state, and reference workflows able to round-trip real save files without reopening cartridge internals.
+- The work does not invent new architecture or cross `dependency-rules.md` boundaries. The app layer owns file paths and CLI validation; the runner simply exposes deterministic machine state that already existed below it.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`.
+  - Introduced owner-facing `--cartridge-save-output-file CONSOLE=PATH` configuration.
+  - Validates configured output paths against machine count and requires a matching cartridge ROM file for the same console.
+  - Writes exported cartridge save bytes from a completed run back to disk with console-specific error reporting.
+  - Added focused tests for validation and actual write-back.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs` and `headless_app_command_parsing.rs`.
+  - Parsed the new CLI flag.
+  - Threaded the write-back configuration through the `HeadlessAppCommand::RunGbaLinkedSession` variant.
+  - Included output-path targeting in automatic `--gba-count` expansion and validation.
+  - Documented the new flag in help text.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Wired the new write-back configuration into the owner-facing run command.
+  - Wrote configured cartridge save files after successful runs.
+  - Appended a `Cartridge save write-backs: N.` summary count to CLI output when files were written.
+  - Added an integration test proving the CLI writes a seeded SRAM save file back out.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`, `headless_gba_linked_session_run_execution.rs`, and `headless_gba_linked_session_run_outcome.rs`.
+  - Added a driver accessor for per-console cartridge save bytes.
+  - Captured per-console cartridge save bytes in the run outcome at the end of a run.
+  - Exposed those bytes to the app layer for post-run write-back.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`.
+  - Added a targeted `has_cartridge_rom_file_for_console` query so write-back validation can require real cartridge media without poking through private internals.
+- Expanded `dolrus/source/app/app-headless/src/headless_app_command_tests.rs` and `headless_gba_linked_session_runner_tests.rs`.
+  - Added parser coverage for `--cartridge-save-output-file`.
+  - Added validation coverage for output files without a matching ROM and for console indices that exceed `--gba-count`.
+  - Added a runner regression proving cartridge save bytes are exposed after program-loaded runs.
+
+Why this helps:
+- Owner-facing GBA runs can now round-trip save files through a single CLI seam: load an existing save, run, and write the updated save back out.
+- Future reference harnesses and higher-level state work can use the CLI path directly instead of reimplementing post-run cartridge save extraction.
+- The change stays architecture-safe: app-layer file configuration remains in `app-headless`, while emulation/session code only exposes already-owned machine state.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed. The work stayed inside `app/app-headless` plus a minimal runner outcome extension and did not change crate placement or dependency direction.
+- No new layer crossings were introduced: the app layer still depends downward on emulation/session crates, and the emulation/session crates do not depend back upward.
+
+Next likely task:
+- Add a first narrow GBA state/snapshot seam on top of the now-round-trippable cartridge save export path, or use the new CLI write-back flow in a higher-level session/reference harness instead of keeping save round-tripping confined to `app-headless`.

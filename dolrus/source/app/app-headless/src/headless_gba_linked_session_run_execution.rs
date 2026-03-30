@@ -208,11 +208,13 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration(
 
     let topology_summary = linked_session_driver.linked_session().topology_summary();
     let machine_load_reports = collect_machine_load_reports(&linked_session_driver)?;
+    let machine_cartridge_save_bytes = collect_machine_cartridge_save_bytes(&linked_session_driver)?;
 
     Ok(HeadlessGbaLinkedSessionRunOutcome::new(
         topology_summary.session_id(),
         topology_summary.console_handles().len(),
         machine_load_reports,
+        machine_cartridge_save_bytes,
         applied_input_updates,
         applied_joybus_mode_updates,
         applied_joybus_host_transfer_updates,
@@ -672,5 +674,15 @@ fn collect_machine_load_reports(linked_session_driver: &HeadlessGbaLinkedSession
                 .machine_load_report(console_index)
                 .map(|machine_load_report| machine_load_report.cloned())
         })
+        .collect()
+}
+
+fn collect_machine_cartridge_save_bytes(linked_session_driver: &HeadlessGbaLinkedSessionDriver) -> Result<Vec<Option<Vec<u8>>>, DolrusError> {
+    (0..linked_session_driver
+        .linked_session()
+        .topology_summary()
+        .console_handles()
+        .len())
+        .map(|console_index| linked_session_driver.cartridge_save_bytes(console_index))
         .collect()
 }

@@ -329,6 +329,7 @@ pub struct HeadlessGbaLinkedSessionRunOutcome {
     session_id: SessionId,
     attached_console_count: usize,
     machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
+    machine_cartridge_save_bytes: Vec<Option<Vec<u8>>>,
     applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
     applied_joybus_mode_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
     applied_joybus_host_transfer_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
@@ -341,6 +342,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         session_id: SessionId,
         attached_console_count: usize,
         machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
+        machine_cartridge_save_bytes: Vec<Option<Vec<u8>>>,
         applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
         applied_joybus_mode_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
         applied_joybus_host_transfer_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
@@ -351,6 +353,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             session_id,
             attached_console_count,
             machine_load_reports,
+            machine_cartridge_save_bytes,
             applied_input_updates,
             applied_joybus_mode_updates,
             applied_joybus_host_transfer_updates,
@@ -389,6 +392,15 @@ impl HeadlessGbaLinkedSessionRunOutcome {
                     .as_ref()
                     .map(|machine_load_report| (console_index, machine_load_report))
             })
+    }
+
+    pub fn cartridge_save_bytes(
+        &self,
+        console_index: usize,
+    ) -> Option<&[u8]> {
+        self.machine_cartridge_save_bytes
+            .get(console_index)
+            .and_then(Option::as_deref)
     }
 
     pub fn applied_input_update_count(&self) -> usize {

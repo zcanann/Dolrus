@@ -251,6 +251,48 @@ fn run_gba_linked_session_program_load_requests_preserve_mixed_media_boot_preced
 }
 
 #[test]
+fn run_gba_linked_session_program_load_requests_expose_cartridge_save_bytes_after_run() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-cartridge-save-bytes-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let temporary_directory = create_temporary_media_directory("runner-cartridge-save-bytes");
+            let cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+            let cartridge_save_file_path = temporary_directory.join("console-0.sav");
+
+            let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+            let mut cartridge_save_bytes = vec![0xFF; 0x0000_8000];
+            cartridge_rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+            cartridge_save_bytes[0x1234] = 0x5A;
+            cartridge_save_bytes[0x7FFF] = 0xC3;
+
+            fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+            fs::write(&cartridge_save_file_path, &cartridge_save_bytes).unwrap();
+
+            let run_outcome = run_gba_linked_session_program_load_requests_on_emulation_thread(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(SessionId(106))
+                    .with_target_completed_frame_publication_count(0),
+                HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                    .with_cartridge_rom_file_path(0, cartridge_rom_file_path.display().to_string())
+                    .unwrap()
+                    .with_cartridge_save_file_path(0, cartridge_save_file_path.display().to_string())
+                    .unwrap()
+                    .load_program_request_slots(1)
+                    .unwrap(),
+            )
+            .unwrap();
+
+            assert_eq!(run_outcome.cartridge_save_bytes(0), Some(cartridge_save_bytes.as_slice()));
+
+            fs::remove_dir_all(&temporary_directory).unwrap();
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn run_gba_linked_session_program_load_requests_preserve_mixed_media_boot_precedence_while_bootstrapping_joybus_for_a_blank_console() {
     std::thread::Builder::new()
         .name("app-headless-gba-runner-mixed-media-joybus-bootstrap-test".to_owned())
