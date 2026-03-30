@@ -311,15 +311,14 @@ fn format_blocked_joybus_host_work_line(
 ) -> String {
     match pending_request {
         HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => {
-            let request = blocked_request.request();
-            let console_handle = request.console_handle();
-            let pending_command = request.pending_command();
+            let console_handle = blocked_request.console_handle();
+            let pending_command = blocked_request.pending_command();
 
             format!(
                 "joybus-blocked session={} step={} console={} kind={} command={} control=0x{:04X} status=0x{:04X} transmit=0x{:08X}",
                 console_handle.session_id.0,
                 session_step_index,
-                request.console_index(),
+                blocked_request.console_index(),
                 format_console_kind(console_handle.console_kind),
                 format_blocked_joybus_host_command_request_command(pending_request),
                 pending_command.joybus_control(),
@@ -346,7 +345,7 @@ fn format_blocked_joybus_host_work_batch_line(blocked_joybus_host_work_report: &
 fn format_blocked_joybus_host_command_request_command(pending_request: &HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest) -> String {
     match pending_request {
         HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => {
-            format_game_boy_player_joybus_command(blocked_request.request().pending_command().command())
+            format_game_boy_player_joybus_command(blocked_request.pending_command().command())
         }
     }
 }
@@ -367,7 +366,7 @@ fn format_serviced_joybus_command_response(serviced_joybus_command: &HeadlessGba
 
 fn pending_request_session_id(pending_request: &HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest) -> SessionId {
     match pending_request {
-        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request.request().console_handle().session_id,
+        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request.console_handle().session_id,
     }
 }
 
@@ -665,34 +664,31 @@ fn packet_update_console_index(applied_joybus_packet_update: &HeadlessGbaLinkedS
 
 fn blocked_request_console_index(blocked_joybus_host_command_request: &HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest) -> usize {
     match blocked_joybus_host_command_request {
-        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request.request().console_index(),
+        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request.console_index(),
     }
 }
 
 fn blocked_request_command(blocked_joybus_host_command_request: &HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest) -> GbaGameBoyPlayerJoybusCommand {
     match blocked_joybus_host_command_request {
-        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request.request().pending_command().command(),
+        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request.pending_command().command(),
     }
 }
 
 fn blocked_request_control(blocked_joybus_host_command_request: &HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest) -> u16 {
     match blocked_joybus_host_command_request {
-        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request.request().pending_command().joybus_control(),
+        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request.pending_command().joybus_control(),
     }
 }
 
 fn blocked_request_status(blocked_joybus_host_command_request: &HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest) -> u16 {
     match blocked_joybus_host_command_request {
-        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request.request().pending_command().joybus_status(),
+        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request.pending_command().joybus_status(),
     }
 }
 
 fn blocked_request_transmit_data(blocked_joybus_host_command_request: &HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest) -> u32 {
     match blocked_joybus_host_command_request {
-        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request
-            .request()
-            .pending_command()
-            .joybus_transmit_data(),
+        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request.pending_command().joybus_transmit_data(),
     }
 }
 
@@ -745,7 +741,9 @@ fn format_console_kind(console_kind: ConsoleKind) -> &'static str {
 mod tests {
     use emulation_gba_link::GbaGameBoyPlayerPendingJoybusHostCommand;
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
-    use emulation_session_orchestrator::{GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest};
+    use emulation_session_orchestrator::{
+        GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
+    };
     use emulation_session_types::SessionId;
     use emulation_session_types::{ConsoleHandle, ConsoleKind};
 
@@ -764,8 +762,7 @@ mod tests {
         HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
     };
     use crate::headless_gba_linked_session_driver_reporting::{
-        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport,
-        HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionServicedJoybusCommand,
+        HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionServicedJoybusCommand,
     };
 
     #[test]
@@ -922,18 +919,18 @@ mod tests {
         HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport::new(
             4,
             vec![
-                HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::from(GbaLinkedSessionJoybusHostCommandRequest::from(transfer_request)),
-                HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::from(GbaLinkedSessionJoybusHostCommandRequest::from(poll_request)),
+                GbaLinkedSessionJoybusHostCommandRequest::from(transfer_request),
+                GbaLinkedSessionJoybusHostCommandRequest::from(poll_request),
             ],
             vec![
-                HeadlessGbaLinkedSessionServicedJoybusCommand::from(HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand::new(
+                HeadlessGbaLinkedSessionServicedJoybusCommand::from(GbaLinkedSessionServicedJoybusHostCommand::game_boy_player(
                     transfer_request,
                     GbaGameBoyPlayerJoybusResponse::TransferData {
                         transmit_data: 0x1122_3344,
                         status: 0x08,
                     },
                 )),
-                HeadlessGbaLinkedSessionServicedJoybusCommand::from(HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand::new(
+                HeadlessGbaLinkedSessionServicedJoybusCommand::from(GbaLinkedSessionServicedJoybusHostCommand::game_boy_player(
                     poll_request,
                     GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
                 )),

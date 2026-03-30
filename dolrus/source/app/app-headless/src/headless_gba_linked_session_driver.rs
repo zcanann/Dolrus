@@ -2,12 +2,13 @@ use std::mem;
 
 use common_errors::DolrusError;
 use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest};
-use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionStepOutcome};
+use emulation_session_orchestrator::{
+    GbaLinkedSession, GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionStepOutcome,
+};
 use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport,
-    HeadlessGbaLinkedSessionSteppedJoybusHostWorkOutcome as HeadlessSteppedJoybusHostWorkOutcome, HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch,
 };
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
@@ -238,7 +239,6 @@ impl HeadlessGbaLinkedSessionDriver {
             .pending_joybus_host_command_requests()
             .iter()
             .copied()
-            .map(HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::from)
             .collect())
     }
 
@@ -309,7 +309,7 @@ impl HeadlessGbaLinkedSessionDriver {
     pub(crate) fn step_and_service_blocked_joybus_host_work(
         &mut self,
         elapsed_cycles: u32,
-    ) -> Result<HeadlessSteppedJoybusHostWorkOutcome, DolrusError> {
+    ) -> Result<(HeadlessGbaLinkedSessionStepReport, Option<GbaLinkedSessionBlockedJoybusHostWorkBatch>), DolrusError> {
         let stepped_outcome = self
             .linked_session
             .step_and_service_blocked_joybus_host_command_batch(elapsed_cycles)?;
@@ -319,10 +319,7 @@ impl HeadlessGbaLinkedSessionDriver {
         self.queued_completed_frame_publications
             .extend(step_outcome.completed_frame_publications().iter().cloned());
 
-        Ok(HeadlessSteppedJoybusHostWorkOutcome::new(
-            step_report,
-            blocked_joybus_host_work_batch.map(HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch::from_blocked_batch),
-        ))
+        Ok((step_report, blocked_joybus_host_work_batch))
     }
 
     fn build_step_report(step_outcome: &GbaLinkedSessionStepOutcome) -> HeadlessGbaLinkedSessionStepReport {
@@ -331,7 +328,6 @@ impl HeadlessGbaLinkedSessionDriver {
             .pending_joybus_host_command_requests()
             .iter()
             .copied()
-            .map(HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::from)
             .collect();
 
         HeadlessGbaLinkedSessionStepReport::new(
@@ -355,7 +351,7 @@ impl HeadlessGbaLinkedSessionDriver {
             return Ok(None);
         };
 
-        Ok(Some(HeadlessGbaLinkedSessionServicedJoybusCommand::from(serviced_command)))
+        Ok(Some(serviced_command))
     }
 
     pub(crate) fn service_pending_joybus_host_command_batch(
@@ -366,28 +362,24 @@ impl HeadlessGbaLinkedSessionDriver {
             .linked_session
             .service_pending_joybus_host_command_batch(target_request_count)?
             .into_iter()
-            .map(HeadlessGbaLinkedSessionServicedJoybusCommand::from)
             .collect())
     }
 
     pub(crate) fn service_blocked_joybus_host_work(
         &mut self,
         step_report: &HeadlessGbaLinkedSessionStepReport,
-    ) -> Result<HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch, DolrusError> {
+    ) -> Result<GbaLinkedSessionBlockedJoybusHostWorkBatch, DolrusError> {
         let blocked_requests = step_report
             .pending_joybus_host_command_requests()
             .iter()
             .copied()
-            .map(HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::to_linked_session_request)
             .collect::<Vec<_>>();
 
-        Ok(HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch::from_blocked_batch(
-            self.linked_session
-                .service_blocked_joybus_host_command_batch(&blocked_requests)?,
-        ))
+        self.linked_session
+            .service_blocked_joybus_host_command_batch(&blocked_requests)
     }
 
-    pub(crate) fn wait_for_and_service_pending_joybus_host_command_batch(&mut self) -> Result<HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch, DolrusError> {
+    pub(crate) fn wait_for_and_service_pending_joybus_host_command_batch(&mut self) -> Result<GbaLinkedSessionBlockedJoybusHostWorkBatch, DolrusError> {
         let waited_batch = self
             .linked_session
             .wait_for_and_service_pending_joybus_host_command_batch()?;
@@ -395,15 +387,9 @@ impl HeadlessGbaLinkedSessionDriver {
         self.queued_completed_frame_publications
             .extend(completed_frame_publications);
 
-        Ok(HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch::new(
-            pending_joybus_host_command_requests
-                .into_iter()
-                .map(HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::from)
-                .collect(),
-            serviced_joybus_commands
-                .into_iter()
-                .map(HeadlessGbaLinkedSessionServicedJoybusCommand::from)
-                .collect(),
+        Ok(GbaLinkedSessionBlockedJoybusHostWorkBatch::new(
+            pending_joybus_host_command_requests,
+            serviced_joybus_commands,
         ))
     }
 

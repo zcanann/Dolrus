@@ -211,7 +211,6 @@ fn run_gba_linked_session_program_load_requests_can_wait_until_media_surfaces_pe
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_request_count(), 1);
     assert_eq!(
         expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
-            .request()
             .pending_command()
             .joybus_transmit_data(),
         0x1122_3344
@@ -255,14 +254,12 @@ fn run_gba_linked_session_program_load_requests_can_wait_for_multiple_pending_jo
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[1].session_step_index(), 1);
     assert_eq!(
         expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
-            .request()
             .pending_command()
             .joybus_transmit_data(),
         0x1122_3344
     );
     assert_eq!(
         expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0])
-            .request()
             .pending_command()
             .joybus_transmit_data(),
         0x5566_7788

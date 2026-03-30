@@ -420,24 +420,15 @@ fn step_reports_pending_joybus_host_work_without_queuing_completed_frames() {
     assert_eq!(step_report.pending_joybus_host_command_request_count(), 1);
     assert_eq!(
         step_report.pending_joybus_host_command_requests(),
-        pending_requests
-            .iter()
-            .copied()
-            .map(HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::from)
-            .collect::<Vec<_>>()
-            .as_slice()
+        pending_requests.iter().copied().collect::<Vec<_>>().as_slice()
     );
     assert_eq!(pending_requests.len(), 1);
     assert_eq!(
-        expect_game_boy_player_blocked_request(step_report.pending_joybus_host_command_requests()[0])
-            .request()
-            .console_handle(),
+        expect_game_boy_player_blocked_request(step_report.pending_joybus_host_command_requests()[0]).console_handle(),
         ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(
-        expect_game_boy_player_blocked_request(step_report.pending_joybus_host_command_requests()[0])
-            .request()
-            .console_index(),
+        expect_game_boy_player_blocked_request(step_report.pending_joybus_host_command_requests()[0]).console_index(),
         0
     );
     assert!(driver.drain_completed_frame_publications().is_empty());
@@ -471,7 +462,6 @@ fn wait_until_pending_joybus_host_command_requests_queues_completed_frames_seen_
             assert_eq!(pending_requests.len(), 1);
             assert_eq!(
                 expect_game_boy_player_blocked_request(pending_requests[0])
-                    .request()
                     .pending_command()
                     .joybus_transmit_data(),
                 0x1122_3344
@@ -508,23 +498,22 @@ fn wait_for_and_service_pending_joybus_host_command_batch_services_media_driven_
                 )
                 .unwrap();
 
-            let waited_batch = driver
+            let blocked_batch = driver
                 .wait_for_and_service_pending_joybus_host_command_batch()
                 .unwrap();
             let queued_publications = driver.drain_completed_frame_publications();
             let follow_up_step_report = driver.step(0).unwrap();
 
-            assert_eq!(waited_batch.pending_joybus_host_command_request_count(), 1);
+            assert_eq!(blocked_batch.pending_joybus_host_command_requests().len(), 1);
             assert_eq!(
-                expect_game_boy_player_blocked_request(waited_batch.pending_joybus_host_command_requests()[0])
-                    .request()
+                expect_game_boy_player_blocked_request(blocked_batch.pending_joybus_host_command_requests()[0])
                     .pending_command()
                     .joybus_transmit_data(),
                 0x1122_3344
             );
-            assert_eq!(waited_batch.serviced_joybus_command_count(), 1);
+            assert_eq!(blocked_batch.serviced_joybus_commands().len(), 1);
             assert_eq!(
-                expect_game_boy_player_serviced_command(waited_batch.serviced_joybus_commands()[0]).response(),
+                expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).response(),
                 GbaGameBoyPlayerJoybusResponse::TransferData {
                     transmit_data: 0x1122_3344,
                     status: 0x38,
@@ -722,12 +711,12 @@ fn service_pending_joybus_host_command_batch_refreshes_request_snapshots_after_a
     assert_eq!(step_report.pending_joybus_host_command_request_count(), 1);
     assert_ne!(
         expect_game_boy_player_request(refreshed_request),
-        expect_game_boy_player_blocked_request(stale_request).request()
+        expect_game_boy_player_blocked_request(stale_request)
     );
     assert_eq!(serviced_commands.len(), 1);
     assert_ne!(
         expect_game_boy_player_serviced_command(serviced_commands[0]).request(),
-        expect_game_boy_player_blocked_request(stale_request).request()
+        expect_game_boy_player_blocked_request(stale_request)
     );
     assert_eq!(
         expect_game_boy_player_serviced_command(serviced_commands[0]).request(),
@@ -775,12 +764,12 @@ fn service_blocked_joybus_host_work_preserves_the_blocked_step_snapshot_while_se
     let follow_up_step_report = driver.step(0).unwrap();
 
     assert!(step_report.blocked_on_joybus_host_work());
-    assert_eq!(blocked_batch.pending_joybus_host_command_request_count(), 1);
+    assert_eq!(blocked_batch.pending_joybus_host_command_requests().len(), 1);
     assert_eq!(blocked_batch.pending_joybus_host_command_requests()[0], stale_request);
-    assert_eq!(blocked_batch.serviced_joybus_command_count(), 1);
+    assert_eq!(blocked_batch.serviced_joybus_commands().len(), 1);
     assert_ne!(
         expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).request(),
-        expect_game_boy_player_blocked_request(stale_request).request()
+        expect_game_boy_player_blocked_request(stale_request)
     );
     assert_eq!(
         expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).request(),
@@ -806,10 +795,7 @@ fn step_and_service_blocked_joybus_host_work_routes_blocked_step_coordination_th
         .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0000, 0x1122_3344)
         .unwrap();
 
-    let (step_report, blocked_batch) = driver
-        .step_and_service_blocked_joybus_host_work(0)
-        .unwrap()
-        .into_parts();
+    let (step_report, blocked_batch) = driver.step_and_service_blocked_joybus_host_work(0).unwrap();
     let follow_up_step_report = driver.step(0).unwrap();
 
     assert!(step_report.blocked_on_joybus_host_work());
@@ -820,7 +806,7 @@ fn step_and_service_blocked_joybus_host_work_routes_blocked_step_coordination_th
         blocked_batch.pending_joybus_host_command_requests(),
         step_report.pending_joybus_host_command_requests()
     );
-    assert_eq!(blocked_batch.serviced_joybus_command_count(), 1);
+    assert_eq!(blocked_batch.serviced_joybus_commands().len(), 1);
     assert_eq!(
         expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).response(),
         GbaGameBoyPlayerJoybusResponse::TransferData {
@@ -856,9 +842,7 @@ fn service_pending_joybus_host_command_batch_executes_multiple_pending_host_comm
         step_report
             .pending_joybus_host_command_requests()
             .iter()
-            .map(|request| expect_game_boy_player_blocked_request(*request)
-                .request()
-                .console_handle())
+            .map(|request| expect_game_boy_player_blocked_request(*request).console_handle())
             .collect::<Vec<_>>(),
         vec![
             ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance),
@@ -940,9 +924,7 @@ fn service_pending_joybus_host_command_batch_limits_work_to_the_requested_pendin
     assert!(partially_serviced_step_report.blocked_on_joybus_host_work());
     assert_eq!(partially_serviced_step_report.pending_joybus_host_command_request_count(), 1);
     assert_eq!(
-        expect_game_boy_player_blocked_request(partially_serviced_step_report.pending_joybus_host_command_requests()[0])
-            .request()
-            .console_handle(),
+        expect_game_boy_player_blocked_request(partially_serviced_step_report.pending_joybus_host_command_requests()[0]).console_handle(),
         ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance)
     );
     assert_eq!(second_service_batch.len(), 1);
@@ -1002,9 +984,7 @@ fn service_pending_joybus_host_command_batch_refreshes_remaining_requests_after_
         step_report
             .pending_joybus_host_command_requests()
             .iter()
-            .map(|request| expect_game_boy_player_blocked_request(*request)
-                .request()
-                .console_handle())
+            .map(|request| expect_game_boy_player_blocked_request(*request).console_handle())
             .collect::<Vec<_>>(),
         vec![
             ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance),
@@ -1027,7 +1007,7 @@ fn service_pending_joybus_host_command_batch_refreshes_remaining_requests_after_
     assert_eq!(remaining_serviced_commands.len(), 1);
     assert_ne!(
         expect_game_boy_player_serviced_command(remaining_serviced_commands[0]).request(),
-        expect_game_boy_player_blocked_request(stale_remaining_request).request()
+        expect_game_boy_player_blocked_request(stale_remaining_request)
     );
     assert_eq!(
         expect_game_boy_player_serviced_command(remaining_serviced_commands[0])
@@ -1063,7 +1043,7 @@ fn expect_game_boy_player_blocked_request(
     blocked_request: HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest
 ) -> HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest {
     match blocked_request {
-        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request,
+        GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request,
     }
 }
 

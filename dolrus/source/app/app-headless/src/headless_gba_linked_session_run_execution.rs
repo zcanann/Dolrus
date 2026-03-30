@@ -462,7 +462,7 @@ fn run_until_pending_joybus_host_work_batch_count_with_scripts(
             applied_joybus_host_transfer_updates,
             applied_joybus_packet_updates,
         )?;
-        run_report.record_waited_joybus_host_work(
+        run_report.record_blocked_joybus_host_work_batch(
             session_step_index,
             linked_session_driver.wait_for_and_service_pending_joybus_host_command_batch()?,
         );
@@ -478,11 +478,9 @@ fn execute_next_session_step(
     run_report: &mut HeadlessGbaLinkedSessionRunReport,
     elapsed_cycles_per_step: u32,
 ) -> Result<(), DolrusError> {
-    let (_step_report, blocked_joybus_host_work_batch) = linked_session_driver
-        .step_and_service_blocked_joybus_host_work(elapsed_cycles_per_step)?
-        .into_parts();
+    let (_step_report, blocked_joybus_host_work_batch) = linked_session_driver.step_and_service_blocked_joybus_host_work(elapsed_cycles_per_step)?;
     if let Some(blocked_joybus_host_work_batch) = blocked_joybus_host_work_batch {
-        run_report.record_waited_joybus_host_work(run_report.session_step_count(), blocked_joybus_host_work_batch);
+        run_report.record_blocked_joybus_host_work_batch(run_report.session_step_count(), blocked_joybus_host_work_batch);
         return Ok(());
     }
 

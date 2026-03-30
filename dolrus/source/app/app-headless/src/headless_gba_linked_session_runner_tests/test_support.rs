@@ -44,7 +44,7 @@ pub(super) fn expect_game_boy_player_blocked_request(
     blocked_request: HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest
 ) -> HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest {
     match blocked_request {
-        HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request,
+        emulation_session_orchestrator::GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request,
     }
 }
 

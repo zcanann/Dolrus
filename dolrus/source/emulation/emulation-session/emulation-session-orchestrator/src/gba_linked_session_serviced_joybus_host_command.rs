@@ -35,3 +35,12 @@ impl From<GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand> for GbaLinkedS
         Self::GameBoyPlayer(serviced_command)
     }
 }
+
+impl GbaLinkedSessionServicedJoybusHostCommand {
+    pub const fn game_boy_player(
+        request: GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
+        response: GbaGameBoyPlayerJoybusResponse,
+    ) -> Self {
+        Self::GameBoyPlayer(GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand::new(request, response))
+    }
+}

@@ -1,0 +1,48 @@
+Session: 2026-03-30 15:37:12
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA linked-session / JoyBus seam.
+- Complete one coherent implementation unit that removes the remaining headless-only waited/stepped JoyBus transport wrappers from `app-headless`.
+
+Why this task was chosen:
+- The immediately prior 2026-03-30 15:30:22 session had already removed duplicate blocked-request and serviced-command wrappers from `app-headless`, but `HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch` and `HeadlessGbaLinkedSessionSteppedJoybusHostWorkOutcome` still mirrored orchestrator-owned transport data.
+- Those containers no longer carried app-specific behavior. They only rewrapped `emulation-session-orchestrator` JoyBus batch/outcome data before reporting code consumed it.
+- Removing them continues the same deterministic linked-session cleanup and keeps JoyBus host-work transport state in `emulation/*`, which matches `docs/architecture/dependency-rules.md`.
+
+Worktree note:
+- The worktree was not clean at session start.
+- I kept the uncommitted JoyBus simplification from the 2026-03-30 15:30:22 session, including `session_logs/2026-03-30-15-30-22.txt.txt`, and built this session directly on top of it instead of reverting around it.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Removed `HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch`.
+  - Removed `HeadlessGbaLinkedSessionSteppedJoybusHostWorkOutcome`.
+  - Switched blocked JoyBus work report construction to consume `GbaLinkedSessionBlockedJoybusHostWorkBatch` directly.
+  - Renamed the run-report helper to `record_blocked_joybus_host_work_batch(...)` to reflect the now-generic orchestrator batch input.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Changed `step_and_service_blocked_joybus_host_work(...)` to return `(HeadlessGbaLinkedSessionStepReport, Option<GbaLinkedSessionBlockedJoybusHostWorkBatch>)`.
+  - Changed `service_blocked_joybus_host_work(...)` to return `GbaLinkedSessionBlockedJoybusHostWorkBatch` directly.
+  - Changed `wait_for_and_service_pending_joybus_host_command_batch(...)` to queue waited frame publications as before, then return a `GbaLinkedSessionBlockedJoybusHostWorkBatch` instead of another headless wrapper.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`.
+  - Rewired the run loop to record blocked JoyBus batches directly from the driver/orchestrator path without a headless stepped/waited wrapper hop.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs` tests.
+  - Replaced assertions against deleted wrapper-only count/accessor methods with direct assertions on orchestrator blocked batches.
+
+Why this helps:
+- `app-headless` now keeps only app-specific reporting state while JoyBus blocked-batch transport data stays in the orchestrator layer.
+- The driver and run loop no longer create local transport shells just to move blocked JoyBus snapshots between app-headless functions.
+- This reduces duplication for future runtime/API consumers that need the same linked-session JoyBus batch semantics.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change continues to move deterministic linked-session transport state toward `emulation/*` ownership and keeps `app/*` focused on owner-facing reporting/orchestration.
+
+Next likely task:
+- Continue the same seam by checking whether `HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport` still needs to own copied request/command vectors, or whether it can hold orchestrator blocked batches more directly without weakening the owner-facing report surface.

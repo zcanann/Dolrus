@@ -122,7 +122,6 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_step_r
             assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
             assert_eq!(
                 expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0],)
-                    .request()
                     .pending_command()
                     .command(),
                 GbaGameBoyPlayerJoybusCommand::Transfer
@@ -242,9 +241,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
                 blocked_report
                     .pending_joybus_host_command_requests()
                     .iter()
-                    .map(|pending_request| expect_game_boy_player_blocked_request(*pending_request)
-                        .request()
-                        .console_index())
+                    .map(|pending_request| expect_game_boy_player_blocked_request(*pending_request).console_index())
                     .collect::<Vec<_>>(),
                 vec![0, 1]
             );
@@ -254,7 +251,6 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
                     .iter()
                     .map(|pending_request| {
                         expect_game_boy_player_blocked_request(*pending_request)
-                            .request()
                             .pending_command()
                             .command()
                     })
@@ -352,9 +348,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
                 run_outcome.blocked_joybus_host_work_reports()[0]
                     .pending_joybus_host_command_requests()
                     .iter()
-                    .map(|pending_request| expect_game_boy_player_blocked_request(*pending_request)
-                        .request()
-                        .console_index())
+                    .map(|pending_request| expect_game_boy_player_blocked_request(*pending_request).console_index())
                     .collect::<Vec<_>>(),
                 vec![0, 1]
             );
@@ -457,9 +451,7 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_mixed_media_
                 run_outcome.blocked_joybus_host_work_reports()[0]
                     .pending_joybus_host_command_requests()
                     .iter()
-                    .map(|pending_request| expect_game_boy_player_blocked_request(*pending_request)
-                        .request()
-                        .console_index())
+                    .map(|pending_request| expect_game_boy_player_blocked_request(*pending_request).console_index())
                     .collect::<Vec<_>>(),
                 vec![0, 1]
             );

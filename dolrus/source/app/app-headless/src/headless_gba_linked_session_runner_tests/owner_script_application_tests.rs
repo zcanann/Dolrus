@@ -87,7 +87,6 @@ fn run_gba_linked_session_with_driver_and_input_script_does_not_reapply_step_upd
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_request_count(), 1);
     assert_eq!(
         expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
-            .request()
             .pending_command()
             .command(),
         GbaGameBoyPlayerJoybusCommand::Transfer
@@ -254,7 +253,6 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_mod
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
     assert_eq!(
         expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
-            .request()
             .pending_command()
             .command(),
         GbaGameBoyPlayerJoybusCommand::Transfer
@@ -318,21 +316,18 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_applies_joybus_hos
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[1].session_step_index(), 1);
     assert_eq!(
         expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0])
-            .request()
             .pending_command()
             .command(),
         GbaGameBoyPlayerJoybusCommand::Transfer
     );
     assert_eq!(
         expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0])
-            .request()
             .pending_command()
             .joybus_status(),
         0x0038
     );
     assert_eq!(
         expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[1].pending_joybus_host_command_requests()[0])
-            .request()
             .pending_command()
             .joybus_transmit_data(),
         0x5566_7788
@@ -386,7 +381,6 @@ fn run_gba_linked_session_with_driver_and_scripts_does_not_reapply_joybus_packet
     assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_request_count(), 1);
     assert_eq!(
         expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
-            .request()
             .pending_command()
             .command(),
         GbaGameBoyPlayerJoybusCommand::Transfer

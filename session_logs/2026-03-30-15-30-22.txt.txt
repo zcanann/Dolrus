@@ -1,0 +1,50 @@
+Session: 2026-03-30 15:30:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next concrete cleanup task from the active GBA linked-session / JoyBus seam.
+- Complete one coherent cleanup unit that removes duplicate JoyBus request/serviced-command wrapper types from `app-headless`.
+
+Why this task was chosen:
+- The last three sessions moved deterministic blocked-step JoyBus coordination into `emulation-session-orchestrator`, but `app-headless` still carried its own mirror enums/structs for JoyBus blocked-request and serviced-command reporting.
+- Those wrappers duplicated emulation-layer value types without adding app-specific behavior, which kept conversion glue in the app layer and made tests/formatters depend on headless-only mirrors of orchestrator data.
+- Removing that duplicate wrapper layer tightens the placement boundary from `docs/architecture/dependency-rules.md` and makes future non-app consumers less likely to copy the same request/command translation code.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_serviced_joybus_host_command.rs`.
+  - Added `GbaLinkedSessionServicedJoybusHostCommand::game_boy_player(...)` so downstream code can construct public serviced-command values without reintroducing local mirror wrappers.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`.
+  - Replaced headless-specific blocked-request and serviced-command wrapper structs/enums with direct aliases to orchestrator JoyBus request/command types.
+  - Kept the app-specific report/batch containers, but removed per-element conversion glue when building or recording them.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+  - Removed redundant request/command mapping in wait, step, blocked-service, and pending-service paths now that the report layer uses orchestrator types directly.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_output_formatter.rs`.
+  - Switched formatting logic to read directly from orchestrator blocked-request types instead of the deleted headless wrapper accessors.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Adjusted driver tests to compare blocked JoyBus snapshots directly against orchestrator request values.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/test_support.rs`.
+  - Updated JoyBus helper matching to use orchestrator request enums directly.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/owner_reporting_tests.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/owner_script_application_tests.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_load_request_tests.rs`.
+  - Adjusted blocked JoyBus assertions to use direct orchestrator request methods instead of the deleted wrapper `.request()` hop.
+
+Why this helps:
+- `app-headless` no longer mirrors orchestrator JoyBus request/serviced-command value types just to carry them through reports and formatters.
+- The app layer now keeps only app-specific reporting containers, while the underlying request/command payloads stay in their emulation-session form.
+- This reduces duplicate maintenance in the active JoyBus seam and makes later cleanup of remaining headless transport structs smaller and more mechanical.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change keeps deterministic JoyBus session state in `emulation/*` types and trims redundant app-layer mirrors, which matches the documented layer and placement rules.
+
+Next likely task:
+- Continue the same cleanup seam by removing or collapsing the remaining headless-only JoyBus transport containers (`HeadlessGbaLinkedSessionWaitedJoybusHostWorkBatch` and `HeadlessGbaLinkedSessionSteppedJoybusHostWorkOutcome`) now that their inner payload types no longer need app-specific wrappers.
