@@ -1,0 +1,44 @@
+Session: 2026-03-30 14:38:05
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current owner-facing linked-session / JoyBus reporting seam.
+- Complete one coherent implementation unit that makes grouped JoyBus packet activity easier to diff from the owner-facing CLI.
+
+Why this task was chosen:
+- The previous two sessions added stable batch summaries for waited JoyBus host-work and completed frame-publication output.
+- The remaining high-value gap in the same reporting seam was per-step JoyBus packet activity: detailed output still emitted only one `joybus-packet-update` line per packet, so scripts had to reconstruct same-step packet batches themselves.
+- Adding a stable `joybus-packet-batch` summary line was the next smallest useful follow-up. It stays inside `app-headless`, matches the dependency rules, and directly improves Game Boy Player bring-up diffing without changing emulation-layer behavior.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_output_formatter.rs`.
+  - Added `format_applied_joybus_packet_update_batch_lines(...)` so each same-step JoyBus packet group emits a stable `joybus-packet-batch` line ahead of the existing per-packet detail lines.
+  - Added a compact FNV-based packet-batch digest and distinct-console count so owners can diff packet batches without parsing every `joybus-packet-update` line first.
+  - Added formatter coverage for the new batch summary line.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Switched detailed output to emit packet batch summary lines per session step ahead of the underlying `joybus-packet-update` detail lines.
+  - Extended ordering tests so JoyBus mode and host-transfer updates still appear before packet batches, and packet batches still stay ahead of blocked JoyBus host-work and frame-publication output.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Extended end-to-end CLI tests so bootstrap and media-backed JoyBus packet runs now assert the new `joybus-packet-batch` line.
+- Updated `dolrus/source/app/app-headless/src/headless_app_command.rs`.
+  - Refreshed the CLI help text so the documented detailed-report surface includes JoyBus packet batch lines.
+
+Why this helps:
+- Owner-facing scripts now get an explicit batch boundary for step-scoped JoyBus packet activity, not just one line per packet.
+- Multi-console or repeated packet-script runs can be diffed at the batch level first through the digest and console count before inspecting individual packet details.
+- The change remains localized to `app-headless`, which is the correct owner-facing reporting layer under `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundary changes were introduced.
+
+Next likely task:
+- Continue tightening the same owner-facing reporting seam with the next narrow diffing improvement justified by Game Boy Player bring-up workflows, most likely a stable batch summary for grouped JoyBus mode or JoyBus host-transfer updates when multiple consoles are updated in the same step.

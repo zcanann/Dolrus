@@ -2,7 +2,7 @@ use crate::headless_app_command::HeadlessAppOutputDetail;
 use crate::headless_gba_linked_session_frame_output_formatter::format_completed_frame_publication_batch_lines;
 use crate::headless_gba_linked_session_input_output_formatter::format_applied_input_update_line;
 use crate::headless_gba_linked_session_joybus_output_formatter::{
-    format_applied_joybus_host_transfer_update_line, format_applied_joybus_mode_update_line, format_applied_joybus_packet_update_line,
+    format_applied_joybus_host_transfer_update_line, format_applied_joybus_mode_update_line, format_applied_joybus_packet_update_batch_lines,
     format_blocked_joybus_host_work_lines, format_serviced_joybus_command_lines, format_waited_joybus_host_work_line,
 };
 use crate::headless_gba_linked_session_program_media_output_formatter::{
@@ -135,9 +135,10 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
         let applied_joybus_packet_update_range_start = next_applied_joybus_packet_update_index;
         next_applied_joybus_packet_update_index += applied_joybus_packet_updates[applied_joybus_packet_update_range_start..]
             .partition_point(|applied_joybus_packet_update| applied_joybus_packet_update.session_step_index() == session_step_index);
-        for applied_joybus_packet_update in &applied_joybus_packet_updates[applied_joybus_packet_update_range_start..next_applied_joybus_packet_update_index] {
-            detail_lines.push(format_applied_joybus_packet_update_line(run_outcome.session_id(), applied_joybus_packet_update));
-        }
+        detail_lines.extend(format_applied_joybus_packet_update_batch_lines(
+            run_outcome.session_id(),
+            &applied_joybus_packet_updates[applied_joybus_packet_update_range_start..next_applied_joybus_packet_update_index],
+        ));
 
         let blocked_joybus_host_work_report_range_start = next_blocked_joybus_host_work_report_index;
         next_blocked_joybus_host_work_report_index += blocked_joybus_host_work_reports[blocked_joybus_host_work_report_range_start..]
@@ -451,6 +452,7 @@ mod tests {
         assert!(formatted_output.contains("Applied JoyBus mode updates: 1."));
         assert!(formatted_output.contains("Applied JoyBus host transfer updates: 0."));
         assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
+        assert!(formatted_output.contains("\njoybus-packet-batch session=93 step=0 packet-updates=1 consoles=1 digest=0x"));
         assert!(formatted_output.contains(
             "\njoybus-packet-update session=93 step=0 console=0 kind=GameBoyAdvance command=Receive(0x11223344) command-packet=0x1544332211 response=ReceiveStatus(0x02) response-packet=0x02"
         ));
@@ -490,6 +492,9 @@ mod tests {
         let host_transfer_line_index = formatted_output
             .find("\njoybus-host-transfer-update session=931 step=0 console=0 kind=GameBoyAdvance control=0x0040 status=0x0030 transmit=0x11223344")
             .unwrap();
+        let packet_batch_line_index = formatted_output
+            .find("\njoybus-packet-batch session=931 step=0 packet-updates=1 consoles=1 digest=0x")
+            .unwrap();
         let packet_line_index = formatted_output
             .find("\njoybus-packet-update session=931 step=0 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00 response=Status(0x38) response-packet=0x000438")
             .unwrap();
@@ -498,7 +503,8 @@ mod tests {
         assert!(formatted_output.contains("Applied JoyBus host transfer updates: 1."));
         assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
         assert!(mode_line_index < host_transfer_line_index);
-        assert!(host_transfer_line_index < packet_line_index);
+        assert!(host_transfer_line_index < packet_batch_line_index);
+        assert!(packet_batch_line_index < packet_line_index);
     }
 
     #[test]
@@ -771,6 +777,9 @@ mod tests {
                 let input_line_index = formatted_output
                     .find("\ninput-update session=98 step=0 console=1 kind=GameBoyAdvance pressed-keys=0x0001 keypad-irq-requested=false")
                     .unwrap();
+                let packet_batch_line_index = formatted_output
+                    .find("\njoybus-packet-batch session=98 step=0 packet-updates=1 consoles=1 digest=0x")
+                    .unwrap();
                 let packet_line_index = formatted_output
                     .find("\njoybus-packet-update session=98 step=0 console=2 kind=GameBoyAdvance command=Poll command-packet=0x00 response=Status(0x30) response-packet=0x000430")
                     .unwrap();
@@ -802,7 +811,8 @@ mod tests {
                 assert!(load_console_0_line_index < load_console_1_line_index);
                 assert!(load_console_1_line_index < load_console_2_line_index);
                 assert!(load_console_2_line_index < input_line_index);
-                assert!(input_line_index < packet_line_index);
+                assert!(input_line_index < packet_batch_line_index);
+                assert!(packet_batch_line_index < packet_line_index);
                 assert!(packet_line_index < blocked_console_0_line_index);
                 assert!(blocked_console_0_line_index < blocked_console_1_line_index);
                 assert!(blocked_console_1_line_index < serviced_console_0_line_index);

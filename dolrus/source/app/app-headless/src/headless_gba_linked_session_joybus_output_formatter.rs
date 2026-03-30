@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
 use emulation_session_types::{ConsoleKind, SessionId};
 
@@ -9,6 +11,9 @@ use crate::headless_gba_linked_session_runner::{
     HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate,
     HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
 };
+
+const FNV_OFFSET_BASIS: u64 = 14_695_981_039_346_656_037;
+const FNV_PRIME: u64 = 1_099_511_628_211;
 
 pub(crate) fn format_applied_joybus_mode_update_line(
     session_id: SessionId,
@@ -41,6 +46,26 @@ pub(crate) fn format_applied_joybus_packet_update_line(
             format_game_boy_player_applied_joybus_packet_update_line(session_id, applied_joybus_packet_update)
         }
     }
+}
+
+pub(crate) fn format_applied_joybus_packet_update_batch_lines(
+    session_id: SessionId,
+    applied_joybus_packet_updates: &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate],
+) -> Vec<String> {
+    if applied_joybus_packet_updates.is_empty() {
+        return Vec::new();
+    }
+
+    let mut formatted_lines = vec![format_applied_joybus_packet_update_batch_line(
+        session_id,
+        applied_joybus_packet_updates,
+    )];
+    formatted_lines.extend(
+        applied_joybus_packet_updates
+            .iter()
+            .map(|applied_joybus_packet_update| format_applied_joybus_packet_update_line(session_id, applied_joybus_packet_update)),
+    );
+    formatted_lines
 }
 
 pub(crate) fn format_serviced_joybus_command_lines(blocked_joybus_host_work_report: &HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport) -> Vec<String> {
@@ -130,6 +155,20 @@ fn format_game_boy_player_applied_joybus_packet_update_line(
         format_packet_bytes(&command_packet[..command_len]),
         format_game_boy_player_joybus_response(applied_joybus_packet_update.response()),
         format_packet_bytes(&response_packet[..response_len]),
+    )
+}
+
+fn format_applied_joybus_packet_update_batch_line(
+    session_id: SessionId,
+    applied_joybus_packet_updates: &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate],
+) -> String {
+    format!(
+        "joybus-packet-batch session={} step={} packet-updates={} consoles={} digest=0x{:016X}",
+        session_id.0,
+        applied_joybus_packet_updates[0].session_step_index(),
+        applied_joybus_packet_updates.len(),
+        distinct_console_count(applied_joybus_packet_updates),
+        applied_joybus_packet_update_batch_digest(applied_joybus_packet_updates),
     )
 }
 
@@ -243,6 +282,71 @@ fn format_packet_bytes(packet_bytes: &[u8]) -> String {
     encoded_packet
 }
 
+fn distinct_console_count(applied_joybus_packet_updates: &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate]) -> usize {
+    applied_joybus_packet_updates
+        .iter()
+        .map(packet_update_console_index)
+        .collect::<BTreeSet<_>>()
+        .len()
+}
+
+fn applied_joybus_packet_update_batch_digest(applied_joybus_packet_updates: &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate]) -> u64 {
+    let mut digest = FNV_OFFSET_BASIS;
+
+    for packet_update_count_byte in (applied_joybus_packet_updates.len() as u64).to_le_bytes() {
+        digest = digest_byte(digest, packet_update_count_byte);
+    }
+
+    for applied_joybus_packet_update in applied_joybus_packet_updates {
+        for console_index_byte in (packet_update_console_index(applied_joybus_packet_update) as u64).to_le_bytes() {
+            digest = digest_byte(digest, console_index_byte);
+        }
+
+        let (command_packet, command_len) = packet_update_command(applied_joybus_packet_update).encode();
+        for command_length_byte in (command_len as u64).to_le_bytes() {
+            digest = digest_byte(digest, command_length_byte);
+        }
+        for command_packet_byte in &command_packet[..command_len] {
+            digest = digest_byte(digest, *command_packet_byte);
+        }
+
+        let (response_packet, response_len) = packet_update_response(applied_joybus_packet_update).encode();
+        for response_length_byte in (response_len as u64).to_le_bytes() {
+            digest = digest_byte(digest, response_length_byte);
+        }
+        for response_packet_byte in &response_packet[..response_len] {
+            digest = digest_byte(digest, *response_packet_byte);
+        }
+    }
+
+    digest
+}
+
+fn packet_update_console_index(applied_joybus_packet_update: &HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate) -> usize {
+    match applied_joybus_packet_update {
+        HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::GameBoyPlayer(applied_joybus_packet_update) => applied_joybus_packet_update.console_index(),
+    }
+}
+
+fn packet_update_command(applied_joybus_packet_update: &HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate) -> GbaGameBoyPlayerJoybusCommand {
+    match applied_joybus_packet_update {
+        HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::GameBoyPlayer(applied_joybus_packet_update) => applied_joybus_packet_update.command(),
+    }
+}
+
+fn packet_update_response(applied_joybus_packet_update: &HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate) -> GbaGameBoyPlayerJoybusResponse {
+    match applied_joybus_packet_update {
+        HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::GameBoyPlayer(applied_joybus_packet_update) => applied_joybus_packet_update.response(),
+    }
+}
+
+fn digest_byte(
+    digest: u64,
+    byte: u8,
+) -> u64 {
+    (digest ^ u64::from(byte)).wrapping_mul(FNV_PRIME)
+}
+
 fn format_console_kind(console_kind: ConsoleKind) -> &'static str {
     match console_kind {
         ConsoleKind::GameCube => "GameCube",
@@ -254,8 +358,12 @@ fn format_console_kind(console_kind: ConsoleKind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
+    use emulation_session_types::SessionId;
 
-    use super::{format_game_boy_player_joybus_command, format_game_boy_player_joybus_response};
+    use super::{format_applied_joybus_packet_update_batch_lines, format_game_boy_player_joybus_command, format_game_boy_player_joybus_response};
+    use crate::headless_gba_linked_session_applied_joybus_packet_update::{
+        HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
+    };
 
     #[test]
     fn joybus_command_formatter_is_compact_and_diffable() {
@@ -270,6 +378,37 @@ mod tests {
         assert_eq!(
             format_game_boy_player_joybus_response(GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status: 0x3A }),
             "ReceiveStatus(0x3A)"
+        );
+    }
+
+    #[test]
+    fn joybus_packet_batch_formatter_is_stable_and_diffable() {
+        let packet_updates = vec![
+            HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::from(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate::new(
+                4,
+                0,
+                GbaGameBoyPlayerJoybusCommand::Poll,
+                GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
+            )),
+            HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate::from(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate::new(
+                4,
+                2,
+                GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x1122_3344 },
+                GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status: 0x02 },
+            )),
+        ];
+
+        let formatted_lines = format_applied_joybus_packet_update_batch_lines(SessionId(41), &packet_updates);
+
+        assert_eq!(formatted_lines.len(), 3);
+        assert!(formatted_lines[0].starts_with("joybus-packet-batch session=41 step=4 packet-updates=2 consoles=2 digest=0x"));
+        assert_eq!(
+            formatted_lines[1],
+            "joybus-packet-update session=41 step=4 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00 response=Status(0x30) response-packet=0x000430"
+        );
+        assert_eq!(
+            formatted_lines[2],
+            "joybus-packet-update session=41 step=4 console=2 kind=GameBoyAdvance command=Receive(0x11223344) command-packet=0x1544332211 response=ReceiveStatus(0x02) response-packet=0x02"
         );
     }
 }

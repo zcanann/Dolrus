@@ -775,6 +775,9 @@ mod tests {
                 assert!(formatted_output.contains(
                     "\nload-report session=0 console=0 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none source=synthesized-game-boy-player-joybus-bootstrap"
                 ));
+                assert!(formatted_output.contains(
+                    "\njoybus-packet-batch session=0 step=0 packet-updates=1 consoles=1 digest=0x"
+                ));
                 assert!(formatted_output.contains("\njoybus-packet-update session=0 step=0 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00"));
                 assert!(formatted_output.contains("response=Status("));
             })
@@ -816,6 +819,7 @@ mod tests {
                 assert!(formatted_output.contains("Applied JoyBus host transfer updates: 0."));
                 assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
                 assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
+                assert!(formatted_output.contains("\njoybus-packet-batch session=0 step=0 packet-updates=1 consoles=1 digest=0x"));
                 assert!(
                     formatted_output.contains(
                         "\njoybus-packet-update session=0 step=0 console=0 kind=GameBoyAdvance command=Poll command-packet=0x00 response=Status(0x30)"
@@ -862,6 +866,7 @@ mod tests {
                 assert!(formatted_output.contains("Applied JoyBus host transfer updates: 1."));
                 assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
                 assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
+                assert!(formatted_output.contains("\njoybus-packet-batch session=0 step=0 packet-updates=1 consoles=1 digest=0x"));
                 assert!(
                     formatted_output.contains(
                         "\njoybus-host-transfer-update session=0 step=0 console=0 kind=GameBoyAdvance control=0x0040 status=0x0030 transmit=0x11223344"
