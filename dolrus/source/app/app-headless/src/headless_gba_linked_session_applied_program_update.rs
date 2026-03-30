@@ -100,11 +100,4 @@ impl HeadlessGbaLinkedSessionAppliedProgramUpdate {
             Self::Clear(applied_program_clear_update) => applied_program_clear_update.session_step_index(),
         }
     }
-
-    pub const fn console_index(&self) -> usize {
-        match self {
-            Self::Load(applied_program_load_update) => applied_program_load_update.console_index(),
-            Self::Clear(applied_program_clear_update) => applied_program_clear_update.console_index(),
-        }
-    }
 }

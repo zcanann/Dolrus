@@ -109,3 +109,94 @@ fn load_machine_program_rejects_replacement_while_a_linked_serial_transfer_is_ac
         .join()
         .unwrap();
 }
+
+#[test]
+fn load_machine_program_rejects_replacement_while_pending_joybus_host_work_exists() {
+    std::thread::Builder::new()
+        .name("emulation-session-program-load-pending-joybus-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(107);
+            let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+            let replacement_cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"JOYBUS LOAD\0", b"JLD1", Some((0x0100, b"FLASH1M_V")));
+
+            session
+                .machine_mut(0)
+                .unwrap()
+                .write_serial_mode_control(0xC000)
+                .unwrap();
+            session
+                .machine_mut(0)
+                .unwrap()
+                .write_serial_joybus_transmit_data(0x1122_3344)
+                .unwrap();
+
+            let load_error = session
+                .load_machine_program(1, GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&replacement_cartridge_rom_bytes))
+                .unwrap_err();
+
+            assert_eq!(
+                load_error.message(),
+                "gba linked session cannot replace machine 1 while 1 attached console remain blocked on pending JoyBus host work"
+            );
+            assert!(session.machine_load_report(1).unwrap().is_none());
+            assert_eq!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .pending_serial_joybus_host_command()
+                    .unwrap(),
+                Some(GbaSerialJoybusCommand::Transfer)
+            );
+            assert_eq!(session.pending_joybus_host_command_requests().unwrap().len(), 1);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn clear_machine_program_rejects_replacement_while_pending_joybus_host_work_exists() {
+    std::thread::Builder::new()
+        .name("emulation-session-program-clear-pending-joybus-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(108);
+            let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+            let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"JOYBUS CLR\0\0", b"JCL1", Some((0x0120, b"SRAM_V")));
+
+            session
+                .load_machine_program(1, GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes))
+                .unwrap();
+            session
+                .machine_mut(0)
+                .unwrap()
+                .write_serial_mode_control(0xC000)
+                .unwrap();
+            session
+                .machine_mut(0)
+                .unwrap()
+                .write_serial_joybus_transmit_data(0x5566_7788)
+                .unwrap();
+
+            let clear_error = session.clear_machine_program(1).unwrap_err();
+
+            assert_eq!(
+                clear_error.message(),
+                "gba linked session cannot replace machine 1 while 1 attached console remain blocked on pending JoyBus host work"
+            );
+            assert_eq!(session.machine_load_report(1).unwrap().unwrap().boot_path(), GbaMachineBootPath::SkipBios);
+            assert_eq!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .pending_serial_joybus_host_command()
+                    .unwrap(),
+                Some(GbaSerialJoybusCommand::Transfer)
+            );
+            assert_eq!(session.pending_joybus_host_command_requests().unwrap().len(), 1);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

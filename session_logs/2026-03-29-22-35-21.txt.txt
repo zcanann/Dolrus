@@ -1,0 +1,54 @@
+Session: 2026-03-29 22:35:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Inspect the recently touched `app-headless` linked-session reporting area for unnecessary code/tests that were preserving internal structure instead of behavior.
+- Remove the report-view layer around linked-session detailed output and keep only behavior-level reporting and tests.
+
+Why this task was chosen:
+- The recent sessions kept extending the `app-headless` linked-session reporting seam, but the newest abstractions in that area were view-only glue rather than owner-facing behavior.
+- `headless_gba_linked_session_detailed_report_entry_view.rs` and `headless_gba_linked_session_session_step_timeline_view.rs` only existed to reshape already-recorded run data for the formatter and for tests that asserted those internal shapes.
+- Removing those wrappers stays inside `app-headless`, respects `docs/architecture/dependency-rules.md`, and reduces friction for future reporting changes without inventing new architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Deleted `dolrus/source/app/app-headless/src/headless_gba_linked_session_detailed_report_entry_view.rs`.
+- Deleted `dolrus/source/app/app-headless/src/headless_gba_linked_session_session_step_timeline_view.rs`.
+- Deleted `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/run_outcome_view_tests.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Inlined the session-step ordering walk directly into detailed-output formatting.
+  - Kept machine load reports, pre-run frame batches, per-step owner updates, blocked JoyBus batches, and frame publications in the same output order as before, but without intermediate view enums/structs.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`.
+  - Removed `session_step_timeline_views()` and `detailed_report_entry_views()`.
+  - Kept only direct run data accessors that represent real outcome state.
+  - Simplified tests to assert media identity/provenance directly instead of reconstructing deleted report views.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs` and `dolrus/source/app/app-headless/src/main.rs`.
+  - Removed module/re-export wiring for the deleted view layer.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/owner_reporting_tests.rs` and `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`.
+  - Dropped tests that only preserved the deleted internal report-view structures.
+  - Kept behavior assertions on raw outcome slices, blocked JoyBus reports, completed frame batches, and formatted output order.
+- Updated:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_joybus_host_transfer_update.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_joybus_mode_update.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_joybus_packet_update.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_program_update.rs`
+  - Removed enum-level `console_index()` accessors that became unused once the view layer was deleted.
+
+Why this helps:
+- The detailed reporting path now formats directly from actual run outcome state instead of constructing temporary view APIs that were not used by the product surface.
+- The runner test suite no longer locks in an internal report-shaping abstraction, so future owner-report additions can focus on behavior and output rather than maintaining extra glue types.
+- The session also removed several genuinely unused accessors surfaced by the burn, leaving the app-headless reporting seam smaller and cleaner.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `app-headless` and did not cross any layer boundaries from `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue controlled-burn work in `app-headless` only if another reporting/helper abstraction is preserving internal structure instead of owner-visible behavior; otherwise shift to the next smallest GBA bring-up task outside this reporting seam.

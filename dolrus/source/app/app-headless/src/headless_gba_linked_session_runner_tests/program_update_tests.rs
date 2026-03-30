@@ -5,8 +5,8 @@ use emulation_gba_machine::GbaMachineBootPath;
 use emulation_session_types::SessionId;
 
 use super::super::{
-    HeadlessGbaLinkedSessionAppliedProgramUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView, HeadlessGbaLinkedSessionProgramMediaProvenance,
-    HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates,
+    HeadlessGbaLinkedSessionAppliedProgramUpdate, HeadlessGbaLinkedSessionProgramMediaProvenance, HeadlessGbaLinkedSessionRunConfiguration,
+    run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates,
 };
 use super::test_support::create_temporary_media_directory;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::{
@@ -311,15 +311,6 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
                     .unwrap()
                     .boot_path(),
                 GbaMachineBootPath::SkipBios
-            );
-            assert_eq!(
-                run_outcome.detailed_report_entry_views()[0],
-                HeadlessGbaLinkedSessionDetailedReportEntryView::MachineLoadReport {
-                    console_index: 0,
-                    machine_load_report: run_outcome.initial_machine_load_report(0).unwrap(),
-                    machine_media_provenance: Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
-                    cartridge_rom_source_path: Some(initial_cartridge_rom_source_path.as_str()),
-                }
             );
             match &run_outcome.applied_program_updates()[0] {
                 HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(applied_program_load_update) => {

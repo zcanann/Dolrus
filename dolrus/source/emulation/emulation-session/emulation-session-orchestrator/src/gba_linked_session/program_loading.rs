@@ -31,9 +31,9 @@ impl GbaLinkedSession {
         console_index: usize,
     ) -> Result<(), DolrusError> {
         self.machine(console_index)?;
+        let serial_port_states = self.collect_serial_port_states()?;
 
-        let active_transfer_count = self
-            .collect_serial_port_states()?
+        let active_transfer_count = serial_port_states
             .iter()
             .filter(|serial_port_state| serial_port_state.active_transfer().is_some())
             .count();
@@ -41,6 +41,16 @@ impl GbaLinkedSession {
             let active_console_label = if active_transfer_count == 1 { "console" } else { "consoles" };
             return Err(DolrusError::new(format!(
                 "gba linked session cannot replace machine {console_index} while {active_transfer_count} attached {active_console_label} remain in an active linked serial transfer"
+            )));
+        }
+
+        let pending_joybus_host_command_count = self
+            .collect_pending_joybus_host_command_requests(&serial_port_states)
+            .len();
+        if pending_joybus_host_command_count != 0 {
+            let blocked_console_label = if pending_joybus_host_command_count == 1 { "console" } else { "consoles" };
+            return Err(DolrusError::new(format!(
+                "gba linked session cannot replace machine {console_index} while {pending_joybus_host_command_count} attached {blocked_console_label} remain blocked on pending JoyBus host work"
             )));
         }
 

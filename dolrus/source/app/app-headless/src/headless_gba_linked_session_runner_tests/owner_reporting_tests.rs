@@ -4,8 +4,7 @@ use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusRe
 use emulation_session_types::SessionId;
 
 use super::super::{
-    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionDetailedReportEntryView, HeadlessGbaLinkedSessionRunConfiguration,
-    run_gba_linked_session_program_load_requests_with_owner_configuration,
+    HeadlessGbaLinkedSessionAppliedInputUpdate, HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_program_load_requests_with_owner_configuration,
 };
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
@@ -88,7 +87,6 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_step_r
                 joybus_packet_script,
             )
             .unwrap();
-            let session_step_timeline_views = run_outcome.session_step_timeline_views();
 
             assert_eq!(run_outcome.initial_machine_load_report_count(), 3);
             assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(0).unwrap().boot_path()), "Bios");
@@ -131,60 +129,6 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_step_r
             );
             assert_eq!(run_outcome.completed_frame_publication_count(), 0);
             assert_eq!(run_outcome.session_step_count(), 2);
-            assert_eq!(session_step_timeline_views.len(), 2);
-            assert_eq!(session_step_timeline_views[0].session_step_index(), 0);
-            assert_eq!(
-                session_step_timeline_views[0].applied_input_updates(),
-                &[HeadlessGbaLinkedSessionAppliedInputUpdate::new(
-                    0, 1, 0x0001, false
-                )]
-            );
-            assert_eq!(
-                session_step_timeline_views[0].applied_joybus_packet_updates(),
-                &[game_boy_player_applied_joybus_packet_update(
-                    0,
-                    2,
-                    GbaGameBoyPlayerJoybusCommand::Poll,
-                    GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
-                )]
-            );
-            assert_eq!(
-                session_step_timeline_views[0]
-                    .blocked_joybus_host_work_reports()
-                    .len(),
-                1
-            );
-            assert!(
-                session_step_timeline_views[0]
-                    .completed_frame_publication_batch_reports()
-                    .is_empty()
-            );
-            assert_eq!(session_step_timeline_views[1].session_step_index(), 1);
-            assert_eq!(
-                session_step_timeline_views[1].applied_input_updates(),
-                &[HeadlessGbaLinkedSessionAppliedInputUpdate::new(
-                    1, 1, 0x0000, false
-                )]
-            );
-            assert_eq!(
-                session_step_timeline_views[1].applied_joybus_packet_updates(),
-                &[game_boy_player_applied_joybus_packet_update(
-                    1,
-                    2,
-                    GbaGameBoyPlayerJoybusCommand::Poll,
-                    GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
-                )]
-            );
-            assert!(
-                session_step_timeline_views[1]
-                    .blocked_joybus_host_work_reports()
-                    .is_empty()
-            );
-            assert!(
-                session_step_timeline_views[1]
-                    .completed_frame_publication_batch_reports()
-                    .is_empty()
-            );
 
             fs::remove_dir_all(&temporary_directory).unwrap();
         })
@@ -260,7 +204,6 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
             )
             .unwrap();
             let blocked_report = &run_outcome.blocked_joybus_host_work_reports()[0];
-            let session_step_timeline_views = run_outcome.session_step_timeline_views();
 
             assert_eq!(run_outcome.initial_machine_load_report_count(), 3);
             assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(0).unwrap().boot_path()), "Bios");
@@ -338,64 +281,6 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
             );
             assert_eq!(run_outcome.completed_frame_publication_count(), 0);
             assert_eq!(run_outcome.session_step_count(), 2);
-            assert_eq!(session_step_timeline_views.len(), 2);
-            assert_eq!(session_step_timeline_views[0].session_step_index(), 0);
-            assert_eq!(
-                session_step_timeline_views[0].applied_input_updates(),
-                &[HeadlessGbaLinkedSessionAppliedInputUpdate::new(
-                    0, 1, 0x0001, false
-                )]
-            );
-            assert_eq!(
-                session_step_timeline_views[0].applied_joybus_packet_updates(),
-                &[game_boy_player_applied_joybus_packet_update(
-                    0,
-                    2,
-                    GbaGameBoyPlayerJoybusCommand::Poll,
-                    GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
-                )]
-            );
-            assert_eq!(
-                session_step_timeline_views[0]
-                    .blocked_joybus_host_work_reports()
-                    .len(),
-                1
-            );
-            assert_eq!(
-                session_step_timeline_views[0].blocked_joybus_host_work_reports()[0].pending_joybus_host_command_request_count(),
-                2
-            );
-            assert!(
-                session_step_timeline_views[0]
-                    .completed_frame_publication_batch_reports()
-                    .is_empty()
-            );
-            assert_eq!(session_step_timeline_views[1].session_step_index(), 1);
-            assert_eq!(
-                session_step_timeline_views[1].applied_input_updates(),
-                &[HeadlessGbaLinkedSessionAppliedInputUpdate::new(
-                    1, 1, 0x0000, false
-                )]
-            );
-            assert_eq!(
-                session_step_timeline_views[1].applied_joybus_packet_updates(),
-                &[game_boy_player_applied_joybus_packet_update(
-                    1,
-                    2,
-                    GbaGameBoyPlayerJoybusCommand::Poll,
-                    GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
-                )]
-            );
-            assert!(
-                session_step_timeline_views[1]
-                    .blocked_joybus_host_work_reports()
-                    .is_empty()
-            );
-            assert!(
-                session_step_timeline_views[1]
-                    .completed_frame_publication_batch_reports()
-                    .is_empty()
-            );
 
             fs::remove_dir_all(&temporary_directory).unwrap();
         })
@@ -439,51 +324,6 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
                 joybus_packet_script,
             )
             .unwrap();
-            let session_step_timeline_views = run_outcome.session_step_timeline_views();
-            let detailed_report_entry_summary = run_outcome
-                .detailed_report_entry_views()
-                .iter()
-                .map(|detailed_report_entry_view| match detailed_report_entry_view {
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::MachineLoadReport { console_index, .. } => format!("load:{console_index}"),
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedProgramUpdate(applied_program_update) => {
-                        format!(
-                            "program:{}:{}",
-                            applied_program_update.session_step_index(),
-                            applied_program_update.console_index()
-                        )
-                    }
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedInputUpdate(applied_input_update) => {
-                        format!("input:{}:{}", applied_input_update.session_step_index(), applied_input_update.console_index())
-                    }
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusModeUpdate(applied_joybus_mode_update) => format!(
-                        "mode:{}:{}",
-                        applied_joybus_mode_update.session_step_index(),
-                        applied_joybus_mode_update.console_index()
-                    ),
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusHostTransferUpdate(applied_joybus_host_transfer_update) => format!(
-                        "host:{}:{}",
-                        applied_joybus_host_transfer_update.session_step_index(),
-                        applied_joybus_host_transfer_update.console_index()
-                    ),
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusPacketUpdate(applied_joybus_packet_update) => format!(
-                        "packet:{}:{}",
-                        applied_joybus_packet_update.session_step_index(),
-                        applied_joybus_packet_update.console_index()
-                    ),
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::BlockedJoybusHostWorkReport(blocked_joybus_host_work_report) => format!(
-                        "blocked:{}:{}",
-                        blocked_joybus_host_work_report.session_step_index(),
-                        blocked_joybus_host_work_report.pending_joybus_host_command_request_count()
-                    ),
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::CompletedFramePublicationBatchReport(completed_frame_publication_batch_report) => {
-                        format!(
-                            "frame:{:?}:{}",
-                            completed_frame_publication_batch_report.session_step_index(),
-                            completed_frame_publication_batch_report.completed_frame_publication_count()
-                        )
-                    }
-                })
-                .collect::<Vec<_>>();
 
             assert_eq!(run_outcome.initial_machine_load_report_count(), 1);
             assert!(run_outcome.initial_machine_load_report(0).is_none());
@@ -508,10 +348,8 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
             assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
             assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_request_count(), 2);
             assert_eq!(run_outcome.session_step_count(), 1);
-            assert_eq!(session_step_timeline_views.len(), 1);
-            assert_eq!(session_step_timeline_views[0].session_step_index(), 0);
             assert_eq!(
-                session_step_timeline_views[0].blocked_joybus_host_work_reports()[0]
+                run_outcome.blocked_joybus_host_work_reports()[0]
                     .pending_joybus_host_command_requests()
                     .iter()
                     .map(|pending_request| expect_game_boy_player_blocked_request(*pending_request)
@@ -520,31 +358,9 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_multi_consol
                     .collect::<Vec<_>>(),
                 vec![0, 1]
             );
-            assert_eq!(
-                session_step_timeline_views[0]
-                    .completed_frame_publication_batch_reports()
-                    .len(),
-                1
-            );
-            assert_eq!(
-                session_step_timeline_views[0].completed_frame_publication_batch_reports()[0].session_step_index(),
-                Some(0)
-            );
-            assert!(session_step_timeline_views[0].completed_frame_publication_batch_reports()[0].completed_frame_publication_count() >= 1);
-            assert_eq!(
-                detailed_report_entry_summary[1..7],
-                [
-                    "input:0:1".to_owned(),
-                    "host:0:0".to_owned(),
-                    "host:0:1".to_owned(),
-                    "packet:0:2".to_owned(),
-                    "blocked:0:2".to_owned(),
-                    format!(
-                        "frame:Some(0):{}",
-                        session_step_timeline_views[0].completed_frame_publication_batch_reports()[0].completed_frame_publication_count()
-                    ),
-                ]
-            );
+            assert_eq!(run_outcome.completed_frame_publication_batch_reports().len(), 1);
+            assert_eq!(run_outcome.completed_frame_publication_batch_reports()[0].session_step_index(), Some(0));
+            assert!(run_outcome.completed_frame_publication_batch_reports()[0].completed_frame_publication_count() >= 1);
             assert_eq!(run_outcome.first_frame_index(), Some(0));
         })
         .unwrap()
@@ -612,51 +428,6 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_mixed_media_
                 joybus_packet_script,
             )
             .unwrap();
-            let session_step_timeline_views = run_outcome.session_step_timeline_views();
-            let detailed_report_entry_summary = run_outcome
-                .detailed_report_entry_views()
-                .iter()
-                .map(|detailed_report_entry_view| match detailed_report_entry_view {
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::MachineLoadReport { console_index, .. } => format!("load:{console_index}"),
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedProgramUpdate(applied_program_update) => {
-                        format!(
-                            "program:{}:{}",
-                            applied_program_update.session_step_index(),
-                            applied_program_update.console_index()
-                        )
-                    }
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedInputUpdate(applied_input_update) => {
-                        format!("input:{}:{}", applied_input_update.session_step_index(), applied_input_update.console_index())
-                    }
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusModeUpdate(applied_joybus_mode_update) => format!(
-                        "mode:{}:{}",
-                        applied_joybus_mode_update.session_step_index(),
-                        applied_joybus_mode_update.console_index()
-                    ),
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusHostTransferUpdate(applied_joybus_host_transfer_update) => format!(
-                        "host:{}:{}",
-                        applied_joybus_host_transfer_update.session_step_index(),
-                        applied_joybus_host_transfer_update.console_index()
-                    ),
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::AppliedJoybusPacketUpdate(applied_joybus_packet_update) => format!(
-                        "packet:{}:{}",
-                        applied_joybus_packet_update.session_step_index(),
-                        applied_joybus_packet_update.console_index()
-                    ),
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::BlockedJoybusHostWorkReport(blocked_joybus_host_work_report) => format!(
-                        "blocked:{}:{}",
-                        blocked_joybus_host_work_report.session_step_index(),
-                        blocked_joybus_host_work_report.pending_joybus_host_command_request_count()
-                    ),
-                    HeadlessGbaLinkedSessionDetailedReportEntryView::CompletedFramePublicationBatchReport(completed_frame_publication_batch_report) => {
-                        format!(
-                            "frame:{:?}:{}",
-                            completed_frame_publication_batch_report.session_step_index(),
-                            completed_frame_publication_batch_report.completed_frame_publication_count()
-                        )
-                    }
-                })
-                .collect::<Vec<_>>();
 
             assert_eq!(run_outcome.initial_machine_load_report_count(), 3);
             assert_eq!(format!("{:?}", run_outcome.initial_machine_load_report(0).unwrap().boot_path()), "Bios");
@@ -682,10 +453,8 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_mixed_media_
             assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_request_count(), 2);
             assert_eq!(run_outcome.completed_frame_publication_count(), 3);
             assert_eq!(run_outcome.session_step_count(), 1);
-            assert_eq!(session_step_timeline_views.len(), 1);
-            assert_eq!(session_step_timeline_views[0].session_step_index(), 0);
             assert_eq!(
-                session_step_timeline_views[0].blocked_joybus_host_work_reports()[0]
+                run_outcome.blocked_joybus_host_work_reports()[0]
                     .pending_joybus_host_command_requests()
                     .iter()
                     .map(|pending_request| expect_game_boy_player_blocked_request(*pending_request)
@@ -694,30 +463,11 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_keeps_mixed_media_
                     .collect::<Vec<_>>(),
                 vec![0, 1]
             );
+            assert_eq!(run_outcome.completed_frame_publication_batch_reports().len(), 1);
+            assert_eq!(run_outcome.completed_frame_publication_batch_reports()[0].session_step_index(), Some(0));
             assert_eq!(
-                session_step_timeline_views[0]
-                    .completed_frame_publication_batch_reports()
-                    .len(),
-                1
-            );
-            assert_eq!(
-                session_step_timeline_views[0].completed_frame_publication_batch_reports()[0].session_step_index(),
-                Some(0)
-            );
-            assert_eq!(
-                session_step_timeline_views[0].completed_frame_publication_batch_reports()[0].completed_frame_publication_count(),
+                run_outcome.completed_frame_publication_batch_reports()[0].completed_frame_publication_count(),
                 3
-            );
-            assert_eq!(
-                detailed_report_entry_summary[3..9],
-                [
-                    "input:0:1".to_owned(),
-                    "host:0:0".to_owned(),
-                    "host:0:1".to_owned(),
-                    "packet:0:2".to_owned(),
-                    "blocked:0:2".to_owned(),
-                    "frame:Some(0):3".to_owned(),
-                ]
             );
             assert_eq!(run_outcome.first_frame_index(), Some(0));
             assert_eq!(run_outcome.last_frame_index(), Some(0));

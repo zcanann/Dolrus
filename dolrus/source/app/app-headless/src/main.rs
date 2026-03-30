@@ -7,7 +7,6 @@ mod headless_gba_linked_session_applied_program_update;
 mod headless_gba_linked_session_cartridge_save_writeback_capture;
 mod headless_gba_linked_session_cartridge_save_writeback_files;
 mod headless_gba_linked_session_cartridge_save_writeback_script;
-mod headless_gba_linked_session_detailed_report_entry_view;
 mod headless_gba_linked_session_driver;
 mod headless_gba_linked_session_driver_reporting;
 mod headless_gba_linked_session_frame_output_formatter;
@@ -28,7 +27,6 @@ mod headless_gba_linked_session_program_update_script;
 mod headless_gba_linked_session_run_execution;
 mod headless_gba_linked_session_run_outcome;
 mod headless_gba_linked_session_runner;
-mod headless_gba_linked_session_session_step_timeline_view;
 #[cfg(test)]
 mod headless_gba_test_media;
 

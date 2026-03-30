@@ -1,0 +1,47 @@
+Session: 2026-03-29 22:43:57
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current repo state and current GBA/session milestone needs.
+- Keep the carried-forward `app-headless` reporting cleanup from the previous uncommitted session, then complete one emulation-layer unit of work that improves integrated GBA session safety.
+
+Why this task was chosen:
+- The most recent committed work and requested session logs showed a long run of `app-headless` reporting and owner-automation work, plus one uncommitted controlled-burn cleanup already sitting in the worktree.
+- The next useful step was not more report shaping. The repo already has a functioning GBA linked-session/JoyBus seam, but `emulation-session-orchestrator` still allowed `load_machine_program` and `clear_machine_program` while another attached console had pending JoyBus host work.
+- That replacement path could silently discard a host-visible Game Boy Player request, which conflicts with the README goals around tightly integrated GBA support, automation-first flows, and stability in unstable conditions.
+- Guarding program replacement at the session layer fits `docs/architecture/dependency-rules.md`: the behavior belongs in `emulation/emulation-session/*`, not in `app/*`.
+
+Worktree note:
+- The worktree was not clean at session start.
+- I kept the prior uncommitted `app-headless` cleanup from the immediately previous session and treated it as carry-forward workspace state to preserve and verify, per the runbook.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/program_loading.rs`.
+  - Extended `ensure_machine_program_replacement_is_idle()` to reject machine replacement when any attached console still has pending JoyBus host work, in addition to the existing active linked-transfer guard.
+  - Reused a single collected serial-port-state snapshot for both busy-state checks.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs`.
+  - Added a regression that rejects `load_machine_program()` while another attached console is blocked on pending JoyBus host work.
+  - Added a regression that rejects `clear_machine_program()` in the same situation and preserves the existing load report.
+
+Carried-forward changes kept and verified:
+- Preserved the prior uncommitted `app-headless` reporting cleanup from the previous session, including:
+  - removal of the detailed report-entry and session-step timeline view wrappers,
+  - direct formatting from raw run outcome state,
+  - removal of now-unused enum accessors and obsolete view-only tests.
+
+Why this helps:
+- Linked-session machine replacement now treats pending Game Boy Player host work as a real busy state instead of silently wiping it out.
+- The owner-facing `app-headless` run/report layer can rely on lower-level session behavior not discarding pending JoyBus requests underneath it.
+- The new regressions lock in this safety contract for both program loads and clears, which reduces future hot-swap/automation bugs as more GBA integration work lands.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The new behavior stayed inside `emulation-session-orchestrator`, which matches the placement rules for multi-console coordination and owner-visible host-work orchestration.
+
+Next likely task:
+- Continue tightening linked-session replacement and automation safety around other externally visible blocked states if any remain, otherwise move back to the next smallest GBA bring-up task beneath the session layer instead of extending more `app-headless` reporting glue.

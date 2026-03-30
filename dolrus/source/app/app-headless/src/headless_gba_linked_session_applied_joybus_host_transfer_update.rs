@@ -62,10 +62,4 @@ impl HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate {
             Self::GameBoyPlayer(applied_joybus_host_transfer_update) => applied_joybus_host_transfer_update.session_step_index(),
         }
     }
-
-    pub const fn console_index(&self) -> usize {
-        match self {
-            Self::GameBoyPlayer(applied_joybus_host_transfer_update) => applied_joybus_host_transfer_update.console_index(),
-        }
-    }
 }
