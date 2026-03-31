@@ -1,0 +1,50 @@
+Session: 2026-03-30 20:27:58
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current linked-session / owner-facing GBA workflow state and complete one coherent implementation unit.
+
+Why this task was chosen:
+- The recent sessions tightened cartridge timeline validation around step-scoped media updates and save writebacks, but writeback validation still only proved that a cartridge ROM existed.
+- That left a real owner-facing failure path for cartridges with no save storage, or signatureless cartridges before save bytes were provisioned: `--cartridge-save-output-file` and `--cartridge-save-output-file-step` could survive configuration and then fail only when export tried to read nonexistent save bytes.
+- Moving that check to a pre-run media-timeline validation pass is a small enabling task that hardens the linked-session owner workflow without inventing new architecture outside the existing app-layer seam.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added a dedicated writeback preflight validator in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_writeback_validation.rs`
+  - The validator replays initial owner-provided media plus program-update steps through the existing `HeadlessGbaLinkedSessionDriver` media mutation APIs, then checks step-scoped and final save writebacks against actual cartridge save-byte availability instead of ROM presence alone.
+  - Step writebacks are validated before same-step media updates, matching the established owner-step ordering.
+- Exposed configured final writeback targets in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs`
+  - Added `output_file_path_for_console` so the new validator can enumerate only the consoles that actually requested final save export.
+- Wired the new validation into owner-facing command execution in:
+  - `dolrus/source/app/app-headless/src/main.rs`
+  - `run_gba_linked_session_command` now loads initial owner media once, validates configured writebacks against the exact media timeline, and only then launches the real run.
+- Added regression coverage in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_writeback_validation.rs`
+  - `dolrus/source/app/app-headless/src/main.rs`
+  - Covered:
+    - rejecting final save exports for cartridges that never expose save bytes,
+    - rejecting step-scoped exports that occur before same-step save provisioning on signatureless cartridges,
+    - accepting final exports after a step-scoped save update provisions save storage for a previously signatureless cartridge.
+
+Why this helps:
+- Owner-facing linked-session runs now fail before stepping when a configured save export is impossible, instead of discovering that only when capture or final writeback tries to read save bytes.
+- The validation now reflects actual cartridge save availability, not only cartridge ROM presence.
+- Signatureless cartridges that become save-backed later in the owner script still work, because the validator replays the same media mutation timeline the real run will use.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed within the app-layer owner workflow seam and reused existing emulation-session mutation surfaces instead of adding new runtime or platform abstractions.
+
+Next likely task:
+- Extend the same preflight approach to any remaining owner-configured export/report surfaces that still validate only media presence instead of the exact capability being exported.
+- Otherwise return to the next linked-session behavior gap around owner workflow validation or media mutation ordering that still fails later than necessary.

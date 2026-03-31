@@ -103,6 +103,15 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
             .rposition(Option::is_some)
     }
 
+    pub fn output_file_path_for_console(
+        &self,
+        console_index: usize,
+    ) -> Option<&str> {
+        self.machine_cartridge_save_output_file_paths
+            .get(console_index)
+            .and_then(Option::as_deref)
+    }
+
     pub fn validate_for_machine_count(
         &self,
         machine_count: usize,
