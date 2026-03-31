@@ -241,7 +241,7 @@ impl HeadlessOwnedGbaProgramLoadRequest {
         self
     }
 
-    pub fn with_queued_e_reader_scan_card_bytes(
+    pub(crate) fn with_queued_e_reader_scan_card_bytes(
         mut self,
         queued_e_reader_scan_card_bytes: Vec<Vec<u8>>,
     ) -> Self {

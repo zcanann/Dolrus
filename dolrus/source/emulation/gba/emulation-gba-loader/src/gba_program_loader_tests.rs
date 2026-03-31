@@ -448,6 +448,7 @@ fn title_overrides_provision_e_reader_hardware() {
     assert!(!cartridge_metadata.detected_rtc_backed_gpio());
     assert!(!cartridge_metadata.provisioned_rtc_backed_gpio());
     assert!(cartridge_metadata.provisioned_e_reader());
+    assert_eq!(cartridge_metadata.queued_e_reader_scan_card_count(), 0);
     assert!(!cartridge_metadata.provisioned_light_sensor());
     assert!(!cartridge_metadata.provisioned_gyro_sensor());
     assert!(!cartridge_metadata.provisioned_rumble());
@@ -476,6 +477,13 @@ fn preloads_queued_e_reader_scan_cards_for_override_provisioned_titles() {
     .unwrap();
 
     assert!(load_report.cartridge_metadata().unwrap().provisioned_e_reader());
+    assert_eq!(
+        load_report
+            .cartridge_metadata()
+            .unwrap()
+            .queued_e_reader_scan_card_count(),
+        2
+    );
     assert!(machine.cartridge_provisioned_e_reader().unwrap());
     assert_eq!(machine.cartridge_pending_e_reader_scan_card_count().unwrap(), 2);
 }

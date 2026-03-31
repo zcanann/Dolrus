@@ -120,13 +120,15 @@ fn format_cartridge_metadata(cartridge_metadata: Option<&GbaCartridgeLoadMetadat
         Some(cartridge_metadata) => {
             let cartridge_header = cartridge_metadata.header();
             let save_type_fragment = format_cartridge_save_type_fragment(cartridge_metadata);
+            let e_reader_scan_card_fragment = format_e_reader_scan_card_fragment(cartridge_metadata);
             let pristine_rom_byte_fragment = format!(",pristine_rom_bytes={}", cartridge_metadata.pristine_rom_byte_count());
             format!(
-                "{}(code={},maker={}{}{},visible_rom_bytes={},header_check={})",
+                "{}(code={},maker={}{}{}{},visible_rom_bytes={},header_check={})",
                 cartridge_header.game_title_text(),
                 cartridge_header.game_code_text(),
                 cartridge_header.maker_code_text(),
                 save_type_fragment,
+                e_reader_scan_card_fragment,
                 pristine_rom_byte_fragment,
                 cartridge_metadata.visible_rom_byte_count(),
                 if cartridge_header.has_valid_complement_check() { "valid" } else { "invalid" }
@@ -148,6 +150,14 @@ fn format_cartridge_save_type_fragment(cartridge_metadata: &GbaCartridgeLoadMeta
         }
         (None, Some(detected_save_type)) => format!(",save=none(detected={detected_save_type:?})"),
     }
+}
+
+fn format_e_reader_scan_card_fragment(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {
+    if !cartridge_metadata.provisioned_e_reader() {
+        return String::new();
+    }
+
+    format!(",e_reader_scan_cards={}", cartridge_metadata.queued_e_reader_scan_card_count())
 }
 
 #[cfg(test)]
@@ -197,6 +207,22 @@ mod tests {
         assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\replacement.gba\""));
     }
 
+    #[test]
+    fn machine_load_report_formatter_includes_queued_e_reader_scan_card_counts() {
+        let machine_load_report = load_report_for_e_reader_cartridge_with_queued_scan_cards();
+
+        let formatted_line = format_machine_load_report_line(
+            SessionId(203),
+            0,
+            &machine_load_report,
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:\\media\\ereader.gba"),
+        );
+
+        assert!(formatted_line.contains("e_reader_scan_cards=2"));
+        assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\ereader.gba\""));
+    }
+
     fn load_report_for_signatureless_cartridge_seeded_with_save_bytes() -> GbaProgramLoadReport {
         let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
         let cartridge_save_bytes = vec![0xFF; 0x0000_0200];
@@ -216,6 +242,23 @@ mod tests {
         cartridge_rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
 
         let (_machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+
+        load_report
+    }
+
+    fn load_report_for_e_reader_cartridge_with_queued_scan_cards() -> GbaProgramLoadReport {
+        let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        cartridge_rom_bytes[0x00AC..0x00B0].copy_from_slice(b"PSAE");
+        let first_scan_card_bytes = [0x12, 0x34, 0x56];
+        let second_scan_card_bytes = [0x78, 0x9A];
+        let queued_scan_card_bytes = [&first_scan_card_bytes[..], &second_scan_card_bytes[..]];
+
+        let (_machine, load_report) = GbaProgramLoader::load_machine(
+            GbaProgramLoadRequest::new()
+                .with_cartridge_rom_bytes(&cartridge_rom_bytes)
+                .with_queued_e_reader_scan_card_bytes(&queued_scan_card_bytes),
+        )
+        .unwrap();
 
         load_report
     }

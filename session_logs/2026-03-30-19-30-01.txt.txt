@@ -1,0 +1,41 @@
+Session: 2026-03-30 19:30:01
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage removal task from the recent e-Reader preload work and complete one coherent cleanup unit.
+
+Why this task was chosen:
+- The last two sessions correctly moved queued e-Reader preload behavior into loader requests and owner-facing file/media flows.
+- `app-headless` still exposed `HeadlessOwnedGbaProgramLoadRequest::with_queued_e_reader_scan_card_bytes`, which widened the app-layer surface back toward raw byte staging instead of file-backed owner media.
+- That public builder was broader than the current milestone needed, bypassed the intended media/provenance path, and had become redundant for owner-facing usage after file-backed preload support landed.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Narrowed the queued e-Reader scan-card byte builder in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`
+  - Changed `HeadlessOwnedGbaProgramLoadRequest::with_queued_e_reader_scan_card_bytes` from `pub` to `pub(crate)`.
+  - This preserves the crate-internal assembly seam still needed by step-scoped file update loading, while removing the public app-level raw-byte preload API.
+- Reworked the driver regression in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+  - The e-Reader preload test now writes a temporary ROM plus queued scan-card files, loads them through `HeadlessGbaLinkedSessionProgramLoadFiles`, and only then constructs the driver from the owned file-backed requests.
+  - Added a tiny test-local temporary-directory helper so the regression can exercise the real owner-facing file surface instead of the removed bypass.
+
+Why this helps:
+- `app-headless` now stays aligned with the README and dependency rules: owner-facing media enters through file/media loaders, while byte-oriented preload handling remains lower in the emulation/loading path.
+- The cleanup removes an unnecessary public seam that would have encouraged future callers and tests to bypass provenance-aware file loading.
+- The updated regression still covers queued e-Reader staging, but now does so through the path that future linked-session workflows are expected to use.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed within `app/*` and reduced, rather than expanded, public API surface.
+
+Next likely task:
+- Continue the controlled burn in nearby owner-facing linked-session surfaces by identifying other public raw-byte or low-level media builders that are only needed crate-internally and narrowing them similarly.
+- If no more surface-trimming candidates remain, the next small enabling task is to remove any redundant reporting/state APIs that were only added to support the pre-file-backed e-Reader setup path.

@@ -1,0 +1,54 @@
+Session: 2026-03-30 19:35:00
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current GBA loader / owner-facing linked-session state and complete one coherent implementation unit.
+
+Why this task was chosen:
+- The recent sessions finished owner-facing file-backed queued e-Reader preload support and then narrowed the redundant raw-byte public builder.
+- That left a concrete observability gap: load reports and headless detailed output could stage queued e-Reader scan cards, but they could not report how many cards had actually been preloaded.
+- Adding that count at the loader metadata seam is the next small enabling slice because it improves owner-facing debugging and future reference-diff workflows without inventing a new runtime API or violating layer rules.
+
+Worktree note:
+- The worktree was not clean at session start.
+- I kept the existing uncommitted changes from the previous iteration in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`
+  - `session_logs/2026-03-30-19-30-01.txt.txt`
+- Those changes were coherent with the recent e-Reader cleanup and remained part of the final workspace state.
+
+What changed this session:
+- Extended cartridge load metadata in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_load_metadata.rs`
+  - Added `queued_e_reader_scan_card_count` plus accessors/builders so load reports can describe staged e-Reader preload state.
+- Threaded the staged-card count into loader reports in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`
+  - `build_loaded_cartridge_metadata` now snapshots `machine.cartridge_pending_e_reader_scan_card_count()` after queued scan cards are loaded.
+- Added loader regressions in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`
+  - Verified e-Reader override loads report `queued_e_reader_scan_card_count() == 0` when only hardware is provisioned.
+  - Verified queued preload requests report the staged count and match the machine’s pending scan-card queue.
+- Surfaced the staged-card count in owner-facing report formatting in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+  - Cartridge summaries now append `e_reader_scan_cards=N` for provisioned e-Reader carts, which flows through load-report, program-update, and final-media lines.
+- Added formatter coverage in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+  - Added a regression ensuring owner-facing load-report formatting includes queued e-Reader scan-card counts for staged cards.
+
+Why this helps:
+- Owner-facing linked-session runs can now confirm not only that an e-Reader title was detected/provisioned, but also how many scan cards were staged into the machine at load time.
+- The count lives in `emulation-gba-loader` metadata, so the app layer only renders existing emulation facts instead of inspecting machine internals directly.
+- This gives future debugging and reference-comparison work a stable reporting seam for staged e-Reader workflows.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed within existing approved seams: deterministic load-state reporting in `emulation/*`, owner-facing rendering in `app/*`.
+
+Next likely task:
+- Thread the same staged e-Reader preload visibility into any additional owner-facing summary/report surfaces that still collapse cartridge hardware details too aggressively.
+- If reporting is sufficient for now, return to the next GBA behavior seam that materially blocks future loader or linked-session reference work rather than extending app-only conveniences further.

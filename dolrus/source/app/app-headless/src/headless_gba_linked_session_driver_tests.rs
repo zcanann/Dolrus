@@ -1,3 +1,7 @@
+use std::fs;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
 use emulation_gba_loader::GbaProgramLoadRequest;
 use emulation_gba_machine::GbaMachineBootPath;
@@ -8,7 +12,7 @@ use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest, HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest,
     HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionServicedJoybusCommand,
 };
-use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
+use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
 use crate::headless_gba_test_media::{
     build_branch_to_self_multiboot_payload, build_e_reader_test_cartridge_rom, build_pending_joybus_host_transfer_multiboot_payload, build_test_cartridge_rom,
 };
@@ -251,19 +255,29 @@ fn from_machine_count_and_owned_program_load_requests_preloads_queued_e_reader_s
         .stack_size(8 * 1024 * 1024)
         .spawn(|| {
             let session_id = SessionId(128);
+            let temporary_directory = create_temporary_media_directory("driver-owned-e-reader-load");
+            let cartridge_rom_file_path = temporary_directory.join("ereader.gba");
+            let first_scan_card_file_path = temporary_directory.join("card-0.raw");
+            let second_scan_card_file_path = temporary_directory.join("card-1.raw");
             let cartridge_rom_bytes = build_e_reader_test_cartridge_rom(0x0002_0000);
             let first_scan_card_bytes = vec![0x12, 0x34, 0x56];
             let second_scan_card_bytes = vec![0x78, 0x9A];
-            let driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
-                session_id,
-                1,
-                &[Some(
-                    HeadlessOwnedGbaProgramLoadRequest::new()
-                        .with_cartridge_rom_bytes(cartridge_rom_bytes)
-                        .with_queued_e_reader_scan_card_bytes(vec![first_scan_card_bytes, second_scan_card_bytes]),
-                )],
-            )
-            .unwrap();
+
+            fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+            fs::write(&first_scan_card_file_path, &first_scan_card_bytes).unwrap();
+            fs::write(&second_scan_card_file_path, &second_scan_card_bytes).unwrap();
+
+            let owned_program_load_requests = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                .with_cartridge_rom_file_path(0, cartridge_rom_file_path.display().to_string())
+                .unwrap()
+                .with_e_reader_scan_card_file_path(0, first_scan_card_file_path.display().to_string())
+                .unwrap()
+                .with_e_reader_scan_card_file_path(0, second_scan_card_file_path.display().to_string())
+                .unwrap()
+                .load_program_request_slots(1)
+                .unwrap();
+            let driver =
+                HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(session_id, 1, &owned_program_load_requests).unwrap();
 
             assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::SkipBios);
             assert!(
@@ -283,6 +297,8 @@ fn from_machine_count_and_owned_program_load_requests_preloads_queued_e_reader_s
                     .unwrap(),
                 2
             );
+
+            fs::remove_dir_all(&temporary_directory).unwrap();
         })
         .unwrap()
         .join()
@@ -1189,4 +1205,11 @@ fn expect_game_boy_player_serviced_command(
     match serviced_command {
         HeadlessGbaLinkedSessionServicedJoybusCommand::GameBoyPlayer(serviced_command) => serviced_command,
     }
+}
+
+fn create_temporary_media_directory(test_name: &str) -> PathBuf {
+    let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let temporary_directory = std::env::temp_dir().join(format!("dolrus-{test_name}-{unique_suffix}"));
+    fs::create_dir_all(&temporary_directory).unwrap();
+    temporary_directory
 }
