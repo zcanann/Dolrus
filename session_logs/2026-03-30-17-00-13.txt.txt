@@ -1,0 +1,36 @@
+Session: 2026-03-30 17:00:13
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA linked-session / JoyBus seam.
+- Complete one coherent implementation unit that locks the hardened blocked JoyBus batch contract at the owner-facing `app-headless` driver boundary.
+
+Why this task was chosen:
+- The two most recent session logs tightened blocked JoyBus batch servicing inside `emulation-session-orchestrator` and explicitly pointed at remaining owner-facing coverage for blocked-batch count drift versus order drift.
+- `app-headless` is the next consumer layer above the orchestrator for linked-session JoyBus automation, so this was the smallest follow-up that confirmed the new blocked-batch contract remains visible and stable where owners actually consume it.
+- This stays within the current Phase 6 GBA linked-session milestone work, follows `docs/architecture/dependency-rules.md`, and avoids inventing any new architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+  - Added a regression proving `HeadlessGbaLinkedSessionDriver::service_blocked_joybus_host_work(...)` rejects blocked snapshots after additional pending JoyBus work is inserted, surfacing the blocked-batch count mismatch without draining any host work.
+  - Added a regression proving the same driver API rejects stale blocked snapshots after an earlier pending request is serviced and a new console's request moves ahead in order, surfacing console-order drift without partially servicing the remaining batch.
+
+Why this helps:
+- The stricter blocked-batch contract is now locked down at the `app-headless` driver boundary, not only inside `emulation-session-orchestrator`.
+- Future owner automation and reporting work can rely on blocked JoyBus batches either servicing as a coherent batch or failing before any extra host work is consumed.
+- This reduces the chance of app-layer regressions reintroducing partial blocked-batch servicing while future GBA link/JoyBus work continues.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed in `app/app-headless` as owner-facing regression coverage on top of the existing emulation-layer API, with no new layer crossings or crate moves.
+
+Next likely task:
+- Extend the same owner-facing JoyBus coverage one layer higher by adding a runner/report regression if a concrete scenario still leaves blocked-batch count drift and blocked-batch order drift distinguishable only in driver tests and not in the full owner workflow.

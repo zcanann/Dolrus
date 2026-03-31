@@ -1,0 +1,39 @@
+Session: 2026-03-30 17:05:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA linked-session / JoyBus seam.
+- Complete one coherent implementation unit that locks owner-visible JoyBus blocked-batch reporting so count drift and console-order drift remain distinguishable in app-headless output.
+
+Why this task was chosen:
+- The two most recent session logs tightened blocked JoyBus batch servicing in `emulation-session-orchestrator` and then mirrored that contract at the `app-headless` driver boundary.
+- Those sessions left one owner-facing gap: the report/formatter layer exposed batch digests, but there was no regression proving that different blocked-batch shapes still remain visibly distinct for owners consuming detailed output.
+- Tightening that reporting seam stays within the current Phase 6 GBA linked-session milestone work, follows `docs/architecture/dependency-rules.md`, and avoids inventing any new architecture.
+
+Worktree note:
+- The worktree was not clean at session start.
+- Existing changes were present in `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`, and `session_logs/2026-03-30-17-00-13.txt.txt` was untracked from the prior iteration.
+- I kept those changes because they are the immediately preceding part of the same JoyBus blocked-batch hardening thread.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_output_formatter.rs`.
+  - Added formatter regressions proving blocked JoyBus batch summary lines remain distinct when the batch shrinks versus when the same consoles appear in a different order.
+  - Added the same owner-visible regression coverage for serviced JoyBus command batch summary lines.
+  - Refactored the formatter test support to build custom blocked-batch snapshots so the report layer can be exercised against baseline, count-drift, and order-drift scenarios without touching emulation-layer code.
+
+Why this helps:
+- Owners consuming detailed `app-headless` output now have locked coverage that blocked-batch count changes and console-order changes cannot silently collapse into the same reported batch identity.
+- This complements the new orchestrator and driver stale-snapshot protections by making the output layer safe to rely on when comparing blocked JoyBus batches across runs.
+- Future JoyBus bring-up and automation work can use these report digests with confidence that order drift is still visible even when batch sizes and console counts match.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed in `app/app-headless` as owner-facing reporting coverage, with no new layer crossings or crate moves.
+
+Next likely task:
+- Extend the same owner-facing blocked-batch distinguishability one step further by adding a full detailed-output regression that compares emitted `joybus-blocked-batch` / `joybus-command-batch` lines across two concrete runner scenarios, not just formatter-local snapshots.

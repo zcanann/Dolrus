@@ -788,6 +788,94 @@ fn service_blocked_joybus_host_work_preserves_the_blocked_step_snapshot_while_se
 }
 
 #[test]
+fn service_blocked_joybus_host_work_rejects_additional_pending_requests_inserted_after_the_blocked_step() {
+    let session_id = SessionId(126);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 3).unwrap();
+
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0000, 0x1122_3344)
+        .unwrap();
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(2, 0x0040, 0x0030, 0x5566_7788)
+        .unwrap();
+
+    let step_report = driver.step(0).unwrap();
+
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(1, 0x0040, 0x0030, 0x99AA_BBCC)
+        .unwrap();
+
+    let batch_error = driver
+        .service_blocked_joybus_host_work(&step_report)
+        .unwrap_err();
+    let pending_requests = driver
+        .linked_session()
+        .pending_joybus_host_command_requests()
+        .unwrap();
+
+    assert_eq!(
+        batch_error.message(),
+        "gba linked session expected blocked JoyBus host command batch to contain 3 pending request(s), but the blocked snapshot contained 2"
+    );
+    assert_eq!(pending_requests.len(), 3);
+    assert_eq!(
+        pending_requests
+            .iter()
+            .map(|request| expect_game_boy_player_request(*request).console_handle())
+            .collect::<Vec<_>>(),
+        vec![
+            ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance),
+            ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance),
+            ConsoleHandle::new(session_id, 2, ConsoleKind::GameBoyAdvance),
+        ]
+    );
+}
+
+#[test]
+fn service_blocked_joybus_host_work_rejects_console_order_drift_after_earlier_work_is_serviced() {
+    let session_id = SessionId(127);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 3).unwrap();
+
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0000, 0x1122_3344)
+        .unwrap();
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(2, 0x0040, 0x0030, 0x5566_7788)
+        .unwrap();
+
+    let step_report = driver.step(0).unwrap();
+
+    driver.service_pending_joybus_host_command_batch(1).unwrap();
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(1, 0x0040, 0x0030, 0x99AA_BBCC)
+        .unwrap();
+
+    let batch_error = driver
+        .service_blocked_joybus_host_work(&step_report)
+        .unwrap_err();
+    let pending_requests = driver
+        .linked_session()
+        .pending_joybus_host_command_requests()
+        .unwrap();
+
+    assert_eq!(
+        batch_error.message(),
+        "gba linked session expected blocked JoyBus host command batch entry 0 for session 127 GameBoyAdvance console 0, but the next pending request is session 127 GameBoyAdvance console 1"
+    );
+    assert_eq!(pending_requests.len(), 2);
+    assert_eq!(
+        pending_requests
+            .iter()
+            .map(|request| expect_game_boy_player_request(*request).console_handle())
+            .collect::<Vec<_>>(),
+        vec![
+            ConsoleHandle::new(session_id, 1, ConsoleKind::GameBoyAdvance),
+            ConsoleHandle::new(session_id, 2, ConsoleKind::GameBoyAdvance),
+        ]
+    );
+}
+
+#[test]
 fn step_and_service_blocked_joybus_host_work_routes_blocked_step_coordination_through_the_driver() {
     let session_id = SessionId(125);
     let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
