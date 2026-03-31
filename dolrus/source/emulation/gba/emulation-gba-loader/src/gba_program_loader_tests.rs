@@ -265,6 +265,20 @@ fn title_overrides_can_force_no_save_device_even_when_the_rom_signature_detects_
 }
 
 #[test]
+fn title_overrides_can_provision_rtc_backed_gpio_for_signatureless_roms() {
+    let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"AXVE", None);
+
+    let (machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+    let cartridge_metadata = load_report.cartridge_metadata().unwrap();
+
+    assert_eq!(cartridge_metadata.detected_save_type(), None);
+    assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Flash1M));
+    assert!(!machine.cartridge_detected_rtc_gpio().unwrap());
+    assert!(machine.cartridge_provisioned_rtc_gpio().unwrap());
+    assert_eq!(machine.cartridge_provisioned_save_type().unwrap(), Some(GbaCartridgeSaveType::Flash1M));
+}
+
+#[test]
 fn classic_nes_game_codes_fall_back_to_eeprom_without_a_signature() {
     let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0010_0000, *b"FMBE", None);
 

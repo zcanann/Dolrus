@@ -196,6 +196,15 @@ impl GbaMemoryMap {
         cartridge.provision_save_type(provisioned_save_type)
     }
 
+    pub fn provision_cartridge_rtc_backed_gpio(
+        &mut self,
+        rtc_backed_gpio_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.provision_rtc_backed_gpio(rtc_backed_gpio_enabled)
+    }
+
     pub fn bios_loaded(&self) -> Result<bool, DolrusError> {
         Ok(self.firmware()?.bios_loaded())
     }
@@ -218,6 +227,10 @@ impl GbaMemoryMap {
 
     pub fn cartridge_detected_save_type(&self) -> Result<Option<GbaCartridgeSaveType>, DolrusError> {
         Ok(self.cartridge()?.detected_save_type())
+    }
+
+    pub fn cartridge_detected_rtc_gpio(&self) -> Result<bool, DolrusError> {
+        Ok(self.cartridge()?.detected_rtc_gpio())
     }
 
     pub fn cartridge_pristine_rom_byte_count(&self) -> Result<Option<usize>, DolrusError> {
@@ -244,6 +257,10 @@ impl GbaMemoryMap {
 
     pub fn cartridge_provisioned_save_type(&self) -> Result<Option<GbaCartridgeSaveType>, DolrusError> {
         Ok(self.cartridge()?.provisioned_save_type())
+    }
+
+    pub fn cartridge_provisioned_rtc_gpio(&self) -> Result<bool, DolrusError> {
+        Ok(self.cartridge()?.provisioned_rtc_gpio())
     }
 
     pub fn load_cpu_visible_bios_value(

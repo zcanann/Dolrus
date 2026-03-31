@@ -125,6 +125,14 @@ impl GbaMachine {
             .provision_cartridge_save_type(provisioned_save_type)
     }
 
+    pub fn provision_cartridge_rtc_backed_gpio(
+        &mut self,
+        rtc_backed_gpio_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        self.memory_map
+            .provision_cartridge_rtc_backed_gpio(rtc_backed_gpio_enabled)
+    }
+
     pub fn bios_checksum(&self) -> Result<Option<u32>, DolrusError> {
         self.memory_map.bios_checksum()
     }
@@ -141,6 +149,10 @@ impl GbaMachine {
         self.memory_map.cartridge_detected_save_type()
     }
 
+    pub fn cartridge_detected_rtc_gpio(&self) -> Result<bool, DolrusError> {
+        self.memory_map.cartridge_detected_rtc_gpio()
+    }
+
     pub fn cartridge_pristine_rom_byte_count(&self) -> Result<Option<usize>, DolrusError> {
         self.memory_map.cartridge_pristine_rom_byte_count()
     }
@@ -155,5 +167,9 @@ impl GbaMachine {
 
     pub fn cartridge_provisioned_save_type(&self) -> Result<Option<GbaCartridgeSaveType>, DolrusError> {
         self.memory_map.cartridge_provisioned_save_type()
+    }
+
+    pub fn cartridge_provisioned_rtc_gpio(&self) -> Result<bool, DolrusError> {
+        self.memory_map.cartridge_provisioned_rtc_gpio()
     }
 }

@@ -1,0 +1,54 @@
+Session: 2026-03-30 17:37:58
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current GBA cartridge and loader seam.
+- Complete one coherent implementation unit that moves loader-owned cartridge overrides beyond save-type policy and into currently supported RTC-backed hardware provisioning.
+
+Why this task was chosen:
+- The two most recent session logs already converged on the next useful seam: extend loader-side cartridge override policy into hardware provisioning rather than leaving RTC-backed titles dependent on ROM signature detection alone.
+- This fits the current milestone and dependency rules cleanly because policy stays in `emulation-gba-loader`, while lower crates only expose a narrow deterministic provisioning hook.
+- RTC-backed GPIO is already implemented in `emulation-gba-cartridge`, so adding title-based provisioning unblocks more real-ROM and hack bring-up without inventing unsupported hardware architecture.
+
+Worktree note:
+- The worktree was not clean at session start.
+- It carried the uncommitted cartridge cleanup from the prior 2026-03-30 17:30:45 session, including the untracked session log for that run.
+- I kept those changes and built this RTC override unit on top of them rather than reverting or splitting them.
+
+What changed this session:
+- Added an explicit RTC-backed GPIO provisioning seam through the deterministic emulation path:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+  - The cartridge now tracks detected RTC GPIO separately from provisioned RTC GPIO and exposes a narrow post-ROM provisioning hook for loader policy.
+- Extended cartridge regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`
+  - Added tests for RTC signature detection, signatureless RTC provisioning, forced RTC removal over signature detection, and pre-ROM provisioning rejection.
+- Replaced the loader's save-only override table with a unified cartridge override lookup in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_override.rs`
+  - Ported the save-type override table into a Rust-native override record that can also request RTC-backed GPIO for supported RTC titles.
+  - Included RTC-backed titles from mGBA's override database where the currently implemented Dolrus hardware seam can act on them.
+- Updated loader wiring in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/lib.rs`
+  - The loader now applies both save-type and RTC-backed GPIO overrides immediately after cartridge ROM load.
+- Added loader regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`
+  - Added an end-to-end test showing that a signatureless `AXVE` cartridge gets both Flash 1M save provisioning and RTC-backed GPIO via the loader override path.
+
+Why this helps:
+- RTC-backed titles are no longer limited to embedded `SIIRTC_V` detection when the loader already has stronger title identity available.
+- Cartridge policy remains loader-owned, matching `docs/architecture/mgba-to-dolrus-map.md` and avoiding leakage of title databases into lower emulation crates.
+- The new hook is intentionally narrow and future-proof for later hardware override work such as light sensors, rumble, tilt, or gyro without forcing a generic cartridge profile abstraction back into the cartridge crate.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed within the existing crate boundaries: loader owns per-title policy, while cartridge/memory/machine only gained deterministic provisioning and introspection hooks.
+
+Next likely task:
+- Extend the same loader-owned override seam into the next currently meaningful cartridge hardware behavior, likely by adding a Rust-native hardware override record for mixed RTC-plus-sensor titles while keeping unsupported sensor behavior explicit instead of implicit.

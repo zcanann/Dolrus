@@ -1,0 +1,43 @@
+Session: 2026-03-30 17:30:45
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage removal/simplification task from the current GBA cartridge and loader seam.
+- Complete one coherent cleanup unit that removes unnecessary cartridge abstraction without changing exposed behavior.
+
+Why this task was chosen:
+- The most recent session moved GBA save-type policy into `emulation-gba-loader` and explicitly called out cartridge hardware overrides as the next likely extension seam.
+- Repo state in `emulation-gba-cartridge` still carried a generic `GbaCartridgeHardwareProfile` object plus a `GbaCartridgeDetection` wrapper even though they only represented one concrete behavior today: RTC-backed GPIO presence.
+- That abstraction was already unnecessary and would actively get in the way of future loader-side override work by encouraging more cartridge policy to accumulate behind a catch-all profile instead of explicit seams.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Removed `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_hardware_profile.rs`.
+- Simplified `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_detection.rs`.
+  - Deleted the `GbaCartridgeDetection` wrapper type.
+  - Replaced it with two concrete helpers: one for save-type signature detection and one for RTC-backed GPIO detection.
+  - Removed the unused parsed-header threading from cartridge detection.
+- Simplified `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`.
+  - Cartridge ROM load now reads explicit detection results directly instead of unpacking a generic profile object.
+- Simplified `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`.
+  - Replaced the profile-based constructor with an explicit RTC-backed constructor so the GPIO seam no longer hides behind a generic flag carrier.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs` to remove the deleted module.
+
+Why this helps:
+- The cartridge crate now models the concrete behavior it actually supports instead of carrying a placeholder profile abstraction that was only one bit wide.
+- This reduces the risk of future RTC/sensor/rumble override work growing into a monolithic cartridge profile object that conflicts with the repo's crate-boundary and placement guidance.
+- Future loader-side hardware override work now has a cleaner target because the cartridge seam is explicit about what exists today.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The cleanup stayed inside `emulation/gba/emulation-gba-cartridge` and did not introduce any new layer crossings.
+
+Next likely task:
+- Extend the loader-owned override seam from save-type overrides into concrete cartridge hardware provisioning, starting with RTC-backed titles that currently rely only on ROM signature detection.

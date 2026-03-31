@@ -1,4 +1,3 @@
-use crate::gba_cartridge_hardware_profile::GbaCartridgeHardwareProfile;
 use crate::gba_cartridge_rtc::GbaCartridgeRtc;
 
 pub(crate) const GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS: u32 = 0x0000_00C4;
@@ -17,13 +16,13 @@ pub(crate) struct GbaCartridgeGpio {
 }
 
 impl GbaCartridgeGpio {
-    pub(crate) fn new(hardware_profile: GbaCartridgeHardwareProfile) -> Self {
+    pub(crate) fn new_rtc_backed() -> Self {
         Self {
             read_write_enabled: false,
             write_latch: 0,
             pin_state: 0,
             direction: 0,
-            rtc: hardware_profile.rtc_enabled().then(GbaCartridgeRtc::new),
+            rtc: Some(GbaCartridgeRtc::new()),
         }
     }
 

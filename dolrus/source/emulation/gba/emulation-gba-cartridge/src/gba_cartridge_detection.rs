@@ -1,5 +1,4 @@
-use crate::gba_cartridge_hardware_profile::GbaCartridgeHardwareProfile;
-use crate::{GbaCartridgeHeader, GbaCartridgeSaveType};
+use crate::GbaCartridgeSaveType;
 
 const RTC_SIGNATURES: [&[u8]; 1] = [b"SIIRTC_V"];
 
@@ -11,41 +10,11 @@ const SAVE_SIGNATURES: [(&[u8], GbaCartridgeSaveType); 5] = [
     (b"SRAM_V", GbaCartridgeSaveType::Sram),
 ];
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct GbaCartridgeDetection {
-    hardware_profile: GbaCartridgeHardwareProfile,
-    save_type: Option<GbaCartridgeSaveType>,
+pub(crate) fn detect_rtc_gpio(rom_bytes: &[u8]) -> bool {
+    rom_contains_signature(rom_bytes, RTC_SIGNATURES[0])
 }
 
-impl GbaCartridgeDetection {
-    pub(crate) fn detect(
-        rom_bytes: &[u8],
-        _header: &GbaCartridgeHeader,
-    ) -> Self {
-        Self {
-            hardware_profile: detect_hardware_profile(rom_bytes),
-            save_type: detect_save_type(rom_bytes),
-        }
-    }
-
-    pub(crate) const fn hardware_profile(self) -> GbaCartridgeHardwareProfile {
-        self.hardware_profile
-    }
-
-    pub(crate) const fn save_type(self) -> Option<GbaCartridgeSaveType> {
-        self.save_type
-    }
-}
-
-fn detect_hardware_profile(rom_bytes: &[u8]) -> GbaCartridgeHardwareProfile {
-    if rom_contains_signature(rom_bytes, RTC_SIGNATURES[0]) {
-        return GbaCartridgeHardwareProfile::default().with_rtc_enabled();
-    }
-
-    GbaCartridgeHardwareProfile::default()
-}
-
-fn detect_save_type(rom_bytes: &[u8]) -> Option<GbaCartridgeSaveType> {
+pub(crate) fn detect_save_type(rom_bytes: &[u8]) -> Option<GbaCartridgeSaveType> {
     detect_save_type_from_signature(rom_bytes)
 }
 

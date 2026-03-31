@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_common_bus::BusDevice;
 
-use crate::gba_cartridge_detection::GbaCartridgeDetection;
+use crate::gba_cartridge_detection::{detect_rtc_gpio, detect_save_type};
 use crate::gba_cartridge_gpio::GbaCartridgeGpio;
 use crate::gba_cartridge_save_device::GbaCartridgeSaveDevice;
 use crate::{GbaCartridgeHeader, GbaCartridgeSaveType};
@@ -14,6 +14,7 @@ const GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS: u32 = GBA_CARTRIDGE_ROM_WIN
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaCartridge {
+    detected_rtc_gpio: bool,
     detected_save_type: Option<GbaCartridgeSaveType>,
     gpio: Option<GbaCartridgeGpio>,
     header: Option<GbaCartridgeHeader>,
@@ -32,6 +33,7 @@ impl Default for GbaCartridge {
 impl GbaCartridge {
     pub fn new() -> Self {
         Self {
+            detected_rtc_gpio: false,
             detected_save_type: None,
             gpio: None,
             header: None,
@@ -50,8 +52,16 @@ impl GbaCartridge {
         self.detected_save_type
     }
 
+    pub const fn detected_rtc_gpio(&self) -> bool {
+        self.detected_rtc_gpio
+    }
+
     pub fn provisioned_save_type(&self) -> Option<GbaCartridgeSaveType> {
         self.save_device.save_type()
+    }
+
+    pub const fn provisioned_rtc_gpio(&self) -> bool {
+        self.gpio.is_some()
     }
 
     pub const fn pristine_rom_byte_count(&self) -> usize {
@@ -95,6 +105,24 @@ impl GbaCartridge {
         Ok(())
     }
 
+    pub fn provision_rtc_backed_gpio(
+        &mut self,
+        rtc_backed_gpio_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        if !self.rom_loaded() {
+            return Err(DolrusError::new(
+                "gba cartridge RTC-backed GPIO provisioning requires cartridge ROM bytes to be loaded first",
+            ));
+        }
+
+        if self.provisioned_rtc_gpio() == rtc_backed_gpio_enabled {
+            return Ok(());
+        }
+
+        self.gpio = rtc_backed_gpio_enabled.then(GbaCartridgeGpio::new_rtc_backed);
+        Ok(())
+    }
+
     pub fn save_bytes(&self) -> Option<Vec<u8>> {
         self.save_device
             .save_bytes()
@@ -117,13 +145,11 @@ impl GbaCartridge {
 
         let parsed_header = GbaCartridgeHeader::from_rom_bytes(rom_bytes)?;
         let (normalized_rom_bytes, visible_rom_byte_count) = normalize_rom_bytes(rom_bytes);
-        let detection = GbaCartridgeDetection::detect(rom_bytes, &parsed_header);
-        let detected_save_type = detection.save_type();
-        let hardware_profile = detection.hardware_profile();
-        let detected_gpio = hardware_profile
-            .has_gpio()
-            .then(|| GbaCartridgeGpio::new(hardware_profile));
+        let detected_save_type = detect_save_type(rom_bytes);
+        let detected_rtc_gpio = detect_rtc_gpio(rom_bytes);
+        let detected_gpio = detected_rtc_gpio.then(GbaCartridgeGpio::new_rtc_backed);
 
+        self.detected_rtc_gpio = detected_rtc_gpio;
         self.detected_save_type = detected_save_type;
         self.gpio = detected_gpio;
         self.header = Some(parsed_header);
