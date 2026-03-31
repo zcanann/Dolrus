@@ -1,5 +1,6 @@
 use crate::gba_cartridge_light_sensor::GbaCartridgeLightSensor;
 use crate::gba_cartridge_rtc::GbaCartridgeRtc;
+use crate::gba_cartridge_rumble::GbaCartridgeRumble;
 
 pub(crate) const GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS: u32 = 0x0000_00C4;
 pub(crate) const GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS: u32 = 0x0000_00C6;
@@ -15,6 +16,7 @@ pub(crate) struct GbaCartridgeGpio {
     direction: u8,
     light_sensor: Option<GbaCartridgeLightSensor>,
     rtc: Option<GbaCartridgeRtc>,
+    rumble: Option<GbaCartridgeRumble>,
 }
 
 impl GbaCartridgeGpio {
@@ -26,25 +28,21 @@ impl GbaCartridgeGpio {
             direction: 0,
             light_sensor: None,
             rtc: None,
+            rumble: None,
         }
     }
 
-    pub(crate) fn new_rtc_backed() -> Self {
+    pub(crate) fn new_with_devices(
+        rtc_enabled: bool,
+        light_sensor_enabled: bool,
+        rumble_enabled: bool,
+    ) -> Option<Self> {
         let mut gpio = Self::new();
-        gpio.rtc = Some(GbaCartridgeRtc::new());
-        gpio
-    }
+        gpio.rtc = rtc_enabled.then(GbaCartridgeRtc::new);
+        gpio.light_sensor = light_sensor_enabled.then(GbaCartridgeLightSensor::new);
+        gpio.rumble = rumble_enabled.then(GbaCartridgeRumble::new);
 
-    pub(crate) fn new_light_sensor_backed() -> Self {
-        let mut gpio = Self::new();
-        gpio.light_sensor = Some(GbaCartridgeLightSensor::new());
-        gpio
-    }
-
-    pub(crate) fn new_rtc_and_light_sensor_backed() -> Self {
-        let mut gpio = Self::new_rtc_backed();
-        gpio.light_sensor = Some(GbaCartridgeLightSensor::new());
-        gpio
+        (rtc_enabled || light_sensor_enabled || rumble_enabled).then_some(gpio)
     }
 
     pub(crate) fn has_rtc(&self) -> bool {
@@ -53,6 +51,14 @@ impl GbaCartridgeGpio {
 
     pub(crate) fn has_light_sensor(&self) -> bool {
         self.light_sensor.is_some()
+    }
+
+    pub(crate) fn has_rumble(&self) -> bool {
+        self.rumble.is_some()
+    }
+
+    pub(crate) fn rumble_active(&self) -> bool {
+        self.rumble.as_ref().is_some_and(GbaCartridgeRumble::active)
     }
 
     pub(crate) fn set_light_sensor_luminance_level(
@@ -167,6 +173,9 @@ impl GbaCartridgeGpio {
         if let Some(light_sensor) = self.light_sensor.as_mut() {
             let driven_pins = light_sensor.observe_pins(observed_pin_state);
             observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
+        }
+        if let Some(rumble) = self.rumble.as_mut() {
+            rumble.observe_pins(observed_pin_state);
         }
 
         self.pin_state = observed_pin_state;

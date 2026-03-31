@@ -141,12 +141,36 @@ impl GbaMachine {
             .provision_cartridge_light_sensor(light_sensor_enabled)
     }
 
+    pub fn provision_cartridge_rumble(
+        &mut self,
+        rumble_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        self.memory_map.provision_cartridge_rumble(rumble_enabled)
+    }
+
+    pub fn provision_cartridge_tilt_sensor(
+        &mut self,
+        tilt_sensor_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        self.memory_map
+            .provision_cartridge_tilt_sensor(tilt_sensor_enabled)
+    }
+
     pub fn set_cartridge_light_sensor_luminance_level(
         &mut self,
         luminance_level: u8,
     ) -> Result<(), DolrusError> {
         self.memory_map
             .set_cartridge_light_sensor_luminance_level(luminance_level)
+    }
+
+    pub fn set_cartridge_tilt_sensor_sample_levels(
+        &mut self,
+        x_sample: u16,
+        y_sample: u16,
+    ) -> Result<(), DolrusError> {
+        self.memory_map
+            .set_cartridge_tilt_sensor_sample_levels(x_sample, y_sample)
     }
 
     pub fn bios_checksum(&self) -> Result<Option<u32>, DolrusError> {
@@ -191,5 +215,17 @@ impl GbaMachine {
 
     pub fn cartridge_provisioned_light_sensor(&self) -> Result<bool, DolrusError> {
         self.memory_map.cartridge_provisioned_light_sensor()
+    }
+
+    pub fn cartridge_provisioned_rumble(&self) -> Result<bool, DolrusError> {
+        self.memory_map.cartridge_provisioned_rumble()
+    }
+
+    pub fn cartridge_provisioned_tilt_sensor(&self) -> Result<bool, DolrusError> {
+        self.memory_map.cartridge_provisioned_tilt_sensor()
+    }
+
+    pub fn cartridge_rumble_active(&self) -> Result<bool, DolrusError> {
+        self.memory_map.cartridge_rumble_active()
     }
 }

@@ -4,6 +4,7 @@ use emulation_common_bus::BusDevice;
 use crate::gba_cartridge_detection::{detect_rtc_gpio, detect_save_type};
 use crate::gba_cartridge_gpio::GbaCartridgeGpio;
 use crate::gba_cartridge_save_device::GbaCartridgeSaveDevice;
+use crate::gba_cartridge_tilt_sensor::GbaCartridgeTiltSensor;
 use crate::{GbaCartridgeHeader, GbaCartridgeSaveType};
 
 pub const GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT: usize = 0x0200_0000;
@@ -21,6 +22,7 @@ pub struct GbaCartridge {
     rom_bytes: Vec<u8>,
     pristine_rom_byte_count: usize,
     save_device: GbaCartridgeSaveDevice,
+    tilt_sensor: Option<GbaCartridgeTiltSensor>,
     visible_rom_byte_count: usize,
 }
 
@@ -40,6 +42,7 @@ impl GbaCartridge {
             rom_bytes: Vec::new(),
             pristine_rom_byte_count: 0,
             save_device: GbaCartridgeSaveDevice::None,
+            tilt_sensor: None,
             visible_rom_byte_count: 0,
         }
     }
@@ -68,6 +71,18 @@ impl GbaCartridge {
         self.gpio
             .as_ref()
             .is_some_and(GbaCartridgeGpio::has_light_sensor)
+    }
+
+    pub fn provisioned_rumble(&self) -> bool {
+        self.gpio.as_ref().is_some_and(GbaCartridgeGpio::has_rumble)
+    }
+
+    pub fn provisioned_tilt_sensor(&self) -> bool {
+        self.tilt_sensor.is_some()
+    }
+
+    pub fn rumble_active(&self) -> bool {
+        self.gpio.as_ref().is_some_and(GbaCartridgeGpio::rumble_active)
     }
 
     pub const fn pristine_rom_byte_count(&self) -> usize {
@@ -125,7 +140,7 @@ impl GbaCartridge {
             return Ok(());
         }
 
-        self.gpio = build_provisioned_gpio(rtc_backed_gpio_enabled, self.provisioned_light_sensor());
+        self.gpio = build_provisioned_gpio(rtc_backed_gpio_enabled, self.provisioned_light_sensor(), self.provisioned_rumble());
         Ok(())
     }
 
@@ -143,7 +158,25 @@ impl GbaCartridge {
             return Ok(());
         }
 
-        self.gpio = build_provisioned_gpio(self.provisioned_rtc_gpio(), light_sensor_enabled);
+        self.gpio = build_provisioned_gpio(self.provisioned_rtc_gpio(), light_sensor_enabled, self.provisioned_rumble());
+        Ok(())
+    }
+
+    pub fn provision_rumble(
+        &mut self,
+        rumble_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        if !self.rom_loaded() {
+            return Err(DolrusError::new(
+                "gba cartridge rumble provisioning requires cartridge ROM bytes to be loaded first",
+            ));
+        }
+
+        if self.provisioned_rumble() == rumble_enabled {
+            return Ok(());
+        }
+
+        self.gpio = build_provisioned_gpio(self.provisioned_rtc_gpio(), self.provisioned_light_sensor(), rumble_enabled);
         Ok(())
     }
 
@@ -160,6 +193,37 @@ impl GbaCartridge {
         }
 
         Err(DolrusError::new("gba cartridge light-sensor luminance requires a provisioned light sensor"))
+    }
+
+    pub fn provision_tilt_sensor(
+        &mut self,
+        tilt_sensor_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        if !self.rom_loaded() {
+            return Err(DolrusError::new(
+                "gba cartridge tilt-sensor provisioning requires cartridge ROM bytes to be loaded first",
+            ));
+        }
+
+        if self.provisioned_tilt_sensor() == tilt_sensor_enabled {
+            return Ok(());
+        }
+
+        self.tilt_sensor = tilt_sensor_enabled.then(GbaCartridgeTiltSensor::new);
+        Ok(())
+    }
+
+    pub fn set_tilt_sensor_sample_levels(
+        &mut self,
+        x_sample: u16,
+        y_sample: u16,
+    ) -> Result<(), DolrusError> {
+        let Some(tilt_sensor) = self.tilt_sensor.as_mut() else {
+            return Err(DolrusError::new("gba cartridge tilt-sensor sample levels require a provisioned tilt sensor"));
+        };
+
+        tilt_sensor.set_sample_levels(x_sample, y_sample);
+        Ok(())
     }
 
     pub fn save_bytes(&self) -> Option<Vec<u8>> {
@@ -186,7 +250,7 @@ impl GbaCartridge {
         let (normalized_rom_bytes, visible_rom_byte_count) = normalize_rom_bytes(rom_bytes);
         let detected_save_type = detect_save_type(rom_bytes);
         let detected_rtc_gpio = detect_rtc_gpio(rom_bytes);
-        let detected_gpio = detected_rtc_gpio.then(GbaCartridgeGpio::new_rtc_backed);
+        let detected_gpio = GbaCartridgeGpio::new_with_devices(detected_rtc_gpio, false, false);
 
         self.detected_rtc_gpio = detected_rtc_gpio;
         self.detected_save_type = detected_save_type;
@@ -195,6 +259,7 @@ impl GbaCartridge {
         self.rom_bytes = normalized_rom_bytes;
         self.pristine_rom_byte_count = rom_bytes.len();
         self.save_device = GbaCartridgeSaveDevice::from_detected_save_type(detected_save_type);
+        self.tilt_sensor = None;
         self.visible_rom_byte_count = visible_rom_byte_count;
         Ok(())
     }
@@ -205,6 +270,9 @@ impl GbaCartridge {
     ) -> Result<u8, DolrusError> {
         if let Some(gpio_byte) = self.read_gpio_u8(local_address) {
             return Ok(gpio_byte);
+        }
+        if let Some(tilt_sensor_byte) = self.read_tilt_sensor_u8(local_address) {
+            return Ok(tilt_sensor_byte);
         }
 
         let local_address_index = local_address as usize;
@@ -257,6 +325,13 @@ impl GbaCartridge {
         self.gpio.as_ref()?.read_u8(local_address)
     }
 
+    fn read_tilt_sensor_u8(
+        &self,
+        local_address: u32,
+    ) -> Option<u8> {
+        self.tilt_sensor.as_ref()?.read_u8(local_address)
+    }
+
     fn write_save_u8(
         &mut self,
         local_address: u32,
@@ -276,18 +351,26 @@ impl GbaCartridge {
 
         gpio.write_u8(local_address, value)
     }
+
+    fn write_tilt_sensor_u8(
+        &mut self,
+        local_address: u32,
+        value: u8,
+    ) -> bool {
+        let Some(tilt_sensor) = self.tilt_sensor.as_mut() else {
+            return false;
+        };
+
+        tilt_sensor.write_u8(local_address, value)
+    }
 }
 
 fn build_provisioned_gpio(
     rtc_backed_gpio_enabled: bool,
     light_sensor_enabled: bool,
+    rumble_enabled: bool,
 ) -> Option<GbaCartridgeGpio> {
-    match (rtc_backed_gpio_enabled, light_sensor_enabled) {
-        (false, false) => None,
-        (true, false) => Some(GbaCartridgeGpio::new_rtc_backed()),
-        (false, true) => Some(GbaCartridgeGpio::new_light_sensor_backed()),
-        (true, true) => Some(GbaCartridgeGpio::new_rtc_and_light_sensor_backed()),
-    }
+    GbaCartridgeGpio::new_with_devices(rtc_backed_gpio_enabled, light_sensor_enabled, rumble_enabled)
 }
 
 impl BusDevice for GbaCartridge {
@@ -313,6 +396,9 @@ impl BusDevice for GbaCartridge {
     ) -> Result<(), DolrusError> {
         if address < GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS {
             if self.write_gpio_u8(address, value) {
+                return Ok(());
+            }
+            if self.write_tilt_sensor_u8(address, value) {
                 return Ok(());
             }
 

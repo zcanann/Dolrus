@@ -1,0 +1,60 @@
+Session: 2026-03-30 18:18:41
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current GBA cartridge hardware seam after the light-sensor and tilt-sensor sessions.
+- Complete one coherent implementation unit that turns cartridge rumble from "reported but unsupported" into a real deterministic cartridge-local device path.
+
+Why this task was chosen:
+- The recent sessions already established a loader-owned override seam and converted `LightSensor` and `TiltSensor` from metadata-only requirements into real cartridge behavior.
+- `Rumble` was the next smallest explicit unsupported hardware feature that still fit the existing cartridge GPIO architecture without inventing new runtime or platform output layers.
+- Supporting rumble immediately helps Drill Dozer-class cartridges and reduces mixed `Rumble + GyroSensor` carts from two missing hardware features down to one.
+
+Worktree note:
+- The worktree was not clean at session start.
+- I kept the prior uncommitted tilt-sensor implementation and prior session log from the earlier session, then built rumble support on top of that state.
+
+What changed this session:
+- Added a Rust-native rumble device in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_rumble.rs`
+  - The device deterministically tracks the current rumble output state from GPIO pin 3 without introducing host-side output policy.
+- Expanded cartridge GPIO composition in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`
+  - GPIO can now host RTC, light sensor, and rumble together, and rumble observes the effective post-direction pin state.
+- Wired rumble provisioning and inspection through the cartridge seam in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+  - Added provisioning, provisioning-status, and active-state accessors while preserving the existing RTC/light/tilt composition rules.
+- Registered the new cartridge module in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`
+- Wired the deterministic seam through memory and machine surfaces in:
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+  - Added rumble provisioning and active-state accessors so later runtime/platform work has a narrow emulation-owned hook to read from.
+- Updated loader support reporting and override application in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_hardware_feature.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_load_metadata.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_override.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`
+  - `Rumble` is now marked supported, override application provisions it, and cartridge load metadata reports whether rumble hardware was provisioned.
+- Added regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`
+  - Added tests for pre-ROM provisioning errors, cartridge-local GPIO rumble toggling, memory-map routing, Drill Dozer rumble provisioning, and mixed `Rumble + GyroSensor` metadata reducing the unhandled set to only `GyroSensor`.
+
+Why this helps:
+- Loader metadata now treats rumble as a supported hardware feature instead of leaving it permanently in the unhandled bucket.
+- Drill Dozer-class cartridges now load with their required rumble hardware provisioned through the deterministic emulation path.
+- Mixed rumble-plus-gyro cartridges now have a smaller remaining gap, which makes `GyroSensor` the next obvious contained task.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed within the documented placement rules: deterministic cartridge output-state tracking remained in emulation crates, while title override policy remained loader-owned.
+
+Next likely task:
+- Implement `GyroSensor` as the remaining explicit cartridge-local hardware gap for the `RZWE` class carts, reusing the same loader-owned override seam and GPIO composition path.

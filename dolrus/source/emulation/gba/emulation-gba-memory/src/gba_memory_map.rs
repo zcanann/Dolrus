@@ -214,6 +214,24 @@ impl GbaMemoryMap {
         cartridge.provision_light_sensor(light_sensor_enabled)
     }
 
+    pub fn provision_cartridge_rumble(
+        &mut self,
+        rumble_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.provision_rumble(rumble_enabled)
+    }
+
+    pub fn provision_cartridge_tilt_sensor(
+        &mut self,
+        tilt_sensor_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.provision_tilt_sensor(tilt_sensor_enabled)
+    }
+
     pub fn set_cartridge_light_sensor_luminance_level(
         &mut self,
         luminance_level: u8,
@@ -221,6 +239,16 @@ impl GbaMemoryMap {
         let cartridge = self.cartridge_mut()?;
 
         cartridge.set_light_sensor_luminance_level(luminance_level)
+    }
+
+    pub fn set_cartridge_tilt_sensor_sample_levels(
+        &mut self,
+        x_sample: u16,
+        y_sample: u16,
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.set_tilt_sensor_sample_levels(x_sample, y_sample)
     }
 
     pub fn bios_loaded(&self) -> Result<bool, DolrusError> {
@@ -283,6 +311,18 @@ impl GbaMemoryMap {
 
     pub fn cartridge_provisioned_light_sensor(&self) -> Result<bool, DolrusError> {
         Ok(self.cartridge()?.provisioned_light_sensor())
+    }
+
+    pub fn cartridge_provisioned_rumble(&self) -> Result<bool, DolrusError> {
+        Ok(self.cartridge()?.provisioned_rumble())
+    }
+
+    pub fn cartridge_provisioned_tilt_sensor(&self) -> Result<bool, DolrusError> {
+        Ok(self.cartridge()?.provisioned_tilt_sensor())
+    }
+
+    pub fn cartridge_rumble_active(&self) -> Result<bool, DolrusError> {
+        Ok(self.cartridge()?.rumble_active())
     }
 
     pub fn load_cpu_visible_bios_value(
@@ -1404,6 +1444,56 @@ mod tests {
                 .unwrap(),
             0x0007
         );
+    }
+
+    #[test]
+    fn routes_game_pak_rom0_gpio_writes_into_rumble_state() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom(0x0002_0000);
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        memory_map.provision_cartridge_rumble(true).unwrap();
+
+        assert!(memory_map.cartridge_provisioned_rumble().unwrap());
+        assert!(!memory_map.cartridge_rumble_active().unwrap());
+
+        memory_map
+            .store(0x0800_00C8, Arm7tdmiMemoryAccessWidth::Halfword, 0x0001)
+            .unwrap();
+        memory_map
+            .store(0x0800_00C6, Arm7tdmiMemoryAccessWidth::Halfword, 0x0008)
+            .unwrap();
+        memory_map
+            .store(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword, 0x0008)
+            .unwrap();
+
+        assert!(memory_map.cartridge_rumble_active().unwrap());
+
+        memory_map
+            .store(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000)
+            .unwrap();
+
+        assert!(!memory_map.cartridge_rumble_active().unwrap());
+    }
+
+    #[test]
+    fn routes_game_pak_rom0_byte_accesses_through_tilt_sensor_cartridges() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom(0x0002_0000);
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        memory_map.provision_cartridge_tilt_sensor(true).unwrap();
+        memory_map
+            .set_cartridge_tilt_sensor_sample_levels(0x0345, 0x0678)
+            .unwrap();
+
+        memory_map.write_u8(0x0800_8000, 0x55).unwrap();
+        memory_map.write_u8(0x0800_8100, 0xAA).unwrap();
+
+        assert_eq!(memory_map.read_u8(0x0800_8200).unwrap(), 0x45);
+        assert_eq!(memory_map.read_u8(0x0800_8300).unwrap(), 0x83);
+        assert_eq!(memory_map.read_u8(0x0800_8400).unwrap(), 0x78);
+        assert_eq!(memory_map.read_u8(0x0800_8500).unwrap(), 0x06);
     }
 
     #[test]

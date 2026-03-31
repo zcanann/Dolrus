@@ -8,7 +8,9 @@ pub struct GbaCartridgeLoadMetadata {
     detected_save_type: Option<GbaCartridgeSaveType>,
     provisioned_light_sensor: bool,
     provisioned_rtc_backed_gpio: bool,
+    provisioned_rumble: bool,
     provisioned_save_type: Option<GbaCartridgeSaveType>,
+    provisioned_tilt_sensor: bool,
     required_hardware_features: Vec<GbaCartridgeHardwareFeature>,
     unhandled_required_hardware_features: Vec<GbaCartridgeHardwareFeature>,
     header: GbaCartridgeHeader,
@@ -29,7 +31,9 @@ impl GbaCartridgeLoadMetadata {
             detected_save_type,
             provisioned_light_sensor: false,
             provisioned_rtc_backed_gpio: detected_rtc_backed_gpio,
+            provisioned_rumble: false,
             provisioned_save_type: detected_save_type,
+            provisioned_tilt_sensor: false,
             required_hardware_features: Vec::new(),
             unhandled_required_hardware_features: Vec::new(),
             header,
@@ -58,6 +62,14 @@ impl GbaCartridgeLoadMetadata {
         self.provisioned_light_sensor
     }
 
+    pub fn provisioned_rumble(&self) -> bool {
+        self.provisioned_rumble
+    }
+
+    pub fn provisioned_tilt_sensor(&self) -> bool {
+        self.provisioned_tilt_sensor
+    }
+
     pub fn with_provisioned_save_type(
         mut self,
         provisioned_save_type: Option<GbaCartridgeSaveType>,
@@ -79,6 +91,22 @@ impl GbaCartridgeLoadMetadata {
         provisioned_light_sensor: bool,
     ) -> Self {
         self.provisioned_light_sensor = provisioned_light_sensor;
+        self
+    }
+
+    pub fn with_provisioned_rumble(
+        mut self,
+        provisioned_rumble: bool,
+    ) -> Self {
+        self.provisioned_rumble = provisioned_rumble;
+        self
+    }
+
+    pub fn with_provisioned_tilt_sensor(
+        mut self,
+        provisioned_tilt_sensor: bool,
+    ) -> Self {
+        self.provisioned_tilt_sensor = provisioned_tilt_sensor;
         self
     }
 

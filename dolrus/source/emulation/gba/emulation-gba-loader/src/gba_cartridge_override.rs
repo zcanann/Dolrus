@@ -44,6 +44,16 @@ impl GbaCartridgeOverride {
         self.required_hardware_features
             .contains(&GbaCartridgeHardwareFeature::LightSensor)
     }
+
+    pub(super) fn requires_rumble(self) -> bool {
+        self.required_hardware_features
+            .contains(&GbaCartridgeHardwareFeature::Rumble)
+    }
+
+    pub(super) fn requires_tilt_sensor(self) -> bool {
+        self.required_hardware_features
+            .contains(&GbaCartridgeHardwareFeature::TiltSensor)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -393,6 +403,8 @@ mod tests {
             ]
         );
         assert!(cartridge_override.requires_rtc_backed_gpio());
+        assert!(!cartridge_override.requires_rumble());
+        assert!(!cartridge_override.requires_tilt_sensor());
     }
 
     #[test]
@@ -409,6 +421,8 @@ mod tests {
             ]
         );
         assert!(!cartridge_override.requires_rtc_backed_gpio());
+        assert!(cartridge_override.requires_rumble());
+        assert!(!cartridge_override.requires_tilt_sensor());
     }
 
     #[test]
@@ -419,6 +433,8 @@ mod tests {
 
         assert_eq!(cartridge_override.unwrap().provisioned_save_type(), Some(None));
         assert!(!cartridge_override.unwrap().requires_rtc_backed_gpio());
+        assert!(!cartridge_override.unwrap().requires_rumble());
+        assert!(!cartridge_override.unwrap().requires_tilt_sensor());
     }
 
     #[test]
@@ -429,6 +445,8 @@ mod tests {
 
         assert_eq!(cartridge_override.unwrap().provisioned_save_type(), Some(Some(GbaCartridgeSaveType::Eeprom)));
         assert!(!cartridge_override.unwrap().requires_rtc_backed_gpio());
+        assert!(!cartridge_override.unwrap().requires_rumble());
+        assert!(!cartridge_override.unwrap().requires_tilt_sensor());
     }
 
     #[test]

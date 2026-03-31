@@ -4,6 +4,10 @@ use crate::gba_cartridge_gpio::{
     GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, build_rtc_command_byte,
     read_gpio_data_byte, read_gpio_low_byte, write_gpio_command_byte, write_gpio_data_byte, write_gpio_halfword,
 };
+use crate::gba_cartridge_tilt_sensor::{
+    GBA_CARTRIDGE_TILT_SENSOR_SAMPLE_LOCAL_ADDRESS, GBA_CARTRIDGE_TILT_SENSOR_WRITE_ENABLE_LOCAL_ADDRESS, GBA_CARTRIDGE_TILT_SENSOR_X_HIGH_LOCAL_ADDRESS,
+    GBA_CARTRIDGE_TILT_SENSOR_X_LOW_LOCAL_ADDRESS, GBA_CARTRIDGE_TILT_SENSOR_Y_HIGH_LOCAL_ADDRESS, GBA_CARTRIDGE_TILT_SENSOR_Y_LOW_LOCAL_ADDRESS,
+};
 use crate::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType};
 
 #[test]
@@ -313,6 +317,29 @@ fn can_add_light_sensor_support_without_removing_provisioned_rtc_gpio() {
 }
 
 #[test]
+fn can_provision_rumble_for_signatureless_roms() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_rumble(true).unwrap();
+
+    assert!(cartridge.provisioned_rumble());
+    assert!(!cartridge.rumble_active());
+}
+
+#[test]
+fn can_provision_tilt_sensor_for_signatureless_roms() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_tilt_sensor(true).unwrap();
+
+    assert!(cartridge.provisioned_tilt_sensor());
+}
+
+#[test]
 fn can_force_rtc_backed_gpio_off_even_when_the_rom_signature_detects_one() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rtc_rom(0x0020_0000);
@@ -369,6 +396,30 @@ fn rejects_light_sensor_provisioning_before_any_rom_is_loaded() {
 }
 
 #[test]
+fn rejects_rumble_provisioning_before_any_rom_is_loaded() {
+    let mut cartridge = GbaCartridge::new();
+
+    let provision_error = cartridge.provision_rumble(true).unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge rumble provisioning requires cartridge ROM bytes to be loaded first"
+    );
+}
+
+#[test]
+fn rejects_tilt_sensor_provisioning_before_any_rom_is_loaded() {
+    let mut cartridge = GbaCartridge::new();
+
+    let provision_error = cartridge.provision_tilt_sensor(true).unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge tilt-sensor provisioning requires cartridge ROM bytes to be loaded first"
+    );
+}
+
+#[test]
 fn rejects_light_sensor_luminance_without_a_provisioned_light_sensor() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom(0x0020_0000);
@@ -380,6 +431,23 @@ fn rejects_light_sensor_luminance_without_a_provisioned_light_sensor() {
     assert_eq!(
         provision_error.message(),
         "gba cartridge light-sensor luminance requires a provisioned light sensor"
+    );
+}
+
+#[test]
+fn rejects_tilt_sensor_sample_levels_without_a_provisioned_tilt_sensor() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let provision_error = cartridge
+        .set_tilt_sensor_sample_levels(0x0321, 0x0456)
+        .unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge tilt-sensor sample levels require a provisioned tilt sensor"
     );
 }
 
@@ -506,6 +574,76 @@ fn supports_light_sensor_threshold_reads_through_gpio() {
     assert_eq!(clock_light_sensor_once(gpio), 0x01);
     assert_eq!(clock_light_sensor_once(gpio), 0x01);
     assert_eq!(clock_light_sensor_once(gpio), 0x09);
+}
+
+#[test]
+fn supports_rumble_state_updates_through_gpio_pin_three() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_rumble(true).unwrap();
+
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x01)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, 0x08)
+        .unwrap();
+
+    assert!(!cartridge.rumble_active());
+
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x08)
+        .unwrap();
+    assert!(cartridge.rumble_active());
+
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x00)
+        .unwrap();
+    assert!(!cartridge.rumble_active());
+}
+
+#[test]
+fn supports_tilt_sensor_sampling_and_byte_reads() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_tilt_sensor(true).unwrap();
+    cartridge.set_tilt_sensor_sample_levels(0x0345, 0x0678).unwrap();
+
+    cartridge
+        .write_u8(GBA_CARTRIDGE_TILT_SENSOR_WRITE_ENABLE_LOCAL_ADDRESS, 0x55)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_TILT_SENSOR_SAMPLE_LOCAL_ADDRESS, 0xAA)
+        .unwrap();
+
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_TILT_SENSOR_X_LOW_LOCAL_ADDRESS)
+            .unwrap(),
+        0x45
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_TILT_SENSOR_X_HIGH_LOCAL_ADDRESS)
+            .unwrap(),
+        0x83
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_TILT_SENSOR_Y_LOW_LOCAL_ADDRESS)
+            .unwrap(),
+        0x78
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_TILT_SENSOR_Y_HIGH_LOCAL_ADDRESS)
+            .unwrap(),
+        0x06
+    );
 }
 
 #[test]
