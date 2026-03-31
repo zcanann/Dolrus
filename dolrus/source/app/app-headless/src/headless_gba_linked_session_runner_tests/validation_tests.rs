@@ -161,6 +161,37 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_out_of_ran
 }
 
 #[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_joybus_mode_steps_while_pending_host_work_is_blocked() {
+    let session_id = SessionId(110);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+    let joybus_mode_script = HeadlessGbaLinkedSessionJoybusModeScript::default()
+        .with_joybus_mode_step(0, 0, 0x0040, 0x0030)
+        .unwrap();
+
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
+        .unwrap();
+
+    let run_error = run_gba_linked_session_with_driver_and_owner_configuration(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_target_session_step_count(1),
+        driver,
+        HeadlessGbaLinkedSessionInputScript::default(),
+        HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+        joybus_mode_script,
+        HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+        HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        run_error.message(),
+        "app-headless cannot apply --joybus-mode-step for GBA console 0 at session step 0 while a pending JoyBus host command remains blocked"
+    );
+}
+
+#[test]
 fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_out_of_range_joybus_host_transfer_targets() {
     let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(97), 1).unwrap();
     let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
@@ -181,6 +212,37 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_out_of_ran
     assert_eq!(
         run_error.message(),
         "app-headless expected owner configuration to stay within 1 attached GBA consoles, but it targeted GBA console 1"
+    );
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_joybus_host_transfer_steps_while_pending_host_work_is_blocked() {
+    let session_id = SessionId(111);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+    let joybus_host_transfer_script = HeadlessGbaLinkedSessionJoybusHostTransferScript::default()
+        .with_joybus_host_transfer_step(0, 0, 0x0040, 0x0030, 0x5566_7788)
+        .unwrap();
+
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
+        .unwrap();
+
+    let run_error = run_gba_linked_session_with_driver_and_owner_configuration(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_target_session_step_count(1),
+        driver,
+        HeadlessGbaLinkedSessionInputScript::default(),
+        HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+        HeadlessGbaLinkedSessionJoybusModeScript::default(),
+        joybus_host_transfer_script,
+        HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        run_error.message(),
+        "app-headless cannot apply --joybus-host-transfer-step for GBA console 0 at session step 0 while a pending JoyBus host command remains blocked"
     );
 }
 

@@ -1,0 +1,37 @@
+Session: 2026-03-30 20:54:06
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current linked-session / owner-facing GBA workflow state and complete one coherent implementation unit.
+
+Why this task was chosen:
+- The two most recent sessions focused on moving owner-facing linked-session JoyBus and cartridge-media failures out of raw emulation errors and into exact `app-headless` validation or workflow messages.
+- The remaining comparable gap was owner-script JoyBus mutation in direct-driver runs: `--joybus-mode-step` and `--joybus-host-transfer-step` still surfaced raw orchestrator errors when a console already had blocked JoyBus host work.
+- Translating those two failures at the app layer was the smallest coherent follow-up that continued the same owner-workflow seam without changing deterministic emulation behavior.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_owner_step_updates.rs` so owner-script JoyBus mutation steps now translate blocked-host-work failures into app-layer errors:
+  - `--joybus-mode-step` now reports `app-headless cannot apply --joybus-mode-step ... while a pending JoyBus host command remains blocked`.
+  - `--joybus-host-transfer-step` now reports `app-headless cannot apply --joybus-host-transfer-step ... while a pending JoyBus host command remains blocked`.
+- Added runner regressions in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/validation_tests.rs` covering both cases on pre-seeded direct-driver runs.
+
+Why this helps:
+- Owner-facing JoyBus workflow errors now stay consistent across packet, mode, and host-transfer scripting instead of leaking orchestrator wording in the mutation cases.
+- The change stays in `app-headless`, which matches the dependency rules because this is workflow error translation rather than deterministic emulation logic.
+- The new regressions make the direct-driver owner-configuration path safer to build on as future JoyBus workflow tightening continues.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside the existing app-layer owner-script seam and did not introduce new runtime or emulation abstractions.
+
+Next likely task:
+- Extend the same app-layer translation/preflight approach to any remaining owner-script JoyBus or media-update failures that still surface raw lower-layer wording in direct-driver or CLI paths.
+- Otherwise return to the next owner-facing linked-session gap where media mutation or JoyBus scripting still lacks an exact app-layer failure message.
