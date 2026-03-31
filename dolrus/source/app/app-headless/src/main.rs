@@ -999,6 +999,103 @@ mod tests {
             .unwrap();
     }
 
+    #[test]
+    fn run_headless_app_with_arguments_keeps_waited_joybus_batch_lines_distinct_across_cli_workflows() {
+        std::thread::Builder::new()
+            .name("app-headless-main-joybus-workflow-drift-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("joybus-workflow-drift");
+                let console_0_payload_file_path = temporary_directory.join("console-0-pending-host-work.mb");
+                let console_1_payload_file_path = temporary_directory.join("console-1-pending-host-work.mb");
+
+                fs::write(&console_0_payload_file_path, build_pending_joybus_host_transfer_multiboot_payload(0x1122_3344)).unwrap();
+                fs::write(&console_1_payload_file_path, build_pending_joybus_host_transfer_multiboot_payload(0x5566_7788)).unwrap();
+
+                let baseline_output = run_headless_app_with_arguments(&[
+                    "gba-linked-wait-joybus-host-work".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", console_0_payload_file_path.display()),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("1={}", console_1_payload_file_path.display()),
+                ])
+                .unwrap()
+                .unwrap();
+                let count_drift_output = run_headless_app_with_arguments(&[
+                    "gba-linked-wait-joybus-host-work".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", console_0_payload_file_path.display()),
+                ])
+                .unwrap()
+                .unwrap();
+                let assignment_drift_output = run_headless_app_with_arguments(&[
+                    "gba-linked-wait-joybus-host-work".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", console_1_payload_file_path.display()),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("1={}", console_0_payload_file_path.display()),
+                ])
+                .unwrap()
+                .unwrap();
+
+                let baseline_blocked_batch_line = extract_report_line(&baseline_output, "joybus-blocked-batch ");
+                let count_drift_blocked_batch_line = extract_report_line(&count_drift_output, "joybus-blocked-batch ");
+                let assignment_drift_blocked_batch_line = extract_report_line(&assignment_drift_output, "joybus-blocked-batch ");
+                let baseline_command_batch_line = extract_report_line(&baseline_output, "joybus-command-batch ");
+                let count_drift_command_batch_line = extract_report_line(&count_drift_output, "joybus-command-batch ");
+                let assignment_drift_command_batch_line = extract_report_line(&assignment_drift_output, "joybus-command-batch ");
+
+                assert_ne!(baseline_blocked_batch_line, count_drift_blocked_batch_line);
+                assert_ne!(baseline_blocked_batch_line, assignment_drift_blocked_batch_line);
+                assert_ne!(count_drift_blocked_batch_line, assignment_drift_blocked_batch_line);
+                assert_ne!(baseline_command_batch_line, count_drift_command_batch_line);
+                assert_ne!(baseline_command_batch_line, assignment_drift_command_batch_line);
+                assert_ne!(count_drift_command_batch_line, assignment_drift_command_batch_line);
+                assert!(baseline_blocked_batch_line.starts_with("joybus-blocked-batch session=0 step=0 blocked-commands=2 consoles=2 digest=0x"));
+                assert!(count_drift_blocked_batch_line.starts_with("joybus-blocked-batch session=0 step=0 blocked-commands=1 consoles=1 digest=0x"));
+                assert!(assignment_drift_blocked_batch_line.starts_with("joybus-blocked-batch session=0 step=0 blocked-commands=2 consoles=2 digest=0x"));
+                assert!(baseline_command_batch_line.starts_with("joybus-command-batch session=0 step=0 serviced-commands=2 consoles=2 digest=0x"));
+                assert!(count_drift_command_batch_line.starts_with("joybus-command-batch session=0 step=0 serviced-commands=1 consoles=1 digest=0x"));
+                assert!(assignment_drift_command_batch_line.starts_with("joybus-command-batch session=0 step=0 serviced-commands=2 consoles=2 digest=0x"));
+                assert_eq!(
+                    extract_report_lines(&baseline_output, "joybus-blocked "),
+                    vec![
+                        "joybus-blocked session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x11223344",
+                        "joybus-blocked session=0 step=0 console=1 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x55667788",
+                    ]
+                );
+                assert_eq!(
+                    extract_report_lines(&assignment_drift_output, "joybus-blocked "),
+                    vec![
+                        "joybus-blocked session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x55667788",
+                        "joybus-blocked session=0 step=0 console=1 kind=GameBoyAdvance command=Transfer control=0x0040 status=0x0038 transmit=0x11223344",
+                    ]
+                );
+                assert_eq!(
+                    extract_report_lines(&baseline_output, "joybus-command "),
+                    vec![
+                        "joybus-command session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x38)",
+                        "joybus-command session=0 step=0 console=1 kind=GameBoyAdvance command=Transfer response=TransferData(0x55667788,0x38)",
+                    ]
+                );
+                assert_eq!(
+                    extract_report_lines(&assignment_drift_output, "joybus-command "),
+                    vec![
+                        "joybus-command session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x55667788,0x38)",
+                        "joybus-command session=0 step=0 console=1 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x38)",
+                    ]
+                );
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
     fn create_temporary_media_directory(test_name: &str) -> PathBuf {
         let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let temporary_directory = std::env::temp_dir().join(format!("dolrus-app-headless-{test_name}-{}-{unique_suffix}", std::process::id()));
@@ -1009,5 +1106,27 @@ mod tests {
         fs::create_dir_all(&temporary_directory).unwrap();
 
         temporary_directory
+    }
+
+    fn extract_report_line(
+        formatted_output: &str,
+        prefix: &str,
+    ) -> String {
+        formatted_output
+            .lines()
+            .find(|report_line| report_line.starts_with(prefix))
+            .unwrap()
+            .to_owned()
+    }
+
+    fn extract_report_lines(
+        formatted_output: &str,
+        prefix: &str,
+    ) -> Vec<String> {
+        formatted_output
+            .lines()
+            .filter(|report_line| report_line.starts_with(prefix))
+            .map(str::to_owned)
+            .collect()
     }
 }

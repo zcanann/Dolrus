@@ -1,0 +1,38 @@
+Session: 2026-03-30 17:17:01
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active JoyBus owner-reporting seam.
+- Complete one coherent implementation unit that closes the remaining CLI entry-point regression gap for detailed JoyBus batch reporting.
+
+Why this task was chosen:
+- The two most recent session logs finished formatter-local and full-report formatter coverage for blocked and serviced JoyBus batch distinguishability.
+- The remaining owner-facing gap was one seam higher: `app-headless` `main.rs` still only asserted that detailed JoyBus lines existed, not that different owner workflows remained distinguishable after parse, run, and final CLI formatting were all composed together.
+- Tightening that seam stays inside `app/app-headless`, follows `docs/architecture/dependency-rules.md`, and avoids inventing any new architecture while still unblocking confidence in owner-facing linked-session bring-up.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+  - Added a CLI-level detailed-report regression that runs `gba-linked-wait-joybus-host-work` across three workflows: a two-console baseline, a one-console count-drift run, and a swapped console-assignment run.
+  - Compared emitted `joybus-blocked-batch` and `joybus-command-batch` lines across those workflows to prove the final command surface preserves distinct batch identities instead of collapsing them.
+  - Added assertions for the emitted `joybus-blocked` and `joybus-command` lines so swapped console assignments remain visible in the final detailed report, not just in lower-level formatter tests.
+  - Added small test-local report-line extraction helpers so the `main.rs` regression can compare exact emitted CLI lines without touching emulation-layer code.
+
+Why this helps:
+- The owner-facing CLI path now locks the same JoyBus batch distinguishability guarantees that were already covered in the runner and formatter layers.
+- Future changes to `app-headless` argument parsing, run orchestration, or output stitching are less likely to silently collapse different JoyBus workflows into identical detailed reports.
+- This closes the reporting thread at the final owner-consumed seam, so future linked-session work can move back toward behavior bring-up instead of more reporting hardening.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed in `app/app-headless` as CLI-level regression coverage and introduced no new layer crossings or crate moves.
+
+Next likely task:
+- Reassess the next unblocked GBA linked-session / JoyBus behavior seam now that formatter, full-report, and CLI reporting coverage are all locked; the next useful unit should likely move back into behavior or orchestration rather than more output-only work.
