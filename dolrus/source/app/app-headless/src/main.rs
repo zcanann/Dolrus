@@ -124,11 +124,16 @@ fn run_gba_linked_session_command(
     let program_update_script = program_update_files.load_program_update_script(configuration.machine_count())?;
     let owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
     validate_configured_media_timeline(
+        configuration.elapsed_cycles_per_step(),
         configuration.machine_count(),
         &owned_program_load_requests,
         &program_update_script,
         cartridge_save_writeback_files,
         cartridge_save_writeback_script,
+        joybus_bootstrap,
+        joybus_mode_script,
+        joybus_host_transfer_script,
+        joybus_packet_script,
     )?;
     let has_input_or_joybus_scripts = input_script.has_pressed_keys_steps()
         || joybus_mode_script.has_joybus_mode_steps()
@@ -908,7 +913,10 @@ mod tests {
 
         let run_error = run_headless_app_with_arguments(&arguments).unwrap_err();
 
-        assert_eq!(run_error.message(), "gba serial joybus commands require JoyBus mode, but current mode is Gpio");
+        assert_eq!(
+            run_error.message(),
+            "app-headless expected GBA console 0 to already be in JoyBus mode before session step 0 when --joybus-packet-step was configured"
+        );
     }
 
     #[test]

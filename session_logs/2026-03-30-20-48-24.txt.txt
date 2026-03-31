@@ -1,0 +1,43 @@
+Session: 2026-03-30 20:48:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current linked-session / owner-facing GBA workflow state and complete one coherent implementation unit.
+
+Why this task was chosen:
+- The recent sessions moved cartridge save export and e-Reader scan-card capability failures into an app-layer preflight pass.
+- The next comparable owner-facing gap was JoyBus packet scripting: blank or otherwise non-JoyBus-ready packet scripts still failed later with the raw emulation error `gba serial joybus commands require JoyBus mode, but current mode is Gpio`.
+- Extending the same preflight seam to replay owner JoyBus configuration against a temporary linked-session driver was the smallest enabling task that converted a late low-level failure into an early owner-facing validation error without changing emulation-layer behavior.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Expanded `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_timeline_validation.rs` from a cartridge-media-only validator into a broader owner-timeline preflight that now:
+  - accepts the run step size plus JoyBus bootstrap/mode/host-transfer/packet scripts,
+  - replays synthesized Game Boy Player JoyBus bootstrap media before validation when configured,
+  - simulates configured owner steps in timeline order on a temporary linked-session driver,
+  - advances the temporary driver between configured session steps using the run step size so later JoyBus validations see realistic state transitions,
+  - maps raw direct JoyBus packet failures into app-layer context when the target console never entered JoyBus mode,
+  - preserves the existing scan-card and save-writeback validation behavior.
+- Wired the broader validator into `dolrus/source/app/app-headless/src/main.rs` by passing the run step size and JoyBus configuration.
+- Updated the blank JoyBus packet CLI regression in `dolrus/source/app/app-headless/src/main.rs` to expect the new app-layer validation error.
+- Added a dedicated validator regression in `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_timeline_validation.rs` covering packet scripts on consoles that never enter JoyBus mode.
+
+Why this helps:
+- Owner-facing linked-session runs now reject invalid `--joybus-packet-step` usage before the real run starts instead of surfacing a raw emulation-layer serial-mode error later.
+- The validation stays in `app-headless`, which matches the dependency rules: owner workflow policy is enforced at the app layer while deterministic JoyBus behavior remains in emulation crates.
+- The broader temporary-driver replay also gives the existing preflight seam a reusable path for future owner-step validation work in the JoyBus area.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside the existing app-layer owner-workflow validation seam and reused existing linked-session driver behavior instead of adding new runtime or emulation abstractions.
+
+Next likely task:
+- Continue tightening JoyBus owner-step validation for any remaining raw late failures, especially blocked pending-host-work cases that still bubble up from lower layers.
+- Otherwise return to the next owner-facing linked-session gap where step-scoped media mutation or JoyBus scripting still relies on raw emulation errors instead of exact app-layer preflight.
