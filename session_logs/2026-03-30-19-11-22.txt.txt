@@ -1,0 +1,49 @@
+Session: 2026-03-30 19:11:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task after the byte-oriented e-Reader scan-card queue seam.
+- Complete one coherent implementation unit that lets loader flows preload queued e-Reader scan-card byte payloads into a newly constructed machine, so later headless/session work does not need a second post-load setup pass.
+
+Why this task was chosen:
+- The last two sessions narrowed the cartridge seam to byte-oriented queued scan cards, but that seam still had to be invoked manually after `GbaProgramLoader::load_machine`.
+- That left ready-to-run machine construction incomplete for e-Reader media flows and pushed deterministic preload setup into higher-level orchestration that should not need cartridge-specific sequencing knowledge.
+- Loader-time preloading is the next smallest enabling slice: it keeps the behavior inside `emulation/*`, reuses the cartridge-owned packetization already added, and unblocks future headless/session preload work without inventing new architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Extended `GbaProgramLoadRequest` in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_load_request.rs`
+  - Added a `with_queued_e_reader_scan_card_bytes` builder plus accessor so load requests can carry one or more raw byte payloads for queued e-Reader cards.
+- Taught the loader to validate and apply queued e-Reader preload requests in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`
+  - The loader now rejects e-Reader preload requests without a cartridge ROM, and after cartridge override/save initialization it queues each requested scan-card payload into the machine before boot entry initialization.
+- Added pending e-Reader card-count inspection through the emulation stack in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_e_reader.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+  - This exposes a narrow deterministic inspection seam for how many scan cards remain staged without leaking scanline-block internals upward.
+- Added regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`
+  - Added tests for rejecting queued e-Reader preload requests without a cartridge ROM, rejecting preload on cartridges that do not provision e-Reader hardware, and successfully staging multiple queued scan cards for override-provisioned e-Reader titles.
+
+Why this helps:
+- Loader clients can now construct a machine that already has deterministic e-Reader scan media staged, instead of requiring a cartridge-specific second setup phase after machine creation.
+- The queued-card preload remains byte-oriented and cartridge-owned, which keeps packetization and scan behavior in emulation where the dependency rules expect it.
+- The new pending-card count gives later session/headless work a narrow way to assert preload state without reopening cartridge internals or widening generic runtime APIs yet.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed within `emulation/*` and did not add any cross-layer dependency violations.
+
+Next likely task:
+- Thread queued e-Reader scan-card preload bytes through the headless/session media-loading surfaces so scripted linked-session workflows can seed e-Reader cards from files without manual machine mutation.
+- If that feels too broad, the next smaller slice is to add a file-backed helper in the GBA headless/media path that builds these loader request fields for known e-Reader titles.

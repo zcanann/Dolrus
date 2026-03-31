@@ -15,6 +15,11 @@ impl GbaProgramLoader {
                 "gba program loader cartridge save bytes require cartridge ROM bytes in the same load request",
             ));
         }
+        if !load_request.queued_e_reader_scan_card_bytes().is_empty() && load_request.cartridge_rom_bytes().is_none() {
+            return Err(DolrusError::new(
+                "gba program loader queued e-reader scan cards require cartridge ROM bytes in the same load request",
+            ));
+        }
         if !load_request.has_boot_media() {
             return Err(DolrusError::new(
                 "gba program loader requires BIOS bytes, cartridge ROM bytes, or multiboot EWRAM payload bytes",
@@ -31,6 +36,9 @@ impl GbaProgramLoader {
         }
         if let Some(cartridge_save_bytes) = load_request.cartridge_save_bytes() {
             machine.load_cartridge_save_bytes(cartridge_save_bytes)?;
+        }
+        for queued_scan_card_bytes in load_request.queued_e_reader_scan_card_bytes() {
+            machine.queue_cartridge_e_reader_scan_card_bytes(queued_scan_card_bytes)?;
         }
         if let Some(multiboot_ewram_payload_bytes) = load_request.multiboot_ewram_payload_bytes() {
             machine.load_multiboot_payload_bytes(multiboot_ewram_payload_bytes)?;

@@ -101,6 +101,10 @@ impl GbaCartridgeEReader {
         self.queue_scan_card(build_scanline_blocks_from_bytes(scan_card_bytes));
     }
 
+    pub(crate) fn pending_scan_card_count(&self) -> usize {
+        self.queued_scan_cards.len() + usize::from(!self.active_scanline_blocks.is_empty())
+    }
+
     pub(crate) fn read_rom_u8(
         &self,
         local_address: u32,

@@ -324,6 +324,13 @@ impl GbaCartridge {
         Ok(())
     }
 
+    pub fn pending_e_reader_scan_card_count(&self) -> usize {
+        self.e_reader
+            .as_ref()
+            .map(GbaCartridgeEReader::pending_scan_card_count)
+            .unwrap_or(0)
+    }
+
     pub fn provision_tilt_sensor(
         &mut self,
         tilt_sensor_enabled: bool,

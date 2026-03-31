@@ -197,6 +197,37 @@ fn rejects_cartridge_save_bytes_without_a_cartridge_rom() {
 }
 
 #[test]
+fn rejects_queued_e_reader_scan_cards_without_a_cartridge_rom() {
+    let queued_e_reader_scan_card_bytes = [&[0x12, 0x34][..]];
+
+    let load_error =
+        GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_queued_e_reader_scan_card_bytes(&queued_e_reader_scan_card_bytes)).unwrap_err();
+
+    assert_eq!(
+        load_error.message(),
+        "gba program loader queued e-reader scan cards require cartridge ROM bytes in the same load request"
+    );
+}
+
+#[test]
+fn rejects_queued_e_reader_scan_cards_for_cartridges_without_provisioned_e_reader_hardware() {
+    let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, Some((0x0100, b"FLASH1M_V")));
+    let queued_e_reader_scan_card_bytes = [&[0x12, 0x34][..]];
+
+    let load_error = GbaProgramLoader::load_machine(
+        GbaProgramLoadRequest::new()
+            .with_cartridge_rom_bytes(&cartridge_rom_bytes)
+            .with_queued_e_reader_scan_card_bytes(&queued_e_reader_scan_card_bytes),
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        load_error.message(),
+        "gba cartridge e-reader scan-card queueing requires a provisioned e-reader"
+    );
+}
+
+#[test]
 fn rejects_empty_multiboot_payload_requests() {
     let empty_multiboot_payload_bytes = [];
 
@@ -428,6 +459,25 @@ fn title_overrides_provision_e_reader_hardware() {
             .is_empty()
     );
     assert!(machine.cartridge_provisioned_e_reader().unwrap());
+}
+
+#[test]
+fn preloads_queued_e_reader_scan_cards_for_override_provisioned_titles() {
+    let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"PSAE", None);
+    let first_scan_card_bytes = [0x34, 0x12, 0x78, 0x56];
+    let second_scan_card_bytes = [0xBC, 0x9A];
+    let queued_e_reader_scan_card_bytes = [&first_scan_card_bytes[..], &second_scan_card_bytes[..]];
+
+    let (machine, load_report) = GbaProgramLoader::load_machine(
+        GbaProgramLoadRequest::new()
+            .with_cartridge_rom_bytes(&cartridge_rom_bytes)
+            .with_queued_e_reader_scan_card_bytes(&queued_e_reader_scan_card_bytes),
+    )
+    .unwrap();
+
+    assert!(load_report.cartridge_metadata().unwrap().provisioned_e_reader());
+    assert!(machine.cartridge_provisioned_e_reader().unwrap());
+    assert_eq!(machine.cartridge_pending_e_reader_scan_card_count().unwrap(), 2);
 }
 
 #[test]

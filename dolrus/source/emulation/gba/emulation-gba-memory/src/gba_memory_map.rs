@@ -287,6 +287,10 @@ impl GbaMemoryMap {
         cartridge.queue_e_reader_scan_card_bytes(scan_card_bytes)
     }
 
+    pub fn cartridge_pending_e_reader_scan_card_count(&self) -> Result<usize, DolrusError> {
+        Ok(self.cartridge()?.pending_e_reader_scan_card_count())
+    }
+
     pub fn bios_loaded(&self) -> Result<bool, DolrusError> {
         Ok(self.firmware()?.bios_loaded())
     }

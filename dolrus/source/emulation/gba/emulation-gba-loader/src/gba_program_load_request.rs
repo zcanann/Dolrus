@@ -3,6 +3,7 @@ pub struct GbaProgramLoadRequest<'a> {
     bios_bytes: Option<&'a [u8]>,
     cartridge_rom_bytes: Option<&'a [u8]>,
     cartridge_save_bytes: Option<&'a [u8]>,
+    queued_e_reader_scan_card_bytes: &'a [&'a [u8]],
     multiboot_ewram_payload_bytes: Option<&'a [u8]>,
 }
 
@@ -12,6 +13,7 @@ impl<'a> GbaProgramLoadRequest<'a> {
             bios_bytes: None,
             cartridge_rom_bytes: None,
             cartridge_save_bytes: None,
+            queued_e_reader_scan_card_bytes: &[],
             multiboot_ewram_payload_bytes: None,
         }
     }
@@ -46,6 +48,16 @@ impl<'a> GbaProgramLoadRequest<'a> {
         }
     }
 
+    pub const fn with_queued_e_reader_scan_card_bytes(
+        self,
+        queued_e_reader_scan_card_bytes: &'a [&'a [u8]],
+    ) -> Self {
+        Self {
+            queued_e_reader_scan_card_bytes,
+            ..self
+        }
+    }
+
     pub const fn with_multiboot_ewram_payload_bytes(
         self,
         multiboot_ewram_payload_bytes: &'a [u8],
@@ -66,6 +78,10 @@ impl<'a> GbaProgramLoadRequest<'a> {
 
     pub const fn cartridge_save_bytes(&self) -> Option<&'a [u8]> {
         self.cartridge_save_bytes
+    }
+
+    pub const fn queued_e_reader_scan_card_bytes(&self) -> &'a [&'a [u8]] {
+        self.queued_e_reader_scan_card_bytes
     }
 
     pub const fn multiboot_ewram_payload_bytes(&self) -> Option<&'a [u8]> {
