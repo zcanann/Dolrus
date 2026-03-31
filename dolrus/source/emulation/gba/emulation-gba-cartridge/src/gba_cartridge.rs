@@ -2,7 +2,9 @@ use common_errors::DolrusError;
 use emulation_common_bus::BusDevice;
 
 use crate::gba_cartridge_detection::{detect_rtc_gpio, detect_save_type};
-use crate::gba_cartridge_e_reader::{EREADER_CALIBRATION_REGION_0_OFFSET, EREADER_CALIBRATION_REGION_1_OFFSET, GbaCartridgeEReader};
+use crate::gba_cartridge_e_reader::{
+    EREADER_CALIBRATION_REGION_0_OFFSET, EREADER_CALIBRATION_REGION_1_OFFSET, GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT, GbaCartridgeEReader,
+};
 use crate::gba_cartridge_gpio::GbaCartridgeGpio;
 use crate::gba_cartridge_save_device::GbaCartridgeSaveDevice;
 use crate::gba_cartridge_tilt_sensor::GbaCartridgeTiltSensor;
@@ -296,6 +298,18 @@ impl GbaCartridge {
         }
 
         Err(DolrusError::new("gba cartridge gyro-sensor sample requires a provisioned gyro sensor"))
+    }
+
+    pub fn queue_e_reader_scan_card(
+        &mut self,
+        scanline_blocks: Vec<[u16; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT]>,
+    ) -> Result<(), DolrusError> {
+        let Some(e_reader) = self.e_reader.as_mut() else {
+            return Err(DolrusError::new("gba cartridge e-reader scan-card queueing requires a provisioned e-reader"));
+        };
+
+        e_reader.queue_scan_card(scanline_blocks);
+        Ok(())
     }
 
     pub fn provision_tilt_sensor(

@@ -9,7 +9,10 @@ use crate::gba_cartridge_tilt_sensor::{
     GBA_CARTRIDGE_TILT_SENSOR_SAMPLE_LOCAL_ADDRESS, GBA_CARTRIDGE_TILT_SENSOR_WRITE_ENABLE_LOCAL_ADDRESS, GBA_CARTRIDGE_TILT_SENSOR_X_HIGH_LOCAL_ADDRESS,
     GBA_CARTRIDGE_TILT_SENSOR_X_LOW_LOCAL_ADDRESS, GBA_CARTRIDGE_TILT_SENSOR_Y_HIGH_LOCAL_ADDRESS, GBA_CARTRIDGE_TILT_SENSOR_Y_LOW_LOCAL_ADDRESS,
 };
-use crate::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType};
+use crate::{
+    GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT, GBA_CARTRIDGE_HEADER_BYTE_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader,
+    GbaCartridgeSaveType,
+};
 
 #[test]
 fn loads_header_fields_from_rom_bytes() {
@@ -830,6 +833,85 @@ fn supports_e_reader_serial_register_reads_and_writes() {
 }
 
 #[test]
+fn rejects_e_reader_scan_card_queueing_without_a_provisioned_e_reader() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+
+    let queue_error = cartridge
+        .queue_e_reader_scan_card(vec![build_e_reader_scanline_block(0x1200)])
+        .unwrap_err();
+
+    assert_eq!(
+        queue_error.message(),
+        "gba cartridge e-reader scan-card queueing requires a provisioned e-reader"
+    );
+}
+
+#[test]
+fn queued_e_reader_scan_cards_feed_scanline_blocks_in_order() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+    let first_block = build_e_reader_scanline_block(0x1200);
+    let second_block = build_e_reader_scanline_block(0x3400);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+    cartridge
+        .queue_e_reader_scan_card(vec![first_block, second_block])
+        .unwrap();
+
+    set_e_reader_scan_enabled(&mut cartridge, true);
+    assert_e_reader_data_words(&cartridge, &build_e_reader_scanline_block(0x1200));
+
+    advance_e_reader_scanline(&mut cartridge);
+    assert_e_reader_data_words(&cartridge, &build_e_reader_scanline_block(0x3400));
+
+    advance_e_reader_scanline(&mut cartridge);
+    assert_e_reader_data_words(&cartridge, &[0; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT]);
+}
+
+#[test]
+fn restarting_e_reader_scan_consumes_the_next_queued_scan_card() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+    let first_card_block = build_e_reader_scanline_block(0x1200);
+    let second_card_block = build_e_reader_scanline_block(0x5600);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+    cartridge
+        .queue_e_reader_scan_card(vec![first_card_block])
+        .unwrap();
+    cartridge
+        .queue_e_reader_scan_card(vec![second_card_block])
+        .unwrap();
+
+    set_e_reader_scan_enabled(&mut cartridge, true);
+    assert_e_reader_data_words(&cartridge, &build_e_reader_scanline_block(0x1200));
+
+    set_e_reader_scan_enabled(&mut cartridge, false);
+    set_e_reader_scan_enabled(&mut cartridge, true);
+    advance_e_reader_scanline(&mut cartridge);
+    assert_e_reader_data_words(&cartridge, &build_e_reader_scanline_block(0x5600));
+
+    set_e_reader_scan_enabled(&mut cartridge, false);
+    set_e_reader_scan_enabled(&mut cartridge, true);
+    advance_e_reader_scanline(&mut cartridge);
+    assert_e_reader_data_words(&cartridge, &[0; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT]);
+}
+
+#[test]
 fn supports_flash_program_id_mode_and_bank_switching_sequences() {
     let mut cartridge = GbaCartridge::new();
     let mut rom_bytes = build_test_rom(0x0020_0000);
@@ -1100,6 +1182,49 @@ fn e_reader_begin_serial_session(cartridge: &mut GbaCartridge) {
     cartridge
         .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x00)
         .unwrap();
+}
+
+fn advance_e_reader_scanline(cartridge: &mut GbaCartridge) {
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB1, 0x00)
+        .unwrap();
+}
+
+fn assert_e_reader_data_words(
+    cartridge: &GbaCartridge,
+    expected_words: &[u16; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT],
+) {
+    for (word_index, expected_word) in expected_words.iter().enumerate() {
+        let data_word_address = 0x00FC_0000 + (word_index as u32 * 2);
+        let low_byte = cartridge.read_u8(data_word_address).unwrap();
+        let high_byte = cartridge.read_u8(data_word_address + 1).unwrap();
+
+        assert_eq!(u16::from_le_bytes([low_byte, high_byte]), *expected_word);
+    }
+}
+
+fn build_e_reader_scanline_block(seed: u16) -> [u16; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT] {
+    let mut words = [0; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT];
+    for (word_index, word) in words.iter_mut().enumerate() {
+        *word = seed.wrapping_add(word_index as u16);
+    }
+
+    words
+}
+
+fn set_e_reader_scan_enabled(
+    cartridge: &mut GbaCartridge,
+    scan_enabled: bool,
+) {
+    let control_value = if scan_enabled { 0x18 } else { 0x08 };
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, control_value)
+        .unwrap();
+    if scan_enabled {
+        cartridge
+            .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, control_value)
+            .unwrap();
+    }
 }
 
 fn e_reader_write_serial_byte(

@@ -32,7 +32,7 @@ use common_errors::DolrusError;
 use common_types::FrameIndex;
 use emulation_arm_core::ArmRegisterFile;
 use emulation_gba_audio::GbaAudioController;
-use emulation_gba_cartridge::{GbaCartridgeHeader, GbaCartridgeSaveType};
+use emulation_gba_cartridge::{GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT, GbaCartridgeHeader, GbaCartridgeSaveType};
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_firmware::GbaFirmwareImageKind;
 use emulation_gba_input::GbaInputController;
@@ -193,6 +193,14 @@ impl GbaMachine {
     ) -> Result<(), DolrusError> {
         self.memory_map
             .set_cartridge_tilt_sensor_sample_levels(x_sample, y_sample)
+    }
+
+    pub fn queue_cartridge_e_reader_scan_card(
+        &mut self,
+        scanline_blocks: Vec<[u16; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT]>,
+    ) -> Result<(), DolrusError> {
+        self.memory_map
+            .queue_cartridge_e_reader_scan_card(scanline_blocks)
     }
 
     pub fn bios_checksum(&self) -> Result<Option<u32>, DolrusError> {

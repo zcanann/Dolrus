@@ -2,7 +2,8 @@ use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::{AddressRange, AddressTranslation, BusDevice, BusDeviceHandle, MappedBus};
 use emulation_gba_cartridge::{
-    GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType,
+    GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge,
+    GbaCartridgeHeader, GbaCartridgeSaveType,
 };
 use emulation_gba_firmware::{GbaFirmware, GbaFirmwareImageKind};
 use emulation_gba_io::{
@@ -276,6 +277,15 @@ impl GbaMemoryMap {
         let cartridge = self.cartridge_mut()?;
 
         cartridge.set_tilt_sensor_sample_levels(x_sample, y_sample)
+    }
+
+    pub fn queue_cartridge_e_reader_scan_card(
+        &mut self,
+        scanline_blocks: Vec<[u16; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT]>,
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.queue_e_reader_scan_card(scanline_blocks)
     }
 
     pub fn bios_loaded(&self) -> Result<bool, DolrusError> {
@@ -969,7 +979,7 @@ mod tests {
     };
 
     use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-    use emulation_gba_cartridge::{GbaCartridgeHeader, GbaCartridgeSaveType};
+    use emulation_gba_cartridge::{GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT, GbaCartridgeHeader, GbaCartridgeSaveType};
     use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM};
 
     use crate::gba_detached_memory::GbaDetachedMemory;
@@ -1512,6 +1522,42 @@ mod tests {
     }
 
     #[test]
+    fn routes_e_reader_scan_card_queueing_through_the_memory_map() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        let scanline_block = build_e_reader_scanline_block(0x1200);
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        memory_map
+            .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Flash1M))
+            .unwrap();
+        memory_map.provision_cartridge_e_reader(true).unwrap();
+        memory_map
+            .queue_cartridge_e_reader_scan_card(vec![scanline_block])
+            .unwrap();
+
+        memory_map
+            .store(0x0E00_FFB0, Arm7tdmiMemoryAccessWidth::Byte, 0x18)
+            .unwrap();
+        memory_map
+            .store(0x0E00_FFB0, Arm7tdmiMemoryAccessWidth::Byte, 0x18)
+            .unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0DFC_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x1200
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0DFC_0002, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x1201
+        );
+    }
+
+    #[test]
     fn routes_game_pak_rom0_gpio_writes_into_rumble_state() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
         let rom_bytes = build_test_cartridge_rom(0x0002_0000);
@@ -1776,6 +1822,15 @@ mod tests {
 
     fn expected_open_bus_byte(local_address: u32) -> u8 {
         (((local_address >> 1) >> ((local_address & 0x1) * 8)) & 0xFF) as u8
+    }
+
+    fn build_e_reader_scanline_block(seed: u16) -> [u16; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT] {
+        let mut words = [0; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT];
+        for (word_index, word) in words.iter_mut().enumerate() {
+            *word = seed.wrapping_add(word_index as u16);
+        }
+
+        words
     }
 
     fn write_dma_eeprom_block(

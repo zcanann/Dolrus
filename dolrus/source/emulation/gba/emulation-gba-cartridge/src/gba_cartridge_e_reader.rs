@@ -1,4 +1,7 @@
-const EREADER_BLOCK_WORD_COUNT: usize = 44;
+use std::collections::VecDeque;
+
+pub const GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT: usize = 44;
+const EREADER_BLOCK_WORD_COUNT: usize = GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT;
 const EREADER_BLOCK_BYTE_COUNT: usize = EREADER_BLOCK_WORD_COUNT * 2;
 const EREADER_CALIBRATION_REGION_BYTE_COUNT: usize = 0x1000;
 const EREADER_CONTROL0_DATA_MASK: u8 = 0x01;
@@ -47,6 +50,8 @@ pub(crate) struct GbaCartridgeEReader {
     serial_byte_accumulator: u8,
     scan_x: i32,
     scan_y: i32,
+    active_scanline_blocks: VecDeque<[u16; EREADER_BLOCK_WORD_COUNT]>,
+    queued_scan_cards: VecDeque<VecDeque<[u16; EREADER_BLOCK_WORD_COUNT]>>,
 }
 
 impl GbaCartridgeEReader {
@@ -65,6 +70,8 @@ impl GbaCartridgeEReader {
             serial_byte_accumulator: 0,
             scan_x: 0,
             scan_y: 0,
+            active_scanline_blocks: VecDeque::new(),
+            queued_scan_cards: VecDeque::new(),
         };
         e_reader.reset();
         e_reader
@@ -76,6 +83,14 @@ impl GbaCartridgeEReader {
 
     pub(crate) const fn calibration_region_byte_count() -> usize {
         EREADER_CALIBRATION_REGION_BYTE_COUNT
+    }
+
+    pub(crate) fn queue_scan_card(
+        &mut self,
+        scanline_blocks: Vec<[u16; EREADER_BLOCK_WORD_COUNT]>,
+    ) {
+        self.queued_scan_cards
+            .push_back(scanline_blocks.into_iter().collect());
     }
 
     pub(crate) fn read_rom_u8(
@@ -241,6 +256,7 @@ impl GbaCartridgeEReader {
 
         self.register_control0 = control;
         if !control_bit_is_set(previous_control, EREADER_CONTROL0_SCAN_MASK) && control_bit_is_set(control, EREADER_CONTROL0_SCAN_MASK) {
+            self.activate_next_scan_card_if_needed_for_scan_start();
             self.scan_x = 0;
             self.scan_y = 0;
         } else if control_bit_is_set(control, EREADER_CONTROL0_LED_ENABLE_MASK)
@@ -338,8 +354,21 @@ impl GbaCartridgeEReader {
     }
 
     fn read_scanline_block(&mut self) {
-        self.data_words.fill(0);
+        self.data_words = self
+            .active_scanline_blocks
+            .pop_front()
+            .unwrap_or([0; EREADER_BLOCK_WORD_COUNT]);
         self.register_control1 |= EREADER_CONTROL1_SCANLINE_MASK;
+    }
+
+    fn activate_next_scan_card_if_needed_for_scan_start(&mut self) {
+        if self.scan_x > 0 || self.scan_y > 0 || self.active_scanline_blocks.is_empty() {
+            self.activate_next_scan_card();
+        }
+    }
+
+    fn activate_next_scan_card(&mut self) {
+        self.active_scanline_blocks = self.queued_scan_cards.pop_front().unwrap_or_default();
     }
 
     #[cfg(test)]

@@ -1,0 +1,48 @@
+Session: 2026-03-30 18:58:01
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task after the initial e-Reader cartridge seam.
+- Complete one coherent implementation unit that adds a deterministic emulation-owned e-Reader scan-card injection seam without pulling raw card-image decoding policy into the cartridge core.
+
+Why this task was chosen:
+- The previous session landed the cartridge-local e-Reader register/protocol seam and loader provisioning, but scanline reads still returned zeroed data.
+- Full raw card or bitmap decoding would have been too large for one contained step and would have risked dragging higher-level policy into emulation.
+- A queued predecoded scan-card seam is the next smallest enabling slice: it lets future runtime/headless work feed deterministic scan data into the existing hardware path while keeping the cartridge core architecture-aligned.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added a queued e-Reader scan-card seam in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_e_reader.rs`
+  - The device now owns a FIFO of queued scan cards, activates the next card on scan start when appropriate, and feeds queued scanline blocks into the existing ROM2_EX data window instead of always returning zeroed scan blocks.
+- Exposed cartridge-owned queueing through:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`
+  - Added a narrow public queue API and a shared block-size constant so higher layers can inject deterministic scan cards without reaching into cartridge internals.
+- Wired the queue seam through the existing machine surfaces in:
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+  - This matches the existing light/gyro/tilt sensor control style and preserves the dependency rules.
+- Added regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - Added tests for missing-hardware queue errors, ordered scanline block consumption, scan restart behavior across queued cards, and memory-map routing into the e-Reader data register window.
+
+Why this helps:
+- The e-Reader hardware seam now supports real deterministic scan data injection instead of only register plumbing.
+- Later sessions can build card/dotcode decoding or runtime tooling on top of a stable emulation-owned queue surface instead of reopening the cartridge core.
+- The work stays inside `emulation/*` and follows the placement guardrails: deterministic hardware behavior remains cartridge/memory/machine owned.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No architecture conflict was introduced; the new seam remains a deterministic emulation surface and leaves decode policy for later layers or later contained emulation work.
+
+Next likely task:
+- Add the next e-Reader enabling slice above this queue seam: either a cartridge-local raw card payload queue that materializes predecoded scan cards internally, or a dedicated helper/tooling layer that converts raw card or bitmap inputs into these queued scanline blocks without polluting the core cartridge implementation.
