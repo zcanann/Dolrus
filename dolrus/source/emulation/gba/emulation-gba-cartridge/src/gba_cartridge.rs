@@ -2,6 +2,7 @@ use common_errors::DolrusError;
 use emulation_common_bus::BusDevice;
 
 use crate::gba_cartridge_detection::{detect_rtc_gpio, detect_save_type};
+use crate::gba_cartridge_e_reader::{EREADER_CALIBRATION_REGION_0_OFFSET, EREADER_CALIBRATION_REGION_1_OFFSET, GbaCartridgeEReader};
 use crate::gba_cartridge_gpio::GbaCartridgeGpio;
 use crate::gba_cartridge_save_device::GbaCartridgeSaveDevice;
 use crate::gba_cartridge_tilt_sensor::GbaCartridgeTiltSensor;
@@ -17,6 +18,7 @@ const GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS: u32 = GBA_CARTRIDGE_ROM_WIN
 pub struct GbaCartridge {
     detected_rtc_gpio: bool,
     detected_save_type: Option<GbaCartridgeSaveType>,
+    e_reader: Option<GbaCartridgeEReader>,
     gpio: Option<GbaCartridgeGpio>,
     header: Option<GbaCartridgeHeader>,
     rom_bytes: Vec<u8>,
@@ -37,6 +39,7 @@ impl GbaCartridge {
         Self {
             detected_rtc_gpio: false,
             detected_save_type: None,
+            e_reader: None,
             gpio: None,
             header: None,
             rom_bytes: Vec::new(),
@@ -65,6 +68,10 @@ impl GbaCartridge {
 
     pub fn provisioned_rtc_gpio(&self) -> bool {
         self.gpio.as_ref().is_some_and(GbaCartridgeGpio::has_rtc)
+    }
+
+    pub fn provisioned_e_reader(&self) -> bool {
+        self.e_reader.is_some()
     }
 
     pub fn provisioned_light_sensor(&self) -> bool {
@@ -111,7 +118,12 @@ impl GbaCartridge {
             return Err(DolrusError::new("gba cartridge save bytes require cartridge ROM bytes to be loaded first"));
         }
 
-        self.save_device.load_bytes(save_bytes)
+        self.save_device.load_bytes(save_bytes)?;
+        if self.provisioned_e_reader() {
+            self.initialize_e_reader_calibration_regions()?;
+        }
+
+        Ok(())
     }
 
     pub fn provision_save_type(
@@ -129,6 +141,9 @@ impl GbaCartridge {
         }
 
         self.save_device = GbaCartridgeSaveDevice::from_detected_save_type(provisioned_save_type);
+        if provisioned_save_type != Some(GbaCartridgeSaveType::Flash1M) {
+            self.e_reader = None;
+        }
         Ok(())
     }
 
@@ -224,6 +239,35 @@ impl GbaCartridge {
         Ok(())
     }
 
+    pub fn provision_e_reader(
+        &mut self,
+        e_reader_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        if !self.rom_loaded() {
+            return Err(DolrusError::new(
+                "gba cartridge e-reader provisioning requires cartridge ROM bytes to be loaded first",
+            ));
+        }
+
+        if self.provisioned_e_reader() == e_reader_enabled {
+            return Ok(());
+        }
+        if !e_reader_enabled {
+            self.e_reader = None;
+            return Ok(());
+        }
+        if self.provisioned_save_type() != Some(GbaCartridgeSaveType::Flash1M) {
+            return Err(DolrusError::new(
+                "gba cartridge e-reader provisioning requires Flash1M save storage to be provisioned first",
+            ));
+        }
+
+        self.initialize_e_reader_calibration_regions()?;
+
+        self.e_reader = Some(GbaCartridgeEReader::new());
+        Ok(())
+    }
+
     pub fn set_light_sensor_luminance_level(
         &mut self,
         luminance_level: u8,
@@ -291,6 +335,24 @@ impl GbaCartridge {
             .map(|save_bytes| save_bytes.to_vec())
     }
 
+    fn initialize_e_reader_calibration_regions(&mut self) -> Result<(), DolrusError> {
+        let calibration_template = GbaCartridgeEReader::calibration_template();
+        let calibration_region_byte_count = GbaCartridgeEReader::calibration_region_byte_count();
+        if self
+            .save_device
+            .initialize_flash_region_if_erased(EREADER_CALIBRATION_REGION_0_OFFSET, calibration_region_byte_count, calibration_template)
+            && self
+                .save_device
+                .initialize_flash_region_if_erased(EREADER_CALIBRATION_REGION_1_OFFSET, calibration_region_byte_count, calibration_template)
+        {
+            return Ok(());
+        }
+
+        Err(DolrusError::new(
+            "gba cartridge e-reader provisioning requires Flash1M save storage to be provisioned first",
+        ))
+    }
+
     pub fn load_rom_bytes(
         &mut self,
         rom_bytes: &[u8],
@@ -313,6 +375,7 @@ impl GbaCartridge {
 
         self.detected_rtc_gpio = detected_rtc_gpio;
         self.detected_save_type = detected_save_type;
+        self.e_reader = None;
         self.gpio = detected_gpio;
         self.header = Some(parsed_header);
         self.rom_bytes = normalized_rom_bytes;
@@ -327,6 +390,9 @@ impl GbaCartridge {
         &self,
         local_address: u32,
     ) -> Result<u8, DolrusError> {
+        if let Some(e_reader_byte) = self.read_e_reader_rom_u8(local_address) {
+            return Ok(e_reader_byte);
+        }
         if let Some(gpio_byte) = self.read_gpio_u8(local_address) {
             return Ok(gpio_byte);
         }
@@ -370,11 +436,34 @@ impl GbaCartridge {
         self.gpio.as_mut()
     }
 
+    #[cfg(test)]
+    pub(crate) fn e_reader_mut_for_testing(&mut self) -> Option<&mut GbaCartridgeEReader> {
+        self.e_reader.as_mut()
+    }
+
     fn read_save_u8(
         &self,
         local_address: u32,
     ) -> u8 {
+        if let Some(e_reader_byte) = self.read_e_reader_save_u8(local_address) {
+            return e_reader_byte;
+        }
+
         self.save_device.read_u8(local_address)
+    }
+
+    fn read_e_reader_save_u8(
+        &self,
+        local_address: u32,
+    ) -> Option<u8> {
+        self.e_reader.as_ref()?.read_save_u8(local_address)
+    }
+
+    fn read_e_reader_rom_u8(
+        &self,
+        local_address: u32,
+    ) -> Option<u8> {
+        self.e_reader.as_ref()?.read_rom_u8(local_address)
     }
 
     fn read_gpio_u8(
@@ -396,7 +485,23 @@ impl GbaCartridge {
         local_address: u32,
         value: u8,
     ) {
+        if self.write_e_reader_save_u8(local_address, value) {
+            return;
+        }
+
         self.save_device.write_u8(local_address, value);
+    }
+
+    fn write_e_reader_save_u8(
+        &mut self,
+        local_address: u32,
+        value: u8,
+    ) -> bool {
+        let Some(e_reader) = self.e_reader.as_mut() else {
+            return false;
+        };
+
+        e_reader.write_save_u8(local_address, value)
     }
 
     fn write_gpio_u8(
@@ -455,6 +560,13 @@ impl BusDevice for GbaCartridge {
         value: u8,
     ) -> Result<(), DolrusError> {
         if address < GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS {
+            if self
+                .e_reader
+                .as_mut()
+                .is_some_and(|e_reader| e_reader.write_rom_u8(address, value))
+            {
+                return Ok(());
+            }
             if self.write_gpio_u8(address, value) {
                 return Ok(());
             }

@@ -155,6 +155,19 @@ impl GbaCartridgeSaveDevice {
             Self::Sram { .. } => Some(GbaCartridgeSaveType::Sram),
         }
     }
+
+    pub(crate) fn initialize_flash_region_if_erased(
+        &mut self,
+        region_start_offset: usize,
+        region_byte_count: usize,
+        template_bytes: &[u8],
+    ) -> bool {
+        let Self::Flash(flash_device) = self else {
+            return false;
+        };
+
+        flash_device.initialize_region_if_erased(region_start_offset, region_byte_count, template_bytes)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -324,6 +337,28 @@ impl GbaCartridgeFlashSaveDevice {
 
     fn save_type(&self) -> GbaCartridgeSaveType {
         self.chip_kind.save_type()
+    }
+
+    fn initialize_region_if_erased(
+        &mut self,
+        region_start_offset: usize,
+        region_byte_count: usize,
+        template_bytes: &[u8],
+    ) -> bool {
+        let Some(region_end_offset) = region_start_offset.checked_add(region_byte_count) else {
+            return false;
+        };
+        if region_end_offset > self.storage_bytes.len() || template_bytes.len() > region_byte_count {
+            return false;
+        }
+        if self.storage_bytes[region_start_offset] != 0xFF {
+            return true;
+        }
+
+        self.storage_bytes[region_start_offset..region_end_offset].fill(0);
+        let template_end_offset = region_start_offset + template_bytes.len();
+        self.storage_bytes[region_start_offset..template_end_offset].copy_from_slice(template_bytes);
+        true
     }
 }
 

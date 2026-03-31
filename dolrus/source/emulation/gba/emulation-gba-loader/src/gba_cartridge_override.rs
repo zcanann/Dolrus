@@ -50,6 +50,11 @@ impl GbaCartridgeOverride {
             .contains(&GbaCartridgeHardwareFeature::GyroSensor)
     }
 
+    pub(super) fn requires_e_reader(self) -> bool {
+        self.required_hardware_features
+            .contains(&GbaCartridgeHardwareFeature::EReader)
+    }
+
     pub(super) fn requires_rumble(self) -> bool {
         self.required_hardware_features
             .contains(&GbaCartridgeHardwareFeature::Rumble)
@@ -429,6 +434,20 @@ mod tests {
         assert!(!cartridge_override.requires_rtc_backed_gpio());
         assert!(cartridge_override.requires_gyro_sensor());
         assert!(cartridge_override.requires_rumble());
+        assert!(!cartridge_override.requires_tilt_sensor());
+    }
+
+    #[test]
+    fn finds_e_reader_overrides_for_known_game_codes() {
+        let header = build_test_header(*b"PSAE");
+
+        let cartridge_override = lookup_cartridge_override(&header).unwrap();
+
+        assert_eq!(cartridge_override.required_hardware_features(), [GbaCartridgeHardwareFeature::EReader]);
+        assert!(cartridge_override.requires_e_reader());
+        assert!(!cartridge_override.requires_rtc_backed_gpio());
+        assert!(!cartridge_override.requires_gyro_sensor());
+        assert!(!cartridge_override.requires_rumble());
         assert!(!cartridge_override.requires_tilt_sensor());
     }
 

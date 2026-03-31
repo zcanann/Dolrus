@@ -156,6 +156,13 @@ impl GbaMachine {
         self.memory_map.provision_cartridge_rumble(rumble_enabled)
     }
 
+    pub fn provision_cartridge_e_reader(
+        &mut self,
+        e_reader_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        self.memory_map.provision_cartridge_e_reader(e_reader_enabled)
+    }
+
     pub fn provision_cartridge_tilt_sensor(
         &mut self,
         tilt_sensor_enabled: bool,
@@ -226,6 +233,10 @@ impl GbaMachine {
 
     pub fn cartridge_provisioned_rtc_gpio(&self) -> Result<bool, DolrusError> {
         self.memory_map.cartridge_provisioned_rtc_gpio()
+    }
+
+    pub fn cartridge_provisioned_e_reader(&self) -> Result<bool, DolrusError> {
+        self.memory_map.cartridge_provisioned_e_reader()
     }
 
     pub fn cartridge_provisioned_light_sensor(&self) -> Result<bool, DolrusError> {

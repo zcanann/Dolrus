@@ -1,5 +1,6 @@
 mod gba_cartridge;
 mod gba_cartridge_detection;
+mod gba_cartridge_e_reader;
 mod gba_cartridge_eeprom_save_device;
 mod gba_cartridge_gpio;
 mod gba_cartridge_gyro_sensor;

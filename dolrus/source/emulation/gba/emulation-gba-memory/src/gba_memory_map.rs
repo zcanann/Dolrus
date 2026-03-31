@@ -232,6 +232,15 @@ impl GbaMemoryMap {
         cartridge.provision_rumble(rumble_enabled)
     }
 
+    pub fn provision_cartridge_e_reader(
+        &mut self,
+        e_reader_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.provision_e_reader(e_reader_enabled)
+    }
+
     pub fn provision_cartridge_tilt_sensor(
         &mut self,
         tilt_sensor_enabled: bool,
@@ -325,6 +334,10 @@ impl GbaMemoryMap {
 
     pub fn cartridge_provisioned_rtc_gpio(&self) -> Result<bool, DolrusError> {
         Ok(self.cartridge()?.provisioned_rtc_gpio())
+    }
+
+    pub fn cartridge_provisioned_e_reader(&self) -> Result<bool, DolrusError> {
+        Ok(self.cartridge()?.provisioned_e_reader())
     }
 
     pub fn cartridge_provisioned_light_sensor(&self) -> Result<bool, DolrusError> {
@@ -956,7 +969,7 @@ mod tests {
     };
 
     use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-    use emulation_gba_cartridge::GbaCartridgeHeader;
+    use emulation_gba_cartridge::{GbaCartridgeHeader, GbaCartridgeSaveType};
     use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM};
 
     use crate::gba_detached_memory::GbaDetachedMemory;
@@ -1465,6 +1478,36 @@ mod tests {
                 .load(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword)
                 .unwrap(),
             0x0007
+        );
+    }
+
+    #[test]
+    fn routes_game_pak_rom2_ex_and_save_window_accesses_through_e_reader_cartridges() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom(0x0002_0000);
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        memory_map
+            .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Flash1M))
+            .unwrap();
+        memory_map.provision_cartridge_e_reader(true).unwrap();
+
+        assert!(memory_map.cartridge_provisioned_e_reader().unwrap());
+        assert_eq!(
+            memory_map
+                .load(0x0DF8_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0000
+        );
+
+        memory_map
+            .store(0x0E00_FFB0, Arm7tdmiMemoryAccessWidth::Byte, 0x52)
+            .unwrap();
+        assert_eq!(
+            memory_map
+                .load(0x0E00_FFB0, Arm7tdmiMemoryAccessWidth::Byte)
+                .unwrap(),
+            0x52
         );
     }
 

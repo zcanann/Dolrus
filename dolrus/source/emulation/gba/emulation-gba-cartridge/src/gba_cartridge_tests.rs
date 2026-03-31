@@ -1,5 +1,6 @@
 use emulation_common_bus::BusDevice;
 
+use crate::gba_cartridge_e_reader::GbaCartridgeEReader;
 use crate::gba_cartridge_gpio::{
     GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, build_rtc_command_byte,
     read_gpio_data_byte, read_gpio_low_byte, write_gpio_command_byte, write_gpio_data_byte, write_gpio_halfword,
@@ -698,6 +699,137 @@ fn supports_tilt_sensor_sampling_and_byte_reads() {
 }
 
 #[test]
+fn can_provision_e_reader_for_flash1m_cartridges() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+
+    assert!(cartridge.provisioned_e_reader());
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_D000)
+            .unwrap(),
+        GbaCartridgeEReader::calibration_template()[0]
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_E000)
+            .unwrap(),
+        GbaCartridgeEReader::calibration_template()[0]
+    );
+}
+
+#[test]
+fn rejects_e_reader_provisioning_without_flash1m_save_storage() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let provision_error = cartridge.provision_e_reader(true).unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge e-reader provisioning requires Flash1M save storage to be provisioned first"
+    );
+}
+
+#[test]
+fn backfills_blank_loaded_flash1m_save_bytes_with_e_reader_calibration_data() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+    let save_bytes = vec![0xFF; 0x0002_0000];
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.load_save_bytes(&save_bytes).unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+
+    let template = GbaCartridgeEReader::calibration_template();
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_D000 + template.len() as u32 - 1)
+            .unwrap(),
+        *template.last().unwrap()
+    );
+}
+
+#[test]
+fn routes_e_reader_rom_and_flash_register_accesses_through_the_cartridge() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+    cartridge
+        .e_reader_mut_for_testing()
+        .unwrap()
+        .set_data_word_for_testing(0, 0xABCD);
+
+    cartridge.write_u8(0x00F8_0000, 0x07).unwrap();
+    assert_eq!(cartridge.read_u8(0x00F8_0000).unwrap(), 0x07);
+    assert_eq!(cartridge.read_u8(0x00FC_0000).unwrap(), 0xCD);
+    assert_eq!(cartridge.read_u8(0x00FC_0001).unwrap(), 0xAB);
+
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x52)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB1, 0x32)
+        .unwrap();
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0)
+            .unwrap(),
+        0x52
+    );
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB1)
+            .unwrap(),
+        0xB2
+    );
+
+    cartridge.write_u8(0x00FA_0000, 0x02).unwrap();
+    assert_eq!(cartridge.read_u8(0x00FA_0000).unwrap(), 0x04);
+}
+
+#[test]
+fn supports_e_reader_serial_register_reads_and_writes() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x22);
+    e_reader_write_serial_byte(&mut cartridge, 0x10);
+    e_reader_write_serial_byte(&mut cartridge, 0xA5);
+
+    cartridge
+        .e_reader_mut_for_testing()
+        .unwrap()
+        .set_active_serial_register_for_testing(0x10);
+    cartridge
+        .e_reader_mut_for_testing()
+        .unwrap()
+        .set_serial_command_for_testing(0x23);
+
+    assert_eq!(e_reader_read_serial_byte(&mut cartridge), 0xA5);
+}
+
+#[test]
 fn supports_flash_program_id_mode_and_bank_switching_sequences() {
     let mut cartridge = GbaCartridge::new();
     let mut rom_bytes = build_test_rom(0x0020_0000);
@@ -956,6 +1088,54 @@ fn erase_flash_sector(
 fn erase_flash_chip(cartridge: &mut GbaCartridge) {
     enter_flash_command_mode(cartridge, 0x80);
     enter_flash_command_mode(cartridge, 0x10);
+}
+
+fn e_reader_begin_serial_session(cartridge: &mut GbaCartridge) {
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x03)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x02)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x00)
+        .unwrap();
+}
+
+fn e_reader_write_serial_byte(
+    cartridge: &mut GbaCartridge,
+    value: u8,
+) {
+    for bit_index in (0..8).rev() {
+        let data_bit = (value >> bit_index) & 0x1;
+        let high_control = 0x06 | data_bit;
+        let low_control = 0x04 | data_bit;
+        cartridge
+            .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, high_control)
+            .unwrap();
+        cartridge
+            .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, low_control)
+            .unwrap();
+    }
+}
+
+fn e_reader_read_serial_byte(cartridge: &mut GbaCartridge) -> u8 {
+    let mut value = 0u8;
+    for _bit_index in 0..8 {
+        cartridge
+            .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x02)
+            .unwrap();
+        cartridge
+            .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x00)
+            .unwrap();
+        value <<= 1;
+        value |= cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0)
+            .unwrap()
+            & 0x1;
+    }
+
+    value
 }
 
 fn clock_light_sensor_once(gpio: &mut crate::gba_cartridge_gpio::GbaCartridgeGpio) -> u8 {
