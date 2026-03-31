@@ -201,13 +201,19 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use common_errors::DolrusError;
-    use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
+    use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse, GbaGameBoyPlayerPendingJoybusHostCommand};
     use emulation_gba_loader::GbaProgramLoadRequest;
+    use emulation_session_orchestrator::{
+        GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest,
+        GbaLinkedSessionServicedJoybusHostCommand,
+    };
     use emulation_session_types::SessionId;
+    use emulation_session_types::{ConsoleHandle, ConsoleKind};
 
     use super::format_gba_linked_session_run_output;
     use crate::headless_app_command::HeadlessAppOutputDetail;
     use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
+    use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
     use crate::headless_gba_linked_session_joybus_bootstrap::{
         HeadlessGbaLinkedSessionGameBoyPlayerJoybusBootstrapTarget, HeadlessGbaLinkedSessionJoybusBootstrap,
@@ -222,12 +228,13 @@ mod tests {
     use crate::headless_gba_linked_session_joybus_packet_script::{
         HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep, HeadlessGbaLinkedSessionJoybusPacketScript,
     };
+    use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
     use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
     use crate::headless_gba_linked_session_runner::{
-        HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_driver_on_emulation_thread,
-        run_gba_linked_session_driver_on_emulation_thread_with_input_script, run_gba_linked_session_on_emulation_thread,
-        run_gba_linked_session_program_load_requests_on_emulation_thread, run_gba_linked_session_program_load_requests_with_owner_configuration,
-        run_gba_linked_session_with_owner_configuration,
+        HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
+        run_gba_linked_session_driver_on_emulation_thread, run_gba_linked_session_driver_on_emulation_thread_with_input_script,
+        run_gba_linked_session_on_emulation_thread, run_gba_linked_session_program_load_requests_on_emulation_thread,
+        run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_owner_configuration,
     };
     use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom};
 
@@ -652,6 +659,185 @@ mod tests {
     }
 
     #[test]
+    fn detailed_output_keeps_joybus_batch_summary_lines_distinct_for_count_and_console_order_drift() {
+        let baseline_output = format_gba_linked_session_run_output(
+            HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count: 1 },
+            HeadlessAppOutputDetail::DetailedReport,
+            &build_run_outcome_with_blocked_joybus_batch(
+                SessionId(132),
+                3,
+                &[
+                    TestJoybusBatchEntry::Transfer {
+                        console_index: 0,
+                        joybus_control: 0x0000,
+                        joybus_status: 0x0008,
+                        joybus_transmit_data: 0x1122_3344,
+                        response: GbaGameBoyPlayerJoybusResponse::TransferData {
+                            transmit_data: 0x1122_3344,
+                            status: 0x08,
+                        },
+                    },
+                    TestJoybusBatchEntry::Poll {
+                        console_index: 2,
+                        joybus_control: 0x0040,
+                        joybus_status: 0x0030,
+                        response: GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
+                    },
+                ],
+            ),
+        );
+        let count_drift_output = format_gba_linked_session_run_output(
+            HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count: 1 },
+            HeadlessAppOutputDetail::DetailedReport,
+            &build_run_outcome_with_blocked_joybus_batch(
+                SessionId(132),
+                3,
+                &[TestJoybusBatchEntry::Transfer {
+                    console_index: 0,
+                    joybus_control: 0x0000,
+                    joybus_status: 0x0008,
+                    joybus_transmit_data: 0x1122_3344,
+                    response: GbaGameBoyPlayerJoybusResponse::TransferData {
+                        transmit_data: 0x1122_3344,
+                        status: 0x08,
+                    },
+                }],
+            ),
+        );
+        let order_drift_output = format_gba_linked_session_run_output(
+            HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count: 1 },
+            HeadlessAppOutputDetail::DetailedReport,
+            &build_run_outcome_with_blocked_joybus_batch(
+                SessionId(132),
+                3,
+                &[
+                    TestJoybusBatchEntry::Poll {
+                        console_index: 2,
+                        joybus_control: 0x0040,
+                        joybus_status: 0x0030,
+                        response: GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
+                    },
+                    TestJoybusBatchEntry::Transfer {
+                        console_index: 0,
+                        joybus_control: 0x0000,
+                        joybus_status: 0x0008,
+                        joybus_transmit_data: 0x1122_3344,
+                        response: GbaGameBoyPlayerJoybusResponse::TransferData {
+                            transmit_data: 0x1122_3344,
+                            status: 0x08,
+                        },
+                    },
+                ],
+            ),
+        );
+
+        let baseline_blocked_batch_line = extract_report_line(&baseline_output, "joybus-blocked-batch ");
+        let count_drift_blocked_batch_line = extract_report_line(&count_drift_output, "joybus-blocked-batch ");
+        let order_drift_blocked_batch_line = extract_report_line(&order_drift_output, "joybus-blocked-batch ");
+        let baseline_command_batch_line = extract_report_line(&baseline_output, "joybus-command-batch ");
+        let count_drift_command_batch_line = extract_report_line(&count_drift_output, "joybus-command-batch ");
+        let order_drift_command_batch_line = extract_report_line(&order_drift_output, "joybus-command-batch ");
+
+        assert_ne!(baseline_blocked_batch_line, count_drift_blocked_batch_line);
+        assert_ne!(baseline_blocked_batch_line, order_drift_blocked_batch_line);
+        assert_ne!(count_drift_blocked_batch_line, order_drift_blocked_batch_line);
+        assert_ne!(baseline_command_batch_line, count_drift_command_batch_line);
+        assert_ne!(baseline_command_batch_line, order_drift_command_batch_line);
+        assert_ne!(count_drift_command_batch_line, order_drift_command_batch_line);
+        assert!(baseline_blocked_batch_line.starts_with("joybus-blocked-batch session=132 step=0 blocked-commands=2 consoles=2 digest=0x"));
+        assert!(count_drift_blocked_batch_line.starts_with("joybus-blocked-batch session=132 step=0 blocked-commands=1 consoles=1 digest=0x"));
+        assert!(order_drift_blocked_batch_line.starts_with("joybus-blocked-batch session=132 step=0 blocked-commands=2 consoles=2 digest=0x"));
+        assert!(baseline_command_batch_line.starts_with("joybus-command-batch session=132 step=0 serviced-commands=2 consoles=2 digest=0x"));
+        assert!(count_drift_command_batch_line.starts_with("joybus-command-batch session=132 step=0 serviced-commands=1 consoles=1 digest=0x"));
+        assert!(order_drift_command_batch_line.starts_with("joybus-command-batch session=132 step=0 serviced-commands=2 consoles=2 digest=0x"));
+    }
+
+    #[test]
+    fn detailed_output_keeps_blocked_and_serviced_joybus_line_order_distinct_for_console_order_drift() {
+        let baseline_output = format_gba_linked_session_run_output(
+            HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count: 1 },
+            HeadlessAppOutputDetail::DetailedReport,
+            &build_run_outcome_with_blocked_joybus_batch(
+                SessionId(133),
+                3,
+                &[
+                    TestJoybusBatchEntry::Transfer {
+                        console_index: 0,
+                        joybus_control: 0x0000,
+                        joybus_status: 0x0008,
+                        joybus_transmit_data: 0x1122_3344,
+                        response: GbaGameBoyPlayerJoybusResponse::TransferData {
+                            transmit_data: 0x1122_3344,
+                            status: 0x08,
+                        },
+                    },
+                    TestJoybusBatchEntry::Poll {
+                        console_index: 2,
+                        joybus_control: 0x0040,
+                        joybus_status: 0x0030,
+                        response: GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
+                    },
+                ],
+            ),
+        );
+        let order_drift_output = format_gba_linked_session_run_output(
+            HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count: 1 },
+            HeadlessAppOutputDetail::DetailedReport,
+            &build_run_outcome_with_blocked_joybus_batch(
+                SessionId(133),
+                3,
+                &[
+                    TestJoybusBatchEntry::Poll {
+                        console_index: 2,
+                        joybus_control: 0x0040,
+                        joybus_status: 0x0030,
+                        response: GbaGameBoyPlayerJoybusResponse::Status { status: 0x30 },
+                    },
+                    TestJoybusBatchEntry::Transfer {
+                        console_index: 0,
+                        joybus_control: 0x0000,
+                        joybus_status: 0x0008,
+                        joybus_transmit_data: 0x1122_3344,
+                        response: GbaGameBoyPlayerJoybusResponse::TransferData {
+                            transmit_data: 0x1122_3344,
+                            status: 0x08,
+                        },
+                    },
+                ],
+            ),
+        );
+
+        assert_eq!(
+            extract_report_lines(&baseline_output, "joybus-blocked "),
+            vec![
+                "joybus-blocked session=133 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344",
+                "joybus-blocked session=133 step=0 console=2 kind=GameBoyAdvance command=Poll control=0x0040 status=0x0030 transmit=0x00000000",
+            ]
+        );
+        assert_eq!(
+            extract_report_lines(&order_drift_output, "joybus-blocked "),
+            vec![
+                "joybus-blocked session=133 step=0 console=2 kind=GameBoyAdvance command=Poll control=0x0040 status=0x0030 transmit=0x00000000",
+                "joybus-blocked session=133 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344",
+            ]
+        );
+        assert_eq!(
+            extract_report_lines(&baseline_output, "joybus-command "),
+            vec![
+                "joybus-command session=133 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)",
+                "joybus-command session=133 step=0 console=2 kind=GameBoyAdvance command=Poll response=Status(0x30)",
+            ]
+        );
+        assert_eq!(
+            extract_report_lines(&order_drift_output, "joybus-command "),
+            vec![
+                "joybus-command session=133 step=0 console=2 kind=GameBoyAdvance command=Poll response=Status(0x30)",
+                "joybus-command session=133 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)",
+            ]
+        );
+    }
+
+    #[test]
     fn detailed_output_keeps_multi_console_blocked_joybus_batches_ahead_of_same_step_frame_publications_for_bootstrap_runs() {
         std::thread::Builder::new()
             .name("app-headless-gba-output-multi-console-blocked-joybus-frame-order-test".to_owned())
@@ -952,5 +1138,122 @@ mod tests {
         fs::create_dir_all(&temporary_directory).unwrap();
 
         temporary_directory
+    }
+
+    fn build_run_outcome_with_blocked_joybus_batch(
+        session_id: SessionId,
+        attached_console_count: usize,
+        batch_entries: &[TestJoybusBatchEntry],
+    ) -> HeadlessGbaLinkedSessionRunOutcome {
+        let mut run_report = HeadlessGbaLinkedSessionRunReport::default();
+        run_report.record_blocked_joybus_host_work_batch(session_step_index(), build_blocked_joybus_host_work_batch(session_id, batch_entries));
+        run_report.record_session_step();
+
+        HeadlessGbaLinkedSessionRunOutcome::new(
+            session_id,
+            attached_console_count,
+            vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default(); attached_console_count],
+            vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default(); attached_console_count],
+            vec![None; attached_console_count],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            run_report,
+        )
+    }
+
+    fn build_blocked_joybus_host_work_batch(
+        session_id: SessionId,
+        batch_entries: &[TestJoybusBatchEntry],
+    ) -> GbaLinkedSessionBlockedJoybusHostWorkBatch {
+        let mut pending_requests = Vec::with_capacity(batch_entries.len());
+        let mut serviced_commands = Vec::with_capacity(batch_entries.len());
+
+        for batch_entry in batch_entries {
+            let console_handle = ConsoleHandle::new(session_id, batch_entry.console_index(), ConsoleKind::GameBoyAdvance);
+            let pending_request = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_pending_command(console_handle, batch_entry.pending_command());
+
+            pending_requests.push(GbaLinkedSessionJoybusHostCommandRequest::from(pending_request));
+            serviced_commands.push(GbaLinkedSessionServicedJoybusHostCommand::game_boy_player(
+                pending_request,
+                batch_entry.response(),
+            ));
+        }
+
+        GbaLinkedSessionBlockedJoybusHostWorkBatch::new(pending_requests, serviced_commands)
+    }
+
+    fn extract_report_line<'a>(
+        formatted_output: &'a str,
+        line_prefix: &str,
+    ) -> &'a str {
+        formatted_output
+            .lines()
+            .find(|line| line.starts_with(line_prefix))
+            .unwrap_or_else(|| panic!("expected detailed report line starting with {line_prefix}"))
+    }
+
+    fn extract_report_lines<'a>(
+        formatted_output: &'a str,
+        line_prefix: &str,
+    ) -> Vec<&'a str> {
+        formatted_output
+            .lines()
+            .filter(|line| line.starts_with(line_prefix))
+            .collect()
+    }
+
+    const fn session_step_index() -> usize {
+        0
+    }
+
+    #[derive(Clone, Copy)]
+    enum TestJoybusBatchEntry {
+        Transfer {
+            console_index: u8,
+            joybus_control: u16,
+            joybus_status: u16,
+            joybus_transmit_data: u32,
+            response: GbaGameBoyPlayerJoybusResponse,
+        },
+        Poll {
+            console_index: u8,
+            joybus_control: u16,
+            joybus_status: u16,
+            response: GbaGameBoyPlayerJoybusResponse,
+        },
+    }
+
+    impl TestJoybusBatchEntry {
+        const fn console_index(self) -> u8 {
+            match self {
+                Self::Transfer { console_index, .. } | Self::Poll { console_index, .. } => console_index,
+            }
+        }
+
+        fn pending_command(self) -> GbaGameBoyPlayerPendingJoybusHostCommand {
+            match self {
+                Self::Transfer {
+                    joybus_control,
+                    joybus_status,
+                    joybus_transmit_data,
+                    ..
+                } => {
+                    GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Transfer, joybus_control, joybus_status, joybus_transmit_data)
+                }
+                Self::Poll {
+                    joybus_control, joybus_status, ..
+                } => GbaGameBoyPlayerPendingJoybusHostCommand::new(GbaGameBoyPlayerJoybusCommand::Poll, joybus_control, joybus_status, 0),
+            }
+        }
+
+        const fn response(self) -> GbaGameBoyPlayerJoybusResponse {
+            match self {
+                Self::Transfer { response, .. } | Self::Poll { response, .. } => response,
+            }
+        }
     }
 }

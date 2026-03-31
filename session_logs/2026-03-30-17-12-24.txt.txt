@@ -1,0 +1,37 @@
+Session: 2026-03-30 17:12:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the active GBA linked-session / JoyBus owner-reporting seam.
+- Complete one coherent implementation unit that moves the blocked JoyBus batch distinguishability coverage up from formatter-local batch helpers into full detailed-report output coverage.
+
+Why this task was chosen:
+- The two most recent session logs hardened blocked JoyBus batch servicing at the driver boundary and then proved formatter-local digests keep count drift and console-order drift distinct.
+- The remaining owner-facing gap was one layer higher: the full detailed report formatter still lacked regression coverage that compared emitted `joybus-blocked-batch` and `joybus-command-batch` lines across whole reports.
+- Tightening that seam stays inside the current Phase 6 GBA linked-session milestone, follows `docs/architecture/dependency-rules.md`, and avoids inventing new architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+  - Added full detailed-report regressions that build complete formatted outputs and verify `joybus-blocked-batch` and `joybus-command-batch` summary lines remain distinct for count drift versus console-order drift.
+  - Added companion detailed-report coverage proving the emitted per-command `joybus-blocked` and `joybus-command` lines preserve console order differences across full reports, not only in formatter-local helpers.
+  - Added small test-only run-outcome builders for synthetic blocked JoyBus batches so the full report path can be exercised without touching emulation-layer code.
+
+Why this helps:
+- Owner-facing detailed reports now lock the same blocked-batch distinguishability guarantees that were previously only covered inside the local JoyBus batch formatter.
+- Future reporting changes are less likely to collapse different blocked-batch shapes into identical emitted report lines while JoyBus and linked-session work continues.
+- This gives the report layer a stable regression seam for comparing full outputs, which is the surface owners and automation tools actually consume.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed in `app/app-headless` as owner-facing output regression coverage with no new layer crossings or crate moves.
+
+Next likely task:
+- Extend the same owner-facing distinguishability to the CLI entry point by adding a `main.rs` regression that compares detailed `--detailed-report` output across two JoyBus workflows, so the final command surface is locked alongside the formatter and runner seams.
