@@ -235,8 +235,8 @@ mod tests {
 
     use super::run_headless_app_with_arguments;
     use crate::headless_gba_test_media::{
-        build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_pending_joybus_host_transfer_multiboot_payload,
-        build_pending_joybus_host_transfer_sequence_multiboot_payload, build_test_cartridge_rom,
+        build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_e_reader_test_cartridge_rom,
+        build_pending_joybus_host_transfer_multiboot_payload, build_pending_joybus_host_transfer_sequence_multiboot_payload, build_test_cartridge_rom,
     };
 
     #[test]
@@ -353,6 +353,49 @@ mod tests {
                 assert!(formatted_output.contains(
                     "\nload-report session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none source=owner-provided cartridge-source-path=none"
                 ));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_loads_repeatable_e_reader_scan_card_files() {
+        std::thread::Builder::new()
+            .name("app-headless-main-e-reader-scan-card-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("e-reader-scan-cards");
+                let cartridge_rom_file_path = temporary_directory.join("ereader.gba");
+                let first_scan_card_file_path = temporary_directory.join("card-0.raw");
+                let second_scan_card_file_path = temporary_directory.join("card-1.raw");
+
+                fs::write(&cartridge_rom_file_path, build_e_reader_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&first_scan_card_file_path, [0x12, 0x34, 0x56]).unwrap();
+                fs::write(&second_scan_card_file_path, [0x78, 0x9A]).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--completed-frame-publications".to_owned(),
+                    "0".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", cartridge_rom_file_path.display()),
+                    "--e-reader-scan-card-file".to_owned(),
+                    format!("0={}", first_scan_card_file_path.display()),
+                    "--e-reader-scan-card-file".to_owned(),
+                    format!("0={}", second_scan_card_file_path.display()),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
+                assert!(formatted_output.contains("cartridge="));
+                assert!(formatted_output.contains("code=PSAE"));
+                assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

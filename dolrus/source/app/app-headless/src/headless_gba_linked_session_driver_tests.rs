@@ -9,7 +9,9 @@ use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand, HeadlessGbaLinkedSessionServicedJoybusCommand,
 };
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
-use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_pending_joybus_host_transfer_multiboot_payload, build_test_cartridge_rom};
+use crate::headless_gba_test_media::{
+    build_branch_to_self_multiboot_payload, build_e_reader_test_cartridge_rom, build_pending_joybus_host_transfer_multiboot_payload, build_test_cartridge_rom,
+};
 
 use super::HeadlessGbaLinkedSessionDriver;
 
@@ -236,6 +238,51 @@ fn from_machine_count_and_owned_program_load_requests_builds_trailing_blank_cons
             assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
             assert!(driver.machine_load_report(1).unwrap().is_none());
             assert!(driver.machine_load_report(2).unwrap().is_none());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn from_machine_count_and_owned_program_load_requests_preloads_queued_e_reader_scan_cards_for_override_titles() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-owned-e-reader-load-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(128);
+            let cartridge_rom_bytes = build_e_reader_test_cartridge_rom(0x0002_0000);
+            let first_scan_card_bytes = vec![0x12, 0x34, 0x56];
+            let second_scan_card_bytes = vec![0x78, 0x9A];
+            let driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                1,
+                &[Some(
+                    HeadlessOwnedGbaProgramLoadRequest::new()
+                        .with_cartridge_rom_bytes(cartridge_rom_bytes)
+                        .with_queued_e_reader_scan_card_bytes(vec![first_scan_card_bytes, second_scan_card_bytes]),
+                )],
+            )
+            .unwrap();
+
+            assert_eq!(driver.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::SkipBios);
+            assert!(
+                driver
+                    .linked_session()
+                    .machine(0)
+                    .unwrap()
+                    .cartridge_provisioned_e_reader()
+                    .unwrap()
+            );
+            assert_eq!(
+                driver
+                    .linked_session()
+                    .machine(0)
+                    .unwrap()
+                    .cartridge_pending_e_reader_scan_card_count()
+                    .unwrap(),
+                2
+            );
         })
         .unwrap()
         .join()

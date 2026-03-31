@@ -290,6 +290,46 @@ fn parse_gba_linked_run_command_accepts_per_console_media_files() {
 }
 
 #[test]
+fn parse_gba_linked_run_command_accepts_repeatable_e_reader_scan_card_files() {
+    let arguments = vec![
+        "gba-linked-run".to_owned(),
+        "--completed-frame-publications".to_owned(),
+        "0".to_owned(),
+        "--cartridge-rom-file".to_owned(),
+        "0=C:\\roms\\ereader.gba".to_owned(),
+        "--e-reader-scan-card-file".to_owned(),
+        "0=C:\\roms\\card-0.raw".to_owned(),
+        "--e-reader-scan-card-file".to_owned(),
+        "0=C:\\roms\\card-1.raw".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default().with_target_completed_frame_publication_count(0),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                .with_cartridge_rom_file_path(0, "C:\\roms\\ereader.gba")
+                .unwrap()
+                .with_e_reader_scan_card_file_path(0, "C:\\roms\\card-0.raw")
+                .unwrap()
+                .with_e_reader_scan_card_file_path(0, "C:\\roms\\card-1.raw")
+                .unwrap(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+}
+
+#[test]
 fn parse_allows_sparse_media_file_configurations() {
     let arguments = vec![
         "gba-linked-run".to_owned(),
@@ -330,6 +370,22 @@ fn parse_rejects_cartridge_save_files_without_matching_cartridge_rom_files() {
     assert_eq!(
         error.message(),
         "app-headless expected a cartridge ROM file for GBA console 0 when a cartridge save file was configured"
+    );
+}
+
+#[test]
+fn parse_rejects_e_reader_scan_card_files_without_matching_cartridge_rom_files() {
+    let arguments = vec![
+        "gba-linked-run".to_owned(),
+        "--e-reader-scan-card-file".to_owned(),
+        "0=C:\\roms\\card.raw".to_owned(),
+    ];
+
+    let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected a cartridge ROM file for GBA console 0 when an e-reader scan card file was configured"
     );
 }
 
@@ -795,6 +851,46 @@ fn parse_gba_linked_step_batch_command_accepts_program_update_steps() {
 }
 
 #[test]
+fn parse_gba_linked_step_batch_command_accepts_repeatable_e_reader_scan_card_file_steps() {
+    let arguments = vec![
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "1".to_owned(),
+        "--cartridge-rom-file-step".to_owned(),
+        "0=0=C:\\roms\\ereader.gba".to_owned(),
+        "--e-reader-scan-card-file-step".to_owned(),
+        "0=0=C:\\roms\\card-0.raw".to_owned(),
+        "--e-reader-scan-card-file-step".to_owned(),
+        "0=0=C:\\roms\\card-1.raw".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(1),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+                .with_cartridge_rom_file_path_step(0, 0, "C:\\roms\\ereader.gba")
+                .unwrap()
+                .with_e_reader_scan_card_file_path_step(0, 0, "C:\\roms\\card-0.raw")
+                .unwrap()
+                .with_e_reader_scan_card_file_path_step(0, 0, "C:\\roms\\card-1.raw")
+                .unwrap(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+}
+
+#[test]
 fn parse_rejects_program_update_save_steps_without_matching_rom_steps() {
     let arguments = vec![
         "gba-linked-step-batch".to_owned(),
@@ -809,6 +905,24 @@ fn parse_rejects_program_update_save_steps_without_matching_rom_steps() {
     assert_eq!(
         error.message(),
         "app-headless expected a cartridge ROM file for GBA console 0 at session step 0 when a cartridge save file was configured"
+    );
+}
+
+#[test]
+fn parse_rejects_e_reader_scan_card_file_steps_without_matching_rom_steps() {
+    let arguments = vec![
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "1".to_owned(),
+        "--e-reader-scan-card-file-step".to_owned(),
+        "0=0=C:\\roms\\card.raw".to_owned(),
+    ];
+
+    let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected a cartridge ROM file for GBA console 0 at session step 0 when an e-reader scan card file was configured"
     );
 }
 

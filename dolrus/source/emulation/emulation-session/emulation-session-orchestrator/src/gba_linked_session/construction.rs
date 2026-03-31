@@ -34,7 +34,7 @@ impl GbaLinkedSession {
         let mut machine_load_reports = Vec::with_capacity(machine_load_requests.len());
 
         for machine_load_request in machine_load_requests {
-            let (machine, load_report) = GbaProgramLoader::load_machine(*machine_load_request)?;
+            let (machine, load_report) = GbaProgramLoader::load_machine(machine_load_request.clone())?;
             machines.push(machine);
             machine_load_reports.push(Some(load_report));
         }
@@ -52,7 +52,7 @@ impl GbaLinkedSession {
         for machine_load_request in optional_machine_load_requests {
             match machine_load_request {
                 Some(machine_load_request) => {
-                    let (machine, load_report) = GbaProgramLoader::load_machine(*machine_load_request)?;
+                    let (machine, load_report) = GbaProgramLoader::load_machine(machine_load_request.clone())?;
                     machines.push(machine);
                     machine_load_reports.push(Some(load_report));
                 }

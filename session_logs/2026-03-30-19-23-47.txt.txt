@@ -1,0 +1,57 @@
+Session: 2026-03-30 19:23:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task after loader-time queued e-Reader preload support.
+- Complete one coherent implementation unit that pushes queued e-Reader scan-card preload bytes through the owner-facing headless media/file surfaces so linked-session runs can stage cards from files without manual machine mutation.
+
+Why this task was chosen:
+- The previous session finished the loader seam, but owner-facing file/media flows still had no way to supply queued e-Reader scan-card bytes.
+- That left headless and scripted linked-session runs blocked on out-of-band setup even though the lower-level cartridge and loader path were already in place.
+- Extending the existing `app-headless` file-backed media surfaces was the next smallest enabling slice that kept the behavior in already-approved layers without inventing a new runtime API.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Extended `GbaProgramLoadRequest` in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_load_request.rs`
+  - The request now owns its queued e-Reader scan-card slice list instead of borrowing the outer slice container, which lets higher-level owned media builders pass repeatable queued card payloads safely.
+- Updated the linked-session/headless loaders to clone load requests instead of relying on `Copy` in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`
+- Added repeatable owner-facing e-Reader scan-card file support to initial program loads in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`
+  - `HeadlessOwnedGbaProgramLoadRequest` now carries queued e-Reader scan-card byte payloads, converts them into loader requests, validates that queued card files require a cartridge ROM in the same load request, and supports repeated `--e-reader-scan-card-file` entries per console.
+- Added repeatable owner-facing e-Reader scan-card file support to step-scoped program replacement in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`
+  - Step updates now accept repeated queued e-Reader card files, require a cartridge ROM in the same step-scoped load request, and materialize the queued bytes into the existing loader seam.
+- Extended the headless CLI surface in:
+  - `dolrus/source/app/app-headless/src/headless_app_command.rs`
+  - Added `--e-reader-scan-card-file CONSOLE=PATH` and `--e-reader-scan-card-file-step CONSOLE=STEP=PATH` across the run/step/wait command parsers and help text, with documentation that the flags are repeatable and require a cartridge ROM in the same load request.
+- Added e-Reader test media and regression coverage in:
+  - `dolrus/source/app/app-headless/src/headless_gba_test_media.rs`
+  - `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+  - `dolrus/source/app/app-headless/src/main.rs`
+  - Added coverage for parsing repeatable scan-card flags, validating missing-ROM errors, reading queued scan-card files into load/update requests, confirming owned headless loads stage queued cards on override-provisioned e-Reader cartridges, and running the owner-facing CLI successfully with repeated scan-card file flags.
+
+Why this helps:
+- Owner-facing linked-session runs can now preload one or more queued e-Reader scan cards directly from files without a second cartridge-specific setup phase.
+- The behavior stays within the existing placement guardrails: `app-headless` reads files, `emulation-gba-loader` builds machines, and the queued-card behavior remains cartridge-owned inside `emulation/*`.
+- The request-ownership change in `GbaProgramLoadRequest` unblocks future owned higher-level media builders that need to pass repeated borrowed payloads without widening APIs again.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed within `app/*` and `emulation/*` and did not introduce dependency-rule violations.
+
+Next likely task:
+- Expose queued e-Reader preload state or provenance in owner-facing reporting if debugging staged-card workflows becomes necessary.
+- If reporting can wait, the next small enabling slice is to thread the same repeatable queued-card media support through any non-headless session orchestration surfaces that still construct `GbaProgramLoadRequest` manually.

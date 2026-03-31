@@ -45,7 +45,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<Self, DolrusError> {
         let optional_machine_load_requests = machine_load_requests
             .iter()
-            .copied()
+            .cloned()
             .map(Some)
             .collect::<Vec<_>>();
 
@@ -376,7 +376,7 @@ impl HeadlessGbaLinkedSessionDriver {
     ) -> Result<(), DolrusError> {
         for (console_index, machine_load_request) in machine_load_requests.iter().enumerate() {
             if let Some(machine_load_request) = machine_load_request {
-                self.load_machine_program(console_index, *machine_load_request)?;
+                self.load_machine_program(console_index, machine_load_request.clone())?;
             }
         }
 

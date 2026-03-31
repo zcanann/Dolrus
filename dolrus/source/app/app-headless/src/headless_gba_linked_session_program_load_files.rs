@@ -51,6 +51,25 @@ impl HeadlessGbaLinkedSessionProgramLoadFiles {
         Ok(self)
     }
 
+    pub fn with_e_reader_scan_card_file_path(
+        mut self,
+        console_index: usize,
+        e_reader_scan_card_file_path: impl Into<String>,
+    ) -> Result<Self, DolrusError> {
+        let e_reader_scan_card_file_path = e_reader_scan_card_file_path.into();
+        if e_reader_scan_card_file_path.is_empty() {
+            return Err(DolrusError::new(format!(
+                "app-headless expected a path after --e-reader-scan-card-file for GBA console {console_index}"
+            )));
+        }
+
+        self.ensure_machine_program_load_files(console_index);
+        self.machine_program_load_files[console_index]
+            .e_reader_scan_card_file_paths
+            .push(e_reader_scan_card_file_path);
+        Ok(self)
+    }
+
     pub fn has_program_load_files(&self) -> bool {
         self.machine_program_load_files
             .iter()
@@ -168,6 +187,7 @@ pub struct HeadlessOwnedGbaProgramLoadRequest {
     cartridge_rom_bytes: Option<Vec<u8>>,
     cartridge_save_bytes: Option<Vec<u8>>,
     cartridge_rom_source_path: Option<String>,
+    queued_e_reader_scan_card_bytes: Vec<Vec<u8>>,
     multiboot_ewram_payload_bytes: Option<Vec<u8>>,
     provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
 }
@@ -183,6 +203,7 @@ impl HeadlessOwnedGbaProgramLoadRequest {
             cartridge_rom_bytes: None,
             cartridge_save_bytes: None,
             cartridge_rom_source_path: None,
+            queued_e_reader_scan_card_bytes: Vec::new(),
             multiboot_ewram_payload_bytes: Some(multiboot_ewram_payload_bytes),
             provenance: HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
         }
@@ -220,6 +241,14 @@ impl HeadlessOwnedGbaProgramLoadRequest {
         self
     }
 
+    pub fn with_queued_e_reader_scan_card_bytes(
+        mut self,
+        queued_e_reader_scan_card_bytes: Vec<Vec<u8>>,
+    ) -> Self {
+        self.queued_e_reader_scan_card_bytes = queued_e_reader_scan_card_bytes;
+        self
+    }
+
     pub fn with_multiboot_ewram_payload_bytes(
         mut self,
         multiboot_ewram_payload_bytes: Vec<u8>,
@@ -245,7 +274,11 @@ impl HeadlessOwnedGbaProgramLoadRequest {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.bios_bytes.is_none() && self.cartridge_rom_bytes.is_none() && self.cartridge_save_bytes.is_none() && self.multiboot_ewram_payload_bytes.is_none()
+        self.bios_bytes.is_none()
+            && self.cartridge_rom_bytes.is_none()
+            && self.cartridge_save_bytes.is_none()
+            && self.queued_e_reader_scan_card_bytes.is_empty()
+            && self.multiboot_ewram_payload_bytes.is_none()
     }
 
     pub fn as_program_load_request(&self) -> GbaProgramLoadRequest<'_> {
@@ -259,6 +292,14 @@ impl HeadlessOwnedGbaProgramLoadRequest {
         }
         if let Some(cartridge_save_bytes) = &self.cartridge_save_bytes {
             load_request = load_request.with_cartridge_save_bytes(cartridge_save_bytes);
+        }
+        if !self.queued_e_reader_scan_card_bytes.is_empty() {
+            let queued_e_reader_scan_card_bytes = self
+                .queued_e_reader_scan_card_bytes
+                .iter()
+                .map(Vec::as_slice)
+                .collect::<Vec<_>>();
+            load_request = load_request.with_queued_e_reader_scan_card_bytes(&queued_e_reader_scan_card_bytes);
         }
         if let Some(multiboot_ewram_payload_bytes) = &self.multiboot_ewram_payload_bytes {
             load_request = load_request.with_multiboot_ewram_payload_bytes(multiboot_ewram_payload_bytes);
@@ -275,6 +316,7 @@ impl Default for HeadlessOwnedGbaProgramLoadRequest {
             cartridge_rom_bytes: None,
             cartridge_save_bytes: None,
             cartridge_rom_source_path: None,
+            queued_e_reader_scan_card_bytes: Vec::new(),
             multiboot_ewram_payload_bytes: None,
             provenance: HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
         }
@@ -286,6 +328,7 @@ struct HeadlessGbaMachineProgramLoadFiles {
     bios_file_path: Option<String>,
     cartridge_rom_file_path: Option<String>,
     cartridge_save_file_path: Option<String>,
+    e_reader_scan_card_file_paths: Vec<String>,
     multiboot_ewram_payload_file_path: Option<String>,
 }
 
@@ -299,7 +342,7 @@ impl HeadlessGbaMachineProgramLoadFiles {
     }
 
     fn has_program_load_files(&self) -> bool {
-        self.has_boot_media() || self.cartridge_save_file_path.is_some()
+        self.has_boot_media() || self.cartridge_save_file_path.is_some() || !self.e_reader_scan_card_file_paths.is_empty()
     }
 
     fn set_file_path(
@@ -312,6 +355,12 @@ impl HeadlessGbaMachineProgramLoadFiles {
             HeadlessGbaProgramLoadFileKind::Bios => &mut self.bios_file_path,
             HeadlessGbaProgramLoadFileKind::CartridgeRom => &mut self.cartridge_rom_file_path,
             HeadlessGbaProgramLoadFileKind::CartridgeSave => &mut self.cartridge_save_file_path,
+            HeadlessGbaProgramLoadFileKind::EReaderScanCard => {
+                return Err(DolrusError::new(format!(
+                    "app-headless expected {} entries to be appended directly for GBA console {console_index}",
+                    file_kind.display_name()
+                )));
+            }
             HeadlessGbaProgramLoadFileKind::MultibootEwramPayload => &mut self.multiboot_ewram_payload_file_path,
         };
 
@@ -333,6 +382,11 @@ impl HeadlessGbaMachineProgramLoadFiles {
         if self.cartridge_save_file_path.is_some() && self.cartridge_rom_file_path.is_none() {
             return Err(DolrusError::new(format!(
                 "app-headless expected a cartridge ROM file for GBA console {console_index} when a cartridge save file was configured"
+            )));
+        }
+        if !self.e_reader_scan_card_file_paths.is_empty() && self.cartridge_rom_file_path.is_none() {
+            return Err(DolrusError::new(format!(
+                "app-headless expected a cartridge ROM file for GBA console {console_index} when an e-reader scan card file was configured"
             )));
         }
 
@@ -362,6 +416,13 @@ impl HeadlessGbaMachineProgramLoadFiles {
                 .map(|cartridge_save_file_path| read_program_load_file(console_index, HeadlessGbaProgramLoadFileKind::CartridgeSave, cartridge_save_file_path))
                 .transpose()?,
             cartridge_rom_source_path: self.cartridge_rom_file_path.clone(),
+            queued_e_reader_scan_card_bytes: self
+                .e_reader_scan_card_file_paths
+                .iter()
+                .map(|e_reader_scan_card_file_path| {
+                    read_program_load_file(console_index, HeadlessGbaProgramLoadFileKind::EReaderScanCard, e_reader_scan_card_file_path)
+                })
+                .collect::<Result<Vec<_>, _>>()?,
             multiboot_ewram_payload_bytes: self
                 .multiboot_ewram_payload_file_path
                 .as_ref()
@@ -383,6 +444,7 @@ enum HeadlessGbaProgramLoadFileKind {
     Bios,
     CartridgeRom,
     CartridgeSave,
+    EReaderScanCard,
     MultibootEwramPayload,
 }
 
@@ -392,6 +454,7 @@ impl HeadlessGbaProgramLoadFileKind {
             Self::Bios => "BIOS file",
             Self::CartridgeRom => "cartridge ROM file",
             Self::CartridgeSave => "cartridge save file",
+            Self::EReaderScanCard => "e-reader scan card file",
             Self::MultibootEwramPayload => "multiboot EWRAM payload file",
         }
     }
@@ -401,6 +464,7 @@ impl HeadlessGbaProgramLoadFileKind {
             Self::Bios => "--bios-file",
             Self::CartridgeRom => "--cartridge-rom-file",
             Self::CartridgeSave => "--cartridge-save-file",
+            Self::EReaderScanCard => "--e-reader-scan-card-file",
             Self::MultibootEwramPayload => "--multiboot-ewram-file",
         }
     }
@@ -539,6 +603,69 @@ mod tests {
         assert_eq!(
             load_error.message(),
             "app-headless expected a cartridge ROM file for GBA console 0 when a cartridge save file was configured"
+        );
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn load_program_request_slots_reads_repeatable_e_reader_scan_card_files() {
+        let temporary_directory = create_temporary_media_directory("program-load-e-reader-scan-cards");
+        let cartridge_rom_file_path = temporary_directory.join("ereader.gba");
+        let first_scan_card_file_path = temporary_directory.join("card-0.raw");
+        let second_scan_card_file_path = temporary_directory.join("card-1.raw");
+
+        let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        let first_scan_card_bytes = vec![0x12, 0x34, 0x56];
+        let second_scan_card_bytes = vec![0x78, 0x9A];
+
+        fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+        fs::write(&first_scan_card_file_path, &first_scan_card_bytes).unwrap();
+        fs::write(&second_scan_card_file_path, &second_scan_card_bytes).unwrap();
+
+        let program_load_slots = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+            .with_cartridge_rom_file_path(0, cartridge_rom_file_path.display().to_string())
+            .unwrap()
+            .with_e_reader_scan_card_file_path(0, first_scan_card_file_path.display().to_string())
+            .unwrap()
+            .with_e_reader_scan_card_file_path(0, second_scan_card_file_path.display().to_string())
+            .unwrap()
+            .load_program_request_slots(1)
+            .unwrap();
+
+        let load_request = program_load_slots[0]
+            .as_ref()
+            .unwrap()
+            .as_program_load_request();
+
+        assert_eq!(load_request.cartridge_rom_bytes(), Some(cartridge_rom_bytes.as_slice()));
+        assert_eq!(
+            load_request.queued_e_reader_scan_card_bytes(),
+            [
+                first_scan_card_bytes.as_slice(),
+                second_scan_card_bytes.as_slice()
+            ]
+        );
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn load_program_request_slots_rejects_e_reader_scan_card_files_without_cartridge_rom_files() {
+        let temporary_directory = create_temporary_media_directory("program-load-e-reader-without-rom");
+        let e_reader_scan_card_file_path = temporary_directory.join("card.raw");
+
+        fs::write(&e_reader_scan_card_file_path, [0x12, 0x34]).unwrap();
+
+        let load_error = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+            .with_e_reader_scan_card_file_path(0, e_reader_scan_card_file_path.display().to_string())
+            .unwrap()
+            .load_program_request_slots(1)
+            .unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "app-headless expected a cartridge ROM file for GBA console 0 when an e-reader scan card file was configured"
         );
 
         fs::remove_dir_all(&temporary_directory).unwrap();
