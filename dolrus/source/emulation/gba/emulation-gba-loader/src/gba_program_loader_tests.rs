@@ -238,15 +238,63 @@ fn reports_provisioned_save_type_for_signatureless_carts_seeded_from_explicit_sa
     assert_eq!(machine.cartridge_save_bytes().unwrap(), Some(cartridge_save_bytes));
 }
 
+#[test]
+fn provisions_title_override_save_types_for_signatureless_roms() {
+    let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"ALGP", None);
+
+    let (machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+    let cartridge_metadata = load_report.cartridge_metadata().unwrap();
+
+    assert_eq!(cartridge_metadata.detected_save_type(), None);
+    assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Eeprom));
+    assert_eq!(machine.cartridge_provisioned_save_type().unwrap(), Some(GbaCartridgeSaveType::Eeprom));
+    assert_eq!(machine.cartridge_save_bytes().unwrap(), Some(vec![0xFF; 0x0000_0200]));
+}
+
+#[test]
+fn title_overrides_can_force_no_save_device_even_when_the_rom_signature_detects_one() {
+    let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"AI2E", Some((0x0100, b"SRAM_V")));
+
+    let (machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+    let cartridge_metadata = load_report.cartridge_metadata().unwrap();
+
+    assert_eq!(cartridge_metadata.detected_save_type(), Some(GbaCartridgeSaveType::Sram));
+    assert_eq!(cartridge_metadata.provisioned_save_type(), None);
+    assert_eq!(machine.cartridge_provisioned_save_type().unwrap(), None);
+    assert_eq!(machine.cartridge_save_bytes().unwrap(), None);
+}
+
+#[test]
+fn classic_nes_game_codes_fall_back_to_eeprom_without_a_signature() {
+    let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0010_0000, *b"FMBE", None);
+
+    let (machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+    let cartridge_metadata = load_report.cartridge_metadata().unwrap();
+
+    assert_eq!(cartridge_metadata.detected_save_type(), None);
+    assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Eeprom));
+    assert_eq!(cartridge_metadata.pristine_rom_byte_count(), 0x0010_0000);
+    assert_eq!(cartridge_metadata.visible_rom_byte_count(), 0x0040_0000);
+    assert_eq!(machine.cartridge_provisioned_save_type().unwrap(), Some(GbaCartridgeSaveType::Eeprom));
+}
+
 fn build_test_cartridge_rom(
     rom_byte_count: usize,
+    save_signature: Option<(usize, &[u8])>,
+) -> Vec<u8> {
+    build_test_cartridge_rom_with_game_code(rom_byte_count, *b"ABCE", save_signature)
+}
+
+fn build_test_cartridge_rom_with_game_code(
+    rom_byte_count: usize,
+    game_code: [u8; 4],
     save_signature: Option<(usize, &[u8])>,
 ) -> Vec<u8> {
     let mut rom_bytes = vec![0xFF; rom_byte_count];
 
     rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
     rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
-    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(&game_code);
     rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
     rom_bytes[0x00B2] = 0x96;
     rom_bytes[0x00B3] = 0x00;

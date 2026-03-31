@@ -1,4 +1,5 @@
 mod gba_cartridge_load_metadata;
+mod gba_cartridge_save_type_override;
 mod gba_firmware_load_metadata;
 mod gba_program_load_report;
 mod gba_program_load_request;

@@ -231,6 +231,54 @@ fn rejects_save_bytes_before_any_rom_is_loaded() {
 }
 
 #[test]
+fn can_provision_a_save_type_for_signatureless_roms() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Eeprom))
+        .unwrap();
+
+    assert_eq!(cartridge.detected_save_type(), None);
+    assert_eq!(cartridge.provisioned_save_type(), Some(GbaCartridgeSaveType::Eeprom));
+}
+
+#[test]
+fn can_force_no_save_device_even_when_the_rom_signature_detects_one() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0020_0000);
+    rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_save_type(None).unwrap();
+
+    assert_eq!(cartridge.detected_save_type(), Some(GbaCartridgeSaveType::Sram));
+    assert_eq!(cartridge.provisioned_save_type(), None);
+    assert_eq!(cartridge.save_bytes(), None);
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_1234)
+            .unwrap(),
+        0xFF
+    );
+}
+
+#[test]
+fn rejects_save_type_provisioning_before_any_rom_is_loaded() {
+    let mut cartridge = GbaCartridge::new();
+
+    let provision_error = cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Sram))
+        .unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge save-type provisioning requires cartridge ROM bytes to be loaded first"
+    );
+}
+
+#[test]
 fn rejects_incompatible_save_byte_lengths_for_detected_save_devices() {
     let mut cartridge = GbaCartridge::new();
     let mut rom_bytes = build_test_rom(0x0020_0000);

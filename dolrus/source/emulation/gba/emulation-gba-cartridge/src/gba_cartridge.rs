@@ -77,6 +77,24 @@ impl GbaCartridge {
         self.save_device.load_bytes(save_bytes)
     }
 
+    pub fn provision_save_type(
+        &mut self,
+        provisioned_save_type: Option<GbaCartridgeSaveType>,
+    ) -> Result<(), DolrusError> {
+        if !self.rom_loaded() {
+            return Err(DolrusError::new(
+                "gba cartridge save-type provisioning requires cartridge ROM bytes to be loaded first",
+            ));
+        }
+
+        if self.provisioned_save_type() == provisioned_save_type {
+            return Ok(());
+        }
+
+        self.save_device = GbaCartridgeSaveDevice::from_detected_save_type(provisioned_save_type);
+        Ok(())
+    }
+
     pub fn save_bytes(&self) -> Option<Vec<u8>> {
         self.save_device
             .save_bytes()

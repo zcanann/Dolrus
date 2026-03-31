@@ -187,6 +187,15 @@ impl GbaMemoryMap {
         cartridge.load_save_bytes(save_bytes)
     }
 
+    pub fn provision_cartridge_save_type(
+        &mut self,
+        provisioned_save_type: Option<GbaCartridgeSaveType>,
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.provision_save_type(provisioned_save_type)
+    }
+
     pub fn bios_loaded(&self) -> Result<bool, DolrusError> {
         Ok(self.firmware()?.bios_loaded())
     }

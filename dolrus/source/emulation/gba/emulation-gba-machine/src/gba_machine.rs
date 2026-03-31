@@ -117,6 +117,14 @@ impl GbaMachine {
         self.memory_map.load_cartridge_save_bytes(save_bytes)
     }
 
+    pub fn provision_cartridge_save_type(
+        &mut self,
+        provisioned_save_type: Option<GbaCartridgeSaveType>,
+    ) -> Result<(), DolrusError> {
+        self.memory_map
+            .provision_cartridge_save_type(provisioned_save_type)
+    }
+
     pub fn bios_checksum(&self) -> Result<Option<u32>, DolrusError> {
         self.memory_map.bios_checksum()
     }

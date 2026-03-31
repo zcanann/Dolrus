@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachine;
 
+use crate::gba_cartridge_save_type_override::lookup_cartridge_save_type_override;
 use crate::{GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport, GbaProgramLoadRequest};
 
 #[derive(Debug, Default)]
@@ -26,6 +27,7 @@ impl GbaProgramLoader {
         }
         if let Some(cartridge_rom_bytes) = load_request.cartridge_rom_bytes() {
             machine.load_cartridge_rom_bytes(cartridge_rom_bytes)?;
+            apply_cartridge_save_type_override(&mut machine)?;
         }
         if let Some(cartridge_save_bytes) = load_request.cartridge_save_bytes() {
             machine.load_cartridge_save_bytes(cartridge_save_bytes)?;
@@ -40,6 +42,17 @@ impl GbaProgramLoader {
         let load_report = GbaProgramLoadReport::new(boot_path, firmware_metadata, cartridge_metadata);
         Ok((machine, load_report))
     }
+}
+
+fn apply_cartridge_save_type_override(machine: &mut GbaMachine) -> Result<(), DolrusError> {
+    let Some(cartridge_header) = machine.cartridge_header()? else {
+        return Ok(());
+    };
+    let Some(provisioned_save_type) = lookup_cartridge_save_type_override(&cartridge_header) else {
+        return Ok(());
+    };
+
+    machine.provision_cartridge_save_type(provisioned_save_type)
 }
 
 fn build_loaded_firmware_metadata(machine: &GbaMachine) -> Result<Option<GbaFirmwareLoadMetadata>, DolrusError> {

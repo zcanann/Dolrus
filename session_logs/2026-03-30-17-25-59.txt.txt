@@ -1,0 +1,47 @@
+Session: 2026-03-30 17:25:59
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task after the recent JoyBus reporting work.
+- Complete one coherent implementation unit that improves real-ROM GBA loading behavior without inventing new architecture.
+
+Why this task was chosen:
+- The two most recent session logs finished CLI/reporting coverage for blocked JoyBus host-work batches and explicitly called out that the next useful unit should move back into behavior or orchestration.
+- Repo state showed the GBA loader already had strong signature-based save detection, but it lacked mGBA-style title override handling for carts that omit or misreport save signatures.
+- `docs/architecture/mgba-to-dolrus-map.md` specifically places save type overrides in `emulation-gba-loader`, making this a good fit for the current milestone and dependency rules.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added a cartridge save-type provisioning hook through the deterministic emulation path:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- Added loader-local GBA save-type overrides in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_save_type_override.rs`
+  - Ported the save-type portion of mGBA’s override behavior into a Rust-native table keyed by game code.
+  - Included `ForceNone`-style support by provisioning no save device for known titles that should not expose cart-backed save storage.
+  - Added the Classic NES `F***` fallback to EEPROM provisioning for 1 MiB mirrored carts without signatures.
+- Updated `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs` to apply title-based save provisioning immediately after ROM load and before optional save bytes are loaded.
+- Added regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`
+  - Covered signatureless override provisioning, force-none overrides that beat misleading signatures, Classic NES fallback behavior, and provisioning-before-ROM rejection.
+
+Why this helps:
+- Real GBA ROM loading is less dependent on embedded save signatures, which are absent or wrong for a non-trivial set of commercial carts and hacks.
+- The loader now owns cartridge save-type policy, while cartridge/memory/machine crates only expose the deterministic provisioning hook they need, which matches the placement guidance.
+- This improves future cartridge-peripheral and loader work because RTC/rumble/tilt-style override handling now has a clear loader-side seam to extend.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The policy stayed in `emulation-gba-loader`; lower crates only gained a narrow provisioning hook and no new layer crossings.
+
+Next likely task:
+- Extend the same loader override seam from save types into cartridge hardware overrides that matter for bring-up, starting with RTC-backed and sensor-backed titles where the cartridge crate already has partial hardware support but the loader still lacks title-based provisioning.
