@@ -19,6 +19,7 @@ mod headless_gba_linked_session_joybus_output_formatter;
 mod headless_gba_linked_session_joybus_packet_script;
 mod headless_gba_linked_session_machine_media_snapshot;
 mod headless_gba_linked_session_machine_program_update_files;
+mod headless_gba_linked_session_media_timeline_validation;
 mod headless_gba_linked_session_output_formatter;
 mod headless_gba_linked_session_owner_step_updates;
 mod headless_gba_linked_session_program_load_files;
@@ -29,7 +30,6 @@ mod headless_gba_linked_session_program_update_script;
 mod headless_gba_linked_session_run_execution;
 mod headless_gba_linked_session_run_outcome;
 mod headless_gba_linked_session_runner;
-mod headless_gba_linked_session_writeback_validation;
 #[cfg(test)]
 mod headless_gba_test_media;
 
@@ -46,6 +46,7 @@ use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessio
 use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
 use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
+use crate::headless_gba_linked_session_media_timeline_validation::validate_configured_media_timeline;
 use crate::headless_gba_linked_session_output_formatter::format_gba_linked_session_run_output;
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
 use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
@@ -54,7 +55,6 @@ use crate::headless_gba_linked_session_runner::{
     run_gba_linked_session_on_emulation_thread_with_owner_configuration_and_program_updates, run_gba_linked_session_program_load_requests_on_emulation_thread,
     run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates,
 };
-use crate::headless_gba_linked_session_writeback_validation::validate_configured_writebacks_against_media_timeline;
 
 fn main() {
     let _logging_was_initialized = initialize_logging();
@@ -123,7 +123,7 @@ fn run_gba_linked_session_command(
     let run_mode = configuration.run_mode();
     let program_update_script = program_update_files.load_program_update_script(configuration.machine_count())?;
     let owned_program_load_requests = program_load_files.load_program_request_slots(configuration.machine_count())?;
-    validate_configured_writebacks_against_media_timeline(
+    validate_configured_media_timeline(
         configuration.machine_count(),
         &owned_program_load_requests,
         &program_update_script,
@@ -405,6 +405,41 @@ mod tests {
                 assert!(formatted_output.contains("cartridge="));
                 assert!(formatted_output.contains("code=PSAE"));
                 assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_rejects_scan_cards_for_non_e_reader_cartridges_before_run() {
+        std::thread::Builder::new()
+            .name("app-headless-main-e-reader-preflight-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("e-reader-preflight");
+                let cartridge_rom_file_path = temporary_directory.join("game.gba");
+                let scan_card_file_path = temporary_directory.join("card.raw");
+
+                fs::write(&cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&scan_card_file_path, [0x12, 0x34]).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", cartridge_rom_file_path.display()),
+                    "--e-reader-scan-card-file".to_owned(),
+                    format!("0={}", scan_card_file_path.display()),
+                ];
+
+                let run_error = run_headless_app_with_arguments(&arguments).unwrap_err();
+
+                assert_eq!(
+                    run_error.message(),
+                    "app-headless expected GBA console 0 to load a cartridge with provisioned e-reader hardware when --e-reader-scan-card-file was configured"
+                );
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

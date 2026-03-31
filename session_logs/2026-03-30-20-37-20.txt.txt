@@ -1,0 +1,50 @@
+Session: 2026-03-30 20:37:20
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current linked-session / owner-facing GBA workflow state and complete one coherent implementation unit.
+
+Why this task was chosen:
+- The previous two sessions moved impossible cartridge save writeback configurations into a pre-run media-timeline validation pass.
+- The next comparable owner-facing gap was queued e-Reader scan-card configuration: `--e-reader-scan-card-file` and `--e-reader-scan-card-file-step` still only validated cartridge presence, not whether the target cartridge actually provisioned e-Reader hardware.
+- That meant owner scripts could pass parsing and only fail later inside emulation with `gba cartridge e-reader scan-card queueing requires a provisioned e-reader`.
+- Extending the existing app-layer preflight seam to catch that earlier was the smallest enabling task that improved the owner workflow without inventing new architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Replaced the writeback-only preflight validator with a broader media-timeline validator in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_timeline_validation.rs`
+- Deleted the narrower predecessor:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_writeback_validation.rs`
+- The new validator now:
+  - replays initial program loads into a temporary linked-session driver,
+  - validates initial queued scan-card requests against cartridge metadata before loading,
+  - validates step-scoped queued scan-card updates against the current media timeline before applying each program update,
+  - preserves the existing cartridge save writeback validation behavior.
+- Wired the renamed validator into command execution in:
+  - `dolrus/source/app/app-headless/src/main.rs`
+- Added regression coverage for:
+  - rejecting initial scan-card requests on non-e-Reader cartridges,
+  - rejecting existing-cartridge scan-card steps on non-e-Reader cartridges,
+  - accepting scan-card steps once an e-Reader cartridge is loaded,
+  - rejecting the full CLI workflow before run start when a non-e-Reader cartridge is paired with `--e-reader-scan-card-file`.
+
+Why this helps:
+- Owner-facing linked-session runs now fail before stepping when scan-card scripts target cartridges that cannot actually accept them.
+- The failure is reported with app-layer context instead of a later raw emulation error.
+- The validation continues to live in `app-headless`, matching the placement rule that owner workflow policy belongs outside deterministic emulation crates.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside the existing app-layer owner-workflow seam and reused current loader/session surfaces.
+
+Next likely task:
+- Extend the same media-timeline preflight to any remaining owner-configured export or cartridge capability flags that still depend on later runtime errors rather than exact media capability checks.
+- Otherwise return to the next linked-session workflow gap around JoyBus or cartridge mutation validation that still fails later than necessary.
