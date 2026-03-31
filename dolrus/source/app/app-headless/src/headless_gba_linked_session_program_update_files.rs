@@ -6,7 +6,7 @@ use common_errors::DolrusError;
 use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_program_update_script::{
-    HeadlessGbaLinkedSessionProgramClearStep, HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramQueueEReaderScanCardsStep,
+    HeadlessGbaLinkedSessionProgramClearStep, HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep,
     HeadlessGbaLinkedSessionProgramUpdateScript,
 };
 
@@ -168,9 +168,9 @@ impl HeadlessGbaLinkedSessionProgramUpdateFiles {
                 }
 
                 if machine_program_update_files.requires_existing_cartridge_rom() && !program_has_cartridge_rom {
-                    return Err(DolrusError::new(format!(
-                        "app-headless expected GBA console {console_index} to already have a cartridge ROM before session step {session_step_index} when an e-reader scan card file was configured without a same-step cartridge ROM replacement"
-                    )));
+                    return Err(DolrusError::new(
+                        machine_program_update_files.missing_existing_cartridge_rom_error_message(console_index, *session_step_index),
+                    ));
                 }
 
                 program_has_cartridge_rom = machine_program_update_files.effective_cartridge_rom_presence_after_update(program_has_cartridge_rom);
@@ -293,12 +293,12 @@ impl HeadlessGbaMachineProgramUpdateFiles {
             return Ok(());
         }
 
-        if self.cartridge_save_file_path.is_some() && self.cartridge_rom_file_path.is_none() {
+        if self.cartridge_save_file_path.is_some() && self.cartridge_rom_file_path.is_none() && self.has_boot_media() {
             return Err(DolrusError::new(format!(
                 "app-headless expected a cartridge ROM file for GBA console {console_index} at session step {session_step_index} when a cartridge save file was configured"
             )));
         }
-        if !self.e_reader_scan_card_file_paths.is_empty() && self.cartridge_rom_file_path.is_none() && self.has_non_queue_program_replacement_files() {
+        if !self.e_reader_scan_card_file_paths.is_empty() && self.cartridge_rom_file_path.is_none() && self.has_boot_media() {
             return Err(DolrusError::new(format!(
                 "app-headless expected a cartridge ROM file for GBA console {console_index} at session step {session_step_index} when an e-reader scan card file was configured"
             )));
@@ -317,10 +317,11 @@ impl HeadlessGbaMachineProgramUpdateFiles {
         if self.clear_program {
             return Ok(HeadlessGbaLinkedSessionProgramClearStep::new(console_index, session_step_index).into());
         }
-        if self.is_queue_only_e_reader_scan_card_update() {
-            return Ok(HeadlessGbaLinkedSessionProgramQueueEReaderScanCardsStep::new(
+        if self.updates_only_existing_cartridge_state() {
+            return Ok(HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(
                 console_index,
                 session_step_index,
+                self.load_optional_cartridge_save_bytes(console_index, session_step_index)?,
                 self.load_queued_e_reader_scan_card_bytes(console_index, session_step_index)?,
             )
             .into());
@@ -372,20 +373,36 @@ impl HeadlessGbaMachineProgramUpdateFiles {
         Ok(HeadlessGbaLinkedSessionProgramLoadStep::new(console_index, session_step_index, load_request).into())
     }
 
-    fn has_non_queue_program_replacement_files(&self) -> bool {
-        self.bios_file_path.is_some() || self.cartridge_save_file_path.is_some() || self.multiboot_ewram_payload_file_path.is_some()
-    }
-
-    fn is_queue_only_e_reader_scan_card_update(&self) -> bool {
-        !self.e_reader_scan_card_file_paths.is_empty()
-            && self.bios_file_path.is_none()
+    fn updates_only_existing_cartridge_state(&self) -> bool {
+        !self.clear_program
+            && !self.has_boot_media()
             && self.cartridge_rom_file_path.is_none()
-            && self.cartridge_save_file_path.is_none()
-            && self.multiboot_ewram_payload_file_path.is_none()
+            && (self.cartridge_save_file_path.is_some() || !self.e_reader_scan_card_file_paths.is_empty())
     }
 
     fn requires_existing_cartridge_rom(&self) -> bool {
-        self.is_queue_only_e_reader_scan_card_update()
+        self.updates_only_existing_cartridge_state()
+    }
+
+    fn missing_existing_cartridge_rom_error_message(
+        &self,
+        console_index: usize,
+        session_step_index: usize,
+    ) -> String {
+        match (self.cartridge_save_file_path.is_some(), !self.e_reader_scan_card_file_paths.is_empty()) {
+            (true, true) => format!(
+                "app-headless expected GBA console {console_index} to already have a cartridge ROM before session step {session_step_index} when a cartridge save file or e-reader scan card file was configured without a same-step cartridge ROM replacement"
+            ),
+            (true, false) => format!(
+                "app-headless expected GBA console {console_index} to already have a cartridge ROM before session step {session_step_index} when a cartridge save file was configured without a same-step cartridge ROM replacement"
+            ),
+            (false, true) => format!(
+                "app-headless expected GBA console {console_index} to already have a cartridge ROM before session step {session_step_index} when an e-reader scan card file was configured without a same-step cartridge ROM replacement"
+            ),
+            (false, false) => format!(
+                "app-headless expected GBA console {console_index} to already have a cartridge ROM before session step {session_step_index} when an existing cartridge update was configured"
+            ),
+        }
     }
 
     fn effective_cartridge_rom_presence_after_update(
@@ -403,7 +420,7 @@ impl HeadlessGbaMachineProgramUpdateFiles {
         if self.clear_program {
             return Some(false);
         }
-        if self.is_queue_only_e_reader_scan_card_update() {
+        if self.updates_only_existing_cartridge_state() {
             return program_has_cartridge_rom;
         }
         if self.has_program_load_files() {
@@ -429,6 +446,23 @@ impl HeadlessGbaMachineProgramUpdateFiles {
                 )
             })
             .collect()
+    }
+
+    fn load_optional_cartridge_save_bytes(
+        &self,
+        console_index: usize,
+        session_step_index: usize,
+    ) -> Result<Option<Vec<u8>>, DolrusError> {
+        self.cartridge_save_file_path
+            .as_ref()
+            .map_or(Ok(None), |cartridge_save_file_path| {
+                Ok(Some(read_program_load_file(
+                    console_index,
+                    session_step_index,
+                    HeadlessGbaProgramLoadFileKind::CartridgeSave,
+                    cartridge_save_file_path,
+                )?))
+            })
     }
 }
 
@@ -538,13 +572,17 @@ mod tests {
     }
 
     #[test]
-    fn load_program_update_script_rejects_save_files_without_matching_rom_files() {
+    fn load_program_update_script_rejects_save_files_without_matching_rom_files_for_same_step_program_reloads() {
         let temporary_directory = create_temporary_media_directory("program-update-save-without-rom");
         let cartridge_save_file_path = temporary_directory.join("test.sav");
+        let multiboot_payload_file_path = temporary_directory.join("test.mb");
 
         fs::write(&cartridge_save_file_path, [0xA5; 32]).unwrap();
+        fs::write(&multiboot_payload_file_path, [0x01, 0x02, 0x03, 0x04]).unwrap();
 
         let error = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_multiboot_ewram_payload_file_path_step(0, 1, multiboot_payload_file_path.display().to_string())
+            .unwrap()
             .with_cartridge_save_file_path_step(0, 1, cartridge_save_file_path.display().to_string())
             .unwrap()
             .load_program_update_script(1)
@@ -603,7 +641,7 @@ mod tests {
                 .as_program_load_request()
                 .queued_e_reader_scan_card_bytes()
                 .to_vec(),
-            crate::headless_gba_linked_session_program_update_script::HeadlessGbaLinkedSessionProgramUpdateStep::QueueEReaderScanCards(_)
+            crate::headless_gba_linked_session_program_update_script::HeadlessGbaLinkedSessionProgramUpdateStep::UpdateCartridgeState(_)
             | crate::headless_gba_linked_session_program_update_script::HeadlessGbaLinkedSessionProgramUpdateStep::Clear(_) => {
                 panic!("expected a program load step")
             }
@@ -629,12 +667,48 @@ mod tests {
 
         assert_eq!(program_update_script.program_update_steps().len(), 1);
         match &program_update_script.program_update_steps()[0] {
-            crate::headless_gba_linked_session_program_update_script::HeadlessGbaLinkedSessionProgramUpdateStep::QueueEReaderScanCards(program_queue_step) => {
-                assert_eq!(program_queue_step.console_index(), 0);
-                assert_eq!(program_queue_step.session_step_index(), 1);
-                assert_eq!(program_queue_step.queued_e_reader_scan_card_bytes(), &[vec![0x12, 0x34]]);
+            crate::headless_gba_linked_session_program_update_script::HeadlessGbaLinkedSessionProgramUpdateStep::UpdateCartridgeState(
+                program_update_cartridge_state_step,
+            ) => {
+                assert_eq!(program_update_cartridge_state_step.console_index(), 0);
+                assert_eq!(program_update_cartridge_state_step.session_step_index(), 1);
+                assert_eq!(program_update_cartridge_state_step.cartridge_save_bytes(), None);
+                assert_eq!(program_update_cartridge_state_step.queued_e_reader_scan_card_bytes(), &[vec![0x12, 0x34]]);
             }
-            other_step => panic!("expected a queue-e-reader step, received {other_step:?}"),
+            other_step => panic!("expected an existing-cartridge update step, received {other_step:?}"),
+        }
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn load_program_update_script_builds_existing_cartridge_update_steps_for_save_files_without_same_step_rom_files() {
+        let temporary_directory = create_temporary_media_directory("program-update-save-without-rom");
+        let cartridge_save_file_path = temporary_directory.join("game.sav");
+
+        fs::write(&cartridge_save_file_path, [0xA5; 32]).unwrap();
+
+        let program_update_script = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_cartridge_save_file_path_step(0, 1, cartridge_save_file_path.display().to_string())
+            .unwrap()
+            .load_program_update_script(1)
+            .unwrap();
+
+        assert_eq!(program_update_script.program_update_steps().len(), 1);
+        match &program_update_script.program_update_steps()[0] {
+            crate::headless_gba_linked_session_program_update_script::HeadlessGbaLinkedSessionProgramUpdateStep::UpdateCartridgeState(
+                program_update_cartridge_state_step,
+            ) => {
+                assert_eq!(program_update_cartridge_state_step.console_index(), 0);
+                assert_eq!(program_update_cartridge_state_step.session_step_index(), 1);
+                assert_eq!(program_update_cartridge_state_step.cartridge_save_bytes(), Some(&[0xA5; 32][..]));
+                assert!(
+                    program_update_cartridge_state_step
+                        .queued_e_reader_scan_card_bytes()
+                        .is_empty()
+                );
+            }
+            other_step => panic!("expected an existing-cartridge update step, received {other_step:?}"),
         }
 
         fs::remove_dir_all(&temporary_directory).unwrap();
@@ -665,6 +739,34 @@ mod tests {
         assert_eq!(
             validation_error.message(),
             "app-headless expected GBA console 0 to already have a cartridge ROM before session step 1 when an e-reader scan card file was configured without a same-step cartridge ROM replacement"
+        );
+    }
+
+    #[test]
+    fn validate_against_program_media_accepts_save_only_steps_after_initial_cartridge_loads() {
+        let program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+            .with_cartridge_rom_file_path(0, "C:/roms/game.gba")
+            .unwrap();
+        let program_update_files = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_cartridge_save_file_path_step(0, 1, "C:/roms/game.sav")
+            .unwrap();
+
+        program_update_files
+            .validate_against_program_media(&program_load_files)
+            .unwrap();
+    }
+
+    #[test]
+    fn validate_against_program_media_rejects_save_only_steps_without_loaded_cartridges() {
+        let validation_error = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_cartridge_save_file_path_step(0, 1, "C:/roms/game.sav")
+            .unwrap()
+            .validate_against_program_media(&HeadlessGbaLinkedSessionProgramLoadFiles::default())
+            .unwrap_err();
+
+        assert_eq!(
+            validation_error.message(),
+            "app-headless expected GBA console 0 to already have a cartridge ROM before session step 1 when a cartridge save file was configured without a same-step cartridge ROM replacement"
         );
     }
 

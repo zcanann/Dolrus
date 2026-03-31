@@ -204,14 +204,15 @@ impl HeadlessGbaLinkedSessionDriver {
         Ok(())
     }
 
-    pub(crate) fn queue_machine_e_reader_scan_card_bytes(
+    pub(crate) fn update_machine_cartridge_state(
         &mut self,
         console_index: usize,
-        scan_card_bytes: &[u8],
+        cartridge_save_bytes: Option<&[u8]>,
+        queued_e_reader_scan_card_bytes: &[&[u8]],
     ) -> Result<GbaProgramLoadReport, DolrusError> {
         let refreshed_load_report = self
             .linked_session
-            .queue_machine_e_reader_scan_card_bytes(console_index, scan_card_bytes)?;
+            .update_machine_cartridge_state(console_index, cartridge_save_bytes, queued_e_reader_scan_card_bytes)?;
         self.queued_completed_frame_publications.clear();
         Ok(refreshed_load_report)
     }

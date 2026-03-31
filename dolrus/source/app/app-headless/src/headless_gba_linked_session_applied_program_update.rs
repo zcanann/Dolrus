@@ -50,19 +50,21 @@ impl HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate {
+pub struct HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
     session_step_index: usize,
     console_index: usize,
+    replaced_cartridge_save: bool,
     queued_scan_card_count: usize,
     machine_load_report: GbaProgramLoadReport,
     machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
     cartridge_rom_source_path: Option<String>,
 }
 
-impl HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate {
+impl HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
     pub fn new(
         session_step_index: usize,
         console_index: usize,
+        replaced_cartridge_save: bool,
         queued_scan_card_count: usize,
         machine_load_report: GbaProgramLoadReport,
         machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
@@ -71,6 +73,7 @@ impl HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate {
         Self {
             session_step_index,
             console_index,
+            replaced_cartridge_save,
             queued_scan_card_count,
             machine_load_report,
             machine_media_provenance,
@@ -84,6 +87,10 @@ impl HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate {
 
     pub const fn console_index(&self) -> usize {
         self.console_index
+    }
+
+    pub const fn replaced_cartridge_save(&self) -> bool {
+        self.replaced_cartridge_save
     }
 
     pub const fn queued_scan_card_count(&self) -> usize {
@@ -132,7 +139,7 @@ impl HeadlessGbaLinkedSessionAppliedProgramClearUpdate {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HeadlessGbaLinkedSessionAppliedProgramUpdate {
     Load(HeadlessGbaLinkedSessionAppliedProgramLoadUpdate),
-    QueueEReaderScanCards(HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate),
+    UpdateCartridgeState(HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate),
     Clear(HeadlessGbaLinkedSessionAppliedProgramClearUpdate),
 }
 
@@ -142,9 +149,9 @@ impl From<HeadlessGbaLinkedSessionAppliedProgramLoadUpdate> for HeadlessGbaLinke
     }
 }
 
-impl From<HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate> for HeadlessGbaLinkedSessionAppliedProgramUpdate {
-    fn from(applied_program_queue_update: HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate) -> Self {
-        Self::QueueEReaderScanCards(applied_program_queue_update)
+impl From<HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate> for HeadlessGbaLinkedSessionAppliedProgramUpdate {
+    fn from(applied_program_update_cartridge_state: HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate) -> Self {
+        Self::UpdateCartridgeState(applied_program_update_cartridge_state)
     }
 }
 
@@ -158,7 +165,7 @@ impl HeadlessGbaLinkedSessionAppliedProgramUpdate {
     pub const fn session_step_index(&self) -> usize {
         match self {
             Self::Load(applied_program_load_update) => applied_program_load_update.session_step_index(),
-            Self::QueueEReaderScanCards(applied_program_queue_update) => applied_program_queue_update.session_step_index(),
+            Self::UpdateCartridgeState(applied_program_update_cartridge_state) => applied_program_update_cartridge_state.session_step_index(),
             Self::Clear(applied_program_clear_update) => applied_program_clear_update.session_step_index(),
         }
     }

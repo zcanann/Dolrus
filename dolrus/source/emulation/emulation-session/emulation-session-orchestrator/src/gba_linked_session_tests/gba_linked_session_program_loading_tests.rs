@@ -127,6 +127,38 @@ fn queue_machine_e_reader_scan_card_bytes_refreshes_only_the_requested_console_l
 }
 
 #[test]
+fn load_machine_cartridge_save_bytes_refreshes_only_the_requested_console_load_report() {
+    std::thread::Builder::new()
+        .name("emulation-session-program-load-save-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(110);
+            let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+            let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"SAVE SLOT\0\0\0", b"SAV1", Some((0x0120, b"SRAM_V")));
+            let replacement_cartridge_save_bytes = vec![0xA5; 0x0000_8000];
+
+            session
+                .load_machine_program(1, GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes))
+                .unwrap();
+
+            let refreshed_load_report = session
+                .load_machine_cartridge_save_bytes(1, &replacement_cartridge_save_bytes)
+                .unwrap();
+
+            assert!(session.machine_load_report(0).unwrap().is_none());
+            assert_eq!(refreshed_load_report.boot_path(), GbaMachineBootPath::SkipBios);
+            assert_eq!(
+                session.machine(1).unwrap().cartridge_save_bytes().unwrap(),
+                Some(replacement_cartridge_save_bytes)
+            );
+            assert_eq!(session.machine_load_report(1).unwrap().unwrap(), &refreshed_load_report);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn load_machine_program_rejects_replacement_while_a_linked_serial_transfer_is_active() {
     std::thread::Builder::new()
         .name("emulation-session-program-load-busy-gba-test".to_owned())

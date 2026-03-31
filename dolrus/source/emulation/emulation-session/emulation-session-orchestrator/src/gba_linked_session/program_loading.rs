@@ -31,17 +31,46 @@ impl GbaLinkedSession {
         console_index: usize,
         scan_card_bytes: &[u8],
     ) -> Result<GbaProgramLoadReport, DolrusError> {
+        self.update_machine_cartridge_state(console_index, None, &[scan_card_bytes])
+    }
+
+    pub fn load_machine_cartridge_save_bytes(
+        &mut self,
+        console_index: usize,
+        cartridge_save_bytes: &[u8],
+    ) -> Result<GbaProgramLoadReport, DolrusError> {
+        self.update_machine_cartridge_state(console_index, Some(cartridge_save_bytes), &[])
+    }
+
+    pub fn update_machine_cartridge_state(
+        &mut self,
+        console_index: usize,
+        cartridge_save_bytes: Option<&[u8]>,
+        queued_e_reader_scan_card_bytes: &[&[u8]],
+    ) -> Result<GbaProgramLoadReport, DolrusError> {
         let refreshed_load_report = {
             let existing_load_report = self
                 .machine_load_report(console_index)?
                 .cloned()
                 .ok_or_else(|| {
                     DolrusError::new(format!(
-                        "gba linked session expected machine {console_index} to have a loaded program before queueing e-reader scan cards"
+                        "gba linked session expected machine {console_index} to have a loaded program before updating cartridge state"
                     ))
                 })?;
+            if existing_load_report.cartridge_metadata().is_none() {
+                return Err(DolrusError::new(format!(
+                    "gba linked session expected machine {console_index} to have a loaded cartridge before updating cartridge state"
+                )));
+            }
+
             let machine = self.machine_mut(console_index)?;
-            machine.queue_cartridge_e_reader_scan_card_bytes(scan_card_bytes)?;
+            if let Some(cartridge_save_bytes) = cartridge_save_bytes {
+                machine.load_cartridge_save_bytes(cartridge_save_bytes)?;
+            }
+            for queued_scan_card_bytes in queued_e_reader_scan_card_bytes {
+                machine.queue_cartridge_e_reader_scan_card_bytes(queued_scan_card_bytes)?;
+            }
+
             GbaProgramLoader::build_machine_load_report(machine, existing_load_report.boot_path())?
         };
 

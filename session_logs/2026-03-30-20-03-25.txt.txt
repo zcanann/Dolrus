@@ -1,0 +1,64 @@
+Session: 2026-03-30 20:03:25
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current linked-session / owner-facing GBA workflow state and complete one coherent implementation unit.
+
+Why this task was chosen:
+- The previous sessions removed the need to reload a cartridge ROM just to queue e-Reader scan cards mid-session.
+- The next adjacent blocker was `--cartridge-save-file-step`, which still forced same-step ROM replacement even though the emulation seam already supports loading save bytes into an existing cartridge.
+- Generalizing the step-update path to mutate already loaded cartridge state is a small enabling slice that unblocks more realistic owner-driven linked-session workflows without inventing new architecture outside the existing `emulation/*` and `app/*` seams.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added existing-cartridge mutation support in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/program_loading.rs`
+  - Added `update_machine_cartridge_state` plus `load_machine_cartridge_save_bytes`, so linked sessions can refresh load metadata after in-place cartridge save reloads and/or queued e-Reader scan cards without replacing the machine.
+- Added orchestrator coverage in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs`
+  - Verified in-place cartridge save reloads update only the targeted console and preserve the stored load report.
+- Generalized owner step modeling in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_script.rs`
+  - Replaced the queue-only step variant with an existing-cartridge state update step that can carry optional cartridge save bytes plus queued e-Reader scan card payloads.
+- Threaded existing-cartridge updates through parsing and validation in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`
+  - `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+  - `HeadlessGbaLinkedSessionProgramUpdateFiles` now treats save-only and save+scan step updates as in-place cartridge mutations when no same-step ROM replacement is configured.
+  - Validation now accepts those steps when earlier media already loaded a cartridge ROM and rejects them up front otherwise.
+- Applied the new update path in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_owner_step_updates.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`
+  - Owner step execution now reloads cartridge save bytes and queues scan cards through one in-place cartridge-state mutation call, preserving provenance and cartridge source-path context.
+- Updated owner-facing reporting in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_program_update.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+  - `dolrus/source/app/app-headless/src/headless_app_command.rs`
+  - Detailed report lines now distinguish `action=load-cartridge-save`, `action=queue-e-reader-scan-cards`, and `action=update-cartridge-state` while exposing whether cartridge save bytes were replaced and how many scan cards were queued.
+  - The help text now explicitly documents that step-scoped cartridge save and e-Reader scan-card updates can target an already loaded cartridge without forcing a ROM reload.
+- Added runner and formatter coverage in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+  - Verified save-only updates mutate existing cartridge-backed media without rebuilding the machine, queue-only updates still work, and combined formatting paths stay stable.
+
+Why this helps:
+- Owner-facing linked-session scripts can now inject replacement SRAM/Flash/EEPROM bytes onto an already loaded cartridge instead of forcing a ROM reload and machine reset.
+- The same step model now covers all existing cartridge-state mutations in one place: save reloads, queued e-Reader scans, or both together.
+- This keeps the deterministic emulation mutation inside `emulation-session-orchestrator` while the app layer remains responsible only for file-backed owner scripting, validation, and rendering.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed within approved seams:
+  - `emulation-session-orchestrator` owns session-scoped mutation of already loaded console media.
+  - `app-headless` owns file-backed owner-step parsing, validation, and reporting.
+  - No logic was moved into `runtime/*`, `platform/*`, or `app/*` that belongs in deterministic emulation.
+
+Next likely task:
+- Extend the same owner-step pattern to any remaining cartridge-side or JoyBus-adjacent mutations that still require full media replacement despite existing machine-level mutation seams.
+- Otherwise return to the next linked-session behavior gap that blocks realistic reference-driven GBA scenarios more than it improves formatting alone.
