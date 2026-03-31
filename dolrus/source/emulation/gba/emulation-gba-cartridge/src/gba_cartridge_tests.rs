@@ -305,6 +305,17 @@ fn can_provision_light_sensor_gpio_for_signatureless_roms() {
 }
 
 #[test]
+fn can_provision_gyro_sensor_for_signatureless_roms() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_gyro_sensor(true).unwrap();
+
+    assert!(cartridge.provisioned_gyro_sensor());
+}
+
+#[test]
 fn can_add_light_sensor_support_without_removing_provisioned_rtc_gpio() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rtc_rom(0x0020_0000);
@@ -396,6 +407,18 @@ fn rejects_light_sensor_provisioning_before_any_rom_is_loaded() {
 }
 
 #[test]
+fn rejects_gyro_sensor_provisioning_before_any_rom_is_loaded() {
+    let mut cartridge = GbaCartridge::new();
+
+    let provision_error = cartridge.provision_gyro_sensor(true).unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge gyro-sensor provisioning requires cartridge ROM bytes to be loaded first"
+    );
+}
+
+#[test]
 fn rejects_rumble_provisioning_before_any_rom_is_loaded() {
     let mut cartridge = GbaCartridge::new();
 
@@ -432,6 +455,18 @@ fn rejects_light_sensor_luminance_without_a_provisioned_light_sensor() {
         provision_error.message(),
         "gba cartridge light-sensor luminance requires a provisioned light sensor"
     );
+}
+
+#[test]
+fn rejects_gyro_sensor_sample_without_a_provisioned_gyro_sensor() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let provision_error = cartridge.set_gyro_sensor_sample(0x0ABC).unwrap_err();
+
+    assert_eq!(provision_error.message(), "gba cartridge gyro-sensor sample requires a provisioned gyro sensor");
 }
 
 #[test]
@@ -574,6 +609,22 @@ fn supports_light_sensor_threshold_reads_through_gpio() {
     assert_eq!(clock_light_sensor_once(gpio), 0x01);
     assert_eq!(clock_light_sensor_once(gpio), 0x01);
     assert_eq!(clock_light_sensor_once(gpio), 0x09);
+}
+
+#[test]
+fn supports_gyro_sensor_serial_reads_through_gpio_pin_two() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_gyro_sensor(true).unwrap();
+    cartridge.set_gyro_sensor_sample(0x0ABC).unwrap();
+
+    let gpio = cartridge.gpio_mut_for_testing().unwrap();
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x0001);
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, 0x0003);
+
+    assert_eq!(read_gyro_sample(gpio), 0x0ABC);
 }
 
 #[test]
@@ -911,4 +962,19 @@ fn clock_light_sensor_once(gpio: &mut crate::gba_cartridge_gpio::GbaCartridgeGpi
     write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0000);
     write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0001);
     read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
+}
+
+fn read_gyro_sample(gpio: &mut crate::gba_cartridge_gpio::GbaCartridgeGpio) -> u16 {
+    let mut streamed_sample = 0u16;
+
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0001);
+    streamed_sample |= u16::from((read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS) >> 2) & 0x1) << 15;
+
+    for bit_index in (0..15).rev() {
+        write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0002);
+        write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0000);
+        streamed_sample |= u16::from((read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS) >> 2) & 0x1) << bit_index;
+    }
+
+    streamed_sample
 }

@@ -73,6 +73,12 @@ impl GbaCartridge {
             .is_some_and(GbaCartridgeGpio::has_light_sensor)
     }
 
+    pub fn provisioned_gyro_sensor(&self) -> bool {
+        self.gpio
+            .as_ref()
+            .is_some_and(GbaCartridgeGpio::has_gyro_sensor)
+    }
+
     pub fn provisioned_rumble(&self) -> bool {
         self.gpio.as_ref().is_some_and(GbaCartridgeGpio::has_rumble)
     }
@@ -140,7 +146,12 @@ impl GbaCartridge {
             return Ok(());
         }
 
-        self.gpio = build_provisioned_gpio(rtc_backed_gpio_enabled, self.provisioned_light_sensor(), self.provisioned_rumble());
+        self.gpio = build_provisioned_gpio(
+            rtc_backed_gpio_enabled,
+            self.provisioned_gyro_sensor(),
+            self.provisioned_light_sensor(),
+            self.provisioned_rumble(),
+        );
         Ok(())
     }
 
@@ -158,7 +169,35 @@ impl GbaCartridge {
             return Ok(());
         }
 
-        self.gpio = build_provisioned_gpio(self.provisioned_rtc_gpio(), light_sensor_enabled, self.provisioned_rumble());
+        self.gpio = build_provisioned_gpio(
+            self.provisioned_rtc_gpio(),
+            self.provisioned_gyro_sensor(),
+            light_sensor_enabled,
+            self.provisioned_rumble(),
+        );
+        Ok(())
+    }
+
+    pub fn provision_gyro_sensor(
+        &mut self,
+        gyro_sensor_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        if !self.rom_loaded() {
+            return Err(DolrusError::new(
+                "gba cartridge gyro-sensor provisioning requires cartridge ROM bytes to be loaded first",
+            ));
+        }
+
+        if self.provisioned_gyro_sensor() == gyro_sensor_enabled {
+            return Ok(());
+        }
+
+        self.gpio = build_provisioned_gpio(
+            self.provisioned_rtc_gpio(),
+            gyro_sensor_enabled,
+            self.provisioned_light_sensor(),
+            self.provisioned_rumble(),
+        );
         Ok(())
     }
 
@@ -176,7 +215,12 @@ impl GbaCartridge {
             return Ok(());
         }
 
-        self.gpio = build_provisioned_gpio(self.provisioned_rtc_gpio(), self.provisioned_light_sensor(), rumble_enabled);
+        self.gpio = build_provisioned_gpio(
+            self.provisioned_rtc_gpio(),
+            self.provisioned_gyro_sensor(),
+            self.provisioned_light_sensor(),
+            rumble_enabled,
+        );
         Ok(())
     }
 
@@ -193,6 +237,21 @@ impl GbaCartridge {
         }
 
         Err(DolrusError::new("gba cartridge light-sensor luminance requires a provisioned light sensor"))
+    }
+
+    pub fn set_gyro_sensor_sample(
+        &mut self,
+        sample: u16,
+    ) -> Result<(), DolrusError> {
+        let Some(gpio) = self.gpio.as_mut() else {
+            return Err(DolrusError::new("gba cartridge gyro-sensor sample requires a provisioned gyro sensor"));
+        };
+
+        if gpio.set_gyro_sensor_sample(sample) {
+            return Ok(());
+        }
+
+        Err(DolrusError::new("gba cartridge gyro-sensor sample requires a provisioned gyro sensor"))
     }
 
     pub fn provision_tilt_sensor(
@@ -250,7 +309,7 @@ impl GbaCartridge {
         let (normalized_rom_bytes, visible_rom_byte_count) = normalize_rom_bytes(rom_bytes);
         let detected_save_type = detect_save_type(rom_bytes);
         let detected_rtc_gpio = detect_rtc_gpio(rom_bytes);
-        let detected_gpio = GbaCartridgeGpio::new_with_devices(detected_rtc_gpio, false, false);
+        let detected_gpio = GbaCartridgeGpio::new_with_devices(detected_rtc_gpio, false, false, false);
 
         self.detected_rtc_gpio = detected_rtc_gpio;
         self.detected_save_type = detected_save_type;
@@ -367,10 +426,11 @@ impl GbaCartridge {
 
 fn build_provisioned_gpio(
     rtc_backed_gpio_enabled: bool,
+    gyro_sensor_enabled: bool,
     light_sensor_enabled: bool,
     rumble_enabled: bool,
 ) -> Option<GbaCartridgeGpio> {
-    GbaCartridgeGpio::new_with_devices(rtc_backed_gpio_enabled, light_sensor_enabled, rumble_enabled)
+    GbaCartridgeGpio::new_with_devices(rtc_backed_gpio_enabled, gyro_sensor_enabled, light_sensor_enabled, rumble_enabled)
 }
 
 impl BusDevice for GbaCartridge {

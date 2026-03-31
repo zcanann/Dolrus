@@ -214,6 +214,15 @@ impl GbaMemoryMap {
         cartridge.provision_light_sensor(light_sensor_enabled)
     }
 
+    pub fn provision_cartridge_gyro_sensor(
+        &mut self,
+        gyro_sensor_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.provision_gyro_sensor(gyro_sensor_enabled)
+    }
+
     pub fn provision_cartridge_rumble(
         &mut self,
         rumble_enabled: bool,
@@ -239,6 +248,15 @@ impl GbaMemoryMap {
         let cartridge = self.cartridge_mut()?;
 
         cartridge.set_light_sensor_luminance_level(luminance_level)
+    }
+
+    pub fn set_cartridge_gyro_sensor_sample(
+        &mut self,
+        sample: u16,
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.set_gyro_sensor_sample(sample)
     }
 
     pub fn set_cartridge_tilt_sensor_sample_levels(
@@ -311,6 +329,10 @@ impl GbaMemoryMap {
 
     pub fn cartridge_provisioned_light_sensor(&self) -> Result<bool, DolrusError> {
         Ok(self.cartridge()?.provisioned_light_sensor())
+    }
+
+    pub fn cartridge_provisioned_gyro_sensor(&self) -> Result<bool, DolrusError> {
+        Ok(self.cartridge()?.provisioned_gyro_sensor())
     }
 
     pub fn cartridge_provisioned_rumble(&self) -> Result<bool, DolrusError> {
@@ -1474,6 +1496,50 @@ mod tests {
             .unwrap();
 
         assert!(!memory_map.cartridge_rumble_active().unwrap());
+    }
+
+    #[test]
+    fn routes_game_pak_rom0_gpio_reads_through_gyro_sensor_cartridges() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom(0x0002_0000);
+
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        memory_map.provision_cartridge_gyro_sensor(true).unwrap();
+        memory_map.set_cartridge_gyro_sensor_sample(0x0ABC).unwrap();
+
+        assert!(memory_map.cartridge_provisioned_gyro_sensor().unwrap());
+
+        memory_map
+            .store(0x0800_00C8, Arm7tdmiMemoryAccessWidth::Halfword, 0x0001)
+            .unwrap();
+        memory_map
+            .store(0x0800_00C6, Arm7tdmiMemoryAccessWidth::Halfword, 0x0003)
+            .unwrap();
+
+        memory_map
+            .store(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword, 0x0001)
+            .unwrap();
+        let mut streamed_sample = (memory_map
+            .load(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap()
+            >> 2)
+            << 15;
+
+        for bit_index in (0..15).rev() {
+            memory_map
+                .store(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword, 0x0002)
+                .unwrap();
+            memory_map
+                .store(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000)
+                .unwrap();
+            streamed_sample |= (memory_map
+                .load(0x0800_00C4, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap()
+                >> 2)
+                << bit_index;
+        }
+
+        assert_eq!(streamed_sample, 0x0ABC);
     }
 
     #[test]

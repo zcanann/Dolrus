@@ -2,6 +2,7 @@ mod gba_cartridge;
 mod gba_cartridge_detection;
 mod gba_cartridge_eeprom_save_device;
 mod gba_cartridge_gpio;
+mod gba_cartridge_gyro_sensor;
 mod gba_cartridge_header;
 mod gba_cartridge_light_sensor;
 mod gba_cartridge_rtc;

@@ -6,6 +6,7 @@ use crate::gba_cartridge_hardware_feature::GbaCartridgeHardwareFeature;
 pub struct GbaCartridgeLoadMetadata {
     detected_rtc_backed_gpio: bool,
     detected_save_type: Option<GbaCartridgeSaveType>,
+    provisioned_gyro_sensor: bool,
     provisioned_light_sensor: bool,
     provisioned_rtc_backed_gpio: bool,
     provisioned_rumble: bool,
@@ -29,6 +30,7 @@ impl GbaCartridgeLoadMetadata {
         Self {
             detected_rtc_backed_gpio,
             detected_save_type,
+            provisioned_gyro_sensor: false,
             provisioned_light_sensor: false,
             provisioned_rtc_backed_gpio: detected_rtc_backed_gpio,
             provisioned_rumble: false,
@@ -62,6 +64,10 @@ impl GbaCartridgeLoadMetadata {
         self.provisioned_light_sensor
     }
 
+    pub fn provisioned_gyro_sensor(&self) -> bool {
+        self.provisioned_gyro_sensor
+    }
+
     pub fn provisioned_rumble(&self) -> bool {
         self.provisioned_rumble
     }
@@ -91,6 +97,14 @@ impl GbaCartridgeLoadMetadata {
         provisioned_light_sensor: bool,
     ) -> Self {
         self.provisioned_light_sensor = provisioned_light_sensor;
+        self
+    }
+
+    pub fn with_provisioned_gyro_sensor(
+        mut self,
+        provisioned_gyro_sensor: bool,
+    ) -> Self {
+        self.provisioned_gyro_sensor = provisioned_gyro_sensor;
         self
     }
 

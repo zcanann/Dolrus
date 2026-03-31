@@ -57,6 +57,7 @@ fn apply_cartridge_override(machine: &mut GbaMachine) -> Result<(), DolrusError>
     }
     machine.provision_cartridge_rtc_backed_gpio(cartridge_override.requires_rtc_backed_gpio())?;
     machine.provision_cartridge_light_sensor(cartridge_override.requires_light_sensor())?;
+    machine.provision_cartridge_gyro_sensor(cartridge_override.requires_gyro_sensor())?;
     machine.provision_cartridge_rumble(cartridge_override.requires_rumble())?;
     machine.provision_cartridge_tilt_sensor(cartridge_override.requires_tilt_sensor())?;
 
@@ -93,6 +94,7 @@ fn build_loaded_cartridge_metadata(machine: &GbaMachine) -> Result<Option<GbaCar
             .with_provisioned_save_type(machine.cartridge_provisioned_save_type()?)
             .with_provisioned_rtc_backed_gpio(machine.cartridge_provisioned_rtc_gpio()?)
             .with_provisioned_light_sensor(machine.cartridge_provisioned_light_sensor()?)
+            .with_provisioned_gyro_sensor(machine.cartridge_provisioned_gyro_sensor()?)
             .with_provisioned_rumble(machine.cartridge_provisioned_rumble()?)
             .with_provisioned_tilt_sensor(machine.cartridge_provisioned_tilt_sensor()?)
             .with_required_hardware_features(

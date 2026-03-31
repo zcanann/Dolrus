@@ -141,6 +141,14 @@ impl GbaMachine {
             .provision_cartridge_light_sensor(light_sensor_enabled)
     }
 
+    pub fn provision_cartridge_gyro_sensor(
+        &mut self,
+        gyro_sensor_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        self.memory_map
+            .provision_cartridge_gyro_sensor(gyro_sensor_enabled)
+    }
+
     pub fn provision_cartridge_rumble(
         &mut self,
         rumble_enabled: bool,
@@ -162,6 +170,13 @@ impl GbaMachine {
     ) -> Result<(), DolrusError> {
         self.memory_map
             .set_cartridge_light_sensor_luminance_level(luminance_level)
+    }
+
+    pub fn set_cartridge_gyro_sensor_sample(
+        &mut self,
+        sample: u16,
+    ) -> Result<(), DolrusError> {
+        self.memory_map.set_cartridge_gyro_sensor_sample(sample)
     }
 
     pub fn set_cartridge_tilt_sensor_sample_levels(
@@ -215,6 +230,10 @@ impl GbaMachine {
 
     pub fn cartridge_provisioned_light_sensor(&self) -> Result<bool, DolrusError> {
         self.memory_map.cartridge_provisioned_light_sensor()
+    }
+
+    pub fn cartridge_provisioned_gyro_sensor(&self) -> Result<bool, DolrusError> {
+        self.memory_map.cartridge_provisioned_gyro_sensor()
     }
 
     pub fn cartridge_provisioned_rumble(&self) -> Result<bool, DolrusError> {

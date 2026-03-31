@@ -1,0 +1,60 @@
+Session: 2026-03-30 18:29:23
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current GBA cartridge hardware seam after the rumble session.
+- Complete one coherent implementation unit that removes `GyroSensor` from the remaining loader-reported cartridge hardware gap by turning it into a real deterministic cartridge-local GPIO device.
+
+Why this task was chosen:
+- The recent sessions had already converted `LightSensor`, `TiltSensor`, and `Rumble` from metadata-only overrides into real cartridge behavior.
+- `GyroSensor` was the remaining smallest explicit hardware gap in the current cartridge override table, especially for the `RZW*` WarioWare Twisted class carts that already needed rumble.
+- The mGBA reference keeps gyro in the cartridge GPIO seam, so this work fit the documented placement rules without inventing runtime or platform architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added a Rust-native cartridge gyro device in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gyro_sensor.rs`
+  - The device models the GPIO sample/clock protocol and serial bit streaming on pin 2 with a deterministic configurable sample.
+- Expanded cartridge GPIO composition in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`
+  - GPIO can now host RTC, gyro, light sensor, and rumble together, with gyro driving output pins before rumble observes the effective bus state.
+- Wired gyro provisioning and sample-setting through the cartridge seam in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+  - Added provisioning-status and sample-setting accessors while preserving the existing cartridge-local split between GPIO-backed devices and the standalone tilt sensor path.
+- Registered the new cartridge module in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`
+- Wired the deterministic seam through memory and machine surfaces in:
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+  - Added provisioning, provisioning-status, and sample-setting methods so later runtime/platform work has a narrow emulation-owned gyro hook.
+- Updated loader support reporting and override application in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_hardware_feature.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_load_metadata.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_override.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`
+  - `GyroSensor` is now marked supported, override application provisions it, and cartridge load metadata reports whether gyro hardware was actually provisioned.
+- Added regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`
+  - Added tests for pre-ROM provisioning errors, missing-sensor sample-setting errors, GPIO serial sample streaming, memory-map routing, and end-to-end `RZWE` override provisioning with mixed `GyroSensor + Rumble`.
+
+Why this helps:
+- Loader metadata no longer reports `GyroSensor` as an unhandled requirement for the WarioWare Twisted cartridge override path.
+- Mixed rumble-plus-gyro cartridges now load with both hardware devices provisioned through deterministic emulation-owned seams.
+- Future runtime/platform sensor work now has a narrow sample-injection seam similar to the earlier light and tilt sensor hooks.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed within the documented placement rules: deterministic GPIO protocol behavior remained in emulation crates, while title policy remained loader-owned.
+
+Next likely task:
+- Implement the remaining explicit cartridge override gap, `EReader`, if the protocol surface is small enough to land cleanly inside the cartridge/loader seam.
+- If `EReader` is too large for one contained step, choose the next smallest enabling slice that isolates its cartridge-local register/protocol behavior without inventing higher-layer architecture.

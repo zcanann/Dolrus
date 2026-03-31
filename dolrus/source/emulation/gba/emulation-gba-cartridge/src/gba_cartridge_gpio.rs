@@ -1,3 +1,4 @@
+use crate::gba_cartridge_gyro_sensor::GbaCartridgeGyroSensor;
 use crate::gba_cartridge_light_sensor::GbaCartridgeLightSensor;
 use crate::gba_cartridge_rtc::GbaCartridgeRtc;
 use crate::gba_cartridge_rumble::GbaCartridgeRumble;
@@ -14,6 +15,7 @@ pub(crate) struct GbaCartridgeGpio {
     write_latch: u8,
     pin_state: u8,
     direction: u8,
+    gyro_sensor: Option<GbaCartridgeGyroSensor>,
     light_sensor: Option<GbaCartridgeLightSensor>,
     rtc: Option<GbaCartridgeRtc>,
     rumble: Option<GbaCartridgeRumble>,
@@ -26,6 +28,7 @@ impl GbaCartridgeGpio {
             write_latch: 0,
             pin_state: 0,
             direction: 0,
+            gyro_sensor: None,
             light_sensor: None,
             rtc: None,
             rumble: None,
@@ -34,15 +37,17 @@ impl GbaCartridgeGpio {
 
     pub(crate) fn new_with_devices(
         rtc_enabled: bool,
+        gyro_sensor_enabled: bool,
         light_sensor_enabled: bool,
         rumble_enabled: bool,
     ) -> Option<Self> {
         let mut gpio = Self::new();
         gpio.rtc = rtc_enabled.then(GbaCartridgeRtc::new);
+        gpio.gyro_sensor = gyro_sensor_enabled.then(GbaCartridgeGyroSensor::new);
         gpio.light_sensor = light_sensor_enabled.then(GbaCartridgeLightSensor::new);
         gpio.rumble = rumble_enabled.then(GbaCartridgeRumble::new);
 
-        (rtc_enabled || light_sensor_enabled || rumble_enabled).then_some(gpio)
+        (rtc_enabled || gyro_sensor_enabled || light_sensor_enabled || rumble_enabled).then_some(gpio)
     }
 
     pub(crate) fn has_rtc(&self) -> bool {
@@ -51,6 +56,10 @@ impl GbaCartridgeGpio {
 
     pub(crate) fn has_light_sensor(&self) -> bool {
         self.light_sensor.is_some()
+    }
+
+    pub(crate) fn has_gyro_sensor(&self) -> bool {
+        self.gyro_sensor.is_some()
     }
 
     pub(crate) fn has_rumble(&self) -> bool {
@@ -70,6 +79,18 @@ impl GbaCartridgeGpio {
         };
 
         light_sensor.set_luminance_level(luminance_level);
+        true
+    }
+
+    pub(crate) fn set_gyro_sensor_sample(
+        &mut self,
+        sample: u16,
+    ) -> bool {
+        let Some(gyro_sensor) = self.gyro_sensor.as_mut() else {
+            return false;
+        };
+
+        gyro_sensor.set_sample(sample);
         true
     }
 
@@ -168,6 +189,10 @@ impl GbaCartridgeGpio {
 
         if let Some(rtc) = self.rtc.as_mut() {
             let driven_pins = rtc.observe_pins(observed_pin_state);
+            observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
+        }
+        if let Some(gyro_sensor) = self.gyro_sensor.as_mut() {
+            let driven_pins = gyro_sensor.observe_pins(observed_pin_state);
             observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
         }
         if let Some(light_sensor) = self.light_sensor.as_mut() {
