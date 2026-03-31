@@ -1,0 +1,50 @@
+Session: 2026-03-30 20:10:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage cleanup task from the recent linked-session owner workflow changes and complete one coherent cleanup unit.
+
+Why this task was chosen:
+- The recent sessions expanded step-scoped owner program updates for linked GBA runs, and `app-headless/src/headless_gba_linked_session_program_update_files.rs` had grown into the main responsibility hotspot in that area.
+- That file mixed the public collection API with per-step file loading, validation, and existing-cartridge mutation logic, which makes future linked-session owner workflow changes harder to reason about.
+- Splitting that seam is a direct CODE CLEANUP RUNBOOK fit because it improves folder/file responsibility boundaries without inventing new architecture or shifting deterministic behavior across layers.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Extracted the per-step machine update logic from:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`
+- Added a dedicated internal module:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_program_update_files.rs`
+- Moved the following responsibilities into the new file:
+  - Step-local file kind metadata.
+  - Step-local duplicate/update validation.
+  - Existing-cartridge update detection.
+  - Step-local file reads for BIOS, cartridge ROM/save, multiboot payloads, and queued e-Reader cards.
+  - Construction of `Load`, `UpdateCartridgeState`, and `Clear` program update steps.
+- Kept `HeadlessGbaLinkedSessionProgramUpdateFiles` as the public owner-facing aggregation surface that:
+  - Stores updates keyed by `(session_step_index, console_index)`.
+  - Validates machine counts and timeline-level cartridge presence.
+  - Builds the final `HeadlessGbaLinkedSessionProgramUpdateScript`.
+- Registered the new module in:
+  - `dolrus/source/app/app-headless/src/main.rs`
+- Preserved the existing test coverage in `headless_gba_linked_session_program_update_files.rs`, so the public behavior and regression coverage stayed stable while the implementation seam moved.
+
+Why this helps:
+- Future linked-session owner workflow changes can now stay focused in the step-level module instead of expanding the public collection file further.
+- The split makes the app-layer boundary clearer: one file coordinates owner-configured update maps, while the other owns the mechanics of a single console+step update.
+- This reduces the chance that future cartridge-state or media-step changes accidentally tangle timeline validation with byte-loading details.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The cleanup stayed within the existing app-layer seam and did not move deterministic emulation behavior out of `emulation/*`.
+
+Next likely task:
+- Apply the same cleanup approach to the next owner-workflow hotspot if it continues to grow, likely `headless_gba_linked_session_owner_step_updates.rs` or `headless_gba_linked_session_program_media_output_formatter.rs`.
+- Otherwise return to the next implementation task in linked-session / GBA bring-up that is blocked more by behavior gaps than by file shape.

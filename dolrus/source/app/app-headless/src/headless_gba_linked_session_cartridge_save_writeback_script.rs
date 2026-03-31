@@ -3,6 +3,8 @@ use std::fs;
 use common_errors::DolrusError;
 
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
+use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
+use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
 use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunOutcome;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -106,6 +108,30 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackScript {
         &self.writeback_steps
     }
 
+    pub fn validate_against_program_media(
+        &self,
+        program_load_files: &HeadlessGbaLinkedSessionProgramLoadFiles,
+        program_update_files: &HeadlessGbaLinkedSessionProgramUpdateFiles,
+    ) -> Result<(), DolrusError> {
+        for writeback_step in &self.writeback_steps {
+            let program_has_cartridge_rom = program_update_files.has_cartridge_rom_before_session_step(
+                writeback_step.console_index(),
+                writeback_step.session_step_index(),
+                program_load_files.has_cartridge_rom_file_for_console(writeback_step.console_index()),
+            );
+
+            if !program_has_cartridge_rom {
+                return Err(DolrusError::new(format!(
+                    "app-headless expected GBA console {} to already have a cartridge ROM before session step {} when --cartridge-save-output-file-step was configured",
+                    writeback_step.console_index(),
+                    writeback_step.session_step_index()
+                )));
+            }
+        }
+
+        Ok(())
+    }
+
     pub fn write_reports_from_run_outcome(
         &self,
         run_outcome: &HeadlessGbaLinkedSessionRunOutcome,
@@ -141,6 +167,9 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackScript {
 
 #[cfg(test)]
 mod tests {
+    use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
+    use crate::headless_gba_linked_session_program_update_files::HeadlessGbaLinkedSessionProgramUpdateFiles;
+
     use super::{HeadlessGbaLinkedSessionCartridgeSaveWritebackScript, HeadlessGbaLinkedSessionCartridgeSaveWritebackStep};
 
     #[test]
@@ -179,6 +208,64 @@ mod tests {
         assert_eq!(
             error.message(),
             "app-headless already has a cartridge save output file step for GBA console 0 at session step 1"
+        );
+    }
+
+    #[test]
+    fn validate_against_program_media_accepts_step_writebacks_before_same_step_replacements() {
+        let writeback_script = HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default()
+            .with_writeback_step(HeadlessGbaLinkedSessionCartridgeSaveWritebackStep::new(0, 1, "C:/captures/before-replace.sav"))
+            .unwrap();
+        let program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+            .with_cartridge_rom_file_path(0, "C:/roms/game.gba")
+            .unwrap();
+        let program_update_files = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_clear_program_step(0, 1)
+            .unwrap();
+
+        writeback_script
+            .validate_against_program_media(&program_load_files, &program_update_files)
+            .unwrap();
+    }
+
+    #[test]
+    fn validate_against_program_media_rejects_step_writebacks_without_an_earlier_cartridge() {
+        let writeback_script = HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default()
+            .with_writeback_step(HeadlessGbaLinkedSessionCartridgeSaveWritebackStep::new(0, 0, "C:/captures/before-load.sav"))
+            .unwrap();
+        let program_update_files = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_cartridge_rom_file_path_step(0, 0, "C:/roms/game.gba")
+            .unwrap();
+
+        let validation_error = writeback_script
+            .validate_against_program_media(&HeadlessGbaLinkedSessionProgramLoadFiles::default(), &program_update_files)
+            .unwrap_err();
+
+        assert_eq!(
+            validation_error.message(),
+            "app-headless expected GBA console 0 to already have a cartridge ROM before session step 0 when --cartridge-save-output-file-step was configured"
+        );
+    }
+
+    #[test]
+    fn validate_against_program_media_rejects_step_writebacks_after_earlier_program_clears() {
+        let writeback_script = HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default()
+            .with_writeback_step(HeadlessGbaLinkedSessionCartridgeSaveWritebackStep::new(0, 2, "C:/captures/after-clear.sav"))
+            .unwrap();
+        let program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+            .with_cartridge_rom_file_path(0, "C:/roms/game.gba")
+            .unwrap();
+        let program_update_files = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_clear_program_step(0, 1)
+            .unwrap();
+
+        let validation_error = writeback_script
+            .validate_against_program_media(&program_load_files, &program_update_files)
+            .unwrap_err();
+
+        assert_eq!(
+            validation_error.message(),
+            "app-headless expected GBA console 0 to already have a cartridge ROM before session step 2 when --cartridge-save-output-file-step was configured"
         );
     }
 }

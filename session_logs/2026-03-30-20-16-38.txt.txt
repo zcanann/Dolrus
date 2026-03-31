@@ -1,0 +1,53 @@
+Session: 2026-03-30 20:16:38
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current linked-session / owner-facing GBA workflow state and complete one coherent implementation unit.
+
+Why this task was chosen:
+- The recent linked-session work generalized step-scoped cartridge mutations and split the per-step file loading seam, but `--cartridge-save-output-file-step` still validated only machine counts.
+- That meant owner-facing scripts could configure a step writeback for a console with no cartridge loaded before that step and only fail later during execution.
+- Tightening that into the same pre-run media timeline validation used for step-scoped program updates is a small enabling task that makes owner-driven cartridge replacement workflows fail early and predictably without changing emulation-layer behavior.
+
+Worktree note:
+- The worktree already contained the prior uncommitted cleanup unit from `2026-03-30-20-10-24`, including:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_program_update_files.rs`
+  - edits to `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`
+  - edits to `dolrus/source/app/app-headless/src/main.rs`
+  - the untracked session log `session_logs/2026-03-30-20-10-24.txt.txt`
+- I kept that cleanup work and built on top of it rather than reverting it.
+
+What changed this session:
+- Added timeline-aware cartridge presence queries in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`
+  - `HeadlessGbaLinkedSessionProgramUpdateFiles` now exposes `has_cartridge_rom_before_session_step`, which tracks whether a console has cartridge-backed media before a given owner step using only earlier updates, not same-step replacements.
+- Added step-scoped save-writeback validation in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_script.rs`
+  - `HeadlessGbaLinkedSessionCartridgeSaveWritebackScript` now rejects `--cartridge-save-output-file-step` when the targeted console does not already have a cartridge ROM before the requested session step.
+  - Validation deliberately ignores same-step ROM loads because step writebacks occur before same-step program updates are applied.
+- Threaded the new validation into CLI parsing in:
+  - `dolrus/source/app/app-headless/src/headless_app_command.rs`
+  - Step writeback misconfiguration now fails during command parsing instead of later in the run loop.
+- Added regression coverage in:
+  - `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_script.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`
+  - Covered valid writebacks against already loaded cartridges, rejection when a cartridge appears only in the same step, and rejection after an earlier clear removed the cartridge.
+
+Why this helps:
+- Owner-facing linked-session scripts now get a deterministic parse-time error for impossible step writebacks instead of discovering the mistake only when the run reaches that step.
+- The writeback rules now match the established session-step ordering: capture writebacks first, then apply same-step media mutations.
+- This keeps policy in the app-layer workflow seam while leaving deterministic cartridge/media mutation in the existing emulation-session orchestrator path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed within the existing app-layer owner-workflow seam and did not move deterministic emulation logic across layer boundaries.
+
+Next likely task:
+- Extend the same timeline-aware validation to any remaining step-scoped owner actions that still rely on runtime failure instead of up-front media-state checks.
+- Otherwise return to the next linked-session behavior gap around cartridge/JoyBus owner scripting that still requires a heavier machine replacement than the current emulation-session seams need.

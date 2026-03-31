@@ -47,6 +47,8 @@ fn parse_without_arguments_uses_the_default_gba_linked_run_configuration() {
 fn parse_step_scoped_cartridge_save_output_files_into_a_writeback_script() {
     let command = HeadlessAppCommand::parse(&[
         "gba-linked-step-batch".to_owned(),
+        "--cartridge-rom-file".to_owned(),
+        "1=C:\\roms\\game.gba".to_owned(),
         "--cartridge-save-output-file-step".to_owned(),
         "1=2=C:\\roms\\before-replace.sav".to_owned(),
     ])
@@ -59,7 +61,9 @@ fn parse_step_scoped_cartridge_save_output_files_into_a_writeback_script() {
                 .with_target_session_step_count(1)
                 .with_machine_count(2),
             output_detail: HeadlessAppOutputDetail::SummaryOnly,
-            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default(),
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                .with_cartridge_rom_file_path(1, "C:\\roms\\game.gba")
+                .unwrap(),
             program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
             cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
             cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default()
@@ -71,6 +75,51 @@ fn parse_step_scoped_cartridge_save_output_files_into_a_writeback_script() {
             joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
             joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
         }
+    );
+}
+
+#[test]
+fn parse_accepts_step_scoped_cartridge_save_output_files_when_a_cartridge_is_already_loaded() {
+    let command = HeadlessAppCommand::parse(&[
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "1".to_owned(),
+        "--cartridge-rom-file".to_owned(),
+        "0=C:\\roms\\game.gba".to_owned(),
+        "--cartridge-save-output-file-step".to_owned(),
+        "0=0=C:\\captures\\before-step.sav".to_owned(),
+    ])
+    .unwrap();
+
+    match command {
+        HeadlessAppCommand::RunGbaLinkedSession {
+            program_load_files,
+            cartridge_save_writeback_script,
+            ..
+        } => {
+            assert!(program_load_files.has_cartridge_rom_file_for_console(0));
+            assert_eq!(cartridge_save_writeback_script.highest_configured_console_index(), Some(0));
+        }
+        other_command => panic!("expected a linked-session run command, received {other_command:?}"),
+    }
+}
+
+#[test]
+fn parse_rejects_step_scoped_cartridge_save_output_files_without_an_earlier_cartridge() {
+    let error = HeadlessAppCommand::parse(&[
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "1".to_owned(),
+        "--cartridge-rom-file-step".to_owned(),
+        "0=0=C:\\roms\\game.gba".to_owned(),
+        "--cartridge-save-output-file-step".to_owned(),
+        "0=0=C:\\captures\\before-load.sav".to_owned(),
+    ])
+    .unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected GBA console 0 to already have a cartridge ROM before session step 0 when --cartridge-save-output-file-step was configured"
     );
 }
 
