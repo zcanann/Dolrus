@@ -1,0 +1,50 @@
+Session: 2026-03-30 17:49:23
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current GBA loader and cartridge override seam.
+- Complete one coherent implementation unit that expands loader-owned cartridge hardware override knowledge beyond RTC-only provisioning while keeping unsupported hardware explicit.
+
+Why this task was chosen:
+- The prior two sessions already moved save-type policy and RTC provisioning into a narrow loader-owned seam.
+- The next blocker was that the override table still silently dropped real cartridge hardware requirements from mGBA's override data, especially Boktai light sensors, rumble carts, tilt carts, gyro carts, and e-Reader hardware.
+- This fit the architecture guardrails because title policy stays in `emulation-gba-loader`, while lower emulation crates continue to expose only concrete deterministic seams that already exist today.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added loader-owned cartridge hardware feature modeling in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_hardware_feature.rs`
+  - Introduced a Rust-native `GbaCartridgeHardwareFeature` enum and marked RTC-backed GPIO as the only currently provisionable hardware in the loader path.
+- Expanded the title override table in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_override.rs`
+  - Ported additional mGBA hardware requirements into the override data for Boktai light sensors, rumble carts, tilt carts, gyro carts, and e-Reader titles instead of flattening everything to RTC-or-nothing.
+  - Added regression coverage proving mixed supported-plus-unsupported hardware requirements and unsupported-only requirements are preserved in override lookup.
+- Tightened override application and cartridge load reporting in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_load_metadata.rs`
+  - Explicit title overrides now authoritatively set RTC-backed GPIO on or off, which means a title override can disable spurious RTC signature detection when the title does not require RTC.
+  - Loader metadata now reports detected RTC state, provisioned RTC state, all title-required hardware features, and the subset that remains unhandled by current Dolrus support.
+- Extended loader regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`
+  - Added end-to-end tests for RTC metadata reporting, authoritative RTC disablement over false-positive signature detection, mixed RTC-plus-light-sensor reporting, and unsupported rumble-plus-gyro reporting.
+- Updated crate exports in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/lib.rs`
+
+Why this helps:
+- Loader reports now preserve real cartridge requirements from the title database instead of pretending unsupported hardware does not exist.
+- Future cartridge hardware work now has an explicit, tested handoff surface: callers can see exactly which hardware a ROM requires and which pieces remain unhandled.
+- RTC override behavior is now consistent with title-owned policy instead of allowing stray ROM signatures to win when the override database says otherwise.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed inside `emulation-gba-loader`, which matches `docs/architecture/mgba-to-dolrus-map.md` guidance that title override policy belongs in the loader rather than lower cartridge emulation crates.
+
+Next likely task:
+- Add the next concrete cartridge hardware seam behind the now-explicit loader metadata, with light sensor support as the best next target because Boktai titles are already modeled as RTC-plus-sensor carts and the loader now reports that missing dependency directly.

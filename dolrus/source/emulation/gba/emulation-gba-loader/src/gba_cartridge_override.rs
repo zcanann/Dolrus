@@ -1,21 +1,26 @@
 use emulation_gba_cartridge::{GbaCartridgeHeader, GbaCartridgeSaveType};
 
+use crate::gba_cartridge_hardware_feature::GbaCartridgeHardwareFeature;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaCartridgeOverride {
-    provision_rtc_backed_gpio: bool,
+    required_hardware_features: &'static [GbaCartridgeHardwareFeature],
     provisioned_save_type: Option<GbaProvisionedSaveType>,
 }
 
 impl GbaCartridgeOverride {
     const fn new(provisioned_save_type: Option<GbaProvisionedSaveType>) -> Self {
         Self {
-            provision_rtc_backed_gpio: false,
+            required_hardware_features: HARDWARE_NONE,
             provisioned_save_type,
         }
     }
 
-    const fn with_rtc_backed_gpio(mut self) -> Self {
-        self.provision_rtc_backed_gpio = true;
+    const fn with_hardware_features(
+        mut self,
+        required_hardware_features: &'static [GbaCartridgeHardwareFeature],
+    ) -> Self {
+        self.required_hardware_features = required_hardware_features;
         self
     }
 
@@ -26,8 +31,13 @@ impl GbaCartridgeOverride {
         }
     }
 
-    pub(super) const fn provision_rtc_backed_gpio(self) -> bool {
-        self.provision_rtc_backed_gpio
+    pub(super) const fn required_hardware_features(self) -> &'static [GbaCartridgeHardwareFeature] {
+        self.required_hardware_features
+    }
+
+    pub(super) fn requires_rtc_backed_gpio(self) -> bool {
+        self.required_hardware_features
+            .contains(&GbaCartridgeHardwareFeature::RtcBackedGpio)
     }
 }
 
@@ -52,17 +62,49 @@ impl GbaProvisionedSaveType {
     }
 }
 
+const HARDWARE_NONE: &[GbaCartridgeHardwareFeature] = &[];
+const HARDWARE_RTC: &[GbaCartridgeHardwareFeature] = &[GbaCartridgeHardwareFeature::RtcBackedGpio];
+const HARDWARE_RTC_AND_LIGHT_SENSOR: &[GbaCartridgeHardwareFeature] = &[
+    GbaCartridgeHardwareFeature::RtcBackedGpio,
+    GbaCartridgeHardwareFeature::LightSensor,
+];
+const HARDWARE_RUMBLE: &[GbaCartridgeHardwareFeature] = &[GbaCartridgeHardwareFeature::Rumble];
+const HARDWARE_TILT_SENSOR: &[GbaCartridgeHardwareFeature] = &[GbaCartridgeHardwareFeature::TiltSensor];
+const HARDWARE_RUMBLE_AND_GYRO: &[GbaCartridgeHardwareFeature] = &[
+    GbaCartridgeHardwareFeature::Rumble,
+    GbaCartridgeHardwareFeature::GyroSensor,
+];
+const HARDWARE_EREADER: &[GbaCartridgeHardwareFeature] = &[GbaCartridgeHardwareFeature::EReader];
+
 const CARTRIDGE_OVERRIDES: &[([u8; 4], GbaCartridgeOverride)] = &[
     (*b"AWRE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512))),
     (*b"AWRP", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512))),
     (*b"AW2E", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512))),
     (*b"AW2P", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512))),
-    (*b"U3IJ", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_rtc_backed_gpio()),
-    (*b"U3IE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_rtc_backed_gpio()),
-    (*b"U3IP", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_rtc_backed_gpio()),
-    (*b"U32J", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_rtc_backed_gpio()),
-    (*b"U32E", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_rtc_backed_gpio()),
-    (*b"U32P", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_rtc_backed_gpio()),
+    (
+        *b"U3IJ",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_hardware_features(HARDWARE_RTC_AND_LIGHT_SENSOR),
+    ),
+    (
+        *b"U3IE",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_hardware_features(HARDWARE_RTC_AND_LIGHT_SENSOR),
+    ),
+    (
+        *b"U3IP",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_hardware_features(HARDWARE_RTC_AND_LIGHT_SENSOR),
+    ),
+    (
+        *b"U32J",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_hardware_features(HARDWARE_RTC_AND_LIGHT_SENSOR),
+    ),
+    (
+        *b"U32E",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_hardware_features(HARDWARE_RTC_AND_LIGHT_SENSOR),
+    ),
+    (
+        *b"U32P",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_hardware_features(HARDWARE_RTC_AND_LIGHT_SENSOR),
+    ),
     (*b"AC8J", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
     (*b"AC8E", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
     (*b"AC8P", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
@@ -73,118 +115,142 @@ const CARTRIDGE_OVERRIDES: &[([u8; 4], GbaCartridgeOverride)] = &[
     (*b"ALFP", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
     (*b"BDBE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
     (*b"BDBP", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
-    (*b"V49J", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram))),
-    (*b"V49E", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram))),
-    (*b"V49P", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram))),
-    (*b"PEAJ", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M))),
-    (*b"PSAJ", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M))),
-    (*b"PSAE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M))),
+    (
+        *b"V49J",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram)).with_hardware_features(HARDWARE_RUMBLE),
+    ),
+    (
+        *b"V49E",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram)).with_hardware_features(HARDWARE_RUMBLE),
+    ),
+    (
+        *b"V49P",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram)).with_hardware_features(HARDWARE_RUMBLE),
+    ),
+    (
+        *b"PEAJ",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_EREADER),
+    ),
+    (
+        *b"PSAJ",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_EREADER),
+    ),
+    (
+        *b"PSAE",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_EREADER),
+    ),
     (*b"AFXE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512))),
     (*b"BFTJ", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M))),
-    (*b"2GBP", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram))),
+    (
+        *b"2GBP",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram)).with_hardware_features(HARDWARE_RUMBLE),
+    ),
     (*b"AI2E", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::None))),
     (*b"AI2P", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::None))),
     (*b"BGWJ", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M))),
     (*b"AGFE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512))),
-    (*b"KHPJ", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
+    (
+        *b"KHPJ",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_hardware_features(HARDWARE_TILT_SENSOR),
+    ),
     (
         *b"BLJJ",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"BLJK",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"BLVJ",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512)).with_hardware_features(HARDWARE_RTC),
     ),
     (*b"AREE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram))),
     (*b"AZCE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram))),
     (*b"BSME", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
     (
         *b"AXVJ",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXVE",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXVP",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXVI",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXVS",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXVD",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXVF",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXPJ",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXPE",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXPP",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXPI",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXPS",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXPD",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"AXPF",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"BPEJ",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"BPEE",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"BPEP",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"BPEI",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"BPES",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"BPED",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (
         *b"BPEF",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
     (*b"B24E", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M))),
     (*b"B24P", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M))),
@@ -204,15 +270,18 @@ const CARTRIDGE_OVERRIDES: &[([u8; 4], GbaCartridgeOverride)] = &[
     (*b"BPGF", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M))),
     (
         *b"BR4J",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash512)).with_hardware_features(HARDWARE_RTC),
     ),
     (*b"AR8E", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
     (*b"AROP", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
     (
         *b"BKAJ",
-        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio(),
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC),
     ),
-    (*b"U33J", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_rtc_backed_gpio()),
+    (
+        *b"U33J",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_hardware_features(HARDWARE_RTC_AND_LIGHT_SENSOR),
+    ),
     (*b"ASLE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::None))),
     (*b"ASLF", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::None))),
     (*b"AA2J", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
@@ -227,12 +296,30 @@ const CARTRIDGE_OVERRIDES: &[([u8; 4], GbaCartridgeOverride)] = &[
     (*b"ALUP", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
     (*b"A2YE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::None))),
     (*b"BUHJ", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
-    (*b"RZWJ", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram))),
-    (*b"RZWE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram))),
-    (*b"RZWP", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram))),
-    (*b"KYGJ", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
-    (*b"KYGE", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
-    (*b"KYGP", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
+    (
+        *b"RZWJ",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram)).with_hardware_features(HARDWARE_RUMBLE_AND_GYRO),
+    ),
+    (
+        *b"RZWE",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram)).with_hardware_features(HARDWARE_RUMBLE_AND_GYRO),
+    ),
+    (
+        *b"RZWP",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Sram)).with_hardware_features(HARDWARE_RUMBLE_AND_GYRO),
+    ),
+    (
+        *b"KYGJ",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_hardware_features(HARDWARE_TILT_SENSOR),
+    ),
+    (
+        *b"KYGE",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_hardware_features(HARDWARE_TILT_SENSOR),
+    ),
+    (
+        *b"KYGP",
+        GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom)).with_hardware_features(HARDWARE_TILT_SENSOR),
+    ),
     (*b"TCHK", GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Eeprom))),
 ];
 
@@ -257,7 +344,9 @@ pub(super) fn lookup_cartridge_override(header: &GbaCartridgeHeader) -> Option<G
 mod tests {
     use emulation_gba_cartridge::{GbaCartridgeHeader, GbaCartridgeSaveType};
 
-    use super::{GbaCartridgeOverride, GbaProvisionedSaveType, lookup_cartridge_override};
+    use crate::GbaCartridgeHardwareFeature;
+
+    use super::{GbaCartridgeOverride, GbaProvisionedSaveType, HARDWARE_RTC, lookup_cartridge_override};
 
     #[test]
     fn finds_explicit_save_type_overrides_for_known_game_codes() {
@@ -276,9 +365,45 @@ mod tests {
 
         assert_eq!(
             cartridge_override,
-            Some(GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_rtc_backed_gpio())
+            Some(GbaCartridgeOverride::new(Some(GbaProvisionedSaveType::Flash1M)).with_hardware_features(HARDWARE_RTC))
         );
         assert_eq!(cartridge_override.unwrap().provisioned_save_type(), Some(Some(GbaCartridgeSaveType::Flash1M)));
+        assert_eq!(
+            cartridge_override.unwrap().required_hardware_features(),
+            [GbaCartridgeHardwareFeature::RtcBackedGpio]
+        );
+    }
+
+    #[test]
+    fn finds_mixed_supported_and_unsupported_hardware_overrides_for_known_game_codes() {
+        let header = build_test_header(*b"U3IE");
+
+        let cartridge_override = lookup_cartridge_override(&header).unwrap();
+
+        assert_eq!(
+            cartridge_override.required_hardware_features(),
+            [
+                GbaCartridgeHardwareFeature::RtcBackedGpio,
+                GbaCartridgeHardwareFeature::LightSensor
+            ]
+        );
+        assert!(cartridge_override.requires_rtc_backed_gpio());
+    }
+
+    #[test]
+    fn finds_unsupported_only_hardware_overrides_for_known_game_codes() {
+        let header = build_test_header(*b"RZWE");
+
+        let cartridge_override = lookup_cartridge_override(&header).unwrap();
+
+        assert_eq!(
+            cartridge_override.required_hardware_features(),
+            [
+                GbaCartridgeHardwareFeature::Rumble,
+                GbaCartridgeHardwareFeature::GyroSensor
+            ]
+        );
+        assert!(!cartridge_override.requires_rtc_backed_gpio());
     }
 
     #[test]
@@ -288,7 +413,7 @@ mod tests {
         let cartridge_override = lookup_cartridge_override(&header);
 
         assert_eq!(cartridge_override.unwrap().provisioned_save_type(), Some(None));
-        assert!(!cartridge_override.unwrap().provision_rtc_backed_gpio());
+        assert!(!cartridge_override.unwrap().requires_rtc_backed_gpio());
     }
 
     #[test]
@@ -298,7 +423,7 @@ mod tests {
         let cartridge_override = lookup_cartridge_override(&header);
 
         assert_eq!(cartridge_override.unwrap().provisioned_save_type(), Some(Some(GbaCartridgeSaveType::Eeprom)));
-        assert!(!cartridge_override.unwrap().provision_rtc_backed_gpio());
+        assert!(!cartridge_override.unwrap().requires_rtc_backed_gpio());
     }
 
     #[test]

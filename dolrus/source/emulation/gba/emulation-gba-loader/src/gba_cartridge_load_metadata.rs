@@ -1,9 +1,15 @@
 use emulation_gba_cartridge::{GbaCartridgeHeader, GbaCartridgeSaveType};
 
+use crate::gba_cartridge_hardware_feature::GbaCartridgeHardwareFeature;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaCartridgeLoadMetadata {
+    detected_rtc_backed_gpio: bool,
     detected_save_type: Option<GbaCartridgeSaveType>,
+    provisioned_rtc_backed_gpio: bool,
     provisioned_save_type: Option<GbaCartridgeSaveType>,
+    required_hardware_features: Vec<GbaCartridgeHardwareFeature>,
+    unhandled_required_hardware_features: Vec<GbaCartridgeHardwareFeature>,
     header: GbaCartridgeHeader,
     pristine_rom_byte_count: usize,
     visible_rom_byte_count: usize,
@@ -12,28 +18,41 @@ pub struct GbaCartridgeLoadMetadata {
 impl GbaCartridgeLoadMetadata {
     pub fn new(
         detected_save_type: Option<GbaCartridgeSaveType>,
+        detected_rtc_backed_gpio: bool,
         header: GbaCartridgeHeader,
         pristine_rom_byte_count: usize,
         visible_rom_byte_count: usize,
     ) -> Self {
         Self {
+            detected_rtc_backed_gpio,
             detected_save_type,
+            provisioned_rtc_backed_gpio: detected_rtc_backed_gpio,
             provisioned_save_type: detected_save_type,
+            required_hardware_features: Vec::new(),
+            unhandled_required_hardware_features: Vec::new(),
             header,
             pristine_rom_byte_count,
             visible_rom_byte_count,
         }
     }
 
-    pub const fn detected_save_type(&self) -> Option<GbaCartridgeSaveType> {
+    pub fn detected_save_type(&self) -> Option<GbaCartridgeSaveType> {
         self.detected_save_type
     }
 
-    pub const fn provisioned_save_type(&self) -> Option<GbaCartridgeSaveType> {
+    pub fn detected_rtc_backed_gpio(&self) -> bool {
+        self.detected_rtc_backed_gpio
+    }
+
+    pub fn provisioned_save_type(&self) -> Option<GbaCartridgeSaveType> {
         self.provisioned_save_type
     }
 
-    pub const fn with_provisioned_save_type(
+    pub fn provisioned_rtc_backed_gpio(&self) -> bool {
+        self.provisioned_rtc_backed_gpio
+    }
+
+    pub fn with_provisioned_save_type(
         mut self,
         provisioned_save_type: Option<GbaCartridgeSaveType>,
     ) -> Self {
@@ -41,15 +60,44 @@ impl GbaCartridgeLoadMetadata {
         self
     }
 
-    pub const fn header(&self) -> &GbaCartridgeHeader {
+    pub fn with_provisioned_rtc_backed_gpio(
+        mut self,
+        provisioned_rtc_backed_gpio: bool,
+    ) -> Self {
+        self.provisioned_rtc_backed_gpio = provisioned_rtc_backed_gpio;
+        self
+    }
+
+    pub fn with_required_hardware_features(
+        mut self,
+        required_hardware_features: &[GbaCartridgeHardwareFeature],
+    ) -> Self {
+        self.required_hardware_features = required_hardware_features.to_vec();
+        self.unhandled_required_hardware_features = required_hardware_features
+            .iter()
+            .copied()
+            .filter(|hardware_feature| !hardware_feature.is_supported_by_current_loader())
+            .collect();
+        self
+    }
+
+    pub fn required_hardware_features(&self) -> &[GbaCartridgeHardwareFeature] {
+        &self.required_hardware_features
+    }
+
+    pub fn unhandled_required_hardware_features(&self) -> &[GbaCartridgeHardwareFeature] {
+        &self.unhandled_required_hardware_features
+    }
+
+    pub fn header(&self) -> &GbaCartridgeHeader {
         &self.header
     }
 
-    pub const fn pristine_rom_byte_count(&self) -> usize {
+    pub fn pristine_rom_byte_count(&self) -> usize {
         self.pristine_rom_byte_count
     }
 
-    pub const fn visible_rom_byte_count(&self) -> usize {
+    pub fn visible_rom_byte_count(&self) -> usize {
         self.visible_rom_byte_count
     }
 }
