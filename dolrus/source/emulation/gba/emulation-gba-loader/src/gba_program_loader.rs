@@ -56,6 +56,7 @@ fn apply_cartridge_override(machine: &mut GbaMachine) -> Result<(), DolrusError>
         machine.provision_cartridge_save_type(provisioned_save_type)?;
     }
     machine.provision_cartridge_rtc_backed_gpio(cartridge_override.requires_rtc_backed_gpio())?;
+    machine.provision_cartridge_light_sensor(cartridge_override.requires_light_sensor())?;
 
     Ok(())
 }
@@ -89,6 +90,7 @@ fn build_loaded_cartridge_metadata(machine: &GbaMachine) -> Result<Option<GbaCar
             )
             .with_provisioned_save_type(machine.cartridge_provisioned_save_type()?)
             .with_provisioned_rtc_backed_gpio(machine.cartridge_provisioned_rtc_gpio()?)
+            .with_provisioned_light_sensor(machine.cartridge_provisioned_light_sensor()?)
             .with_required_hardware_features(
                 lookup_cartridge_override(&header)
                     .map(|cartridge_override| cartridge_override.required_hardware_features())

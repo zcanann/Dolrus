@@ -1,3 +1,4 @@
+use crate::gba_cartridge_light_sensor::GbaCartridgeLightSensor;
 use crate::gba_cartridge_rtc::GbaCartridgeRtc;
 
 pub(crate) const GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS: u32 = 0x0000_00C4;
@@ -12,18 +13,58 @@ pub(crate) struct GbaCartridgeGpio {
     write_latch: u8,
     pin_state: u8,
     direction: u8,
+    light_sensor: Option<GbaCartridgeLightSensor>,
     rtc: Option<GbaCartridgeRtc>,
 }
 
 impl GbaCartridgeGpio {
-    pub(crate) fn new_rtc_backed() -> Self {
+    fn new() -> Self {
         Self {
             read_write_enabled: false,
             write_latch: 0,
             pin_state: 0,
             direction: 0,
-            rtc: Some(GbaCartridgeRtc::new()),
+            light_sensor: None,
+            rtc: None,
         }
+    }
+
+    pub(crate) fn new_rtc_backed() -> Self {
+        let mut gpio = Self::new();
+        gpio.rtc = Some(GbaCartridgeRtc::new());
+        gpio
+    }
+
+    pub(crate) fn new_light_sensor_backed() -> Self {
+        let mut gpio = Self::new();
+        gpio.light_sensor = Some(GbaCartridgeLightSensor::new());
+        gpio
+    }
+
+    pub(crate) fn new_rtc_and_light_sensor_backed() -> Self {
+        let mut gpio = Self::new_rtc_backed();
+        gpio.light_sensor = Some(GbaCartridgeLightSensor::new());
+        gpio
+    }
+
+    pub(crate) fn has_rtc(&self) -> bool {
+        self.rtc.is_some()
+    }
+
+    pub(crate) fn has_light_sensor(&self) -> bool {
+        self.light_sensor.is_some()
+    }
+
+    pub(crate) fn set_light_sensor_luminance_level(
+        &mut self,
+        luminance_level: u8,
+    ) -> bool {
+        let Some(light_sensor) = self.light_sensor.as_mut() else {
+            return false;
+        };
+
+        light_sensor.set_luminance_level(luminance_level);
+        true
     }
 
     pub(crate) fn read_u8(
@@ -121,6 +162,10 @@ impl GbaCartridgeGpio {
 
         if let Some(rtc) = self.rtc.as_mut() {
             let driven_pins = rtc.observe_pins(observed_pin_state);
+            observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
+        }
+        if let Some(light_sensor) = self.light_sensor.as_mut() {
+            let driven_pins = light_sensor.observe_pins(observed_pin_state);
             observed_pin_state = drive_output_pins(direction, observed_pin_state, driven_pins);
         }
 

@@ -133,6 +133,22 @@ impl GbaMachine {
             .provision_cartridge_rtc_backed_gpio(rtc_backed_gpio_enabled)
     }
 
+    pub fn provision_cartridge_light_sensor(
+        &mut self,
+        light_sensor_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        self.memory_map
+            .provision_cartridge_light_sensor(light_sensor_enabled)
+    }
+
+    pub fn set_cartridge_light_sensor_luminance_level(
+        &mut self,
+        luminance_level: u8,
+    ) -> Result<(), DolrusError> {
+        self.memory_map
+            .set_cartridge_light_sensor_luminance_level(luminance_level)
+    }
+
     pub fn bios_checksum(&self) -> Result<Option<u32>, DolrusError> {
         self.memory_map.bios_checksum()
     }
@@ -171,5 +187,9 @@ impl GbaMachine {
 
     pub fn cartridge_provisioned_rtc_gpio(&self) -> Result<bool, DolrusError> {
         self.memory_map.cartridge_provisioned_rtc_gpio()
+    }
+
+    pub fn cartridge_provisioned_light_sensor(&self) -> Result<bool, DolrusError> {
+        self.memory_map.cartridge_provisioned_light_sensor()
     }
 }

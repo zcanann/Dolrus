@@ -9,7 +9,7 @@ pub enum GbaCartridgeHardwareFeature {
 }
 
 impl GbaCartridgeHardwareFeature {
-    pub const fn is_supported_by_current_loader(self) -> bool {
-        matches!(self, Self::RtcBackedGpio)
+    pub const fn is_supported_by_current_dolrus(self) -> bool {
+        matches!(self, Self::LightSensor | Self::RtcBackedGpio)
     }
 }

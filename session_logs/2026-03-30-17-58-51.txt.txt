@@ -1,0 +1,56 @@
+Session: 2026-03-30 17:58:51
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from the current GBA loader and cartridge override seam.
+- Complete one coherent implementation unit that turns Boktai light-sensor cartridges from "reported but unsupported" into a real deterministic cartridge hardware feature behind the existing loader-owned override table.
+
+Why this task was chosen:
+- The prior two sessions already established a loader-owned title override seam for cartridge save policy, RTC provisioning, and explicit unsupported hardware reporting.
+- The next smallest enabling task was to implement the first non-RTC hardware behavior already modeled by that seam instead of extending metadata only.
+- Boktai light-sensor support fit the documented boundaries: title policy remained in `emulation-gba-loader`, while deterministic cartridge GPIO behavior stayed in `emulation-gba-cartridge` and flowed through the existing memory and machine seams.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added a Rust-native Boktai light-sensor implementation in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_light_sensor.rs`
+  - Modeled the light sensor's GPIO pulse counter, reset sampling, chip-select behavior, and deterministic luminance threshold output.
+- Expanded cartridge GPIO composition in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_gpio.rs`
+  - The cartridge GPIO block can now host RTC, light sensor, or both at once, which matches Boktai-class mixed hardware carts.
+- Added cartridge-level light-sensor provisioning and control in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+  - Added narrow public seams to provision light-sensor hardware, preserve mixed RTC-plus-sensor provisioning, and set a deterministic luminance level for tests and future runtime control.
+- Wired the new seam through the deterministic machine path in:
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+  - Added provisioning, luminance-setting, and introspection methods without moving policy out of the loader.
+- Updated loader-side hardware support reporting in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_hardware_feature.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_load_metadata.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_cartridge_override.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`
+  - The loader now provisions light sensors for matching title overrides and metadata now records whether light-sensor hardware was provisioned.
+- Added regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader_tests.rs`
+  - Added tests for signatureless light-sensor provisioning, mixed RTC-plus-light-sensor carts, luminance-setting error handling, GPIO threshold output behavior, and Boktai end-to-end loader provisioning.
+
+Why this helps:
+- Boktai-class cartridges no longer stop at "RTC supported, light sensor missing"; they now load with both required hardware features provisioned through Dolrus' deterministic core path.
+- The existing override metadata becomes immediately more useful because `LightSensor` now moves from the unhandled set into the supported path for known titles.
+- A narrow luminance-setting seam now exists for future runtime or platform work without forcing that policy into the cartridge crate today.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed within the existing placement rules: deterministic cartridge hardware behavior remained in emulation crates, while title database policy remained loader-owned.
+
+Next likely task:
+- Implement the next explicitly modeled cartridge hardware seam that is still reported as unsupported, with tilt sensor as the next likely candidate because it already has title overrides and a contained cartridge-local protocol surface.

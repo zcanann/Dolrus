@@ -60,8 +60,14 @@ impl GbaCartridge {
         self.save_device.save_type()
     }
 
-    pub const fn provisioned_rtc_gpio(&self) -> bool {
-        self.gpio.is_some()
+    pub fn provisioned_rtc_gpio(&self) -> bool {
+        self.gpio.as_ref().is_some_and(GbaCartridgeGpio::has_rtc)
+    }
+
+    pub fn provisioned_light_sensor(&self) -> bool {
+        self.gpio
+            .as_ref()
+            .is_some_and(GbaCartridgeGpio::has_light_sensor)
     }
 
     pub const fn pristine_rom_byte_count(&self) -> usize {
@@ -119,8 +125,41 @@ impl GbaCartridge {
             return Ok(());
         }
 
-        self.gpio = rtc_backed_gpio_enabled.then(GbaCartridgeGpio::new_rtc_backed);
+        self.gpio = build_provisioned_gpio(rtc_backed_gpio_enabled, self.provisioned_light_sensor());
         Ok(())
+    }
+
+    pub fn provision_light_sensor(
+        &mut self,
+        light_sensor_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        if !self.rom_loaded() {
+            return Err(DolrusError::new(
+                "gba cartridge light-sensor provisioning requires cartridge ROM bytes to be loaded first",
+            ));
+        }
+
+        if self.provisioned_light_sensor() == light_sensor_enabled {
+            return Ok(());
+        }
+
+        self.gpio = build_provisioned_gpio(self.provisioned_rtc_gpio(), light_sensor_enabled);
+        Ok(())
+    }
+
+    pub fn set_light_sensor_luminance_level(
+        &mut self,
+        luminance_level: u8,
+    ) -> Result<(), DolrusError> {
+        let Some(gpio) = self.gpio.as_mut() else {
+            return Err(DolrusError::new("gba cartridge light-sensor luminance requires a provisioned light sensor"));
+        };
+
+        if gpio.set_light_sensor_luminance_level(luminance_level) {
+            return Ok(());
+        }
+
+        Err(DolrusError::new("gba cartridge light-sensor luminance requires a provisioned light sensor"))
     }
 
     pub fn save_bytes(&self) -> Option<Vec<u8>> {
@@ -236,6 +275,18 @@ impl GbaCartridge {
         };
 
         gpio.write_u8(local_address, value)
+    }
+}
+
+fn build_provisioned_gpio(
+    rtc_backed_gpio_enabled: bool,
+    light_sensor_enabled: bool,
+) -> Option<GbaCartridgeGpio> {
+    match (rtc_backed_gpio_enabled, light_sensor_enabled) {
+        (false, false) => None,
+        (true, false) => Some(GbaCartridgeGpio::new_rtc_backed()),
+        (false, true) => Some(GbaCartridgeGpio::new_light_sensor_backed()),
+        (true, true) => Some(GbaCartridgeGpio::new_rtc_and_light_sensor_backed()),
     }
 }
 

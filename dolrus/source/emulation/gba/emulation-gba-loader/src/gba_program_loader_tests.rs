@@ -28,6 +28,7 @@ fn loads_a_ready_to_run_machine_with_firmware_and_cartridge_metadata() {
     assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Flash1M));
     assert!(!cartridge_metadata.detected_rtc_backed_gpio());
     assert!(!cartridge_metadata.provisioned_rtc_backed_gpio());
+    assert!(!cartridge_metadata.provisioned_light_sensor());
     assert!(cartridge_metadata.required_hardware_features().is_empty());
     assert!(
         cartridge_metadata
@@ -283,6 +284,7 @@ fn title_overrides_can_provision_rtc_backed_gpio_for_signatureless_roms() {
     assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Flash1M));
     assert!(!cartridge_metadata.detected_rtc_backed_gpio());
     assert!(cartridge_metadata.provisioned_rtc_backed_gpio());
+    assert!(!cartridge_metadata.provisioned_light_sensor());
     assert_eq!(cartridge_metadata.required_hardware_features(), [GbaCartridgeHardwareFeature::RtcBackedGpio]);
     assert!(
         cartridge_metadata
@@ -303,6 +305,7 @@ fn title_hardware_overrides_can_disable_spurious_detected_rtc_gpio() {
 
     assert!(cartridge_metadata.detected_rtc_backed_gpio());
     assert!(!cartridge_metadata.provisioned_rtc_backed_gpio());
+    assert!(!cartridge_metadata.provisioned_light_sensor());
     assert!(cartridge_metadata.required_hardware_features().is_empty());
     assert!(
         cartridge_metadata
@@ -314,15 +317,16 @@ fn title_hardware_overrides_can_disable_spurious_detected_rtc_gpio() {
 }
 
 #[test]
-fn title_overrides_report_unhandled_hardware_requirements_for_mixed_sensor_titles() {
+fn title_overrides_provision_boktai_light_sensor_hardware() {
     let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"U3IE", None);
 
-    let (machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+    let (mut machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
     let cartridge_metadata = load_report.cartridge_metadata().unwrap();
 
     assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Eeprom));
     assert!(!cartridge_metadata.detected_rtc_backed_gpio());
     assert!(cartridge_metadata.provisioned_rtc_backed_gpio());
+    assert!(cartridge_metadata.provisioned_light_sensor());
     assert_eq!(
         cartridge_metadata.required_hardware_features(),
         [
@@ -330,11 +334,14 @@ fn title_overrides_report_unhandled_hardware_requirements_for_mixed_sensor_title
             GbaCartridgeHardwareFeature::LightSensor
         ]
     );
-    assert_eq!(
-        cartridge_metadata.unhandled_required_hardware_features(),
-        [GbaCartridgeHardwareFeature::LightSensor]
+    assert!(
+        cartridge_metadata
+            .unhandled_required_hardware_features()
+            .is_empty()
     );
     assert!(machine.cartridge_provisioned_rtc_gpio().unwrap());
+    assert!(machine.cartridge_provisioned_light_sensor().unwrap());
+    machine.set_cartridge_light_sensor_luminance_level(3).unwrap();
 }
 
 #[test]
@@ -347,6 +354,7 @@ fn title_overrides_report_unhandled_non_rtc_cartridge_hardware() {
     assert_eq!(cartridge_metadata.provisioned_save_type(), Some(GbaCartridgeSaveType::Sram));
     assert!(!cartridge_metadata.detected_rtc_backed_gpio());
     assert!(!cartridge_metadata.provisioned_rtc_backed_gpio());
+    assert!(!cartridge_metadata.provisioned_light_sensor());
     assert_eq!(
         cartridge_metadata.required_hardware_features(),
         [

@@ -205,6 +205,24 @@ impl GbaMemoryMap {
         cartridge.provision_rtc_backed_gpio(rtc_backed_gpio_enabled)
     }
 
+    pub fn provision_cartridge_light_sensor(
+        &mut self,
+        light_sensor_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.provision_light_sensor(light_sensor_enabled)
+    }
+
+    pub fn set_cartridge_light_sensor_luminance_level(
+        &mut self,
+        luminance_level: u8,
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.set_light_sensor_luminance_level(luminance_level)
+    }
+
     pub fn bios_loaded(&self) -> Result<bool, DolrusError> {
         Ok(self.firmware()?.bios_loaded())
     }
@@ -261,6 +279,10 @@ impl GbaMemoryMap {
 
     pub fn cartridge_provisioned_rtc_gpio(&self) -> Result<bool, DolrusError> {
         Ok(self.cartridge()?.provisioned_rtc_gpio())
+    }
+
+    pub fn cartridge_provisioned_light_sensor(&self) -> Result<bool, DolrusError> {
+        Ok(self.cartridge()?.provisioned_light_sensor())
     }
 
     pub fn load_cpu_visible_bios_value(

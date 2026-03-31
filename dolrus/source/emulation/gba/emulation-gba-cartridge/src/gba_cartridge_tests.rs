@@ -288,6 +288,31 @@ fn can_provision_rtc_backed_gpio_for_signatureless_roms() {
 }
 
 #[test]
+fn can_provision_light_sensor_gpio_for_signatureless_roms() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_light_sensor(true).unwrap();
+
+    assert!(!cartridge.detected_rtc_gpio());
+    assert!(!cartridge.provisioned_rtc_gpio());
+    assert!(cartridge.provisioned_light_sensor());
+}
+
+#[test]
+fn can_add_light_sensor_support_without_removing_provisioned_rtc_gpio() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rtc_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_light_sensor(true).unwrap();
+
+    assert!(cartridge.provisioned_rtc_gpio());
+    assert!(cartridge.provisioned_light_sensor());
+}
+
+#[test]
 fn can_force_rtc_backed_gpio_off_even_when_the_rom_signature_detects_one() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rtc_rom(0x0020_0000);
@@ -328,6 +353,33 @@ fn rejects_rtc_backed_gpio_provisioning_before_any_rom_is_loaded() {
     assert_eq!(
         provision_error.message(),
         "gba cartridge RTC-backed GPIO provisioning requires cartridge ROM bytes to be loaded first"
+    );
+}
+
+#[test]
+fn rejects_light_sensor_provisioning_before_any_rom_is_loaded() {
+    let mut cartridge = GbaCartridge::new();
+
+    let provision_error = cartridge.provision_light_sensor(true).unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge light-sensor provisioning requires cartridge ROM bytes to be loaded first"
+    );
+}
+
+#[test]
+fn rejects_light_sensor_luminance_without_a_provisioned_light_sensor() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let provision_error = cartridge.set_light_sensor_luminance_level(3).unwrap_err();
+
+    assert_eq!(
+        provision_error.message(),
+        "gba cartridge light-sensor luminance requires a provisioned light sensor"
     );
 }
 
@@ -433,6 +485,27 @@ fn supports_rtc_datetime_reads_through_gpio() {
     assert_eq!(read_gpio_data_byte(gpio), 0x00);
     assert_eq!(read_gpio_data_byte(gpio), 0x00);
     assert_eq!(read_gpio_data_byte(gpio), 0x00);
+}
+
+#[test]
+fn supports_light_sensor_threshold_reads_through_gpio() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge.provision_light_sensor(true).unwrap();
+    cartridge.set_light_sensor_luminance_level(3).unwrap();
+
+    let gpio = cartridge.gpio_mut_for_testing().unwrap();
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x0001);
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DIRECTION_LOCAL_ADDRESS, 0x0007);
+
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0002);
+    assert_eq!(read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS), 0x02);
+
+    assert_eq!(clock_light_sensor_once(gpio), 0x01);
+    assert_eq!(clock_light_sensor_once(gpio), 0x01);
+    assert_eq!(clock_light_sensor_once(gpio), 0x09);
 }
 
 #[test]
@@ -694,4 +767,10 @@ fn erase_flash_sector(
 fn erase_flash_chip(cartridge: &mut GbaCartridge) {
     enter_flash_command_mode(cartridge, 0x80);
     enter_flash_command_mode(cartridge, 0x10);
+}
+
+fn clock_light_sensor_once(gpio: &mut crate::gba_cartridge_gpio::GbaCartridgeGpio) -> u8 {
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0000);
+    write_gpio_halfword(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, 0x0001);
+    read_gpio_low_byte(gpio, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS)
 }

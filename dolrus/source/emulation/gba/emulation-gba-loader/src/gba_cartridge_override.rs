@@ -39,6 +39,11 @@ impl GbaCartridgeOverride {
         self.required_hardware_features
             .contains(&GbaCartridgeHardwareFeature::RtcBackedGpio)
     }
+
+    pub(super) fn requires_light_sensor(self) -> bool {
+        self.required_hardware_features
+            .contains(&GbaCartridgeHardwareFeature::LightSensor)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

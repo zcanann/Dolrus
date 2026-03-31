@@ -6,6 +6,7 @@ use crate::gba_cartridge_hardware_feature::GbaCartridgeHardwareFeature;
 pub struct GbaCartridgeLoadMetadata {
     detected_rtc_backed_gpio: bool,
     detected_save_type: Option<GbaCartridgeSaveType>,
+    provisioned_light_sensor: bool,
     provisioned_rtc_backed_gpio: bool,
     provisioned_save_type: Option<GbaCartridgeSaveType>,
     required_hardware_features: Vec<GbaCartridgeHardwareFeature>,
@@ -26,6 +27,7 @@ impl GbaCartridgeLoadMetadata {
         Self {
             detected_rtc_backed_gpio,
             detected_save_type,
+            provisioned_light_sensor: false,
             provisioned_rtc_backed_gpio: detected_rtc_backed_gpio,
             provisioned_save_type: detected_save_type,
             required_hardware_features: Vec::new(),
@@ -52,6 +54,10 @@ impl GbaCartridgeLoadMetadata {
         self.provisioned_rtc_backed_gpio
     }
 
+    pub fn provisioned_light_sensor(&self) -> bool {
+        self.provisioned_light_sensor
+    }
+
     pub fn with_provisioned_save_type(
         mut self,
         provisioned_save_type: Option<GbaCartridgeSaveType>,
@@ -68,6 +74,14 @@ impl GbaCartridgeLoadMetadata {
         self
     }
 
+    pub fn with_provisioned_light_sensor(
+        mut self,
+        provisioned_light_sensor: bool,
+    ) -> Self {
+        self.provisioned_light_sensor = provisioned_light_sensor;
+        self
+    }
+
     pub fn with_required_hardware_features(
         mut self,
         required_hardware_features: &[GbaCartridgeHardwareFeature],
@@ -76,7 +90,7 @@ impl GbaCartridgeLoadMetadata {
         self.unhandled_required_hardware_features = required_hardware_features
             .iter()
             .copied()
-            .filter(|hardware_feature| !hardware_feature.is_supported_by_current_loader())
+            .filter(|hardware_feature| !hardware_feature.is_supported_by_current_dolrus())
             .collect();
         self
     }
