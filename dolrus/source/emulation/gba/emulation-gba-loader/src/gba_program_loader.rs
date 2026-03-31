@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_gba_machine::GbaMachine;
+use emulation_gba_machine::{GbaMachine, GbaMachineBootPath};
 
 use crate::gba_cartridge_override::lookup_cartridge_override;
 use crate::{GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport, GbaProgramLoadRequest};
@@ -44,11 +44,20 @@ impl GbaProgramLoader {
             machine.load_multiboot_payload_bytes(multiboot_ewram_payload_bytes)?;
         }
 
-        let firmware_metadata = build_loaded_firmware_metadata(&machine)?;
-        let cartridge_metadata = build_loaded_cartridge_metadata(&machine)?;
         let boot_path = machine.initialize_loaded_program_entry()?;
-        let load_report = GbaProgramLoadReport::new(boot_path, firmware_metadata, cartridge_metadata);
+        let load_report = Self::build_machine_load_report(&machine, boot_path)?;
         Ok((machine, load_report))
+    }
+
+    /// Captures owner-facing load metadata for the machine's current media state without mutating execution state.
+    pub fn build_machine_load_report(
+        machine: &GbaMachine,
+        boot_path: GbaMachineBootPath,
+    ) -> Result<GbaProgramLoadReport, DolrusError> {
+        let firmware_metadata = build_loaded_firmware_metadata(machine)?;
+        let cartridge_metadata = build_loaded_cartridge_metadata(machine)?;
+
+        Ok(GbaProgramLoadReport::new(boot_path, firmware_metadata, cartridge_metadata))
     }
 }
 

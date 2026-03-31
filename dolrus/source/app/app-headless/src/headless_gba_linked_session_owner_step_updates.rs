@@ -12,7 +12,8 @@ use crate::headless_gba_linked_session_applied_joybus_packet_update::{
     HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
 };
 use crate::headless_gba_linked_session_applied_program_update::{
-    HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
+    HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
+    HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
 };
 use crate::headless_gba_linked_session_cartridge_save_writeback_capture::HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::{
@@ -26,7 +27,8 @@ use crate::headless_gba_linked_session_joybus_host_transfer_script::{
 use crate::headless_gba_linked_session_joybus_mode_script::{HeadlessGbaLinkedSessionJoybusModeScript, HeadlessGbaLinkedSessionJoybusModeStep};
 use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
 use crate::headless_gba_linked_session_program_update_script::{
-    HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateScript, HeadlessGbaLinkedSessionProgramUpdateStep,
+    HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramQueueEReaderScanCardsStep, HeadlessGbaLinkedSessionProgramUpdateScript,
+    HeadlessGbaLinkedSessionProgramUpdateStep,
 };
 
 pub(crate) struct HeadlessGbaLinkedSessionOwnerStepScripts<'a> {
@@ -202,6 +204,9 @@ fn apply_program_update_step(
 ) -> Result<HeadlessGbaLinkedSessionAppliedProgramUpdate, DolrusError> {
     match program_update_step {
         HeadlessGbaLinkedSessionProgramUpdateStep::Load(program_load_step) => apply_program_load_step(linked_session_driver, program_load_step),
+        HeadlessGbaLinkedSessionProgramUpdateStep::QueueEReaderScanCards(program_queue_step) => {
+            apply_program_queue_e_reader_scan_cards_step(linked_session_driver, program_queue_step)
+        }
         HeadlessGbaLinkedSessionProgramUpdateStep::Clear(program_clear_step) => {
             linked_session_driver.clear_machine_program(program_clear_step.console_index())?;
             Ok(HeadlessGbaLinkedSessionAppliedProgramClearUpdate::new(program_clear_step.session_step_index(), program_clear_step.console_index()).into())
@@ -228,6 +233,45 @@ fn apply_program_load_step(
         program_load_step
             .load_request()
             .cartridge_rom_source_path()
+            .map(ToOwned::to_owned),
+    )
+    .into())
+}
+
+fn apply_program_queue_e_reader_scan_cards_step(
+    linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
+    program_queue_step: &HeadlessGbaLinkedSessionProgramQueueEReaderScanCardsStep,
+) -> Result<HeadlessGbaLinkedSessionAppliedProgramUpdate, DolrusError> {
+    let console_index = program_queue_step.console_index();
+
+    for queued_scan_card_bytes in program_queue_step.queued_e_reader_scan_card_bytes() {
+        linked_session_driver.queue_machine_e_reader_scan_card_bytes(console_index, queued_scan_card_bytes)?;
+    }
+
+    let machine_load_report = linked_session_driver
+        .machine_load_report(console_index)?
+        .cloned()
+        .ok_or_else(|| {
+            DolrusError::new(format!(
+                "app-headless expected GBA console {console_index} to have a load report after queueing e-reader scan cards"
+            ))
+        })?;
+    let machine_media_provenance = linked_session_driver
+        .machine_media_provenance(console_index)?
+        .ok_or_else(|| {
+            DolrusError::new(format!(
+                "app-headless expected GBA console {console_index} to preserve media provenance after queueing e-reader scan cards"
+            ))
+        })?;
+
+    Ok(HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate::new(
+        program_queue_step.session_step_index(),
+        console_index,
+        program_queue_step.queued_e_reader_scan_card_bytes().len(),
+        machine_load_report,
+        machine_media_provenance,
+        linked_session_driver
+            .machine_cartridge_rom_source_path(console_index)?
             .map(ToOwned::to_owned),
     )
     .into())

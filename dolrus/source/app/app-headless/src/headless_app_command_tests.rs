@@ -909,7 +909,34 @@ fn parse_rejects_program_update_save_steps_without_matching_rom_steps() {
 }
 
 #[test]
-fn parse_rejects_e_reader_scan_card_file_steps_without_matching_rom_steps() {
+fn parse_accepts_e_reader_scan_card_file_steps_when_the_console_starts_with_a_cartridge_rom() {
+    let arguments = vec![
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "1".to_owned(),
+        "--cartridge-rom-file".to_owned(),
+        "0=C:\\roms\\ereader.gba".to_owned(),
+        "--e-reader-scan-card-file-step".to_owned(),
+        "0=0=C:\\roms\\card.raw".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    match command {
+        HeadlessAppCommand::RunGbaLinkedSession {
+            program_load_files,
+            program_update_files,
+            ..
+        } => {
+            assert!(program_load_files.has_cartridge_rom_file_for_console(0));
+            assert_eq!(program_update_files.highest_configured_console_index(), Some(0));
+        }
+        other_command => panic!("expected a linked-session run command, received {other_command:?}"),
+    }
+}
+
+#[test]
+fn parse_rejects_e_reader_scan_card_file_steps_without_loaded_cartridges() {
     let arguments = vec![
         "gba-linked-step-batch".to_owned(),
         "--session-steps".to_owned(),
@@ -922,7 +949,7 @@ fn parse_rejects_e_reader_scan_card_file_steps_without_matching_rom_steps() {
 
     assert_eq!(
         error.message(),
-        "app-headless expected a cartridge ROM file for GBA console 0 at session step 0 when an e-reader scan card file was configured"
+        "app-headless expected GBA console 0 to already have a cartridge ROM before session step 0 when an e-reader scan card file was configured without a same-step cartridge ROM replacement"
     );
 }
 

@@ -14,7 +14,8 @@ pub use crate::headless_gba_linked_session_applied_joybus_packet_update::{
     HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
 };
 pub use crate::headless_gba_linked_session_applied_program_update::{
-    HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
+    HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
+    HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
 };
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;

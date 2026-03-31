@@ -35,6 +35,39 @@ impl HeadlessGbaLinkedSessionProgramLoadStep {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionProgramQueueEReaderScanCardsStep {
+    console_index: usize,
+    session_step_index: usize,
+    queued_e_reader_scan_card_bytes: Vec<Vec<u8>>,
+}
+
+impl HeadlessGbaLinkedSessionProgramQueueEReaderScanCardsStep {
+    pub const fn new(
+        console_index: usize,
+        session_step_index: usize,
+        queued_e_reader_scan_card_bytes: Vec<Vec<u8>>,
+    ) -> Self {
+        Self {
+            console_index,
+            session_step_index,
+            queued_e_reader_scan_card_bytes,
+        }
+    }
+
+    pub const fn console_index(&self) -> usize {
+        self.console_index
+    }
+
+    pub const fn session_step_index(&self) -> usize {
+        self.session_step_index
+    }
+
+    pub fn queued_e_reader_scan_card_bytes(&self) -> &[Vec<u8>] {
+        &self.queued_e_reader_scan_card_bytes
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionProgramClearStep {
     console_index: usize,
@@ -64,12 +97,19 @@ impl HeadlessGbaLinkedSessionProgramClearStep {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HeadlessGbaLinkedSessionProgramUpdateStep {
     Load(HeadlessGbaLinkedSessionProgramLoadStep),
+    QueueEReaderScanCards(HeadlessGbaLinkedSessionProgramQueueEReaderScanCardsStep),
     Clear(HeadlessGbaLinkedSessionProgramClearStep),
 }
 
 impl From<HeadlessGbaLinkedSessionProgramLoadStep> for HeadlessGbaLinkedSessionProgramUpdateStep {
     fn from(program_load_step: HeadlessGbaLinkedSessionProgramLoadStep) -> Self {
         Self::Load(program_load_step)
+    }
+}
+
+impl From<HeadlessGbaLinkedSessionProgramQueueEReaderScanCardsStep> for HeadlessGbaLinkedSessionProgramUpdateStep {
+    fn from(program_queue_step: HeadlessGbaLinkedSessionProgramQueueEReaderScanCardsStep) -> Self {
+        Self::QueueEReaderScanCards(program_queue_step)
     }
 }
 
@@ -83,6 +123,7 @@ impl HeadlessGbaLinkedSessionProgramUpdateStep {
     pub const fn console_index(&self) -> usize {
         match self {
             Self::Load(program_load_step) => program_load_step.console_index(),
+            Self::QueueEReaderScanCards(program_queue_step) => program_queue_step.console_index(),
             Self::Clear(program_clear_step) => program_clear_step.console_index(),
         }
     }
@@ -90,6 +131,7 @@ impl HeadlessGbaLinkedSessionProgramUpdateStep {
     pub const fn session_step_index(&self) -> usize {
         match self {
             Self::Load(program_load_step) => program_load_step.session_step_index(),
+            Self::QueueEReaderScanCards(program_queue_step) => program_queue_step.session_step_index(),
             Self::Clear(program_clear_step) => program_clear_step.session_step_index(),
         }
     }
@@ -146,8 +188,8 @@ impl HeadlessGbaLinkedSessionProgramUpdateScript {
 #[cfg(test)]
 mod tests {
     use super::{
-        HeadlessGbaLinkedSessionProgramClearStep, HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateScript,
-        HeadlessGbaLinkedSessionProgramUpdateStep,
+        HeadlessGbaLinkedSessionProgramClearStep, HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramQueueEReaderScanCardsStep,
+        HeadlessGbaLinkedSessionProgramUpdateScript, HeadlessGbaLinkedSessionProgramUpdateStep,
     };
     use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 
@@ -200,5 +242,21 @@ mod tests {
         session_step_index: usize,
     ) -> HeadlessGbaLinkedSessionProgramUpdateStep {
         HeadlessGbaLinkedSessionProgramClearStep::new(console_index, session_step_index).into()
+    }
+
+    fn program_queue_step(
+        console_index: usize,
+        session_step_index: usize,
+    ) -> HeadlessGbaLinkedSessionProgramUpdateStep {
+        HeadlessGbaLinkedSessionProgramQueueEReaderScanCardsStep::new(console_index, session_step_index, vec![vec![0x12, 0x34]]).into()
+    }
+
+    #[test]
+    fn with_program_update_step_accepts_queue_e_reader_scan_card_steps() {
+        let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+            .with_program_update_step(program_queue_step(0, 1))
+            .unwrap();
+
+        assert_eq!(program_update_script.program_update_steps(), &[program_queue_step(0, 1)]);
     }
 }

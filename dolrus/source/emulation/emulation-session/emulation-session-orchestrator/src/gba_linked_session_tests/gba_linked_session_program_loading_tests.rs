@@ -77,6 +77,56 @@ fn clear_machine_program_discards_the_existing_load_report_and_rebuilds_a_blank_
 }
 
 #[test]
+fn queue_machine_e_reader_scan_card_bytes_refreshes_only_the_requested_console_load_report() {
+    std::thread::Builder::new()
+        .name("emulation-session-program-queue-e-reader-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(109);
+            let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+            let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"E-READER\0\0\0\0", b"PSAE", Some((0x0100, b"FLASH1M_V")));
+
+            session
+                .load_machine_program(1, GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes))
+                .unwrap();
+
+            let refreshed_load_report = session
+                .queue_machine_e_reader_scan_card_bytes(1, &[0x12, 0x34, 0x56])
+                .unwrap();
+
+            assert!(session.machine_load_report(0).unwrap().is_none());
+            assert_eq!(
+                refreshed_load_report
+                    .cartridge_metadata()
+                    .unwrap()
+                    .queued_e_reader_scan_card_count(),
+                1
+            );
+            assert_eq!(
+                session
+                    .machine_load_report(1)
+                    .unwrap()
+                    .unwrap()
+                    .cartridge_metadata()
+                    .unwrap()
+                    .queued_e_reader_scan_card_count(),
+                1
+            );
+            assert_eq!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .cartridge_pending_e_reader_scan_card_count()
+                    .unwrap(),
+                1
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn load_machine_program_rejects_replacement_while_a_linked_serial_transfer_is_active() {
     std::thread::Builder::new()
         .name("emulation-session-program-load-busy-gba-test".to_owned())

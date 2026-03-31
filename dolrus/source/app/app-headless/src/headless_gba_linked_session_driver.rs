@@ -204,6 +204,18 @@ impl HeadlessGbaLinkedSessionDriver {
         Ok(())
     }
 
+    pub(crate) fn queue_machine_e_reader_scan_card_bytes(
+        &mut self,
+        console_index: usize,
+        scan_card_bytes: &[u8],
+    ) -> Result<GbaProgramLoadReport, DolrusError> {
+        let refreshed_load_report = self
+            .linked_session
+            .queue_machine_e_reader_scan_card_bytes(console_index, scan_card_bytes)?;
+        self.queued_completed_frame_publications.clear();
+        Ok(refreshed_load_report)
+    }
+
     pub(crate) fn set_pressed_keys(
         &mut self,
         console_index: usize,

@@ -1,0 +1,64 @@
+Session: 2026-03-30 19:48:33
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current linked-session / e-Reader owner workflow state and complete one coherent implementation unit.
+
+Why this task was chosen:
+- The last sessions added load-time e-Reader scan-card staging plus better reporting, but owner-facing step updates still required a same-step ROM reload to add scan cards.
+- That blocked the more realistic workflow of queueing e-Reader scans onto an already loaded cartridge in the middle of a linked-session run.
+- Fixing that gap is more enabling than more report-only work because it unblocks future mid-session reference scenarios without inventing new architecture outside the approved `emulation/*` and `app/*` seams.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added reusable machine metadata capture in:
+  - `dolrus/source/emulation/gba/emulation-gba-loader/src/gba_program_loader.rs`
+  - `GbaProgramLoader::build_machine_load_report` now snapshots current firmware/cartridge load metadata for an already loaded machine.
+- Added linked-session queueing support in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/program_loading.rs`
+  - `GbaLinkedSession::queue_machine_e_reader_scan_card_bytes` now queues scan cards onto an existing machine and refreshes the stored load report instead of leaving stale metadata behind.
+- Added session coverage in:
+  - `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs`
+  - Verified queueing scan cards updates only the targeted console and refreshes the queued-card count in the stored load report.
+- Extended the app-headless owner update model in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_script.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_owner_step_updates.rs`
+  - Added a queue-only `QueueEReaderScanCards` program-update step so `--e-reader-scan-card-file-step` can target an already loaded cartridge without forcing a ROM replacement.
+- Added timeline-aware validation in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_update_files.rs`
+  - `dolrus/source/app/app-headless/src/headless_app_command.rs`
+  - Queue-only scan-card steps are now accepted when the console already has a cartridge ROM from initial media, and rejected up front when no current cartridge exists.
+- Added applied-update/reporting support in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_program_update.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`
+  - Queue-only updates now produce owner-facing `program-update ... action=queue-e-reader-scan-cards` lines and carry refreshed cartridge metadata, provenance, and cartridge source-path context.
+- Added owner-facing regressions in:
+  - `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`
+  - Verified CLI parsing accepts scan-card steps when initial cartridge media exists, rejects them when no cartridge is loaded, and confirmed final media snapshots/reporting show the refreshed queued scan-card count after a queue-only step.
+
+Why this helps:
+- Owner-facing linked-session runs can now stage e-Reader scan cards at arbitrary session steps without reloading the cartridge ROM or resetting the machine state.
+- The stored load-report metadata now stays synchronized with those mid-session queue updates, so final media snapshots and detailed report lines remain accurate.
+- The parse-time validation keeps the new workflow constrained to real cartridge-backed sessions instead of silently deferring bad configurations to a later runtime failure.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The new behavior stays inside existing seams:
+  - `emulation-gba-loader` owns media/load metadata capture.
+  - `emulation-session-orchestrator` owns session-scoped machine mutation and stored load reports.
+  - `app-headless` owns owner script parsing, validation, and output rendering.
+
+Next likely task:
+- Extend the same owner-step model for other cartridge-side mid-session hardware actions that currently require full media replacement, if any remain.
+- Otherwise return to the next linked-session / JoyBus / loader behavior seam that blocks realistic owner-driven reference scenarios more than it improves formatting alone.

@@ -26,6 +26,29 @@ impl GbaLinkedSession {
         self.replace_machine_program(console_index, GbaMachine::new()?, None)
     }
 
+    pub fn queue_machine_e_reader_scan_card_bytes(
+        &mut self,
+        console_index: usize,
+        scan_card_bytes: &[u8],
+    ) -> Result<GbaProgramLoadReport, DolrusError> {
+        let refreshed_load_report = {
+            let existing_load_report = self
+                .machine_load_report(console_index)?
+                .cloned()
+                .ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "gba linked session expected machine {console_index} to have a loaded program before queueing e-reader scan cards"
+                    ))
+                })?;
+            let machine = self.machine_mut(console_index)?;
+            machine.queue_cartridge_e_reader_scan_card_bytes(scan_card_bytes)?;
+            GbaProgramLoader::build_machine_load_report(machine, existing_load_report.boot_path())?
+        };
+
+        self.machine_load_reports[console_index] = Some(refreshed_load_report.clone());
+        Ok(refreshed_load_report)
+    }
+
     fn ensure_machine_program_replacement_is_idle(
         &self,
         console_index: usize,

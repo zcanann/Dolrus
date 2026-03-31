@@ -3,7 +3,8 @@ use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 use crate::headless_gba_linked_session_runner::{
-    HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
+    HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
+    HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
     HeadlessGbaLinkedSessionFinalMachineMediaView,
 };
 
@@ -14,6 +15,9 @@ pub(crate) fn format_applied_program_update_line(
     match applied_program_update {
         HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(applied_program_load_update) => {
             format_applied_program_load_update_line(session_id, applied_program_load_update)
+        }
+        HeadlessGbaLinkedSessionAppliedProgramUpdate::QueueEReaderScanCards(applied_program_queue_update) => {
+            format_applied_program_queue_e_reader_scan_cards_update_line(session_id, applied_program_queue_update)
         }
         HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(applied_program_clear_update) => {
             format_applied_program_clear_update_line(session_id, applied_program_clear_update)
@@ -76,6 +80,22 @@ fn format_applied_program_clear_update_line(
         session_id.0,
         applied_program_clear_update.session_step_index(),
         applied_program_clear_update.console_index(),
+    )
+}
+
+fn format_applied_program_queue_e_reader_scan_cards_update_line(
+    session_id: SessionId,
+    applied_program_queue_update: &HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate,
+) -> String {
+    format!(
+        "program-update session={} step={} console={} kind=GameBoyAdvance action=queue-e-reader-scan-cards queued-scan-cards={} {} {} {}",
+        session_id.0,
+        applied_program_queue_update.session_step_index(),
+        applied_program_queue_update.console_index(),
+        applied_program_queue_update.queued_scan_card_count(),
+        format_program_load_report_fields(applied_program_queue_update.machine_load_report()),
+        format_optional_program_media_provenance_field(Some(applied_program_queue_update.machine_media_provenance())),
+        format_optional_cartridge_rom_source_path_field(applied_program_queue_update.cartridge_rom_source_path()),
     )
 }
 
@@ -167,7 +187,8 @@ mod tests {
 
     use super::{format_applied_program_update_line, format_machine_load_report_line};
     use crate::headless_gba_linked_session_applied_program_update::{
-        HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
+        HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate,
+        HeadlessGbaLinkedSessionAppliedProgramUpdate,
     };
     use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
     use crate::headless_gba_test_media::build_test_cartridge_rom;
@@ -219,6 +240,27 @@ mod tests {
             Some("C:\\media\\ereader.gba"),
         );
 
+        assert!(formatted_line.contains("e_reader_scan_cards=2"));
+        assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\ereader.gba\""));
+    }
+
+    #[test]
+    fn applied_program_queue_formatter_reports_the_updated_pending_e_reader_scan_card_count() {
+        let machine_load_report = load_report_for_e_reader_cartridge_with_queued_scan_cards();
+        let applied_program_update =
+            HeadlessGbaLinkedSessionAppliedProgramUpdate::from(HeadlessGbaLinkedSessionAppliedProgramQueueEReaderScanCardsUpdate::new(
+                4,
+                0,
+                2,
+                machine_load_report,
+                HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
+                Some("C:\\media\\ereader.gba".to_owned()),
+            ));
+
+        let formatted_line = format_applied_program_update_line(SessionId(204), &applied_program_update);
+
+        assert!(formatted_line.contains("action=queue-e-reader-scan-cards"));
+        assert!(formatted_line.contains("queued-scan-cards=2"));
         assert!(formatted_line.contains("e_reader_scan_cards=2"));
         assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\ereader.gba\""));
     }
