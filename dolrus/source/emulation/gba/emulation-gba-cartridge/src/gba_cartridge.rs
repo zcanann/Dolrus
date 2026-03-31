@@ -312,6 +312,18 @@ impl GbaCartridge {
         Ok(())
     }
 
+    pub fn queue_e_reader_scan_card_bytes(
+        &mut self,
+        scan_card_bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        let Some(e_reader) = self.e_reader.as_mut() else {
+            return Err(DolrusError::new("gba cartridge e-reader scan-card queueing requires a provisioned e-reader"));
+        };
+
+        e_reader.queue_scan_card_bytes(scan_card_bytes);
+        Ok(())
+    }
+
     pub fn provision_tilt_sensor(
         &mut self,
         tilt_sensor_enabled: bool,

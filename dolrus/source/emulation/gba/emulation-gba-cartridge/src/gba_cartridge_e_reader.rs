@@ -1,8 +1,9 @@
 use std::collections::VecDeque;
 
 pub const GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT: usize = 44;
+pub const GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT: usize = GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT * 2;
 const EREADER_BLOCK_WORD_COUNT: usize = GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT;
-const EREADER_BLOCK_BYTE_COUNT: usize = EREADER_BLOCK_WORD_COUNT * 2;
+const EREADER_BLOCK_BYTE_COUNT: usize = GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT;
 const EREADER_CALIBRATION_REGION_BYTE_COUNT: usize = 0x1000;
 const EREADER_CONTROL0_DATA_MASK: u8 = 0x01;
 const EREADER_CONTROL0_CLOCK_MASK: u8 = 0x02;
@@ -91,6 +92,13 @@ impl GbaCartridgeEReader {
     ) {
         self.queued_scan_cards
             .push_back(scanline_blocks.into_iter().collect());
+    }
+
+    pub(crate) fn queue_scan_card_bytes(
+        &mut self,
+        scan_card_bytes: &[u8],
+    ) {
+        self.queue_scan_card(build_scanline_blocks_from_bytes(scan_card_bytes));
     }
 
     pub(crate) fn read_rom_u8(
@@ -395,6 +403,23 @@ impl GbaCartridgeEReader {
     ) {
         self.serial_command = command;
     }
+}
+
+fn build_scanline_blocks_from_bytes(scan_card_bytes: &[u8]) -> Vec<[u16; EREADER_BLOCK_WORD_COUNT]> {
+    let mut scanline_blocks = Vec::with_capacity(scan_card_bytes.len().div_ceil(EREADER_BLOCK_BYTE_COUNT));
+
+    for block_bytes in scan_card_bytes.chunks(EREADER_BLOCK_BYTE_COUNT) {
+        let mut scanline_block = [0; EREADER_BLOCK_WORD_COUNT];
+        for (word_index, word_bytes) in block_bytes.chunks(2).enumerate() {
+            let low_byte = word_bytes[0];
+            let high_byte = word_bytes.get(1).copied().unwrap_or(0);
+            scanline_block[word_index] = u16::from_le_bytes([low_byte, high_byte]);
+        }
+
+        scanline_blocks.push(scanline_block);
+    }
+
+    scanline_blocks
 }
 
 fn control_bit_is_set(

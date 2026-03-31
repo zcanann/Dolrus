@@ -1,0 +1,49 @@
+Session: 2026-03-30 19:05:51
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task after the queued predecoded e-Reader scan-card seam.
+- Complete one coherent implementation unit that narrows the public e-Reader injection surface from device-shaped scanline blocks to raw byte payloads while keeping packetization inside cartridge-owned emulation code.
+
+Why this task was chosen:
+- The previous session added a deterministic queued scan-card seam, but higher layers still had to understand the internal `[u16; 44]` scanline block shape to use it.
+- That block-shaped API leaked cartridge implementation detail upward and made future runtime/headless or loader work responsible for device packetization that belongs inside emulation.
+- A byte-oriented queue seam is the next smallest enabling slice: it preserves the current deterministic behavior, keeps the placement inside `emulation/*`, and lets later sessions feed raw scan payload bytes without reopening the cartridge internals.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added byte-oriented e-Reader scan-card queueing in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_e_reader.rs`
+  - The e-Reader now exposes a `queue_scan_card_bytes` path that packetizes queued byte payloads into internal scanline blocks, preserves card boundaries, and zero-pads partial trailing words or blocks deterministically.
+- Exposed the narrower cartridge API in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`
+  - Added `queue_e_reader_scan_card_bytes` and exported a byte-count constant so callers can target the seam without knowing the internal word-array shape.
+- Threaded the new API through existing emulation surfaces in:
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+  - The machine and memory layers now route byte payloads instead of prebuilt scanline blocks.
+- Added regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - Added tests for missing-hardware byte queue errors, little-endian packing, deterministic zero-padding of partial trailing data, multi-block consumption across scan advances, and memory-map routing of the new byte-oriented seam.
+
+Why this helps:
+- Future runtime/headless or loader work can inject deterministic e-Reader scan payloads as bytes instead of reconstructing cartridge-private block arrays.
+- The cartridge keeps ownership of packetization details, which matches the dependency rules and keeps deterministic hardware behavior in `emulation-gba-cartridge`.
+- This is a direct enabling step toward later support for richer e-Reader payload sources without prematurely pulling bitmap or dotcode decode policy into unrelated layers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed within emulation crates and did not introduce new cross-layer dependencies.
+
+Next likely task:
+- Add a loader- or session-level surface for preloading queued e-Reader card payload bytes so integration and headless workflows can seed cards without post-construction machine plumbing.
+- If that feels too broad, the next smallest slice is to accept a limited set of raw mGBA-compatible e-Reader payload sizes and normalize them into this byte queue inside cartridge-owned code.

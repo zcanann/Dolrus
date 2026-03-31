@@ -2,8 +2,7 @@ use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::{AddressRange, AddressTranslation, BusDevice, BusDeviceHandle, MappedBus};
 use emulation_gba_cartridge::{
-    GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge,
-    GbaCartridgeHeader, GbaCartridgeSaveType,
+    GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType,
 };
 use emulation_gba_firmware::{GbaFirmware, GbaFirmwareImageKind};
 use emulation_gba_io::{
@@ -279,13 +278,13 @@ impl GbaMemoryMap {
         cartridge.set_tilt_sensor_sample_levels(x_sample, y_sample)
     }
 
-    pub fn queue_cartridge_e_reader_scan_card(
+    pub fn queue_cartridge_e_reader_scan_card_bytes(
         &mut self,
-        scanline_blocks: Vec<[u16; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT]>,
+        scan_card_bytes: &[u8],
     ) -> Result<(), DolrusError> {
         let cartridge = self.cartridge_mut()?;
 
-        cartridge.queue_e_reader_scan_card(scanline_blocks)
+        cartridge.queue_e_reader_scan_card_bytes(scan_card_bytes)
     }
 
     pub fn bios_loaded(&self) -> Result<bool, DolrusError> {
@@ -979,7 +978,7 @@ mod tests {
     };
 
     use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-    use emulation_gba_cartridge::{GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT, GbaCartridgeHeader, GbaCartridgeSaveType};
+    use emulation_gba_cartridge::{GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT, GbaCartridgeHeader, GbaCartridgeSaveType};
     use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM};
 
     use crate::gba_detached_memory::GbaDetachedMemory;
@@ -1525,7 +1524,12 @@ mod tests {
     fn routes_e_reader_scan_card_queueing_through_the_memory_map() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
         let rom_bytes = build_test_cartridge_rom(0x0002_0000);
-        let scanline_block = build_e_reader_scanline_block(0x1200);
+        let mut scan_card_bytes = vec![0; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT + 3];
+
+        scan_card_bytes[0..2].copy_from_slice(&0x1200u16.to_le_bytes());
+        scan_card_bytes[2..4].copy_from_slice(&0x1201u16.to_le_bytes());
+        scan_card_bytes[GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT..GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT + 3]
+            .copy_from_slice(&[0x34, 0x12, 0x56]);
 
         memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
         memory_map
@@ -1533,7 +1537,7 @@ mod tests {
             .unwrap();
         memory_map.provision_cartridge_e_reader(true).unwrap();
         memory_map
-            .queue_cartridge_e_reader_scan_card(vec![scanline_block])
+            .queue_cartridge_e_reader_scan_card_bytes(&scan_card_bytes)
             .unwrap();
 
         memory_map
@@ -1554,6 +1558,23 @@ mod tests {
                 .load(0x0DFC_0002, Arm7tdmiMemoryAccessWidth::Halfword)
                 .unwrap(),
             0x1201
+        );
+
+        memory_map
+            .store(0x0E00_FFB1, Arm7tdmiMemoryAccessWidth::Byte, 0x00)
+            .unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0DFC_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x1234
+        );
+        assert_eq!(
+            memory_map
+                .load(0x0DFC_0002, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0056
         );
     }
 
@@ -1822,15 +1843,6 @@ mod tests {
 
     fn expected_open_bus_byte(local_address: u32) -> u8 {
         (((local_address >> 1) >> ((local_address & 0x1) * 8)) & 0xFF) as u8
-    }
-
-    fn build_e_reader_scanline_block(seed: u16) -> [u16; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT] {
-        let mut words = [0; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT];
-        for (word_index, word) in words.iter_mut().enumerate() {
-            *word = seed.wrapping_add(word_index as u16);
-        }
-
-        words
     }
 
     fn write_dma_eeprom_block(

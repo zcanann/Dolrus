@@ -16,7 +16,7 @@ mod gba_cartridge_tilt_sensor;
 mod gba_cartridge_tests;
 
 pub use gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge};
-pub use gba_cartridge_e_reader::GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT;
+pub use gba_cartridge_e_reader::{GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT, GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT};
 pub use gba_cartridge_header::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GbaCartridgeHeader};
 pub use gba_cartridge_save_device::GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT;
 pub use gba_cartridge_save_type::GbaCartridgeSaveType;
