@@ -266,3 +266,54 @@ fn run_gba_linked_session_with_driver_and_scripts_rejects_out_of_range_joybus_pa
         "app-headless expected owner configuration to stay within 1 attached GBA consoles, but it targeted GBA console 1"
     );
 }
+
+#[test]
+fn run_gba_linked_session_with_driver_and_scripts_rejects_joybus_packet_steps_for_consoles_that_never_enter_joybus_mode() {
+    let driver = HeadlessGbaLinkedSessionDriver::new(SessionId(112), 1).unwrap();
+    let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+        .with_joybus_packet_step(0, 0, GbaGameBoyPlayerJoybusCommand::Poll)
+        .unwrap();
+
+    let run_error = run_gba_linked_session_with_driver_and_scripts(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(SessionId(112))
+            .with_target_session_step_count(1),
+        driver,
+        HeadlessGbaLinkedSessionInputScript::default(),
+        joybus_packet_script,
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        run_error.message(),
+        "app-headless expected GBA console 0 to already be in JoyBus mode before session step 0 when --joybus-packet-step was configured"
+    );
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_scripts_rejects_transfer_packet_steps_while_pending_host_work_is_blocked() {
+    let session_id = SessionId(113);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+    let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+        .with_joybus_packet_step(0, 0, GbaGameBoyPlayerJoybusCommand::Transfer)
+        .unwrap();
+
+    driver
+        .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
+        .unwrap();
+
+    let run_error = run_gba_linked_session_with_driver_and_scripts(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_target_session_step_count(1),
+        driver,
+        HeadlessGbaLinkedSessionInputScript::default(),
+        joybus_packet_script,
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        run_error.message(),
+        "app-headless cannot apply --joybus-packet-step for GBA console 0 at session step 0 while a pending JoyBus host command remains blocked"
+    );
+}

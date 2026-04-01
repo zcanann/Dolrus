@@ -473,8 +473,9 @@ fn apply_joybus_packet_step(
     match joybus_packet_step {
         HeadlessGbaLinkedSessionJoybusPacketStep::GameBoyPlayer(joybus_packet_step) => {
             let (command_packet, command_len) = joybus_packet_step.command().encode();
-            let (response_packet, response_len) =
-                linked_session_driver.execute_joybus_command_packet(joybus_packet_step.console_index(), &command_packet[..command_len])?;
+            let (response_packet, response_len) = linked_session_driver
+                .execute_joybus_command_packet(joybus_packet_step.console_index(), &command_packet[..command_len])
+                .map_err(|error| map_joybus_packet_step_error(error, joybus_packet_step.console_index(), joybus_packet_step.session_step_index()))?;
             let response = GbaGameBoyPlayerJoybusResponse::decode(joybus_packet_step.command(), &response_packet[..response_len])?;
 
             Ok(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate::new(
@@ -486,4 +487,30 @@ fn apply_joybus_packet_step(
             .into())
         }
     }
+}
+
+fn map_joybus_packet_step_error(
+    error: DolrusError,
+    console_index: usize,
+    session_step_index: usize,
+) -> DolrusError {
+    if error
+        .message()
+        .starts_with("gba serial joybus commands require JoyBus mode")
+    {
+        return DolrusError::new(format!(
+            "app-headless expected GBA console {console_index} to already be in JoyBus mode before session step {session_step_index} when --joybus-packet-step was configured"
+        ));
+    }
+
+    if error
+        .message()
+        .starts_with("gba linked session cannot execute a direct Game Boy Player JoyBus command")
+    {
+        return DolrusError::new(format!(
+            "app-headless cannot apply --joybus-packet-step for GBA console {console_index} at session step {session_step_index} while a pending JoyBus host command remains blocked"
+        ));
+    }
+
+    error
 }

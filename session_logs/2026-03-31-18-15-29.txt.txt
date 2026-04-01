@@ -1,0 +1,37 @@
+Session: 2026-03-31 18:15:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current linked-session / owner-facing GBA workflow state and complete one coherent implementation unit.
+
+Why this task was chosen:
+- The two most recent sessions tightened owner-facing JoyBus validation in `app-headless`, first by adding packet-step preflight for CLI/media-backed runs and then by translating blocked-host-work failures for `--joybus-mode-step` and `--joybus-host-transfer-step` in direct-driver runs.
+- The remaining comparable gap was `--joybus-packet-step` in direct-driver runs: packet steps still surfaced raw lower-layer JoyBus errors when the target console never entered JoyBus mode or when a direct `Transfer` packet conflicted with blocked host work.
+- Translating those two packet-step failures at the app layer was the smallest coherent follow-up that continued the same owner-workflow seam without changing deterministic emulation behavior.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_owner_step_updates.rs` so direct-driver JoyBus packet steps now map raw lower-layer failures into app-layer owner messages:
+  - missing JoyBus mode now reports `app-headless expected GBA console ... to already be in JoyBus mode before session step ... when --joybus-packet-step was configured`.
+  - blocked direct `Transfer` packet work now reports `app-headless cannot apply --joybus-packet-step ... while a pending JoyBus host command remains blocked`.
+- Added runner regressions in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/validation_tests.rs` covering both direct-driver cases.
+
+Why this helps:
+- Owner-facing JoyBus packet scripting now stays consistent with the existing mode-step and host-transfer-step error translation in direct-driver paths.
+- The change stays in `app-headless`, which matches the dependency rules because this is owner-workflow error translation rather than deterministic emulation logic.
+- The new regressions close the remaining obvious packet-step hole in the current linked-session owner workflow seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside the existing app-layer owner-script seam and did not introduce new runtime or emulation abstractions.
+
+Next likely task:
+- Continue tightening any remaining owner-facing linked-session packet/media mutation errors that still surface raw lower-layer wording in direct-driver APIs.
+- Otherwise move to the next small GBA owner-workflow gap that can be closed at the app layer without inventing new architecture.
