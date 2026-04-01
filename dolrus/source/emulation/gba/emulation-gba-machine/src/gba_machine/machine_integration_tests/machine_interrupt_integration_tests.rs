@@ -5,7 +5,7 @@ use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_input::GbaKey;
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET};
-use emulation_gba_serial::GbaSerialTransferCompletion;
+use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialTransferCompletion};
 use emulation_gba_timers::GbaTimerId;
 
 use super::super::GbaMachine;
@@ -479,6 +479,38 @@ fn serial_completion_requests_rearm_a_pending_irq_delivery_delay_without_waiting
         machine
             .finish_serial_transfer(GbaSerialTransferCompletion::Normal32 { received_value: 0x1122_3344 }, None,)
             .unwrap()
+    );
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Serial.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn joybus_serial_commands_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Serial.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine.write_serial_mode_control(0xC000).unwrap();
+    assert_eq!(machine.write_serial_joybus_control(0x0040).unwrap(), 0x0040);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    assert!(
+        machine
+            .execute_serial_joybus_command(GbaSerialJoybusCommand::Receive { received_data: 0x1122_3344 })
+            .unwrap()
+            .interrupt_requested()
     );
 
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));

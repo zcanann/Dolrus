@@ -1,0 +1,37 @@
+Session: 2026-04-01 15:29:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent unit that improves current GBA bring-up and stop after landing it with verification.
+
+Why this task was chosen:
+- The recent commit stream was still dominated by `app-headless` reporting cleanup, but that seam was lower leverage than current GBA machine behavior.
+- The GBA machine already had strong keypad and serial-completion IRQ coverage, but it did not explicitly lock in JoyBus-triggered serial IRQ rearming or STOP wake behavior through the serial seam.
+- Adding those contracts is a small, architecture-safe unit in `emulation/gba/*` that supports future Game Boy Player and linked-session porting without inventing new placement or abstractions.
+
+What changed this session:
+- Added `joybus_serial_commands_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step` to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+- Added STOP wake coverage for serial/JoyBus interrupts to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`:
+  - `stopped_machine_resumes_mainline_execution_when_a_serial_wake_interrupt_is_pending_but_ime_is_clear`
+  - `stopped_machine_enters_the_irq_vector_when_a_serial_wake_interrupt_is_serviceable`
+- Added a small local test helper in `machine_system_control_integration_tests.rs` to arm a JoyBus receive interrupt through the machine-owned serial seam.
+
+Why this helps:
+- JoyBus-originated serial interrupts now have the same explicit delivery-delay contract coverage as normal and multiplayer serial completions.
+- STOP wake behavior is now validated through an actual serial/JoyBus host-command path instead of only through keypad or raw interrupt-bit manipulation.
+- This directly strengthens the GBA machine boundary that linked-session and Game Boy Player work depend on.
+
+Verification:
+- Targeted `cargo test -p emulation-gba-machine joybus_serial_commands_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted `cargo test -p emulation-gba-machine stopped_machine_resumes_mainline_execution_when_a_serial_wake_interrupt_is_pending_but_ime_is_clear` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted `cargo test -p emulation-gba-machine stopped_machine_enters_the_irq_vector_when_a_serial_wake_interrupt_is_serviceable` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stays within `emulation/gba/emulation-gba-machine` and does not change dependency direction or crate placement.
+
+Next likely task:
+- Continue tightening GBA low-power and serial integration by covering the remaining STOP wake source (`GamePak`) or by adding linked-session tests that exercise JoyBus-triggered wake behavior through the session/orchestrator seam.
