@@ -338,6 +338,18 @@ fn apply_program_update_cartridge_state_step(
     if let Some((x_sample, y_sample)) = program_update_cartridge_state_step.tilt_sensor_sample_levels() {
         linked_session_driver.set_machine_cartridge_tilt_sensor_sample_levels(console_index, x_sample, y_sample)?;
     }
+    if let Some(scan_height) = program_update_cartridge_state_step.e_reader_scan_height() {
+        linked_session_driver.set_machine_cartridge_e_reader_scan_height(console_index, scan_height)?;
+    }
+    if let Some(scan_enabled) = program_update_cartridge_state_step.e_reader_scan_enabled() {
+        linked_session_driver.set_machine_cartridge_e_reader_scan_enabled(console_index, scan_enabled)?;
+    }
+    if program_update_cartridge_state_step.advances_e_reader_scanline() {
+        linked_session_driver.advance_machine_cartridge_e_reader_scanline(console_index)?;
+    }
+    if program_update_cartridge_state_step.resets_e_reader() {
+        linked_session_driver.reset_machine_cartridge_e_reader(console_index)?;
+    }
 
     if program_update_cartridge_state_step.has_cartridge_hardware_updates() {
         machine_load_report = linked_session_driver
@@ -381,6 +393,18 @@ fn apply_program_update_cartridge_state_step(
     }
     if let Some((x_sample, y_sample)) = program_update_cartridge_state_step.tilt_sensor_sample_levels() {
         applied_program_update = applied_program_update.with_tilt_sensor_sample_levels(x_sample, y_sample);
+    }
+    if let Some(scan_height) = program_update_cartridge_state_step.e_reader_scan_height() {
+        applied_program_update = applied_program_update.with_e_reader_scan_height(scan_height);
+    }
+    if let Some(scan_enabled) = program_update_cartridge_state_step.e_reader_scan_enabled() {
+        applied_program_update = applied_program_update.with_e_reader_scan_enabled(scan_enabled);
+    }
+    if program_update_cartridge_state_step.advances_e_reader_scanline() {
+        applied_program_update = applied_program_update.with_e_reader_scanline_advance();
+    }
+    if program_update_cartridge_state_step.resets_e_reader() {
+        applied_program_update = applied_program_update.with_e_reader_reset();
     }
 
     Ok(applied_program_update.into())

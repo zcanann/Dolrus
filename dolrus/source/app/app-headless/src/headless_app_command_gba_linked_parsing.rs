@@ -304,6 +304,31 @@ fn parse_gba_linked_command_arguments(
                 program_update_files = program_update_files.with_tilt_sensor_sample_levels_step(console_index, session_step_index, x_sample, y_sample)?;
                 argument_index += 2;
             }
+            "--e-reader-scan-enabled-step" => {
+                let (console_index, session_step_index, scan_enabled_numeric) =
+                    parse_console_indexed_step_u8_numeric_argument(arguments, value_index, "e-reader scan enabled step", "--e-reader-scan-enabled-step")?;
+                let scan_enabled = parse_step_enabled_state(scan_enabled_numeric, "--e-reader-scan-enabled-step")?;
+                program_update_files = program_update_files.with_e_reader_scan_enabled_step(console_index, session_step_index, scan_enabled)?;
+                argument_index += 2;
+            }
+            "--e-reader-scan-height-step" => {
+                let (console_index, session_step_index, scan_height) =
+                    parse_console_indexed_step_u16_numeric_argument(arguments, value_index, "e-reader scan height step", "--e-reader-scan-height-step")?;
+                program_update_files = program_update_files.with_e_reader_scan_height_step(console_index, session_step_index, scan_height)?;
+                argument_index += 2;
+            }
+            "--e-reader-scan-advance-step" => {
+                let (console_index, session_step_index) =
+                    parse_console_indexed_step_argument(arguments, value_index, "e-reader scan advance step", "--e-reader-scan-advance-step")?;
+                program_update_files = program_update_files.with_e_reader_scan_advance_step(console_index, session_step_index)?;
+                argument_index += 2;
+            }
+            "--e-reader-reset-step" => {
+                let (console_index, session_step_index) =
+                    parse_console_indexed_step_argument(arguments, value_index, "e-reader reset step", "--e-reader-reset-step")?;
+                program_update_files = program_update_files.with_e_reader_reset_step(console_index, session_step_index)?;
+                argument_index += 2;
+            }
             "--clear-program-step" => {
                 let (console_index, session_step_index) =
                     parse_console_indexed_step_argument(arguments, value_index, "program-clear step", "--clear-program-step")?;
@@ -379,4 +404,17 @@ fn parse_gba_linked_command_arguments(
         joybus_host_transfer_script,
         joybus_packet_script,
     ))
+}
+
+fn parse_step_enabled_state(
+    scan_enabled_numeric: u8,
+    flag: &str,
+) -> Result<bool, DolrusError> {
+    match scan_enabled_numeric {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(DolrusError::new(format!(
+            "app-headless expected {flag} to use 0 or 1 for the enabled state, but received {scan_enabled_numeric}"
+        ))),
+    }
 }

@@ -44,6 +44,10 @@ pub struct HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep {
     light_sensor_luminance_level: Option<u8>,
     gyro_sensor_sample: Option<u16>,
     tilt_sensor_sample_levels: Option<(u16, u16)>,
+    e_reader_scan_enabled: Option<bool>,
+    e_reader_scan_height: Option<u16>,
+    advance_e_reader_scanline: bool,
+    reset_e_reader: bool,
 }
 
 impl HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep {
@@ -61,6 +65,10 @@ impl HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep {
             light_sensor_luminance_level: None,
             gyro_sensor_sample: None,
             tilt_sensor_sample_levels: None,
+            e_reader_scan_enabled: None,
+            e_reader_scan_height: None,
+            advance_e_reader_scanline: false,
+            reset_e_reader: false,
         }
     }
 
@@ -86,6 +94,32 @@ impl HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep {
         y_sample: u16,
     ) -> Self {
         self.tilt_sensor_sample_levels = Some((x_sample, y_sample));
+        self
+    }
+
+    pub fn with_e_reader_scan_enabled(
+        mut self,
+        scan_enabled: bool,
+    ) -> Self {
+        self.e_reader_scan_enabled = Some(scan_enabled);
+        self
+    }
+
+    pub fn with_e_reader_scan_height(
+        mut self,
+        scan_height: u16,
+    ) -> Self {
+        self.e_reader_scan_height = Some(scan_height);
+        self
+    }
+
+    pub fn with_e_reader_scanline_advance(mut self) -> Self {
+        self.advance_e_reader_scanline = true;
+        self
+    }
+
+    pub fn with_e_reader_reset(mut self) -> Self {
+        self.reset_e_reader = true;
         self
     }
 
@@ -117,8 +151,30 @@ impl HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep {
         self.tilt_sensor_sample_levels
     }
 
+    pub const fn e_reader_scan_enabled(&self) -> Option<bool> {
+        self.e_reader_scan_enabled
+    }
+
+    pub const fn e_reader_scan_height(&self) -> Option<u16> {
+        self.e_reader_scan_height
+    }
+
+    pub const fn advances_e_reader_scanline(&self) -> bool {
+        self.advance_e_reader_scanline
+    }
+
+    pub const fn resets_e_reader(&self) -> bool {
+        self.reset_e_reader
+    }
+
     pub const fn has_cartridge_hardware_updates(&self) -> bool {
-        self.light_sensor_luminance_level.is_some() || self.gyro_sensor_sample.is_some() || self.tilt_sensor_sample_levels.is_some()
+        self.light_sensor_luminance_level.is_some()
+            || self.gyro_sensor_sample.is_some()
+            || self.tilt_sensor_sample_levels.is_some()
+            || self.e_reader_scan_enabled.is_some()
+            || self.e_reader_scan_height.is_some()
+            || self.advance_e_reader_scanline
+            || self.reset_e_reader
     }
 }
 
@@ -315,15 +371,23 @@ mod tests {
     }
 
     #[test]
-    fn cartridge_state_update_steps_can_carry_sensor_mutations() {
+    fn cartridge_state_update_steps_can_carry_sensor_and_e_reader_mutations() {
         let program_update_step = HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(0, 1, None, Vec::new())
             .with_light_sensor_luminance_level(3)
             .with_gyro_sensor_sample(0x0ABC)
-            .with_tilt_sensor_sample_levels(0x0345, 0x0678);
+            .with_tilt_sensor_sample_levels(0x0345, 0x0678)
+            .with_e_reader_scan_enabled(true)
+            .with_e_reader_scan_height(14)
+            .with_e_reader_scanline_advance()
+            .with_e_reader_reset();
 
         assert_eq!(program_update_step.light_sensor_luminance_level(), Some(3));
         assert_eq!(program_update_step.gyro_sensor_sample(), Some(0x0ABC));
         assert_eq!(program_update_step.tilt_sensor_sample_levels(), Some((0x0345, 0x0678)));
+        assert_eq!(program_update_step.e_reader_scan_enabled(), Some(true));
+        assert_eq!(program_update_step.e_reader_scan_height(), Some(14));
+        assert!(program_update_step.advances_e_reader_scanline());
+        assert!(program_update_step.resets_e_reader());
         assert!(program_update_step.has_cartridge_hardware_updates());
     }
 }

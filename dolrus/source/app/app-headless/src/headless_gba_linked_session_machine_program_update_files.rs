@@ -18,6 +18,10 @@ pub(crate) struct HeadlessGbaMachineProgramUpdateFiles {
     light_sensor_luminance_level: Option<u8>,
     gyro_sensor_sample: Option<u16>,
     tilt_sensor_sample_levels: Option<(u16, u16)>,
+    e_reader_scan_enabled: Option<bool>,
+    e_reader_scan_height: Option<u16>,
+    advance_e_reader_scanline: bool,
+    reset_e_reader: bool,
     clear_program: bool,
 }
 
@@ -130,6 +134,70 @@ impl HeadlessGbaMachineProgramUpdateFiles {
         Ok(())
     }
 
+    pub(crate) fn set_e_reader_scan_enabled(
+        &mut self,
+        console_index: usize,
+        session_step_index: usize,
+        scan_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        if self.clear_program {
+            return Err(duplicate_program_update_error(console_index, session_step_index));
+        }
+        if self.e_reader_scan_enabled.is_some() {
+            return Err(DolrusError::new(format!(
+                "app-headless received multiple e-reader scan enabled values for GBA console {console_index} at session step {session_step_index}"
+            )));
+        }
+
+        self.e_reader_scan_enabled = Some(scan_enabled);
+        Ok(())
+    }
+
+    pub(crate) fn set_e_reader_scan_height(
+        &mut self,
+        console_index: usize,
+        session_step_index: usize,
+        scan_height: u16,
+    ) -> Result<(), DolrusError> {
+        if self.clear_program {
+            return Err(duplicate_program_update_error(console_index, session_step_index));
+        }
+        if self.e_reader_scan_height.is_some() {
+            return Err(DolrusError::new(format!(
+                "app-headless received multiple e-reader scan heights for GBA console {console_index} at session step {session_step_index}"
+            )));
+        }
+
+        self.e_reader_scan_height = Some(scan_height);
+        Ok(())
+    }
+
+    pub(crate) fn set_advance_e_reader_scanline(
+        &mut self,
+        console_index: usize,
+        session_step_index: usize,
+    ) -> Result<(), DolrusError> {
+        if self.clear_program || self.advance_e_reader_scanline {
+            return Err(duplicate_program_update_error(console_index, session_step_index));
+        }
+
+        self.advance_e_reader_scanline = true;
+        Ok(())
+    }
+
+    pub(crate) fn set_reset_e_reader(
+        &mut self,
+        console_index: usize,
+        session_step_index: usize,
+    ) -> Result<(), DolrusError> {
+        if self.clear_program || self.reset_e_reader {
+            return Err(duplicate_program_update_error(console_index, session_step_index));
+        }
+
+        self.reset_e_reader = true;
+        Ok(())
+    }
+
     pub(crate) fn set_clear_program(
         &mut self,
         console_index: usize,
@@ -196,6 +264,18 @@ impl HeadlessGbaMachineProgramUpdateFiles {
             }
             if let Some((x_sample, y_sample)) = self.tilt_sensor_sample_levels {
                 program_update_step = program_update_step.with_tilt_sensor_sample_levels(x_sample, y_sample);
+            }
+            if let Some(scan_enabled) = self.e_reader_scan_enabled {
+                program_update_step = program_update_step.with_e_reader_scan_enabled(scan_enabled);
+            }
+            if let Some(scan_height) = self.e_reader_scan_height {
+                program_update_step = program_update_step.with_e_reader_scan_height(scan_height);
+            }
+            if self.advance_e_reader_scanline {
+                program_update_step = program_update_step.with_e_reader_scanline_advance();
+            }
+            if self.reset_e_reader {
+                program_update_step = program_update_step.with_e_reader_reset();
             }
 
             return Ok(program_update_step.into());
@@ -319,7 +399,13 @@ impl HeadlessGbaMachineProgramUpdateFiles {
     }
 
     fn has_cartridge_hardware_updates(&self) -> bool {
-        self.light_sensor_luminance_level.is_some() || self.gyro_sensor_sample.is_some() || self.tilt_sensor_sample_levels.is_some()
+        self.light_sensor_luminance_level.is_some()
+            || self.gyro_sensor_sample.is_some()
+            || self.tilt_sensor_sample_levels.is_some()
+            || self.e_reader_scan_enabled.is_some()
+            || self.e_reader_scan_height.is_some()
+            || self.advance_e_reader_scanline
+            || self.reset_e_reader
     }
 
     fn load_queued_e_reader_scan_card_bytes(

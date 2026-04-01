@@ -950,6 +950,69 @@ fn parse_gba_linked_step_batch_command_accepts_cartridge_sensor_steps() {
 }
 
 #[test]
+fn parse_gba_linked_step_batch_command_accepts_e_reader_hardware_steps() {
+    let arguments = vec![
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "2".to_owned(),
+        "--cartridge-rom-file".to_owned(),
+        "0=C:\\roms\\ereader.gba".to_owned(),
+        "--e-reader-scan-enabled-step".to_owned(),
+        "0=0=1".to_owned(),
+        "--e-reader-scan-height-step".to_owned(),
+        "0=0=14".to_owned(),
+        "--e-reader-scan-advance-step".to_owned(),
+        "0=1".to_owned(),
+        "--e-reader-reset-step".to_owned(),
+        "0=1".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(2),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                .with_cartridge_rom_file_path(0, "C:\\roms\\ereader.gba")
+                .unwrap(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+                .with_e_reader_scan_enabled_step(0, 0, true)
+                .unwrap()
+                .with_e_reader_scan_height_step(0, 0, 14)
+                .unwrap()
+                .with_e_reader_scan_advance_step(0, 1)
+                .unwrap()
+                .with_e_reader_reset_step(0, 1)
+                .unwrap(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+}
+
+#[test]
+fn parse_rejects_invalid_e_reader_scan_enabled_step_values() {
+    let error = HeadlessAppCommand::parse(&[
+        "gba-linked-step-batch".to_owned(),
+        "--e-reader-scan-enabled-step".to_owned(),
+        "0=0=2".to_owned(),
+    ])
+    .unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected --e-reader-scan-enabled-step to use 0 or 1 for the enabled state, but received 2"
+    );
+}
+
+#[test]
 fn parse_accepts_cartridge_sensor_steps_when_the_console_starts_with_a_cartridge_rom() {
     let arguments = vec![
         "gba-linked-step-batch".to_owned(),

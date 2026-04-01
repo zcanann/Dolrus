@@ -115,12 +115,20 @@ fn format_cartridge_state_update_action(
         applied_program_update_cartridge_state.light_sensor_luminance_level(),
         applied_program_update_cartridge_state.gyro_sensor_sample(),
         applied_program_update_cartridge_state.tilt_sensor_sample_levels(),
+        applied_program_update_cartridge_state.e_reader_scan_enabled(),
+        applied_program_update_cartridge_state.e_reader_scan_height(),
+        applied_program_update_cartridge_state.advanced_e_reader_scanline(),
+        applied_program_update_cartridge_state.reset_e_reader(),
     ) {
-        (true, 0, None, None, None) => "load-cartridge-save",
-        (false, scan_card_count, None, None, None) if scan_card_count > 0 => "queue-e-reader-scan-cards",
-        (false, 0, Some(_), None, None) => "set-light-sensor-luminance",
-        (false, 0, None, Some(_), None) => "set-gyro-sensor-sample",
-        (false, 0, None, None, Some(_)) => "set-tilt-sensor-samples",
+        (true, 0, None, None, None, None, None, false, false) => "load-cartridge-save",
+        (false, scan_card_count, None, None, None, None, None, false, false) if scan_card_count > 0 => "queue-e-reader-scan-cards",
+        (false, 0, Some(_), None, None, None, None, false, false) => "set-light-sensor-luminance",
+        (false, 0, None, Some(_), None, None, None, false, false) => "set-gyro-sensor-sample",
+        (false, 0, None, None, Some(_), None, None, false, false) => "set-tilt-sensor-samples",
+        (false, 0, None, None, None, Some(_), None, false, false) => "set-e-reader-scan-enabled",
+        (false, 0, None, None, None, None, Some(_), false, false) => "set-e-reader-scan-height",
+        (false, 0, None, None, None, None, None, true, false) => "advance-e-reader-scanline",
+        (false, 0, None, None, None, None, None, false, true) => "reset-e-reader",
         _ => "update-cartridge-state",
     }
 }
@@ -140,6 +148,18 @@ fn format_cartridge_hardware_update_fields(
         fields.push_str(&format!(
             " tilt-sensor-x-sample=0x{tilt_sensor_x_sample:04X} tilt-sensor-y-sample=0x{tilt_sensor_y_sample:04X}"
         ));
+    }
+    if let Some(scan_enabled) = applied_program_update_cartridge_state.e_reader_scan_enabled() {
+        fields.push_str(&format!(" e-reader-scan-enabled={scan_enabled}"));
+    }
+    if let Some(scan_height) = applied_program_update_cartridge_state.e_reader_scan_height() {
+        fields.push_str(&format!(" e-reader-scan-height={scan_height}"));
+    }
+    if applied_program_update_cartridge_state.advanced_e_reader_scanline() {
+        fields.push_str(" e-reader-scanline-advanced=true");
+    }
+    if applied_program_update_cartridge_state.reset_e_reader() {
+        fields.push_str(" e-reader-reset=true");
     }
 
     fields
@@ -641,6 +661,31 @@ mod tests {
         assert!(formatted_line.contains("action=set-light-sensor-luminance"));
         assert!(formatted_line.contains("light-sensor-luminance=3"));
         assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\boktai.gba\""));
+    }
+
+    #[test]
+    fn applied_program_cartridge_state_formatter_reports_e_reader_scan_control_updates() {
+        let machine_load_report = load_report_for_e_reader_cartridge_with_queued_scan_cards();
+        let applied_program_update = HeadlessGbaLinkedSessionAppliedProgramUpdate::from(
+            HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate::new(
+                8,
+                0,
+                false,
+                0,
+                machine_load_report,
+                HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
+                Some("C:\\media\\ereader.gba".to_owned()),
+            )
+            .with_e_reader_scan_enabled(true)
+            .with_e_reader_scan_height(14),
+        );
+
+        let formatted_line = format_applied_program_update_line(SessionId(208), &applied_program_update);
+
+        assert!(formatted_line.contains("action=update-cartridge-state"));
+        assert!(formatted_line.contains("e-reader-scan-enabled=true"));
+        assert!(formatted_line.contains("e-reader-scan-height=14"));
+        assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\ereader.gba\""));
     }
 
     fn load_report_for_signatureless_cartridge_seeded_with_save_bytes() -> GbaProgramLoadReport {

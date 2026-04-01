@@ -338,8 +338,21 @@ fn validate_existing_cartridge_hardware(
         .machine_load_report(console_index)?
         .and_then(|load_report| load_report.cartridge_metadata())
     else {
+        let required_hardware_kind = if program_update_cartridge_state_step
+            .e_reader_scan_enabled()
+            .is_some()
+            || program_update_cartridge_state_step
+                .e_reader_scan_height()
+                .is_some()
+            || program_update_cartridge_state_step.advances_e_reader_scanline()
+            || program_update_cartridge_state_step.resets_e_reader()
+        {
+            "e-reader"
+        } else {
+            "sensor"
+        };
         return Err(DolrusError::new(format!(
-            "app-headless expected GBA console {console_index} to already have a cartridge with provisioned sensor hardware before session step {session_step_index} when a step-scoped cartridge hardware update was configured"
+            "app-headless expected GBA console {console_index} to already have a cartridge with provisioned {required_hardware_kind} hardware before session step {session_step_index} when a step-scoped cartridge hardware update was configured"
         )));
     };
 
@@ -368,6 +381,20 @@ fn validate_existing_cartridge_hardware(
     {
         return Err(DolrusError::new(format!(
             "app-headless expected GBA console {console_index} to already have a cartridge with provisioned tilt-sensor hardware before session step {session_step_index} when a step-scoped cartridge tilt-sensor update was configured"
+        )));
+    }
+    if (program_update_cartridge_state_step
+        .e_reader_scan_enabled()
+        .is_some()
+        || program_update_cartridge_state_step
+            .e_reader_scan_height()
+            .is_some()
+        || program_update_cartridge_state_step.advances_e_reader_scanline()
+        || program_update_cartridge_state_step.resets_e_reader())
+        && !cartridge_metadata.provisioned_e_reader()
+    {
+        return Err(DolrusError::new(format!(
+            "app-headless expected GBA console {console_index} to already have a cartridge with provisioned e-reader hardware before session step {session_step_index} when a step-scoped cartridge e-reader update was configured"
         )));
     }
 
@@ -475,6 +502,18 @@ fn apply_program_update_step(
                     x_sample,
                     y_sample,
                 )?;
+            }
+            if let Some(scan_height) = program_update_cartridge_state_step.e_reader_scan_height() {
+                linked_session_driver.set_machine_cartridge_e_reader_scan_height(program_update_cartridge_state_step.console_index(), scan_height)?;
+            }
+            if let Some(scan_enabled) = program_update_cartridge_state_step.e_reader_scan_enabled() {
+                linked_session_driver.set_machine_cartridge_e_reader_scan_enabled(program_update_cartridge_state_step.console_index(), scan_enabled)?;
+            }
+            if program_update_cartridge_state_step.advances_e_reader_scanline() {
+                linked_session_driver.advance_machine_cartridge_e_reader_scanline(program_update_cartridge_state_step.console_index())?;
+            }
+            if program_update_cartridge_state_step.resets_e_reader() {
+                linked_session_driver.reset_machine_cartridge_e_reader(program_update_cartridge_state_step.console_index())?;
             }
         }
         HeadlessGbaLinkedSessionProgramUpdateStep::Clear(program_clear_step) => {
@@ -627,6 +666,80 @@ mod tests {
                     )],
                     &HeadlessGbaLinkedSessionProgramUpdateScript::default()
                         .with_program_update_step(HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(0, 0, None, vec![vec![0x12, 0x34]]).into())
+                        .unwrap(),
+                    &HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+                    &HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+                    &HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                    &HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                    &HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                    &HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+                )
+                .unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn validate_media_timeline_rejects_e_reader_hardware_steps_for_non_e_reader_cartridges() {
+        std::thread::Builder::new()
+            .name("app-headless-media-validation-step-e-reader-hardware-capability-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let validation_error = validate_configured_media_timeline(
+                    0,
+                    1,
+                    &[Some(
+                        HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_test_cartridge_rom(0x0002_0000)),
+                    )],
+                    &HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                        .with_program_update_step(
+                            HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(0, 0, None, Vec::new())
+                                .with_e_reader_scan_enabled(true)
+                                .into(),
+                        )
+                        .unwrap(),
+                    &HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+                    &HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+                    &HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                    &HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                    &HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                    &HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+                )
+                .unwrap_err();
+
+                assert_eq!(
+                    validation_error.message(),
+                    "app-headless expected GBA console 0 to already have a cartridge with provisioned e-reader hardware before session step 0 when a step-scoped cartridge e-reader update was configured"
+                );
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn validate_media_timeline_accepts_e_reader_hardware_steps_for_provisioned_e_reader_cartridges() {
+        std::thread::Builder::new()
+            .name("app-headless-media-validation-step-e-reader-hardware-success-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                validate_configured_media_timeline(
+                    0,
+                    1,
+                    &[Some(
+                        HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_e_reader_test_cartridge_rom(0x0002_0000)),
+                    )],
+                    &HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                        .with_program_update_step(
+                            HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(0, 0, None, Vec::new())
+                                .with_e_reader_scan_height(14)
+                                .with_e_reader_scan_enabled(true)
+                                .with_e_reader_scanline_advance()
+                                .with_e_reader_reset()
+                                .into(),
+                        )
                         .unwrap(),
                     &HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
                     &HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),

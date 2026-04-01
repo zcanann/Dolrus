@@ -58,6 +58,10 @@ pub struct HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
     light_sensor_luminance_level: Option<u8>,
     gyro_sensor_sample: Option<u16>,
     tilt_sensor_sample_levels: Option<(u16, u16)>,
+    e_reader_scan_enabled: Option<bool>,
+    e_reader_scan_height: Option<u16>,
+    advanced_e_reader_scanline: bool,
+    reset_e_reader: bool,
     machine_load_report: GbaProgramLoadReport,
     machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
     cartridge_rom_source_path: Option<String>,
@@ -81,6 +85,10 @@ impl HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
             light_sensor_luminance_level: None,
             gyro_sensor_sample: None,
             tilt_sensor_sample_levels: None,
+            e_reader_scan_enabled: None,
+            e_reader_scan_height: None,
+            advanced_e_reader_scanline: false,
+            reset_e_reader: false,
             machine_load_report,
             machine_media_provenance,
             cartridge_rom_source_path,
@@ -112,6 +120,32 @@ impl HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
         self
     }
 
+    pub fn with_e_reader_scan_enabled(
+        mut self,
+        scan_enabled: bool,
+    ) -> Self {
+        self.e_reader_scan_enabled = Some(scan_enabled);
+        self
+    }
+
+    pub fn with_e_reader_scan_height(
+        mut self,
+        scan_height: u16,
+    ) -> Self {
+        self.e_reader_scan_height = Some(scan_height);
+        self
+    }
+
+    pub fn with_e_reader_scanline_advance(mut self) -> Self {
+        self.advanced_e_reader_scanline = true;
+        self
+    }
+
+    pub fn with_e_reader_reset(mut self) -> Self {
+        self.reset_e_reader = true;
+        self
+    }
+
     pub const fn session_step_index(&self) -> usize {
         self.session_step_index
     }
@@ -138,6 +172,22 @@ impl HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
 
     pub const fn tilt_sensor_sample_levels(&self) -> Option<(u16, u16)> {
         self.tilt_sensor_sample_levels
+    }
+
+    pub const fn e_reader_scan_enabled(&self) -> Option<bool> {
+        self.e_reader_scan_enabled
+    }
+
+    pub const fn e_reader_scan_height(&self) -> Option<u16> {
+        self.e_reader_scan_height
+    }
+
+    pub const fn advanced_e_reader_scanline(&self) -> bool {
+        self.advanced_e_reader_scanline
+    }
+
+    pub const fn reset_e_reader(&self) -> bool {
+        self.reset_e_reader
     }
 
     pub const fn machine_load_report(&self) -> &GbaProgramLoadReport {

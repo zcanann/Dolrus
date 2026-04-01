@@ -131,6 +131,60 @@ impl HeadlessGbaLinkedSessionProgramUpdateFiles {
         Ok(self)
     }
 
+    pub fn with_e_reader_scan_enabled_step(
+        mut self,
+        console_index: usize,
+        session_step_index: usize,
+        scan_enabled: bool,
+    ) -> Result<Self, DolrusError> {
+        let step_files = self
+            .step_file_updates
+            .entry((session_step_index, console_index))
+            .or_default();
+        step_files.set_e_reader_scan_enabled(console_index, session_step_index, scan_enabled)?;
+        Ok(self)
+    }
+
+    pub fn with_e_reader_scan_height_step(
+        mut self,
+        console_index: usize,
+        session_step_index: usize,
+        scan_height: u16,
+    ) -> Result<Self, DolrusError> {
+        let step_files = self
+            .step_file_updates
+            .entry((session_step_index, console_index))
+            .or_default();
+        step_files.set_e_reader_scan_height(console_index, session_step_index, scan_height)?;
+        Ok(self)
+    }
+
+    pub fn with_e_reader_scan_advance_step(
+        mut self,
+        console_index: usize,
+        session_step_index: usize,
+    ) -> Result<Self, DolrusError> {
+        let step_files = self
+            .step_file_updates
+            .entry((session_step_index, console_index))
+            .or_default();
+        step_files.set_advance_e_reader_scanline(console_index, session_step_index)?;
+        Ok(self)
+    }
+
+    pub fn with_e_reader_reset_step(
+        mut self,
+        console_index: usize,
+        session_step_index: usize,
+    ) -> Result<Self, DolrusError> {
+        let step_files = self
+            .step_file_updates
+            .entry((session_step_index, console_index))
+            .or_default();
+        step_files.set_reset_e_reader(console_index, session_step_index)?;
+        Ok(self)
+    }
+
     pub fn with_clear_program_step(
         mut self,
         console_index: usize,
@@ -466,13 +520,21 @@ mod tests {
     }
 
     #[test]
-    fn load_program_update_script_builds_existing_cartridge_update_steps_for_sensor_flags() {
+    fn load_program_update_script_builds_existing_cartridge_update_steps_for_sensor_and_e_reader_flags() {
         let program_update_script = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
             .with_light_sensor_luminance_level_step(0, 1, 3)
             .unwrap()
             .with_gyro_sensor_sample_step(0, 1, 0x0ABC)
             .unwrap()
             .with_tilt_sensor_sample_levels_step(0, 1, 0x0345, 0x0678)
+            .unwrap()
+            .with_e_reader_scan_enabled_step(0, 1, true)
+            .unwrap()
+            .with_e_reader_scan_height_step(0, 1, 14)
+            .unwrap()
+            .with_e_reader_scan_advance_step(0, 1)
+            .unwrap()
+            .with_e_reader_reset_step(0, 1)
             .unwrap()
             .load_program_update_script(1)
             .unwrap();
@@ -487,6 +549,10 @@ mod tests {
                 assert_eq!(program_update_cartridge_state_step.light_sensor_luminance_level(), Some(3));
                 assert_eq!(program_update_cartridge_state_step.gyro_sensor_sample(), Some(0x0ABC));
                 assert_eq!(program_update_cartridge_state_step.tilt_sensor_sample_levels(), Some((0x0345, 0x0678)));
+                assert_eq!(program_update_cartridge_state_step.e_reader_scan_enabled(), Some(true));
+                assert_eq!(program_update_cartridge_state_step.e_reader_scan_height(), Some(14));
+                assert!(program_update_cartridge_state_step.advances_e_reader_scanline());
+                assert!(program_update_cartridge_state_step.resets_e_reader());
             }
             other_step => panic!("expected an existing-cartridge update step, received {other_step:?}"),
         }

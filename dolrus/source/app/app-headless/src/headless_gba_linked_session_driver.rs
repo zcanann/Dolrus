@@ -245,6 +245,40 @@ impl HeadlessGbaLinkedSessionDriver {
             .set_machine_cartridge_tilt_sensor_sample_levels(console_index, x_sample, y_sample)
     }
 
+    pub(crate) fn set_machine_cartridge_e_reader_scan_enabled(
+        &mut self,
+        console_index: usize,
+        scan_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        self.linked_session
+            .set_machine_cartridge_e_reader_scan_enabled(console_index, scan_enabled)
+    }
+
+    pub(crate) fn set_machine_cartridge_e_reader_scan_height(
+        &mut self,
+        console_index: usize,
+        configured_scan_height: u16,
+    ) -> Result<(), DolrusError> {
+        self.linked_session
+            .set_machine_cartridge_e_reader_scan_height(console_index, configured_scan_height)
+    }
+
+    pub(crate) fn advance_machine_cartridge_e_reader_scanline(
+        &mut self,
+        console_index: usize,
+    ) -> Result<(), DolrusError> {
+        self.linked_session
+            .advance_machine_cartridge_e_reader_scanline(console_index)
+    }
+
+    pub(crate) fn reset_machine_cartridge_e_reader(
+        &mut self,
+        console_index: usize,
+    ) -> Result<(), DolrusError> {
+        self.linked_session
+            .reset_machine_cartridge_e_reader(console_index)
+    }
+
     pub(crate) fn set_pressed_keys(
         &mut self,
         console_index: usize,
@@ -327,44 +361,6 @@ impl HeadlessGbaLinkedSessionDriver {
         self.linked_session
             .write_game_boy_player_joybus_status(console_index, joybus_status)?;
         Ok(())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_machine_cartridge_e_reader_scan_enabled_for_test(
-        &mut self,
-        console_index: usize,
-        scan_enabled: bool,
-    ) -> Result<(), DolrusError> {
-        self.linked_session
-            .set_machine_cartridge_e_reader_scan_enabled(console_index, scan_enabled)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_machine_cartridge_e_reader_scan_height_for_test(
-        &mut self,
-        console_index: usize,
-        configured_scan_height: u16,
-    ) -> Result<(), DolrusError> {
-        self.linked_session
-            .set_machine_cartridge_e_reader_scan_height(console_index, configured_scan_height)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn advance_machine_cartridge_e_reader_scanline_for_test(
-        &mut self,
-        console_index: usize,
-    ) -> Result<(), DolrusError> {
-        self.linked_session
-            .advance_machine_cartridge_e_reader_scanline(console_index)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn reset_machine_cartridge_e_reader_for_test(
-        &mut self,
-        console_index: usize,
-    ) -> Result<(), DolrusError> {
-        self.linked_session
-            .reset_machine_cartridge_e_reader(console_index)
     }
 
     pub(crate) fn step(
