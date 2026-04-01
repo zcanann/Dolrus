@@ -122,4 +122,24 @@ impl GbaLinkedSession {
         self.machine_load_reports[console_index] = Some(refreshed_load_report.clone());
         Ok(refreshed_load_report)
     }
+
+    pub(super) fn refresh_machine_load_reports_for_changed_media_state(&mut self) -> Result<(), DolrusError> {
+        let refreshed_machine_load_reports = self
+            .machines
+            .iter()
+            .map(|machine| {
+                let Some(boot_path) = machine.loaded_program_boot_path()? else {
+                    return Ok(None);
+                };
+
+                Ok(Some(GbaProgramLoader::build_machine_load_report(machine, boot_path)?))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        if self.machine_load_reports != refreshed_machine_load_reports {
+            self.machine_load_reports = refreshed_machine_load_reports;
+        }
+
+        Ok(())
+    }
 }

@@ -59,6 +59,7 @@ impl GbaLinkedSession {
         }
 
         self.refresh_tracked_inflight_transfer_mode()?;
+        self.refresh_machine_load_reports_for_changed_media_state()?;
 
         Ok(GbaLinkedSessionStepOutcome::new(
             machine_step_outcomes,
