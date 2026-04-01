@@ -1,0 +1,47 @@
+Session: 2026-03-31 22:19:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The recent session logs had already tightened the active e-Reader seam inside `emulation-gba-cartridge`.
+- The next useful step up the stack was to prove that queued e-Reader scan cards accumulate correctly through the linked-session and headless owner-update paths instead of only at the cartridge API.
+- That path is directly relevant to the current GBA milestone because later loader, session, and media-timeline work depends on refreshed machine metadata accurately reflecting queued cartridge state.
+
+What changed this session:
+- Added `update_machine_cartridge_state_accumulates_queued_scan_cards_across_multiple_updates` to `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs`.
+- That regression:
+  - loads an e-Reader-backed cartridge into one linked-session console,
+  - queues one scan card through `update_machine_cartridge_state`,
+  - queues a second scan card through a later `update_machine_cartridge_state`,
+  - and verifies the refreshed load reports, live machine queue count, and exposed scan status all report the accumulated total without starting a scan.
+- Added `run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_accumulates_e_reader_scan_cards_across_queue_steps` to `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`.
+- That regression:
+  - starts from an owner-provided e-Reader cartridge,
+  - applies two queue-only cartridge-state update steps on successive session steps,
+  - verifies each applied update reports only the cards queued in that step,
+  - and verifies the refreshed machine load report and final hardware snapshot report the cumulative queued-card total of both steps.
+- No Rust implementation change was required because the existing queueing path already behaved correctly; the gap was missing cross-layer regression coverage.
+
+Why this helps:
+- The public linked-session and headless owner-update surfaces now have explicit regression coverage for cumulative e-Reader queue behavior instead of relying on cartridge-local tests alone.
+- This reduces risk for later program-update, loader, and session-media work that assumes queued scan-card counts remain stable and observable after multiple update steps.
+- The work stays within `emulation/*` and `app/*` consumers of existing GBA cartridge behavior without changing dependency boundaries or inventing new architecture.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator update_machine_cartridge_state_accumulates_queued_scan_cards_across_multiple_updates -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_accumulates_e_reader_scan_cards_across_queue_steps -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Workspace notes:
+- The worktree contained only the two intended test-file changes before this session log was written.
+
+Next likely task:
+- Extend the same owner-update seam to cover queue accumulation when scan progress is already in flight, especially the reset-and-restart cases that were locked down in `emulation-gba-cartridge` but are not yet proven through linked-session or headless update flows.
