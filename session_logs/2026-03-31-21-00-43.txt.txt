@@ -1,0 +1,32 @@
+Session: 2026-03-31 21:00:43
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs had already narrowed the active seam to remaining e-Reader cartridge protocol hardening inside `emulation-gba-cartridge`.
+- Repo state still contained one white-box-only e-Reader data-path test hook, which meant one of the cartridge routing tests was still bypassing the public scan-card flow that future machine and linked-session work will actually depend on.
+- Replacing that last shortcut stayed inside the existing cartridge crate, respected `docs/architecture/dependency-rules.md`, and strengthened an already active porting seam without inventing new architecture.
+
+What changed this session:
+- Reworked `routes_e_reader_rom_and_flash_register_accesses_through_the_cartridge` so it now seeds the e-Reader data register through the public queued scan-card path and `set_e_reader_scan_enabled(...)` instead of mutating internal `data_words` state.
+- Removed `GbaCartridge::e_reader_mut_for_testing`, which was no longer needed once the remaining test stopped reaching through the cartridge wrapper.
+- Removed `GbaCartridgeEReader::set_data_word_for_testing`, eliminating the last direct test-only mutation helper for e-Reader data words.
+
+Why this helps:
+- The cartridge tests now validate ROM-register, save-register, and data-register routing through the same public cartridge behavior that higher-level machine and session code will use.
+- `emulation-gba-cartridge` exposes less unnecessary test-only internal surface, which reduces coupling to current private state layout and makes later e-Reader refactors safer.
+- This keeps progress focused on deterministic GBA cartridge behavior inside the current porting seam rather than shifting to unrelated meta-work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue the e-Reader cartridge hardening pass around reset/session edges, most likely by replacing any remaining malformed-serial assumptions with public-path regression coverage so future machine/link integration can rely on the cartridge seam without white-box setup.

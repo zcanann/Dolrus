@@ -474,11 +474,6 @@ impl GbaCartridge {
         self.gpio.as_mut()
     }
 
-    #[cfg(test)]
-    pub(crate) fn e_reader_mut_for_testing(&mut self) -> Option<&mut GbaCartridgeEReader> {
-        self.e_reader.as_mut()
-    }
-
     fn read_save_u8(
         &self,
         local_address: u32,

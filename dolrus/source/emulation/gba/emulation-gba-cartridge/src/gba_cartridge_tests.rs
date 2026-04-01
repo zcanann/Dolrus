@@ -771,10 +771,12 @@ fn routes_e_reader_rom_and_flash_register_accesses_through_the_cartridge() {
         .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
         .unwrap();
     cartridge.provision_e_reader(true).unwrap();
+    let mut queued_scanline_block = [0; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT];
+    queued_scanline_block[0] = 0xABCD;
     cartridge
-        .e_reader_mut_for_testing()
-        .unwrap()
-        .set_data_word_for_testing(0, 0xABCD);
+        .queue_e_reader_scan_card(vec![queued_scanline_block])
+        .unwrap();
+    set_e_reader_scan_enabled(&mut cartridge, true);
 
     cartridge.write_u8(0x00F8_0000, 0x07).unwrap();
     assert_eq!(cartridge.read_u8(0x00F8_0000).unwrap(), 0x07);

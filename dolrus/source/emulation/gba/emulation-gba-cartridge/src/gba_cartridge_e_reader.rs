@@ -436,15 +436,6 @@ impl GbaCartridgeEReader {
             .copied()
             .unwrap_or(0)
     }
-
-    #[cfg(test)]
-    pub(crate) fn set_data_word_for_testing(
-        &mut self,
-        word_index: usize,
-        value: u16,
-    ) {
-        self.data_words[word_index] = value;
-    }
 }
 
 fn build_scanline_blocks_from_bytes(scan_card_bytes: &[u8]) -> Vec<[u16; EREADER_BLOCK_WORD_COUNT]> {
