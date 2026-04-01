@@ -23,6 +23,8 @@ impl GbaMachine {
         synchronize_arm7tdmi_irq_entry_delay(self)?;
         if irq_delay_was_inactive && self.arm7tdmi_irq_entry_delay_remaining_cycles.is_some() {
             extend_arm7tdmi_irq_entry_delay_cycles(self, additional_irq_entry_delay_cycles);
+        } else if irq_delay_was_inactive && additional_irq_entry_delay_cycles != 0 && self.pending_game_pak_irq_entry_delay_cycles.is_none() {
+            self.pending_game_pak_irq_entry_delay_cycles = Some(additional_irq_entry_delay_cycles);
         }
 
         Ok(())

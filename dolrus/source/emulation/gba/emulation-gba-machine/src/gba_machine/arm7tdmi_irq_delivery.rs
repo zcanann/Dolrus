@@ -5,6 +5,7 @@ use emulation_gba_io::GbaIoRegisterBank;
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 
 const GBA_ARM7TDMI_IRQ_ENTRY_DELAY_CYCLE_COUNT: u32 = 7;
+const GBA_GAME_PAK_INTERRUPT_MASK: u16 = GbaInterruptKind::GamePak.bit_mask();
 const GBA_STOP_WAKE_INTERRUPT_MASK: u16 = GbaInterruptKind::GamePak.bit_mask() | GbaInterruptKind::Keypad.bit_mask() | GbaInterruptKind::Serial.bit_mask();
 
 pub(super) fn arm7tdmi_irq_entry_delay_remaining_cycles(machine: &GbaMachine) -> Option<u32> {
@@ -13,9 +14,10 @@ pub(super) fn arm7tdmi_irq_entry_delay_remaining_cycles(machine: &GbaMachine) ->
 
 pub(super) fn synchronize_arm7tdmi_irq_entry_delay(machine: &mut GbaMachine) -> Result<(), DolrusError> {
     let irq_entry_delay_remaining_cycles = &mut machine.arm7tdmi_irq_entry_delay_remaining_cycles;
+    let pending_game_pak_irq_entry_delay_cycles = &mut machine.pending_game_pak_irq_entry_delay_cycles;
     let memory_map = &machine.memory_map;
     memory_map.with_io_register_bank(|register_bank| {
-        synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles);
+        synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles, pending_game_pak_irq_entry_delay_cycles);
         Ok(())
     })?;
 
@@ -25,7 +27,13 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay(machine: &mut GbaMachine) -> 
 pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
     register_bank: &GbaIoRegisterBank,
     irq_entry_delay_remaining_cycles: &mut Option<u32>,
+    pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
 ) {
+    let irq_delay_was_inactive = irq_entry_delay_remaining_cycles.is_none();
+    if register_bank.interrupt_request() & GBA_GAME_PAK_INTERRUPT_MASK == 0 {
+        *pending_game_pak_irq_entry_delay_cycles = None;
+    }
+
     let has_enabled_pending_interrupts = has_enabled_pending_interrupts(register_bank);
 
     *irq_entry_delay_remaining_cycles = match (*irq_entry_delay_remaining_cycles, has_enabled_pending_interrupts) {
@@ -33,6 +41,22 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
         (None, true) => Some(GBA_ARM7TDMI_IRQ_ENTRY_DELAY_CYCLE_COUNT),
         (_, false) => None,
     };
+
+    if !irq_delay_was_inactive || enabled_pending_interrupts(register_bank) & GBA_GAME_PAK_INTERRUPT_MASK == 0 {
+        return;
+    }
+
+    let Some(additional_delay_cycle_count) = pending_game_pak_irq_entry_delay_cycles.take() else {
+        return;
+    };
+    if additional_delay_cycle_count == 0 {
+        return;
+    }
+
+    let Some(remaining_irq_entry_delay_cycle_count) = irq_entry_delay_remaining_cycles.as_mut() else {
+        return;
+    };
+    *remaining_irq_entry_delay_cycle_count = remaining_irq_entry_delay_cycle_count.saturating_add(additional_delay_cycle_count);
 }
 
 pub(super) fn consume_arm7tdmi_irq_entry_delay_cycles(

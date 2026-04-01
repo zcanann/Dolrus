@@ -48,6 +48,7 @@ pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     instruction_cycle_counter: Option<GbaMachineArm7tdmiInstructionCycleCounter>,
     instruction_audio_mmio_replay_tracker: Option<GbaMachineInstructionAudioMmioReplayTracker>,
     memory_map: &'machine mut GbaMemoryMap,
+    pending_game_pak_irq_entry_delay_cycles: &'machine mut Option<u32>,
     ppu_controller: &'machine mut GbaPpuController,
     serial_controller: &'machine mut GbaSerialController,
     timer_controller: &'machine mut GbaTimerController,
@@ -79,6 +80,7 @@ impl GbaMachine {
             instruction_cycle_counter: None,
             instruction_audio_mmio_replay_tracker: None,
             memory_map: &mut self.memory_map,
+            pending_game_pak_irq_entry_delay_cycles: &mut self.pending_game_pak_irq_entry_delay_cycles,
             ppu_controller: &mut self.ppu_controller,
             serial_controller: &mut self.serial_controller,
             timer_controller: &mut self.timer_controller,
@@ -290,6 +292,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         let serial_controller = &mut self.serial_controller;
         let timer_controller = &mut self.timer_controller;
         let irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
+        let pending_game_pak_irq_entry_delay_cycles = &mut self.pending_game_pak_irq_entry_delay_cycles;
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             store_machine_mmio_halfword(
                 audio_controller,
@@ -298,6 +301,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                 serial_controller,
                 timer_controller,
                 irq_entry_delay_remaining_cycles,
+                pending_game_pak_irq_entry_delay_cycles,
                 register_bank,
                 aligned_halfword_address,
                 next_halfword,
@@ -339,6 +343,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             let serial_controller = &mut self.serial_controller;
             let timer_controller = &mut self.timer_controller;
             let irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
+            let pending_game_pak_irq_entry_delay_cycles = &mut self.pending_game_pak_irq_entry_delay_cycles;
             return self.memory_map.with_io_register_bank_mut(|register_bank| {
                 store_machine_mmio_halfword(
                     audio_controller,
@@ -347,6 +352,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                     serial_controller,
                     timer_controller,
                     irq_entry_delay_remaining_cycles,
+                    pending_game_pak_irq_entry_delay_cycles,
                     register_bank,
                     aligned_address,
                     value,
@@ -416,9 +422,10 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
     fn refresh_arm7tdmi_irq_entry_delay_from_register_bank(&mut self) -> Result<(), DolrusError> {
         let irq_entry_delay_remaining_cycles = &mut *self.arm7tdmi_irq_entry_delay_remaining_cycles;
+        let pending_game_pak_irq_entry_delay_cycles = &mut *self.pending_game_pak_irq_entry_delay_cycles;
         let memory_map = &self.memory_map;
         memory_map.with_io_register_bank(|register_bank| {
-            synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles);
+            synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles, pending_game_pak_irq_entry_delay_cycles);
             Ok(())
         })
     }
@@ -457,15 +464,17 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
     ) -> Result<(), DolrusError> {
         let irq_delay_was_inactive = self.arm7tdmi_irq_entry_delay_remaining_cycles.is_none();
         let irq_entry_delay_remaining_cycles = &mut *self.arm7tdmi_irq_entry_delay_remaining_cycles;
+        let pending_game_pak_irq_entry_delay_cycles = &mut *self.pending_game_pak_irq_entry_delay_cycles;
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             request_interrupt(register_bank, GbaInterruptKind::GamePak);
-            synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles);
+            synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles, pending_game_pak_irq_entry_delay_cycles);
             Ok(())
         })?;
         if irq_delay_was_inactive {
             if let Some(remaining_irq_entry_delay_cycle_count) = self.arm7tdmi_irq_entry_delay_remaining_cycles.as_mut() {
-                *remaining_irq_entry_delay_cycle_count =
-                    remaining_irq_entry_delay_cycle_count.saturating_add(additional_irq_entry_delay_cycles);
+                *remaining_irq_entry_delay_cycle_count = remaining_irq_entry_delay_cycle_count.saturating_add(additional_irq_entry_delay_cycles);
+            } else if additional_irq_entry_delay_cycles != 0 && self.pending_game_pak_irq_entry_delay_cycles.is_none() {
+                *self.pending_game_pak_irq_entry_delay_cycles = Some(additional_irq_entry_delay_cycles);
             }
         }
 

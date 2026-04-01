@@ -1,0 +1,55 @@
+Session: 2026-04-01 16:20:04
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA bring-up unit that closes the remaining e-Reader/Game Pak IRQ timing gap around delayed requests that become enableable later.
+
+Why this task was chosen:
+- The prior two sessions already established a typed cartridge-side `GamePak` interrupt seam plus the mGBA-style LED-derived delay extension for newly armed IRQ delivery.
+- The highest-leverage remaining gap in that seam was that the extra delay metadata was lost whenever the cartridge latched `IF.GamePak` while the `IE.GamePak` bit was still disabled, so later enabling `IE` only armed the base IRQ delay.
+- Fixing that keeps interrupt ownership in `emulation-gba-machine`, stays inside `emulation/gba/*`, and improves a recently active seam instead of broadening scope.
+
+What changed this session:
+- Added a machine-owned deferred Game Pak IRQ delay latch in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+  so the machine can preserve cartridge-reported IRQ entry delay metadata until the interrupt becomes enableable.
+- Reset that latch alongside other machine-owned IRQ state in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+  to keep boot/reset behavior deterministic.
+- Extended IRQ-delay synchronization in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`
+  so:
+  - the deferred Game Pak delay is cleared when `IF.GamePak` is cleared, and
+  - the deferred delay is applied exactly when the global IRQ countdown transitions from inactive to active because `GamePak` is now enabled-pending.
+- Updated host-side Game Pak IRQ requests in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+  so requests with LED-derived delay metadata latch that delay when `IF.GamePak` is raised while no countdown can be armed yet.
+- Threaded the same deferred-delay state through CPU/MMIO and DMA-owned synchronization paths in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/mmio_store.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_service.rs`
+  so later `IE/IF/IME` changes and controller-owned MMIO writes all use the same machine-owned Game Pak delay state.
+- Added integration coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+  for:
+  - host-side e-Reader scan enable with `IE.GamePak` disabled, then later CPU `IE` enable,
+  - CPU-side e-Reader control writes with `IE.GamePak` disabled, then later CPU `IE` enable,
+  - clearing `IF.GamePak` before enabling `IE`, which must discard the deferred delay.
+
+Why this helps:
+- e-Reader/Game Pak timing metadata is no longer dropped just because the interrupt is requested before `IE.GamePak` is enabled.
+- The behavior remains machine-owned: cartridge and memory layers still only describe the side effect and delay metadata, while IRQ countdown ownership stays in `emulation-gba-machine`.
+- The fix is narrow and reusable because all paths that can re-evaluate IRQ readiness now share the same deferred Game Pak delay handling.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stays entirely in `emulation/gba/*`, keeps deterministic IRQ state in the machine layer, and does not widen shared bus or interrupt abstractions beyond the existing GBA-local sideband.
+
+Next likely task:
+- Port the next remaining e-Reader/Game Pak timing edge where delayed IRQ requests interact with already-active non-Game Pak IRQ countdowns, or move to the next smallest cartridge-backed timing seam once the current interrupt path is exhausted.

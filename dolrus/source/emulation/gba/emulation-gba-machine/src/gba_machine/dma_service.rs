@@ -91,6 +91,7 @@ impl GbaMachine {
         let serial_controller = &mut self.serial_controller;
         let timer_controller = &mut self.timer_controller;
         let arm7tdmi_irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
+        let pending_game_pak_irq_entry_delay_cycles = &mut self.pending_game_pak_irq_entry_delay_cycles;
         let arm7tdmi_low_power_state = &mut self.arm7tdmi_low_power_state;
 
         self.memory_map
@@ -106,6 +107,7 @@ impl GbaMachine {
                     serial_controller,
                     timer_controller,
                     arm7tdmi_irq_entry_delay_remaining_cycles,
+                    pending_game_pak_irq_entry_delay_cycles,
                     arm7tdmi_low_power_state,
                     register_bank,
                     memory,
