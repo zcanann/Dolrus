@@ -1,0 +1,32 @@
+Session: 2026-03-31 20:38:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The recent sessions had already cleaned up owner-facing e-Reader queue reporting, so the next useful step was to tighten the deterministic cartridge behavior underneath that reporting instead of doing another formatter-only pass.
+- The local mGBA e-Reader source was available in the workspace and showed a concrete seam: the cartridge reset register clears control/data state but does not discard the underlying scan-card context.
+- Dolrus was preserving the active/queued scan-card data structures across reset already, but it was simultaneously zeroing the scan-progress bookkeeping fields that owner-facing status depends on, which created inconsistent deterministic state.
+
+What changed this session:
+- Added a cartridge regression test that drives an active e-Reader scan, writes the reset register, and asserts that reset clears the latched data word while preserving scan-progress metadata such as `scan_x`, activated-card count, queued-card count, and active-card block totals.
+- Updated `GbaCartridgeEReader::reset` so it no longer clears `scan_x`, `scan_y`, `activated_scan_card_count`, or `active_scan_card_scanline_block_count`.
+- Kept the reset behavior that should still clear resettable register/data state: control registers, serial session state, the latched data words, and `current_scanline_block_loaded`.
+
+Why this helps:
+- The e-Reader status surface is now internally consistent after reset: the metadata reflects the active scan-card context that Dolrus still retains instead of reporting a fake blank history.
+- This aligns the simplified Rust cartridge model more closely with the local mGBA reference without forcing a 1:1 port of mGBA’s internal representation.
+- The work stays inside the deterministic emulation layer in `emulation-gba-cartridge`, which matches the dependency rules and keeps `app-headless` as a consumer of deterministic state rather than a repair layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue the e-Reader cartridge bring-up by porting the next reset/restart seam that still differs from the local mGBA behavior but fits the current Rust-native scan-card model, or move to the next small cartridge hardware behavior that unblocks later machine/state work.

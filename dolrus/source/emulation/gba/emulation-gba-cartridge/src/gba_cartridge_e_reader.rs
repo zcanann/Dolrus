@@ -248,11 +248,7 @@ impl GbaCartridgeEReader {
         self.serial_command = GbaCartridgeEReaderCommand::Idle as u8;
         self.active_serial_register = 0;
         self.serial_byte_accumulator = 0;
-        self.scan_x = 0;
-        self.scan_y = 0;
         self.current_scanline_block_loaded = false;
-        self.activated_scan_card_count = 0;
-        self.active_scan_card_scanline_block_count = 0;
     }
 
     fn write_control0(
