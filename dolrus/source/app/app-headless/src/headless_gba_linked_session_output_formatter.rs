@@ -33,6 +33,7 @@ fn format_run_summary(
     run_mode: HeadlessGbaLinkedSessionRunMode,
     run_outcome: &HeadlessGbaLinkedSessionRunOutcome,
 ) -> String {
+    let summary_view = run_outcome.summary_view();
     let run_label = match run_mode {
         HeadlessGbaLinkedSessionRunMode::UntilCompletedFramePublicationCount { .. } => "Dolrus headless linked-session run completed",
         HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { .. } => "Dolrus headless linked-session step batch completed",
@@ -42,24 +43,20 @@ fn format_run_summary(
     format!(
         "{}. GBA consoles: {}. Program load reports: {}. Applied program updates: {}. Applied input updates: {}. Applied JoyBus mode updates: {}. Applied JoyBus host transfer updates: {}. Applied JoyBus packet updates: {}. Published frames: {}. Serviced JoyBus commands: {}. Blocked JoyBus waits: {}. Session steps: {}. First frame index: {}. Last frame index: {}. First frame scanlines: {}.",
         run_label,
-        run_outcome.attached_console_count(),
-        run_outcome.initial_machine_load_report_count(),
-        run_outcome.applied_program_update_count(),
-        run_outcome.applied_input_update_count(),
-        run_outcome.applied_joybus_mode_update_count(),
-        run_outcome.applied_joybus_host_transfer_update_count(),
-        run_outcome.applied_joybus_packet_update_count(),
-        run_outcome.completed_frame_publication_count(),
-        run_outcome
-            .blocked_joybus_host_work_reports()
-            .iter()
-            .map(|blocked_joybus_host_work_report| blocked_joybus_host_work_report.serviced_joybus_commands().len())
-            .sum::<usize>(),
-        run_outcome.blocked_joybus_host_work_reports().len(),
-        run_outcome.session_step_count(),
-        format_optional_u64(run_outcome.first_frame_index()),
-        format_optional_u64(run_outcome.last_frame_index()),
-        format_optional_u16(run_outcome.first_frame_captured_scanline_count()),
+        summary_view.attached_console_count(),
+        summary_view.program_load_report_count(),
+        summary_view.applied_program_update_count(),
+        summary_view.applied_input_update_count(),
+        summary_view.applied_joybus_mode_update_count(),
+        summary_view.applied_joybus_host_transfer_update_count(),
+        summary_view.applied_joybus_packet_update_count(),
+        summary_view.completed_frame_publication_count(),
+        summary_view.serviced_joybus_command_count(),
+        summary_view.blocked_joybus_wait_count(),
+        summary_view.session_step_count(),
+        format_optional_u64(summary_view.first_frame_index()),
+        format_optional_u64(summary_view.last_frame_index()),
+        format_optional_u16(summary_view.first_frame_captured_scanline_count()),
     )
 }
 

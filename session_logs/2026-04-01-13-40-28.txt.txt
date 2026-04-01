@@ -1,0 +1,45 @@
+Session: 2026-04-01 13:40:28
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The last two sessions moved the detailed owner-facing report path behind explicit app-layer views and aggregates inside `app-headless`.
+- After that cleanup, the remaining high-churn reporting seam was the summary formatter in `headless_gba_linked_session_output_formatter.rs`, which still recomputed aggregate counts directly from raw run-outcome collections.
+- Extracting a dedicated summary view was the next smallest task that reduces reporting drift when owner-step result kinds or report batches change, while staying entirely inside `app/*` and respecting `docs/architecture/dependency-rules.md`.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_summary_view.rs`.
+- Introduced `HeadlessGbaLinkedSessionRunSummaryView`, which derives the owner-facing summary metrics for:
+  - attached console count,
+  - initial program load report count,
+  - applied program/input/JoyBus update counts,
+  - completed frame publication count,
+  - serviced JoyBus command count,
+  - blocked JoyBus wait count,
+  - session step count,
+  - first/last frame identity,
+  - first frame captured scanline count.
+- Rewired `headless_gba_linked_session_run_outcome.rs` to expose `summary_view()` and to share one private pre-run frame-publication partition helper between `pre_run_completed_frame_publication_batch_reports()` and `session_step_views()`.
+- Rewired `headless_gba_linked_session_output_formatter.rs` so the summary line consumes the new summary view instead of recomputing aggregates inline.
+- Added focused unit coverage for the new summary view to verify serviced JoyBus command aggregation and frame-identity plumbing.
+- Added the new module declaration to `main.rs`.
+
+Why this helps:
+- Owner-facing summary formatting now depends on one app-layer view instead of a long formatter-local list of raw collection lookups and inline aggregation.
+- Future summary changes have a clearer extension point alongside the existing per-step view work, reducing the chance that summary and detailed reporting drift apart.
+- Pre-run frame-publication partitioning no longer duplicates the same prefix scan in two separate `run_outcome` paths.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless headless_gba_linked_session_run_summary_view -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The new summary view remains in `app-headless` because it shapes owner-facing CLI reporting and does not model deterministic emulation behavior.
+
+Next likely task:
+- Continue shrinking the `app-headless` reporting seam by moving any remaining constructor-heavy report shaping behind explicit helpers, or pivot back to the next blocked GBA enablement seam once owner-facing reporting no longer dominates churn.

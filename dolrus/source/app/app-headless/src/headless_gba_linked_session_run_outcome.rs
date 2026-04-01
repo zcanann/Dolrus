@@ -14,6 +14,7 @@ use crate::headless_gba_linked_session_driver_reporting::{
 use crate::headless_gba_linked_session_machine_media_snapshot::{HeadlessGbaLinkedSessionFinalMachineMediaView, HeadlessGbaLinkedSessionMachineMediaSnapshot};
 use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
+use crate::headless_gba_linked_session_run_summary_view::HeadlessGbaLinkedSessionRunSummaryView;
 use crate::headless_gba_linked_session_session_step_view::HeadlessGbaLinkedSessionSessionStepViewIter;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -196,14 +197,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
 
     pub fn pre_run_completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
         let completed_frame_publication_batch_reports = self.run_report.completed_frame_publication_batch_reports();
-        let pre_run_report_count = completed_frame_publication_batch_reports
-            .iter()
-            .take_while(|completed_frame_publication_batch_report| {
-                completed_frame_publication_batch_report
-                    .session_step_index()
-                    .is_none()
-            })
-            .count();
+        let pre_run_report_count = self.pre_run_completed_frame_publication_batch_report_count();
 
         &completed_frame_publication_batch_reports[..pre_run_report_count]
     }
@@ -250,16 +244,13 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.run_report.session_step_count()
     }
 
+    pub(crate) fn summary_view(&self) -> HeadlessGbaLinkedSessionRunSummaryView {
+        HeadlessGbaLinkedSessionRunSummaryView::from_run_outcome(self)
+    }
+
     pub(crate) fn session_step_views(&self) -> HeadlessGbaLinkedSessionSessionStepViewIter<'_> {
         let completed_frame_publication_batch_reports = self.run_report.completed_frame_publication_batch_reports();
-        let pre_run_report_count = completed_frame_publication_batch_reports
-            .iter()
-            .take_while(|completed_frame_publication_batch_report| {
-                completed_frame_publication_batch_report
-                    .session_step_index()
-                    .is_none()
-            })
-            .count();
+        let pre_run_report_count = self.pre_run_completed_frame_publication_batch_report_count();
 
         HeadlessGbaLinkedSessionSessionStepViewIter::new(
             self.session_step_count(),
@@ -285,6 +276,18 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         console_index: usize,
     ) -> Option<&HeadlessGbaLinkedSessionMachineMediaSnapshot> {
         self.final_machine_media_snapshots.get(console_index)
+    }
+
+    fn pre_run_completed_frame_publication_batch_report_count(&self) -> usize {
+        self.run_report
+            .completed_frame_publication_batch_reports()
+            .iter()
+            .take_while(|completed_frame_publication_batch_report| {
+                completed_frame_publication_batch_report
+                    .session_step_index()
+                    .is_none()
+            })
+            .count()
     }
 }
 
