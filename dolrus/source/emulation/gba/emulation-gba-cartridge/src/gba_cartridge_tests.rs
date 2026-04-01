@@ -905,6 +905,35 @@ fn restarting_an_e_reader_serial_session_after_an_aborted_byte_discards_stale_bi
 }
 
 #[test]
+fn restarting_an_e_reader_serial_session_after_scan_control_interrupts_discards_stale_state() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x22);
+    set_e_reader_scan_enabled(&mut cartridge, true);
+    set_e_reader_scan_enabled(&mut cartridge, false);
+
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x22);
+    e_reader_write_serial_byte(&mut cartridge, 0x10);
+    e_reader_write_serial_byte(&mut cartridge, 0xA5);
+    e_reader_end_serial_session(&mut cartridge);
+
+    e_reader_select_serial_register(&mut cartridge, 0x10);
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x23);
+
+    assert_eq!(e_reader_read_serial_byte(&mut cartridge), 0xA5);
+}
+
+#[test]
 fn rejects_e_reader_scan_card_queueing_without_a_provisioned_e_reader() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom(0x0020_0000);

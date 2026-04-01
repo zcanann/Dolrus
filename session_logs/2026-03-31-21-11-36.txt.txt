@@ -1,0 +1,33 @@
+Session: 2026-03-31 21:11:36
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The recent session logs kept the active seam inside `emulation-gba-cartridge`, specifically the e-Reader serial/session hardening pass.
+- Reviewing `GbaCartridgeEReader::write_control0` showed a concrete public-path gap: scan/LED control writes could interrupt an active serial session without clearing the serial state machine, leaving the next session poisoned.
+- Fixing that bug stayed inside the current GBA cartridge seam, respected `docs/architecture/dependency-rules.md`, and directly hardens the public MMIO contract that later machine/session integration will rely on.
+
+What changed this session:
+- Added `restarting_an_e_reader_serial_session_after_scan_control_interrupts_discards_stale_state`, a cartridge-level regression that starts a serial session, interrupts it through the public scan-control MMIO path, then verifies the next serial session can still write and read register `0x10` correctly.
+- Added `GbaCartridgeEReader::abort_serial_session` to centralize serial-session teardown.
+- Updated `GbaCartridgeEReader::write_control0` so scan/LED control writes abort any active serial session before scan state is processed, preventing stale serial command/bit state from leaking into later work.
+- Reused the same abort helper for the explicit serial-session end path and for reset-time serial cleanup.
+
+Why this helps:
+- The e-Reader cartridge seam now fails closed when serial traffic is interrupted by unrelated scan-control writes instead of silently corrupting the next transaction.
+- The new regression exercises the bug through the public cartridge MMIO surface rather than private mutation hooks, which is the behavior future machine/session orchestration will actually depend on.
+- This remains a narrow deterministic-emulation fix within the current cartridge crate, so it continues the active porting seam without inventing new architecture.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue the e-Reader public-path hardening pass around other interrupted control sequences, most likely malformed read-session interruptions or additional scan-control edges that can occur while a transaction is active.
