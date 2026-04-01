@@ -1,0 +1,38 @@
+Session: 2026-04-01 16:32:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA bring-up unit that closes the remaining deferred Game Pak IRQ timing edge in the active e-Reader interrupt seam.
+
+Why this task was chosen:
+- The recent sessions already established machine-owned deferred Game Pak IRQ delay metadata and covered the case where a non-Game Pak countdown was active while `IF.GamePak` was latched.
+- The remaining high-leverage gap was narrower: if `IE.GamePak` became enabled before that active non-Game Pak countdown source was cleared, the machine kept the stale shorter countdown instead of rearming a fresh Game Pak entry delay with the preserved LED-scaled extension.
+- Fixing that stays entirely inside `emulation/gba/*`, keeps IRQ timing ownership in `emulation-gba-machine`, and unblocks future cartridge/e-Reader porting without widening architecture.
+
+What changed this session:
+- Updated:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`
+  so IRQ delay synchronization now detects when only an enabled-pending `GamePak` interrupt remains while deferred Game Pak delay metadata is still latched and a stale countdown is already active. In that case, the machine rearms the base ARM7TDMI IRQ entry delay and then applies the preserved Game Pak extension.
+- Added integration coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+  for:
+  - host-side e-Reader scan enable followed by enabling `IE.GamePak` while a timer countdown is still active, then clearing the timer request, which must rearm the full LED-scaled Game Pak delay,
+  - CPU-side e-Reader control stores through the same sequence.
+
+Why this helps:
+- Deferred Game Pak IRQ timing metadata is no longer stranded behind a stale non-Game Pak countdown when the old source disappears before vectoring.
+- The fix remains machine-local and deterministic: cartridge/memory layers still report Game Pak side effects, while the machine owns countdown rearming and delay preservation.
+- The new tests pin the exact precedence edge that was still missing from the recent e-Reader/Game Pak seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine --lib machine_interrupt_integration_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stays within `emulation/gba/*`, matches `docs/architecture/dependency-rules.md`, and does not introduce new cross-layer dependencies.
+
+Next likely task:
+- Cover the remaining service-order path where a deferred Game Pak request becomes enabled during an active non-Game Pak countdown and survives through actual IRQ servicing, or move to the next smallest cartridge-backed timing seam once the current Game Pak interrupt path is fully exhausted.

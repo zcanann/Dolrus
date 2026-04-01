@@ -30,11 +30,17 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
     pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
 ) {
     let irq_delay_was_inactive = irq_entry_delay_remaining_cycles.is_none();
+    let enabled_pending_interrupt_mask = enabled_pending_interrupts(register_bank);
     if register_bank.interrupt_request() & GBA_GAME_PAK_INTERRUPT_MASK == 0 {
         *pending_game_pak_irq_entry_delay_cycles = None;
     }
 
-    let has_enabled_pending_interrupts = has_enabled_pending_interrupts(register_bank);
+    let has_enabled_pending_interrupts = enabled_pending_interrupt_mask != 0;
+    let should_rearm_deferred_game_pak_irq_delay = should_rearm_deferred_game_pak_irq_delay(
+        enabled_pending_interrupt_mask,
+        *irq_entry_delay_remaining_cycles,
+        *pending_game_pak_irq_entry_delay_cycles,
+    );
 
     *irq_entry_delay_remaining_cycles = match (*irq_entry_delay_remaining_cycles, has_enabled_pending_interrupts) {
         (Some(remaining_cycle_count), true) => Some(remaining_cycle_count),
@@ -42,7 +48,11 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
         (_, false) => None,
     };
 
-    if !irq_delay_was_inactive || enabled_pending_interrupts(register_bank) & GBA_GAME_PAK_INTERRUPT_MASK == 0 {
+    if should_rearm_deferred_game_pak_irq_delay {
+        *irq_entry_delay_remaining_cycles = Some(GBA_ARM7TDMI_IRQ_ENTRY_DELAY_CYCLE_COUNT);
+    }
+
+    if (!irq_delay_was_inactive && !should_rearm_deferred_game_pak_irq_delay) || enabled_pending_interrupt_mask & GBA_GAME_PAK_INTERRUPT_MASK == 0 {
         return;
     }
 
@@ -57,6 +67,16 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
         return;
     };
     *remaining_irq_entry_delay_cycle_count = remaining_irq_entry_delay_cycle_count.saturating_add(additional_delay_cycle_count);
+}
+
+fn should_rearm_deferred_game_pak_irq_delay(
+    enabled_pending_interrupt_mask: u16,
+    irq_entry_delay_remaining_cycles: Option<u32>,
+    pending_game_pak_irq_entry_delay_cycles: Option<u32>,
+) -> bool {
+    irq_entry_delay_remaining_cycles.is_some()
+        && pending_game_pak_irq_entry_delay_cycles.is_some()
+        && enabled_pending_interrupt_mask == GBA_GAME_PAK_INTERRUPT_MASK
 }
 
 pub(super) fn latch_pending_game_pak_irq_entry_delay_if_not_enabled(
