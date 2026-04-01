@@ -208,7 +208,16 @@ fn apply_program_update_step(
             apply_program_update_cartridge_state_step(linked_session_driver, program_update_cartridge_state_step)
         }
         HeadlessGbaLinkedSessionProgramUpdateStep::Clear(program_clear_step) => {
-            linked_session_driver.clear_machine_program(program_clear_step.console_index())?;
+            linked_session_driver
+                .clear_machine_program(program_clear_step.console_index())
+                .map_err(|error| {
+                    map_program_replacement_step_error(
+                        error,
+                        "--clear-program-step",
+                        program_clear_step.console_index(),
+                        program_clear_step.session_step_index(),
+                    )
+                })?;
             Ok(HeadlessGbaLinkedSessionAppliedProgramClearUpdate::new(program_clear_step.session_step_index(), program_clear_step.console_index()).into())
         }
     }
@@ -218,12 +227,21 @@ fn apply_program_load_step(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     program_load_step: &HeadlessGbaLinkedSessionProgramLoadStep,
 ) -> Result<HeadlessGbaLinkedSessionAppliedProgramUpdate, DolrusError> {
-    let load_report = linked_session_driver.load_machine_program_with_provenance(
-        program_load_step.console_index(),
-        program_load_step.load_request().as_program_load_request(),
-        program_load_step.load_request().provenance(),
-        program_load_step.load_request().cartridge_rom_source_path(),
-    )?;
+    let load_report = linked_session_driver
+        .load_machine_program_with_provenance(
+            program_load_step.console_index(),
+            program_load_step.load_request().as_program_load_request(),
+            program_load_step.load_request().provenance(),
+            program_load_step.load_request().cartridge_rom_source_path(),
+        )
+        .map_err(|error| {
+            map_program_replacement_step_error(
+                error,
+                "the step-scoped program media update",
+                program_load_step.console_index(),
+                program_load_step.session_step_index(),
+            )
+        })?;
 
     Ok(HeadlessGbaLinkedSessionAppliedProgramLoadUpdate::new(
         program_load_step.session_step_index(),
@@ -236,6 +254,38 @@ fn apply_program_load_step(
             .map(ToOwned::to_owned),
     )
     .into())
+}
+
+fn map_program_replacement_step_error(
+    error: DolrusError,
+    owner_step_label: &str,
+    console_index: usize,
+    session_step_index: usize,
+) -> DolrusError {
+    let is_program_replacement_error = error
+        .message()
+        .starts_with("gba linked session cannot replace machine ");
+    let is_active_transfer_tracking_error = error
+        .message()
+        .contains("active linked transfer while refreshing session-owned transfer tracking");
+
+    if !is_program_replacement_error && !is_active_transfer_tracking_error {
+        return error;
+    }
+
+    if error.message().contains("active linked serial transfer") || is_active_transfer_tracking_error {
+        return DolrusError::new(format!(
+            "app-headless cannot apply {owner_step_label} for GBA console {console_index} at session step {session_step_index} in a direct driver run while an attached console remains in an active linked serial transfer"
+        ));
+    }
+
+    if error.message().contains("blocked on pending JoyBus host work") {
+        return DolrusError::new(format!(
+            "app-headless cannot apply {owner_step_label} for GBA console {console_index} at session step {session_step_index} in a direct driver run while pending JoyBus host work remains blocked on an attached console"
+        ));
+    }
+
+    error
 }
 
 fn apply_program_update_cartridge_state_step(

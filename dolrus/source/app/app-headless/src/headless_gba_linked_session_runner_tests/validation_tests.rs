@@ -4,7 +4,8 @@ use emulation_session_types::SessionId;
 
 use super::super::{
     HeadlessGbaLinkedSessionRunConfiguration, run_gba_linked_session_with_driver, run_gba_linked_session_with_driver_and_input_script,
-    run_gba_linked_session_with_driver_and_owner_configuration, run_gba_linked_session_with_driver_and_scripts,
+    run_gba_linked_session_with_driver_and_owner_configuration, run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates,
+    run_gba_linked_session_with_driver_and_scripts,
 };
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
@@ -12,6 +13,10 @@ use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessio
 use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
 use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
+use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
+use crate::headless_gba_linked_session_program_update_script::{
+    HeadlessGbaLinkedSessionProgramClearStep, HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateScript,
+};
 use crate::headless_gba_test_media::build_test_cartridge_rom;
 
 use super::test_support::{
@@ -316,4 +321,103 @@ fn run_gba_linked_session_with_driver_and_scripts_rejects_transfer_packet_steps_
         run_error.message(),
         "app-headless cannot apply --joybus-packet-step for GBA console 0 at session step 0 while a pending JoyBus host command remains blocked"
     );
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_program_load_steps_while_pending_host_work_is_blocked() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-program-load-pending-host-validation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(114);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 2).unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramLoadStep::new(
+                        1,
+                        0,
+                        HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_test_cartridge_rom(0x0002_0000)),
+                    )
+                    .into(),
+                )
+                .unwrap();
+
+            driver
+                .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
+                .unwrap();
+
+            let run_error = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(2)
+                    .with_target_session_step_count(1),
+                driver,
+                program_update_script,
+                Default::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap_err();
+
+            assert_eq!(
+                run_error.message(),
+                "app-headless cannot apply the step-scoped program media update for GBA console 1 at session step 0 in a direct driver run while pending JoyBus host work remains blocked on an attached console"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_clear_program_steps_while_pending_host_work_is_blocked() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-program-clear-pending-host-validation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(115);
+            let mut driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                2,
+                &[
+                    None,
+                    Some(HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_test_cartridge_rom(0x0002_0000))),
+                ],
+            )
+            .unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(HeadlessGbaLinkedSessionProgramClearStep::new(1, 0).into())
+                .unwrap();
+
+            driver
+                .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
+                .unwrap();
+
+            let run_error = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(2)
+                    .with_target_session_step_count(1),
+                driver,
+                program_update_script,
+                Default::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap_err();
+
+            assert_eq!(
+                run_error.message(),
+                "app-headless cannot apply --clear-program-step for GBA console 1 at session step 0 in a direct driver run while pending JoyBus host work remains blocked on an attached console"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
