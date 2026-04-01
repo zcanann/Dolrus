@@ -65,6 +65,95 @@ fn from_machines_tracks_gba_handles_and_synchronizes_multiplayer_topology() {
 }
 
 #[test]
+fn from_machines_builds_load_reports_for_preloaded_media() {
+    std::thread::Builder::new()
+        .name("emulation-session-from-machines-load-report-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(122);
+            let bios_bytes = build_test_bios_with_official_checksum();
+            let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"E-READER\0\0\0\0", b"PSAE", Some((0x0100, b"FLASH1M_V")));
+            let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+
+            let mut bios_machine = GbaMachine::new().unwrap();
+            bios_machine.load_bios_bytes(&bios_bytes).unwrap();
+
+            let mut cartridge_machine = GbaMachine::new().unwrap();
+            cartridge_machine
+                .load_cartridge_rom_bytes(&cartridge_rom_bytes)
+                .unwrap();
+            cartridge_machine.provision_cartridge_e_reader(true).unwrap();
+            cartridge_machine
+                .queue_cartridge_e_reader_scan_card_bytes(&[0x12, 0x34, 0x56])
+                .unwrap();
+
+            let mut multiboot_machine = GbaMachine::new().unwrap();
+            multiboot_machine
+                .load_multiboot_payload_bytes(&multiboot_payload_bytes)
+                .unwrap();
+
+            let session = GbaLinkedSession::from_machines(session_id, vec![bios_machine, cartridge_machine, multiboot_machine]).unwrap();
+
+            assert_eq!(session.machine_load_report(0).unwrap().unwrap().boot_path(), GbaMachineBootPath::Bios);
+            assert_eq!(
+                session
+                    .machine_load_report(0)
+                    .unwrap()
+                    .unwrap()
+                    .firmware_metadata()
+                    .unwrap()
+                    .bios_checksum(),
+                TEST_OFFICIAL_GBA_BIOS_CHECKSUM
+            );
+
+            assert_eq!(session.machine_load_report(1).unwrap().unwrap().boot_path(), GbaMachineBootPath::SkipBios);
+            assert_eq!(
+                session
+                    .machine_load_report(1)
+                    .unwrap()
+                    .unwrap()
+                    .cartridge_metadata()
+                    .unwrap()
+                    .header()
+                    .game_code_text(),
+                "PSAE"
+            );
+            assert!(
+                session
+                    .machine_load_report(1)
+                    .unwrap()
+                    .unwrap()
+                    .cartridge_metadata()
+                    .unwrap()
+                    .provisioned_e_reader()
+            );
+            assert_eq!(
+                session
+                    .machine_load_report(1)
+                    .unwrap()
+                    .unwrap()
+                    .cartridge_metadata()
+                    .unwrap()
+                    .queued_e_reader_scan_card_count(),
+                1
+            );
+
+            assert_eq!(session.machine_load_report(2).unwrap().unwrap().boot_path(), GbaMachineBootPath::Multiboot);
+            assert!(
+                session
+                    .machine_load_report(2)
+                    .unwrap()
+                    .unwrap()
+                    .cartridge_metadata()
+                    .is_none()
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn from_program_load_requests_preserves_mixed_media_boot_precedence_per_console() {
     std::thread::Builder::new()
         .name("emulation-session-mixed-media-program-load-gba-test".to_owned())

@@ -4,8 +4,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
 use emulation_gba_loader::GbaProgramLoadRequest;
-use emulation_gba_machine::GbaMachineBootPath;
-use emulation_session_orchestrator::{GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest};
+use emulation_gba_machine::{GbaMachine, GbaMachineBootPath};
+use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest};
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId};
 
 use crate::headless_gba_linked_session_driver_reporting::{
@@ -299,6 +299,36 @@ fn from_machine_count_and_owned_program_load_requests_preloads_queued_e_reader_s
             );
 
             fs::remove_dir_all(&temporary_directory).unwrap();
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn from_linked_session_preserves_preloaded_machine_load_reports() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-direct-driver-load-report-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(129);
+            let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+            let mut machine = GbaMachine::new().unwrap();
+            machine.load_cartridge_rom_bytes(&cartridge_rom_bytes).unwrap();
+
+            let driver = HeadlessGbaLinkedSessionDriver::from_linked_session(GbaLinkedSession::from_machines(session_id, vec![machine]).unwrap());
+
+            let load_report = driver.machine_load_report(0).unwrap().unwrap();
+
+            assert_eq!(load_report.boot_path(), GbaMachineBootPath::SkipBios);
+            assert_eq!(
+                load_report
+                    .cartridge_metadata()
+                    .unwrap()
+                    .header()
+                    .game_code_text(),
+                "ABCE"
+            );
         })
         .unwrap()
         .join()

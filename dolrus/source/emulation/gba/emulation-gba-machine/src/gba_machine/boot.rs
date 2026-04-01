@@ -17,6 +17,23 @@ const GBA_IRQ_STACK_POINTER: u32 = 0x0300_7FA0;
 const GBA_SUPERVISOR_STACK_POINTER: u32 = 0x0300_7FE0;
 
 impl GbaMachine {
+    /// Infers which boot entry path the currently staged media would use without mutating machine state.
+    pub fn loaded_program_boot_path(&self) -> Result<Option<GbaMachineBootPath>, DolrusError> {
+        if self.memory_map.bios_loaded()? {
+            return Ok(Some(GbaMachineBootPath::Bios));
+        }
+
+        if self.memory_map.cartridge_rom_loaded()? {
+            return Ok(Some(GbaMachineBootPath::SkipBios));
+        }
+
+        if self.staged_multiboot_payload_byte_count != 0 {
+            return Ok(Some(GbaMachineBootPath::Multiboot));
+        }
+
+        Ok(None)
+    }
+
     /// Initializes the loaded machine entry path, selecting BIOS, cartridge skip-BIOS, or multiboot boot.
     ///
     /// This currently resets machine-owned controller, IO, frame, and timing state while

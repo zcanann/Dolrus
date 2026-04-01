@@ -1,0 +1,33 @@
+Session: 2026-04-01 14:10:03
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Pick the next coherent unit in the active GBA session/orchestrator seam and stop after landing one verified unit.
+
+Why this task was chosen:
+- The recent logs narrowed the highest-value seam to owner/session metadata drift in the GBA linked-session path, especially around owner-visible snapshots.
+- Inspecting repo state showed a concrete constructor gap: `GbaLinkedSession::from_machines` always seeded `machine_load_reports` with `None`, even when callers supplied already-loaded `GbaMachine` instances.
+- That meant direct-driver and other `from_machines` call sites could expose live cartridge hardware in final media snapshots while still reporting zero initial load reports, which is a real owner-facing coherence bug.
+
+What changed this session:
+- Added `GbaMachine::loaded_program_boot_path` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs` to infer BIOS / skip-BIOS / multiboot precedence from currently staged media without mutating machine state.
+- Updated `GbaLinkedSession::from_machines` in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/construction.rs` to synthesize cached `GbaProgramLoadReport` entries from supplied machines instead of defaulting every slot to `None`.
+- Added a regression test in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_construction_tests.rs` that proves `from_machines` preserves mixed preloaded BIOS, cartridge, and multiboot media reports, including queued e-reader metadata on a manually provisioned cartridge.
+- Added a direct-driver regression test in `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs` that proves `HeadlessGbaLinkedSessionDriver::from_linked_session(GbaLinkedSession::from_machines(...))` now retains the preloaded cartridge load report instead of presenting a blank session.
+
+Why this helps:
+- Owner-visible session metadata now stays coherent when callers construct linked sessions from existing loaded machines rather than only through loader-owned construction paths.
+- Direct-driver runs in `app-headless` no longer lose initial media identity just because the session started from prebuilt machines.
+- The new machine helper gives future constructors or snapshot code a narrow, non-mutating way to recover boot precedence from staged media.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays within `emulation/*` and `app/*` consumers of existing emulation APIs, consistent with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue checking other owner-visible reporting surfaces for stale cached media state after execution-driven changes, especially whether session-level cached load reports should refresh when the emulated program itself mutates report-visible cartridge state such as queued e-reader scan cards.

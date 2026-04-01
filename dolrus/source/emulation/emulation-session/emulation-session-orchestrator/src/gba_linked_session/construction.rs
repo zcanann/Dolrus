@@ -22,7 +22,16 @@ impl GbaLinkedSession {
         session_id: SessionId,
         machines: Vec<GbaMachine>,
     ) -> Result<Self, DolrusError> {
-        let machine_load_reports = vec![None; machines.len()];
+        let machine_load_reports = machines
+            .iter()
+            .map(|machine| {
+                let Some(boot_path) = machine.loaded_program_boot_path()? else {
+                    return Ok(None);
+                };
+
+                Ok(Some(GbaProgramLoader::build_machine_load_report(machine, boot_path)?))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         Self::from_machine_parts(session_id, machines, machine_load_reports)
     }
 
