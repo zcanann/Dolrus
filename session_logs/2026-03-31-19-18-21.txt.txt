@@ -1,0 +1,48 @@
+Session: 2026-03-31 19:18:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage implementation task for the current linked-session GBA work and complete one coherent unit.
+
+Why this task was chosen:
+- The two most recent session logs left `app-headless` with in-memory support for cartridge sensor mutations, but no owner-facing CLI path to schedule those updates.
+- The README emphasizes automation-first control surfaces, and this missing CLI seam blocked practical use of the newly exposed light, gyro, and tilt cartridge hardware controls.
+- The work stays inside `app/*` and forwards through existing app-headless program-update seams, which matches `dependency-rules.md` and avoids inventing a new layer.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Extended `app-headless` program-update aggregation so per-step updates can carry:
+  - Boktai light sensor luminance.
+  - gyro sensor samples.
+  - tilt sensor X/Y sample pairs.
+- Added CLI parsing for:
+  - `--light-sensor-step CONSOLE=STEP=LUMINANCE`
+  - `--gyro-sensor-step CONSOLE=STEP=SAMPLE`
+  - `--tilt-sensor-step CONSOLE=STEP=XSAMPLE=YSAMPLE`
+- Updated CLI help text to document the new sensor flags, their existing-cartridge requirement, and their current incompatibility with same-step BIOS/ROM/multiboot replacement.
+- Kept sensor updates on the existing program-update path so they can combine with same-step cartridge save and e-Reader queue updates for already loaded cartridges.
+- Added validation that rejects unsupported same-step combinations of cartridge hardware update flags with program load files, preventing silent loss of sensor mutations.
+- Added regression coverage for:
+  - program-update builder support for sensor steps.
+  - validation failures when sensor steps target consoles without an already loaded cartridge.
+  - parser acceptance and rejection cases for the new CLI flags.
+  - end-to-end `main` coverage showing CLI-driven light, gyro, and tilt updates in detailed output.
+
+Why this helps:
+- Owner-facing linked-session runs can now drive sensor-backed GBA cartridges through the same deterministic CLI seam already used for save-byte, scan-card, keypad, and JoyBus updates.
+- This unblocks practical reference and automation work around Boktai, gyro, and tilt cartridges without bypassing `app-headless` or reaching directly into machine internals.
+- The explicit rejection of same-step load-plus-sensor combinations keeps behavior honest until a future session deliberately designs a combined load/update step.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Extend owner-facing CLI or file-driven scripting to cover the remaining cartridge/peripheral seams exposed in memory, or deliberately design a supported way to combine same-step cartridge replacement with immediate sensor initialization when that becomes a real need.

@@ -304,6 +304,156 @@ pub(super) fn parse_console_indexed_step_mask_argument(
     Ok((console_index, session_step_index, pressed_keys_mask))
 }
 
+pub(super) fn parse_console_indexed_step_u8_numeric_argument(
+    arguments: &[String],
+    value_index: usize,
+    value_name: &str,
+    flag: &str,
+) -> Result<(usize, usize, u8), DolrusError> {
+    let raw_value = arguments
+        .get(value_index)
+        .ok_or_else(|| DolrusError::new(format!("app-headless expected a {value_name} after {flag}")))?;
+
+    let mut value_parts = raw_value.splitn(3, '=');
+    let Some(console_index_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=VALUE form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(session_step_index_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=VALUE form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(numeric_value_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=VALUE form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+
+    let console_index = console_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the GBA console index '{}' before {flag}: {error}",
+            console_index_text
+        ))
+    })?;
+    let session_step_index = session_step_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the session step index '{}' before {flag}: {error}",
+            session_step_index_text
+        ))
+    })?;
+    let numeric_value = parse_u8_numeric_argument(numeric_value_text, value_name, flag)?;
+
+    Ok((console_index, session_step_index, numeric_value))
+}
+
+pub(super) fn parse_console_indexed_step_u16_numeric_argument(
+    arguments: &[String],
+    value_index: usize,
+    value_name: &str,
+    flag: &str,
+) -> Result<(usize, usize, u16), DolrusError> {
+    let raw_value = arguments
+        .get(value_index)
+        .ok_or_else(|| DolrusError::new(format!("app-headless expected a {value_name} after {flag}")))?;
+
+    let mut value_parts = raw_value.splitn(3, '=');
+    let Some(console_index_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=VALUE form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(session_step_index_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=VALUE form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(numeric_value_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=VALUE form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+
+    let console_index = console_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the GBA console index '{}' before {flag}: {error}",
+            console_index_text
+        ))
+    })?;
+    let session_step_index = session_step_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the session step index '{}' before {flag}: {error}",
+            session_step_index_text
+        ))
+    })?;
+    let numeric_value = parse_u16_numeric_argument(numeric_value_text, value_name, flag)?;
+
+    Ok((console_index, session_step_index, numeric_value))
+}
+
+pub(super) fn parse_console_indexed_step_u16_pair_argument(
+    arguments: &[String],
+    value_index: usize,
+    value_name: &str,
+    first_component_name: &str,
+    second_component_name: &str,
+    flag: &str,
+) -> Result<(usize, usize, u16, u16), DolrusError> {
+    let raw_value = arguments
+        .get(value_index)
+        .ok_or_else(|| DolrusError::new(format!("app-headless expected a {value_name} after {flag}")))?;
+
+    let mut value_parts = raw_value.splitn(4, '=');
+    let Some(console_index_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=VALUE=VALUE form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(session_step_index_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=VALUE=VALUE form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(first_numeric_value_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=VALUE=VALUE form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+    let Some(second_numeric_value_text) = value_parts.next() else {
+        return Err(DolrusError::new(format!(
+            "app-headless expected {value_name} in CONSOLE=STEP=VALUE=VALUE form after {flag}, but received '{}'",
+            raw_value
+        )));
+    };
+
+    let console_index = console_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the GBA console index '{}' before {flag}: {error}",
+            console_index_text
+        ))
+    })?;
+    let session_step_index = session_step_index_text.parse::<usize>().map_err(|error| {
+        DolrusError::new(format!(
+            "app-headless could not parse the session step index '{}' before {flag}: {error}",
+            session_step_index_text
+        ))
+    })?;
+    let first_numeric_value = parse_u16_numeric_argument(first_numeric_value_text, first_component_name, flag)?;
+    let second_numeric_value = parse_u16_numeric_argument(second_numeric_value_text, second_component_name, flag)?;
+
+    Ok((console_index, session_step_index, first_numeric_value, second_numeric_value))
+}
+
 pub(super) fn parse_console_indexed_step_packet_argument(
     arguments: &[String],
     value_index: usize,
@@ -491,6 +641,24 @@ fn parse_u16_mask_argument(
     raw_value
         .parse::<u16>()
         .map_err(|error| DolrusError::new(format!("app-headless could not parse {value_name} mask '{}' after {flag}: {error}", raw_value)))
+}
+
+fn parse_u8_numeric_argument(
+    raw_value: &str,
+    value_name: &str,
+    flag: &str,
+) -> Result<u8, DolrusError> {
+    if let Some(hex_value) = raw_value
+        .strip_prefix("0x")
+        .or_else(|| raw_value.strip_prefix("0X"))
+    {
+        return u8::from_str_radix(hex_value, 16)
+            .map_err(|error| DolrusError::new(format!("app-headless could not parse {value_name} '{}' after {flag}: {error}", raw_value)));
+    }
+
+    raw_value
+        .parse::<u8>()
+        .map_err(|error| DolrusError::new(format!("app-headless could not parse {value_name} '{}' after {flag}: {error}", raw_value)))
 }
 
 fn parse_u16_numeric_argument(

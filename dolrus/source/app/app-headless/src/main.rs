@@ -249,8 +249,9 @@ mod tests {
 
     use super::run_headless_app_with_arguments;
     use crate::headless_gba_test_media::{
-        build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_e_reader_test_cartridge_rom,
-        build_pending_joybus_host_transfer_multiboot_payload, build_pending_joybus_host_transfer_sequence_multiboot_payload, build_test_cartridge_rom,
+        build_boktai_test_cartridge_rom, build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_e_reader_test_cartridge_rom,
+        build_gyro_test_cartridge_rom, build_pending_joybus_host_transfer_multiboot_payload, build_pending_joybus_host_transfer_sequence_multiboot_payload,
+        build_test_cartridge_rom, build_tilt_test_cartridge_rom,
     };
 
     #[test]
@@ -410,6 +411,61 @@ mod tests {
                 assert!(formatted_output.contains("cartridge="));
                 assert!(formatted_output.contains("code=PSAE"));
                 assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_applies_cartridge_sensor_steps() {
+        std::thread::Builder::new()
+            .name("app-headless-main-cartridge-sensor-steps-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("cartridge-sensor-steps");
+                let boktai_rom_file_path = temporary_directory.join("boktai.gba");
+                let gyro_rom_file_path = temporary_directory.join("gyro.gba");
+                let tilt_rom_file_path = temporary_directory.join("tilt.gba");
+
+                fs::write(&boktai_rom_file_path, build_boktai_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&gyro_rom_file_path, build_gyro_test_cartridge_rom(0x0002_0000)).unwrap();
+                fs::write(&tilt_rom_file_path, build_tilt_test_cartridge_rom(0x0002_0000)).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-step-batch".to_owned(),
+                    "--cycles-per-step".to_owned(),
+                    "0".to_owned(),
+                    "--session-steps".to_owned(),
+                    "1".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", boktai_rom_file_path.display()),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("1={}", gyro_rom_file_path.display()),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("2={}", tilt_rom_file_path.display()),
+                    "--light-sensor-step".to_owned(),
+                    "0=0=3".to_owned(),
+                    "--gyro-sensor-step".to_owned(),
+                    "1=0=0x0ABC".to_owned(),
+                    "--tilt-sensor-step".to_owned(),
+                    "2=0=0x0345=0x0678".to_owned(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains("GBA consoles: 3."));
+                assert!(formatted_output.contains("Program load reports: 3."));
+                assert!(formatted_output.contains("Applied program updates: 3."));
+                assert!(formatted_output.contains("\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=set-light-sensor-luminance"));
+                assert!(formatted_output.contains("light-sensor-luminance=3"));
+                assert!(formatted_output.contains("\nprogram-update session=0 step=0 console=1 kind=GameBoyAdvance action=set-gyro-sensor-sample"));
+                assert!(formatted_output.contains("gyro-sensor-sample=0x0ABC"));
+                assert!(formatted_output.contains("\nprogram-update session=0 step=0 console=2 kind=GameBoyAdvance action=set-tilt-sensor-samples"));
+                assert!(formatted_output.contains("tilt-sensor-x-sample=0x0345 tilt-sensor-y-sample=0x0678"));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

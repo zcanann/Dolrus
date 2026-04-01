@@ -900,6 +900,121 @@ fn parse_gba_linked_step_batch_command_accepts_program_update_steps() {
 }
 
 #[test]
+fn parse_gba_linked_step_batch_command_accepts_cartridge_sensor_steps() {
+    let arguments = vec![
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "2".to_owned(),
+        "--cartridge-rom-file".to_owned(),
+        "0=C:\\roms\\boktai.gba".to_owned(),
+        "--cartridge-rom-file".to_owned(),
+        "1=C:\\roms\\tilt.gba".to_owned(),
+        "--light-sensor-step".to_owned(),
+        "0=0=3".to_owned(),
+        "--gyro-sensor-step".to_owned(),
+        "0=0=0x0ABC".to_owned(),
+        "--tilt-sensor-step".to_owned(),
+        "1=1=0x0345=0x0678".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default()
+                .with_machine_count(2)
+                .with_target_session_step_count(2),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                .with_cartridge_rom_file_path(0, "C:\\roms\\boktai.gba")
+                .unwrap()
+                .with_cartridge_rom_file_path(1, "C:\\roms\\tilt.gba")
+                .unwrap(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+                .with_light_sensor_luminance_level_step(0, 0, 3)
+                .unwrap()
+                .with_gyro_sensor_sample_step(0, 0, 0x0ABC)
+                .unwrap()
+                .with_tilt_sensor_sample_levels_step(1, 1, 0x0345, 0x0678)
+                .unwrap(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+}
+
+#[test]
+fn parse_accepts_cartridge_sensor_steps_when_the_console_starts_with_a_cartridge_rom() {
+    let arguments = vec![
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "1".to_owned(),
+        "--cartridge-rom-file".to_owned(),
+        "0=C:\\roms\\boktai.gba".to_owned(),
+        "--light-sensor-step".to_owned(),
+        "0=0=3".to_owned(),
+    ];
+
+    let command = HeadlessAppCommand::parse(&arguments).unwrap();
+
+    match command {
+        HeadlessAppCommand::RunGbaLinkedSession {
+            program_load_files,
+            program_update_files,
+            ..
+        } => {
+            assert!(program_load_files.has_cartridge_rom_file_for_console(0));
+            assert_eq!(program_update_files.highest_configured_console_index(), Some(0));
+        }
+        other_command => panic!("expected a linked-session run command, received {other_command:?}"),
+    }
+}
+
+#[test]
+fn parse_rejects_cartridge_sensor_steps_without_loaded_cartridges() {
+    let arguments = vec![
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "1".to_owned(),
+        "--light-sensor-step".to_owned(),
+        "0=0=3".to_owned(),
+    ];
+
+    let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected GBA console 0 to already have a cartridge ROM before session step 0 when a cartridge hardware update was configured without a same-step cartridge ROM replacement"
+    );
+}
+
+#[test]
+fn parse_rejects_same_step_program_load_files_combined_with_sensor_steps() {
+    let arguments = vec![
+        "gba-linked-step-batch".to_owned(),
+        "--session-steps".to_owned(),
+        "1".to_owned(),
+        "--cartridge-rom-file-step".to_owned(),
+        "0=0=C:\\roms\\boktai.gba".to_owned(),
+        "--light-sensor-step".to_owned(),
+        "0=0=3".to_owned(),
+    ];
+
+    let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless cannot combine cartridge hardware update flags with same-step program load files for GBA console 0 at session step 0"
+    );
+}
+
+#[test]
 fn parse_gba_linked_step_batch_command_accepts_repeatable_e_reader_scan_card_file_steps() {
     let arguments = vec![
         "gba-linked-step-batch".to_owned(),
@@ -1037,6 +1152,24 @@ fn parse_rejects_explicit_gba_count_that_is_too_small_for_program_update_flags()
         "1".to_owned(),
         "--clear-program-step".to_owned(),
         "2=0".to_owned(),
+    ];
+
+    let error = HeadlessAppCommand::parse(&arguments).unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-headless expected --gba-count to be at least 3 because owner configuration targeted GBA console 2"
+    );
+}
+
+#[test]
+fn parse_rejects_explicit_gba_count_that_is_too_small_for_cartridge_sensor_flags() {
+    let arguments = vec![
+        "gba-linked-run".to_owned(),
+        "--gba-count".to_owned(),
+        "1".to_owned(),
+        "--tilt-sensor-step".to_owned(),
+        "2=0=0x0345=0x0678".to_owned(),
     ];
 
     let error = HeadlessAppCommand::parse(&arguments).unwrap_err();

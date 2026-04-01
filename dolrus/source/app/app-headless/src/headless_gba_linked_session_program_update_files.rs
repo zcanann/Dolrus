@@ -88,6 +88,49 @@ impl HeadlessGbaLinkedSessionProgramUpdateFiles {
         Ok(self)
     }
 
+    pub fn with_light_sensor_luminance_level_step(
+        mut self,
+        console_index: usize,
+        session_step_index: usize,
+        light_sensor_luminance_level: u8,
+    ) -> Result<Self, DolrusError> {
+        let step_files = self
+            .step_file_updates
+            .entry((session_step_index, console_index))
+            .or_default();
+        step_files.set_light_sensor_luminance_level(console_index, session_step_index, light_sensor_luminance_level)?;
+        Ok(self)
+    }
+
+    pub fn with_gyro_sensor_sample_step(
+        mut self,
+        console_index: usize,
+        session_step_index: usize,
+        gyro_sensor_sample: u16,
+    ) -> Result<Self, DolrusError> {
+        let step_files = self
+            .step_file_updates
+            .entry((session_step_index, console_index))
+            .or_default();
+        step_files.set_gyro_sensor_sample(console_index, session_step_index, gyro_sensor_sample)?;
+        Ok(self)
+    }
+
+    pub fn with_tilt_sensor_sample_levels_step(
+        mut self,
+        console_index: usize,
+        session_step_index: usize,
+        x_sample: u16,
+        y_sample: u16,
+    ) -> Result<Self, DolrusError> {
+        let step_files = self
+            .step_file_updates
+            .entry((session_step_index, console_index))
+            .or_default();
+        step_files.set_tilt_sensor_sample_levels(console_index, session_step_index, x_sample, y_sample)?;
+        Ok(self)
+    }
+
     pub fn with_clear_program_step(
         mut self,
         console_index: usize,
@@ -423,6 +466,33 @@ mod tests {
     }
 
     #[test]
+    fn load_program_update_script_builds_existing_cartridge_update_steps_for_sensor_flags() {
+        let program_update_script = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_light_sensor_luminance_level_step(0, 1, 3)
+            .unwrap()
+            .with_gyro_sensor_sample_step(0, 1, 0x0ABC)
+            .unwrap()
+            .with_tilt_sensor_sample_levels_step(0, 1, 0x0345, 0x0678)
+            .unwrap()
+            .load_program_update_script(1)
+            .unwrap();
+
+        assert_eq!(program_update_script.program_update_steps().len(), 1);
+        match &program_update_script.program_update_steps()[0] {
+            crate::headless_gba_linked_session_program_update_script::HeadlessGbaLinkedSessionProgramUpdateStep::UpdateCartridgeState(
+                program_update_cartridge_state_step,
+            ) => {
+                assert_eq!(program_update_cartridge_state_step.console_index(), 0);
+                assert_eq!(program_update_cartridge_state_step.session_step_index(), 1);
+                assert_eq!(program_update_cartridge_state_step.light_sensor_luminance_level(), Some(3));
+                assert_eq!(program_update_cartridge_state_step.gyro_sensor_sample(), Some(0x0ABC));
+                assert_eq!(program_update_cartridge_state_step.tilt_sensor_sample_levels(), Some((0x0345, 0x0678)));
+            }
+            other_step => panic!("expected an existing-cartridge update step, received {other_step:?}"),
+        }
+    }
+
+    #[test]
     fn validate_against_program_media_accepts_queue_only_e_reader_scan_card_steps_after_initial_cartridge_loads() {
         let program_load_files = HeadlessGbaLinkedSessionProgramLoadFiles::default()
             .with_cartridge_rom_file_path(0, "C:/roms/ereader.gba")
@@ -448,6 +518,43 @@ mod tests {
             validation_error.message(),
             "app-headless expected GBA console 0 to already have a cartridge ROM before session step 1 when an e-reader scan card file was configured without a same-step cartridge ROM replacement"
         );
+    }
+
+    #[test]
+    fn validate_against_program_media_rejects_sensor_steps_without_loaded_cartridges() {
+        let validation_error = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_light_sensor_luminance_level_step(0, 1, 3)
+            .unwrap()
+            .validate_against_program_media(&HeadlessGbaLinkedSessionProgramLoadFiles::default())
+            .unwrap_err();
+
+        assert_eq!(
+            validation_error.message(),
+            "app-headless expected GBA console 0 to already have a cartridge ROM before session step 1 when a cartridge hardware update was configured without a same-step cartridge ROM replacement"
+        );
+    }
+
+    #[test]
+    fn load_program_update_script_rejects_same_step_program_load_files_combined_with_sensor_flags() {
+        let temporary_directory = create_temporary_media_directory("program-update-sensor-load-conflict");
+        let cartridge_rom_file_path = temporary_directory.join("game.gba");
+
+        fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let load_error = HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+            .with_cartridge_rom_file_path_step(0, 1, cartridge_rom_file_path.display().to_string())
+            .unwrap()
+            .with_light_sensor_luminance_level_step(0, 1, 3)
+            .unwrap()
+            .load_program_update_script(1)
+            .unwrap_err();
+
+        assert_eq!(
+            load_error.message(),
+            "app-headless cannot combine cartridge hardware update flags with same-step program load files for GBA console 0 at session step 1"
+        );
+
+        fs::remove_dir_all(&temporary_directory).unwrap();
     }
 
     #[test]

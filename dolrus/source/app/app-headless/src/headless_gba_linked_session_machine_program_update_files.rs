@@ -15,6 +15,9 @@ pub(crate) struct HeadlessGbaMachineProgramUpdateFiles {
     cartridge_save_file_path: Option<String>,
     e_reader_scan_card_file_paths: Vec<String>,
     multiboot_ewram_payload_file_path: Option<String>,
+    light_sensor_luminance_level: Option<u8>,
+    gyro_sensor_sample: Option<u16>,
+    tilt_sensor_sample_levels: Option<(u16, u16)>,
     clear_program: bool,
 }
 
@@ -69,12 +72,70 @@ impl HeadlessGbaMachineProgramUpdateFiles {
         Ok(())
     }
 
+    pub(crate) fn set_light_sensor_luminance_level(
+        &mut self,
+        console_index: usize,
+        session_step_index: usize,
+        light_sensor_luminance_level: u8,
+    ) -> Result<(), DolrusError> {
+        if self.clear_program {
+            return Err(duplicate_program_update_error(console_index, session_step_index));
+        }
+        if self.light_sensor_luminance_level.is_some() {
+            return Err(DolrusError::new(format!(
+                "app-headless received multiple light sensor luminance values for GBA console {console_index} at session step {session_step_index}"
+            )));
+        }
+
+        self.light_sensor_luminance_level = Some(light_sensor_luminance_level);
+        Ok(())
+    }
+
+    pub(crate) fn set_gyro_sensor_sample(
+        &mut self,
+        console_index: usize,
+        session_step_index: usize,
+        gyro_sensor_sample: u16,
+    ) -> Result<(), DolrusError> {
+        if self.clear_program {
+            return Err(duplicate_program_update_error(console_index, session_step_index));
+        }
+        if self.gyro_sensor_sample.is_some() {
+            return Err(DolrusError::new(format!(
+                "app-headless received multiple gyro sensor samples for GBA console {console_index} at session step {session_step_index}"
+            )));
+        }
+
+        self.gyro_sensor_sample = Some(gyro_sensor_sample);
+        Ok(())
+    }
+
+    pub(crate) fn set_tilt_sensor_sample_levels(
+        &mut self,
+        console_index: usize,
+        session_step_index: usize,
+        x_sample: u16,
+        y_sample: u16,
+    ) -> Result<(), DolrusError> {
+        if self.clear_program {
+            return Err(duplicate_program_update_error(console_index, session_step_index));
+        }
+        if self.tilt_sensor_sample_levels.is_some() {
+            return Err(DolrusError::new(format!(
+                "app-headless received multiple tilt sensor sample pairs for GBA console {console_index} at session step {session_step_index}"
+            )));
+        }
+
+        self.tilt_sensor_sample_levels = Some((x_sample, y_sample));
+        Ok(())
+    }
+
     pub(crate) fn set_clear_program(
         &mut self,
         console_index: usize,
         session_step_index: usize,
     ) -> Result<(), DolrusError> {
-        if self.clear_program || self.has_program_load_files() {
+        if self.clear_program || self.has_program_load_files() || self.has_cartridge_hardware_updates() {
             return Err(duplicate_program_update_error(console_index, session_step_index));
         }
 
@@ -89,6 +150,11 @@ impl HeadlessGbaMachineProgramUpdateFiles {
     ) -> Result<(), DolrusError> {
         if self.clear_program {
             return Ok(());
+        }
+        if self.has_cartridge_hardware_updates() && self.has_boot_media() {
+            return Err(DolrusError::new(format!(
+                "app-headless cannot combine cartridge hardware update flags with same-step program load files for GBA console {console_index} at session step {session_step_index}"
+            )));
         }
 
         if self.cartridge_save_file_path.is_some() && self.cartridge_rom_file_path.is_none() && self.has_boot_media() {
@@ -116,13 +182,23 @@ impl HeadlessGbaMachineProgramUpdateFiles {
             return Ok(HeadlessGbaLinkedSessionProgramClearStep::new(console_index, session_step_index).into());
         }
         if self.updates_only_existing_cartridge_state() {
-            return Ok(HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(
+            let mut program_update_step = HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(
                 console_index,
                 session_step_index,
                 self.load_optional_cartridge_save_bytes(console_index, session_step_index)?,
                 self.load_queued_e_reader_scan_card_bytes(console_index, session_step_index)?,
-            )
-            .into());
+            );
+            if let Some(light_sensor_luminance_level) = self.light_sensor_luminance_level {
+                program_update_step = program_update_step.with_light_sensor_luminance_level(light_sensor_luminance_level);
+            }
+            if let Some(gyro_sensor_sample) = self.gyro_sensor_sample {
+                program_update_step = program_update_step.with_gyro_sensor_sample(gyro_sensor_sample);
+            }
+            if let Some((x_sample, y_sample)) = self.tilt_sensor_sample_levels {
+                program_update_step = program_update_step.with_tilt_sensor_sample_levels(x_sample, y_sample);
+            }
+
+            return Ok(program_update_step.into());
         }
 
         let mut load_request = HeadlessOwnedGbaProgramLoadRequest::new();
@@ -180,18 +256,25 @@ impl HeadlessGbaMachineProgramUpdateFiles {
         console_index: usize,
         session_step_index: usize,
     ) -> String {
-        match (self.cartridge_save_file_path.is_some(), !self.e_reader_scan_card_file_paths.is_empty()) {
-            (true, true) => format!(
+        match (
+            self.cartridge_save_file_path.is_some(),
+            !self.e_reader_scan_card_file_paths.is_empty(),
+            self.has_cartridge_hardware_updates(),
+        ) {
+            (true, true, false) => format!(
                 "app-headless expected GBA console {console_index} to already have a cartridge ROM before session step {session_step_index} when a cartridge save file or e-reader scan card file was configured without a same-step cartridge ROM replacement"
             ),
-            (true, false) => format!(
+            (true, false, false) => format!(
                 "app-headless expected GBA console {console_index} to already have a cartridge ROM before session step {session_step_index} when a cartridge save file was configured without a same-step cartridge ROM replacement"
             ),
-            (false, true) => format!(
+            (false, true, false) => format!(
                 "app-headless expected GBA console {console_index} to already have a cartridge ROM before session step {session_step_index} when an e-reader scan card file was configured without a same-step cartridge ROM replacement"
             ),
-            (false, false) => format!(
-                "app-headless expected GBA console {console_index} to already have a cartridge ROM before session step {session_step_index} when an existing cartridge update was configured"
+            (false, false, true) => format!(
+                "app-headless expected GBA console {console_index} to already have a cartridge ROM before session step {session_step_index} when a cartridge hardware update was configured without a same-step cartridge ROM replacement"
+            ),
+            _ => format!(
+                "app-headless expected GBA console {console_index} to already have a cartridge ROM before session step {session_step_index} when cartridge state or hardware updates were configured without a same-step cartridge ROM replacement"
             ),
         }
     }
@@ -232,8 +315,11 @@ impl HeadlessGbaMachineProgramUpdateFiles {
     fn updates_only_existing_cartridge_state(&self) -> bool {
         !self.clear_program
             && !self.has_boot_media()
-            && self.cartridge_rom_file_path.is_none()
-            && (self.cartridge_save_file_path.is_some() || !self.e_reader_scan_card_file_paths.is_empty())
+            && (self.cartridge_save_file_path.is_some() || !self.e_reader_scan_card_file_paths.is_empty() || self.has_cartridge_hardware_updates())
+    }
+
+    fn has_cartridge_hardware_updates(&self) -> bool {
+        self.light_sensor_luminance_level.is_some() || self.gyro_sensor_sample.is_some() || self.tilt_sensor_sample_levels.is_some()
     }
 
     fn load_queued_e_reader_scan_card_bytes(
