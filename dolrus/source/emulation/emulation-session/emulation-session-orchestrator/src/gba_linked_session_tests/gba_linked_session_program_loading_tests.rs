@@ -116,7 +116,7 @@ fn update_machine_cartridge_state_refreshes_only_the_requested_console_load_repo
                 session
                     .machine(1)
                     .unwrap()
-                    .cartridge_pending_e_reader_scan_card_count()
+                    .cartridge_queued_e_reader_scan_card_count()
                     .unwrap(),
                 1
             );
@@ -254,7 +254,7 @@ fn update_machine_cartridge_state_rejects_scan_card_updates_while_a_linked_seria
                 session
                     .machine(1)
                     .unwrap()
-                    .cartridge_pending_e_reader_scan_card_count()
+                    .cartridge_queued_e_reader_scan_card_count()
                     .unwrap(),
                 0
             );
@@ -291,7 +291,7 @@ fn update_machine_cartridge_state_rejects_scan_card_updates_while_pending_joybus
                 session
                     .machine(1)
                     .unwrap()
-                    .cartridge_pending_e_reader_scan_card_count()
+                    .cartridge_queued_e_reader_scan_card_count()
                     .unwrap(),
                 0
             );

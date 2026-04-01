@@ -1,0 +1,38 @@
+Session: 2026-03-31 20:31:06
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The live worktree already contained an uncommitted continuation of the recent GBA cartridge/e-Reader reporting seam, and the diff was a coherent deterministic cleanup rather than unrelated partial work.
+- Recent sessions had already introduced queue-aware e-Reader scan status, so keeping a separate `pending` count in the cartridge API and headless reporting path was now redundant and actively confusing.
+- Finishing this cleanup was the highest-leverage next step because it removes duplicated state without inventing architecture and keeps owner-facing reporting sourced from deterministic emulation data.
+
+Worktree note:
+- The worktree was not clean at session start.
+- The existing uncommitted changes were kept and completed as the session unit because they matched the recent session history and the current milestone needs.
+
+What changed this session:
+- Standardized the cartridge/memory/machine/loader-facing API on `queued_e_reader_scan_card_count` and removed the older `pending_*` naming.
+- Tightened the e-Reader queue count so it reports only cards still waiting in the queue, while active-card state continues to come from `GbaCartridgeEReaderScanStatus`.
+- Removed the redundant `pending_e_reader_scan_card_count` field from `app-headless` cartridge hardware snapshots and stopped collecting it during final-media reporting.
+- Updated final-media formatting so queued card counts now appear only inside the existing `e_reader_scan=...` fragment as `queued_scan_cards=N` when cards remain queued.
+- Refreshed loader, linked-session, cartridge, and formatter tests to lock the queued-only terminology and behavior.
+
+Why this helps:
+- Queue state now has one meaning across the deterministic cartridge layer, load metadata, linked-session tests, and owner-facing output.
+- Active scan progress and queued-card counts are no longer double-tracked in `app-headless`, which reduces snapshot churn and lowers the chance of reporting drift.
+- The cleanup stays within the dependency guardrails: deterministic state remains in `emulation/*`, while `app-headless` only formats the snapshot it receives.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue GBA cartridge bring-up by targeting the next deterministic e-Reader behavior seam that still leaks through owner-facing formatting or update plumbing, or move to the next small cartridge/peripheral behavior that unblocks later machine-level integration without crossing architecture boundaries.

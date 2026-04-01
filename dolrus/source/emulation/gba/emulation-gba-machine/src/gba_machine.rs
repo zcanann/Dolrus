@@ -203,8 +203,8 @@ impl GbaMachine {
             .queue_cartridge_e_reader_scan_card_bytes(scan_card_bytes)
     }
 
-    pub fn cartridge_pending_e_reader_scan_card_count(&self) -> Result<usize, DolrusError> {
-        self.memory_map.cartridge_pending_e_reader_scan_card_count()
+    pub fn cartridge_queued_e_reader_scan_card_count(&self) -> Result<usize, DolrusError> {
+        self.memory_map.cartridge_queued_e_reader_scan_card_count()
     }
 
     pub fn cartridge_e_reader_scan_status(&self) -> Result<Option<GbaCartridgeEReaderScanStatus>, DolrusError> {

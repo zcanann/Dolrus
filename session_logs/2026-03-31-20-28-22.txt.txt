@@ -1,0 +1,39 @@
+Session: 2026-03-31 20:28:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- Recent sessions kept extending owner-facing e-Reader scan reporting, but the live reporting path still carried an ambiguous `pending_e_reader_scan_card_count` seam even though the rest of the codebase had already standardized on the more precise concept of queued scan cards.
+- That ambiguity was actively getting in the way: the same reporting path already carried `queued_scan_card_count`, and the extra pending field forced redundant snapshot plumbing and confusing formatter output.
+- This was a good controlled-burn target because it removed unnecessary API surface and reporting state without inventing new architecture or crossing dependency boundaries.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Renamed the cartridge/memory/machine/loader-facing API from `pending_e_reader_scan_card_count` to `queued_e_reader_scan_card_count`.
+- Tightened the underlying e-Reader implementation so the count now reflects only queued-but-not-yet-activated cards, matching the terminology already used in load metadata and scan-status snapshots.
+- Updated GBA loader and linked-session tests to use the queued terminology and contract.
+- Removed the redundant `pending_e_reader_scan_card_count` field from the `app-headless` live cartridge hardware snapshot.
+- Simplified `app-headless` final-media collection so it relies on the existing scan-status snapshot for queued-card state instead of carrying a separate duplicate count.
+- Updated final-media formatting to emit `queued_scan_cards=N` inside the `e_reader_scan=...` fragment when queued cards remain, replacing the older `pending_e_reader_scan_cards=` output.
+- Refreshed formatter tests to lock the queued-only wording and the new output shape.
+
+Why this helps:
+- The live e-Reader reporting seam now uses one consistent term, `queued`, across emulation and owner-facing formatting.
+- Removing the extra pending field cuts snapshot churn and avoids future confusion about whether the active card is considered “pending”.
+- This keeps deterministic state inside `emulation/*` and keeps `app-headless` as a thin formatter over that state, which fits the dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue controlled burn in the same area by trimming any remaining owner-facing e-Reader reporting that duplicates deterministic scan-status data, or move to the next recent GBA cartridge seam with similarly redundant loader/runtime plumbing.

@@ -485,7 +485,7 @@ fn preloads_queued_e_reader_scan_cards_for_override_provisioned_titles() {
         2
     );
     assert!(machine.cartridge_provisioned_e_reader().unwrap());
-    assert_eq!(machine.cartridge_pending_e_reader_scan_card_count().unwrap(), 2);
+    assert_eq!(machine.cartridge_queued_e_reader_scan_card_count().unwrap(), 2);
 }
 
 #[test]

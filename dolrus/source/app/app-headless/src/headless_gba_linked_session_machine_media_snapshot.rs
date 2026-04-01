@@ -10,7 +10,6 @@ pub struct HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
     provisioned_gyro_sensor: bool,
     provisioned_rumble: bool,
     provisioned_tilt_sensor: bool,
-    pending_e_reader_scan_card_count: usize,
     e_reader_scan_enabled: bool,
     e_reader_scan_x: u16,
     e_reader_scan_y: u16,
@@ -31,7 +30,6 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
         provisioned_gyro_sensor: bool,
         provisioned_rumble: bool,
         provisioned_tilt_sensor: bool,
-        pending_e_reader_scan_card_count: usize,
         e_reader_scan_enabled: bool,
         e_reader_scan_x: u16,
         e_reader_scan_y: u16,
@@ -50,7 +48,6 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
             provisioned_gyro_sensor,
             provisioned_rumble,
             provisioned_tilt_sensor,
-            pending_e_reader_scan_card_count,
             e_reader_scan_enabled,
             e_reader_scan_x,
             e_reader_scan_y,
@@ -86,10 +83,6 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
 
     pub const fn provisioned_tilt_sensor(&self) -> bool {
         self.provisioned_tilt_sensor
-    }
-
-    pub const fn pending_e_reader_scan_card_count(&self) -> usize {
-        self.pending_e_reader_scan_card_count
     }
 
     pub const fn e_reader_scan_enabled(&self) -> bool {

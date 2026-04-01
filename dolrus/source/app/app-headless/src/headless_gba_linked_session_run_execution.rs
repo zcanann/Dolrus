@@ -615,7 +615,6 @@ fn collect_machine_cartridge_hardware_snapshot(
     let provisioned_gyro_sensor = machine.cartridge_provisioned_gyro_sensor()?;
     let provisioned_rumble = machine.cartridge_provisioned_rumble()?;
     let provisioned_tilt_sensor = machine.cartridge_provisioned_tilt_sensor()?;
-    let pending_e_reader_scan_card_count = machine.cartridge_pending_e_reader_scan_card_count()?;
     let e_reader_scan_status = machine.cartridge_e_reader_scan_status()?;
     let e_reader_scan_enabled = e_reader_scan_status.is_some_and(|scan_status| scan_status.scan_enabled());
     let e_reader_scan_x = e_reader_scan_status.map_or(0, |scan_status| scan_status.scan_x());
@@ -634,7 +633,6 @@ fn collect_machine_cartridge_hardware_snapshot(
         && !provisioned_gyro_sensor
         && !provisioned_rumble
         && !provisioned_tilt_sensor
-        && pending_e_reader_scan_card_count == 0
         && !e_reader_scan_enabled
         && e_reader_scan_x == 0
         && e_reader_scan_y == 0
@@ -656,7 +654,6 @@ fn collect_machine_cartridge_hardware_snapshot(
         provisioned_gyro_sensor,
         provisioned_rumble,
         provisioned_tilt_sensor,
-        pending_e_reader_scan_card_count,
         e_reader_scan_enabled,
         e_reader_scan_x,
         e_reader_scan_y,

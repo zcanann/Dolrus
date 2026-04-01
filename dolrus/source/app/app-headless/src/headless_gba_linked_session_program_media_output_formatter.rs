@@ -194,10 +194,6 @@ fn format_final_machine_cartridge_hardware_fragment(final_machine_media_view: He
         fragment.push_str(&format!(" provisioned_hardware={}", provisioned_hardware.join("|")));
     }
     if machine_cartridge_hardware_snapshot.provisioned_e_reader() {
-        fragment.push_str(&format!(
-            " pending_e_reader_scan_cards={}",
-            machine_cartridge_hardware_snapshot.pending_e_reader_scan_card_count()
-        ));
         if machine_cartridge_hardware_snapshot.e_reader_scan_enabled()
             || machine_cartridge_hardware_snapshot.e_reader_scan_x() != 0
             || machine_cartridge_hardware_snapshot.e_reader_scan_y() != 0
@@ -213,6 +209,11 @@ fn format_final_machine_cartridge_hardware_fragment(final_machine_media_view: He
             let active_scan_card_scanline_block_count = machine_cartridge_hardware_snapshot.e_reader_active_scan_card_scanline_block_count();
             let served_scanline_block_count =
                 active_scan_card_scanline_block_count.saturating_sub(machine_cartridge_hardware_snapshot.e_reader_remaining_scanline_block_count());
+            let queued_scan_card_fragment = if queued_scan_card_count == 0 {
+                String::new()
+            } else {
+                format!(",queued_scan_cards={queued_scan_card_count}")
+            };
             let active_scan_card_fragment = if activated_scan_card_count == 0 {
                 String::new()
             } else {
@@ -227,7 +228,7 @@ fn format_final_machine_cartridge_hardware_fragment(final_machine_media_view: He
                 format!(",served_scanline_blocks={served_scanline_block_count}/{active_scan_card_scanline_block_count}")
             };
             fragment.push_str(&format!(
-                " e_reader_scan={}(x={},y={},height={},current_scanline_block={},remaining_scanline_blocks={}{}{})",
+                " e_reader_scan={}(x={},y={},height={},current_scanline_block={},remaining_scanline_blocks={}{}{}{})",
                 if machine_cartridge_hardware_snapshot.e_reader_scan_enabled() {
                     "active"
                 } else {
@@ -242,6 +243,7 @@ fn format_final_machine_cartridge_hardware_fragment(final_machine_media_view: He
                     "empty"
                 },
                 machine_cartridge_hardware_snapshot.e_reader_remaining_scanline_block_count(),
+                queued_scan_card_fragment,
                 active_scan_card_fragment,
                 scanline_block_progress_fragment,
             ));
@@ -464,7 +466,7 @@ mod tests {
             Some("C:\\media\\warioware.gba".to_owned()),
         )
         .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
-            false, false, false, true, true, false, 0, false, 0, 0, 0, false, 0, 0, 0, 0, true,
+            false, false, false, true, true, false, false, 0, 0, 0, false, 0, 0, 0, 0, true,
         )));
 
         let formatted_line = format_final_machine_media_line(SessionId(211), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
@@ -483,17 +485,16 @@ mod tests {
             Some("C:\\media\\ereader.gba".to_owned()),
         )
         .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
-            false, true, false, false, false, false, 1, true, 210, 3, 14, true, 1, 1, 18, 17, false,
+            false, true, false, false, false, false, true, 210, 3, 14, true, 1, 1, 18, 17, false,
         )));
 
         let formatted_line = format_final_machine_media_line(SessionId(212), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
 
         assert!(formatted_line.contains("provisioned_hardware=EReader"));
-        assert!(formatted_line.contains("pending_e_reader_scan_cards=1"));
         assert!(
             formatted_line
                 .contains(
-                    "e_reader_scan=active(x=210,y=3,height=14,current_scanline_block=loaded,remaining_scanline_blocks=17,active_scan_card=1/2,served_scanline_blocks=1/18)"
+                    "e_reader_scan=active(x=210,y=3,height=14,current_scanline_block=loaded,remaining_scanline_blocks=17,queued_scan_cards=1,active_scan_card=1/2,served_scanline_blocks=1/18)"
                 )
         );
     }
@@ -507,12 +508,11 @@ mod tests {
             Some("C:\\media\\ereader.gba".to_owned()),
         )
         .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
-            false, true, false, false, false, false, 0, false, 0, 0, 14, false, 0, 0, 0, 0, false,
+            false, true, false, false, false, false, false, 0, 0, 14, false, 0, 0, 0, 0, false,
         )));
 
         let formatted_line = format_final_machine_media_line(SessionId(214), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
 
-        assert!(formatted_line.contains("pending_e_reader_scan_cards=0"));
         assert!(formatted_line.contains("e_reader_scan=idle(x=0,y=0,height=14,current_scanline_block=empty,remaining_scanline_blocks=0)"));
     }
 
@@ -525,12 +525,11 @@ mod tests {
             Some("C:\\media\\ereader.gba".to_owned()),
         )
         .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
-            false, true, false, false, false, false, 0, true, 0, 0, 14, true, 1, 0, 1, 0, false,
+            false, true, false, false, false, false, true, 0, 0, 14, true, 1, 0, 1, 0, false,
         )));
 
         let formatted_line = format_final_machine_media_line(SessionId(213), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
 
-        assert!(formatted_line.contains("pending_e_reader_scan_cards=0"));
         assert!(formatted_line.contains(
             "e_reader_scan=active(x=0,y=0,height=14,current_scanline_block=loaded,remaining_scanline_blocks=0,active_scan_card=1/1,served_scanline_blocks=1/1)"
         ));
@@ -545,12 +544,11 @@ mod tests {
             Some("C:\\media\\ereader.gba".to_owned()),
         )
         .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
-            false, true, false, false, false, false, 0, true, 210, 3, 14, false, 2, 0, 18, 0, false,
+            false, true, false, false, false, false, true, 210, 3, 14, false, 2, 0, 18, 0, false,
         )));
 
         let formatted_line = format_final_machine_media_line(SessionId(215), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
 
-        assert!(formatted_line.contains("pending_e_reader_scan_cards=0"));
         assert!(
             formatted_line
                 .contains(
@@ -560,7 +558,7 @@ mod tests {
     }
 
     #[test]
-    fn applied_program_queue_formatter_reports_the_updated_pending_e_reader_scan_card_count() {
+    fn applied_program_queue_formatter_reports_the_updated_queued_e_reader_scan_card_count() {
         let machine_load_report = load_report_for_e_reader_cartridge_with_queued_scan_cards();
         let applied_program_update = HeadlessGbaLinkedSessionAppliedProgramUpdate::from(HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate::new(
             4,

@@ -325,10 +325,10 @@ impl GbaCartridge {
         Ok(())
     }
 
-    pub fn pending_e_reader_scan_card_count(&self) -> usize {
+    pub fn queued_e_reader_scan_card_count(&self) -> usize {
         self.e_reader
             .as_ref()
-            .map(GbaCartridgeEReader::pending_scan_card_count)
+            .map(GbaCartridgeEReader::queued_scan_card_count)
             .unwrap_or(0)
     }
 

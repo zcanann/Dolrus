@@ -955,7 +955,7 @@ fn e_reader_scan_status_distinguishes_a_latched_last_scanline_block_from_exhaust
     assert_eq!(active_scan_status.activated_scan_card_count(), 1);
     assert_eq!(active_scan_status.queued_scan_card_count(), 0);
     assert_eq!(active_scan_status.active_scan_card_scanline_block_count(), 1);
-    assert_eq!(cartridge.pending_e_reader_scan_card_count(), 0);
+    assert_eq!(cartridge.queued_e_reader_scan_card_count(), 0);
     assert_eq!(active_scan_status.remaining_scanline_block_count(), 0);
 
     advance_e_reader_scanline(&mut cartridge);

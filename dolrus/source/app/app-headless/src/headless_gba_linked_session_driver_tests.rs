@@ -293,7 +293,7 @@ fn from_machine_count_and_owned_program_load_requests_preloads_queued_e_reader_s
                     .linked_session()
                     .machine(0)
                     .unwrap()
-                    .cartridge_pending_e_reader_scan_card_count()
+                    .cartridge_queued_e_reader_scan_card_count()
                     .unwrap(),
                 2
             );
