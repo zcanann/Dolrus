@@ -16,6 +16,7 @@ pub struct HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
     e_reader_scan_y: u16,
     e_reader_configured_scan_height: u16,
     e_reader_current_scanline_block_loaded: bool,
+    e_reader_active_scan_card_scanline_block_count: usize,
     e_reader_remaining_scanline_block_count: usize,
     rumble_active: bool,
 }
@@ -34,6 +35,7 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
         e_reader_scan_y: u16,
         e_reader_configured_scan_height: u16,
         e_reader_current_scanline_block_loaded: bool,
+        e_reader_active_scan_card_scanline_block_count: usize,
         e_reader_remaining_scanline_block_count: usize,
         rumble_active: bool,
     ) -> Self {
@@ -50,6 +52,7 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
             e_reader_scan_y,
             e_reader_configured_scan_height,
             e_reader_current_scanline_block_loaded,
+            e_reader_active_scan_card_scanline_block_count,
             e_reader_remaining_scanline_block_count,
             rumble_active,
         }
@@ -101,6 +104,10 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
 
     pub const fn e_reader_current_scanline_block_loaded(&self) -> bool {
         self.e_reader_current_scanline_block_loaded
+    }
+
+    pub const fn e_reader_active_scan_card_scanline_block_count(&self) -> usize {
+        self.e_reader_active_scan_card_scanline_block_count
     }
 
     pub const fn e_reader_remaining_scanline_block_count(&self) -> usize {

@@ -5,6 +5,7 @@ pub struct GbaCartridgeEReaderScanStatus {
     scan_y: u16,
     configured_scan_height: u16,
     current_scanline_block_loaded: bool,
+    active_scan_card_scanline_block_count: usize,
     remaining_scanline_block_count: usize,
 }
 
@@ -15,6 +16,7 @@ impl GbaCartridgeEReaderScanStatus {
         scan_y: u16,
         configured_scan_height: u16,
         current_scanline_block_loaded: bool,
+        active_scan_card_scanline_block_count: usize,
         remaining_scanline_block_count: usize,
     ) -> Self {
         Self {
@@ -23,6 +25,7 @@ impl GbaCartridgeEReaderScanStatus {
             scan_y,
             configured_scan_height,
             current_scanline_block_loaded,
+            active_scan_card_scanline_block_count,
             remaining_scanline_block_count,
         }
     }
@@ -45,6 +48,10 @@ impl GbaCartridgeEReaderScanStatus {
 
     pub const fn current_scanline_block_loaded(&self) -> bool {
         self.current_scanline_block_loaded
+    }
+
+    pub const fn active_scan_card_scanline_block_count(&self) -> usize {
+        self.active_scan_card_scanline_block_count
     }
 
     pub const fn remaining_scanline_block_count(&self) -> usize {

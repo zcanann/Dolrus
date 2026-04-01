@@ -1,0 +1,45 @@
+Session: 2026-03-31 20:14:59
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The previous two session logs had already exposed live e-Reader scan geometry, pending-card state, and last-block latch state into owner-facing final-media output, but one practical gap remained: once scanning starts, the reporting path still had no memory of how many scanline blocks belonged to the active card in total.
+- Repo state already had the correct deterministic seam to fix this without architecture invention. The missing piece was preserving the active card's total scanline block count when a queued card becomes active and threading that through the existing read-only reporting path.
+- This is higher leverage than adding more raw register fields because it lets owner-facing output interpret scan progress and exhaustion against actual card content, not only against remaining queued blocks.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Extended `GbaCartridgeEReaderScanStatus` with `active_scan_card_scanline_block_count`.
+- Updated `emulation-gba-cartridge` to preserve the active e-Reader card's total scanline block count when scan data is activated and include it in the read-only scan-status snapshot.
+- Added cartridge regressions that lock:
+  - idle scan status reporting of `active_scan_card_scanline_block_count=0`,
+  - active scan status reporting of the full active-card block count during progress,
+  - exhausted scan status reporting that still retains the originating card's total block count after scan data runs out.
+- Threaded the new field through the existing `app-headless` machine cartridge hardware snapshot path.
+- Updated final-media e-Reader formatting to include derived `served_scanline_blocks=current/total` progress whenever an active card total is known.
+- Added formatter regressions that lock:
+  - active scan progress reporting against total card content,
+  - latched-last-block reporting after the pending queue is empty,
+  - exhausted scan reporting after active card data has been fully consumed,
+  - omission of card-content progress when only idle scan geometry is configured.
+
+Why this helps:
+- Owner-facing final-media output can now distinguish "we have served 1 of 18 scanline blocks" from "17 blocks remain" without losing sight of the total content size for the active card.
+- Exhausted scans now remain interpretable after the current data window has fallen back to empty values, because the reporting path still knows how much real card content existed for that scan.
+- The change stays within dependency rules: deterministic e-Reader state remains in `emulation/*`, while `app-headless` only consumes that snapshot for reporting.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Extend the same e-Reader inspection seam with one more owner-relevant progress signal derived from real scan lifecycle rather than raw registers, likely focusing on making scan restarts or multi-card transitions more explicit in final-media output.
