@@ -877,6 +877,34 @@ fn reads_zero_from_non_existent_e_reader_serial_registers_instead_of_panicking()
 }
 
 #[test]
+fn restarting_an_e_reader_serial_session_after_an_aborted_byte_discards_stale_bits() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_bits(&mut cartridge, 0xF0, 4);
+    e_reader_end_serial_session(&mut cartridge);
+
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x22);
+    e_reader_write_serial_byte(&mut cartridge, 0x10);
+    e_reader_write_serial_byte(&mut cartridge, 0xA5);
+    e_reader_end_serial_session(&mut cartridge);
+
+    e_reader_select_serial_register(&mut cartridge, 0x10);
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x23);
+
+    assert_eq!(e_reader_read_serial_byte(&mut cartridge), 0xA5);
+}
+
+#[test]
 fn rejects_e_reader_scan_card_queueing_without_a_provisioned_e_reader() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom(0x0020_0000);
@@ -1616,7 +1644,15 @@ fn e_reader_write_serial_byte(
     cartridge: &mut GbaCartridge,
     value: u8,
 ) {
-    for bit_index in (0..8).rev() {
+    e_reader_write_serial_bits(cartridge, value, 8);
+}
+
+fn e_reader_write_serial_bits(
+    cartridge: &mut GbaCartridge,
+    value: u8,
+    bit_count: u8,
+) {
+    for bit_index in (8 - bit_count..8).rev() {
         let data_bit = (value >> bit_index) & 0x1;
         let high_control = 0x06 | data_bit;
         let low_control = 0x04 | data_bit;

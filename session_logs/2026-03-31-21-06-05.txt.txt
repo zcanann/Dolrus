@@ -1,0 +1,33 @@
+Session: 2026-03-31 21:06:05
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs kept the active seam inside `emulation-gba-cartridge`, specifically the e-Reader protocol hardening pass around malformed serial traffic and reset/session edges.
+- Inspecting the current `GbaCartridgeEReader` control-state machine exposed a concrete public-path bug: aborting a serial session mid-byte left `serial_byte_accumulator` dirty, so the next session could misdecode its first command instead of starting cleanly.
+- Fixing that bug stayed inside the current cartridge seam, respected `docs/architecture/dependency-rules.md`, and directly improves the robustness future machine and linked-session work will depend on when they drive cartridge MMIO through real session transitions.
+
+What changed this session:
+- Updated `GbaCartridgeEReader::write_control0` so entering a new serial session, aborting an active session, and transitioning from `Starting` into bit capture all clear stale serial-byte state.
+- Reset `serial_command` to idle when a serial session is aborted so malformed traffic fails closed instead of leaking partially decoded command state into later work.
+- Added a cartridge-level regression test that aborts an e-Reader serial session after four bits, starts a fresh session through the public MMIO path, writes register `0x10`, and proves the new session reads back the expected value instead of inheriting stale bits.
+- Added a small test helper for writing a partial count of serial bits through the existing public control-register path.
+
+Why this helps:
+- The e-Reader serial seam now behaves like a fresh transaction boundary after malformed or interrupted traffic, which is safer for Dolrus's stability goals than letting aborted bytes contaminate later commands.
+- The new regression covers an externally visible protocol edge through the cartridge wrapper rather than internal mutation hooks, so later machine and session integration can rely on the public MMIO contract.
+- This remains a narrow deterministic-emulation change inside the cartridge crate, which keeps the current porting momentum focused on an active dependency seam instead of inventing new architecture.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue the e-Reader public-path hardening pass around malformed serial sequencing, most likely by covering mixed read/write session interruptions or scan-control transitions that can occur while a session is restarted or reset mid-transaction.

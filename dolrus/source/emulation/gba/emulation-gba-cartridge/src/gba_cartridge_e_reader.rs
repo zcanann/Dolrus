@@ -265,12 +265,15 @@ impl GbaCartridgeEReader {
                 && !control_bit_is_set(control, EREADER_CONTROL0_DATA_MASK)
             {
                 self.serial_state = GbaCartridgeEReaderSerialState::Starting;
+                self.serial_byte_accumulator = 0;
             }
         } else if control_bit_is_set(previous_control, EREADER_CONTROL0_CLOCK_MASK)
             && !control_bit_is_set(previous_control, EREADER_CONTROL0_DATA_MASK)
             && control_bit_is_set(control, EREADER_CONTROL0_DATA_MASK)
         {
             self.serial_state = GbaCartridgeEReaderSerialState::Inactive;
+            self.serial_command = GbaCartridgeEReaderCommand::Idle as u8;
+            self.serial_byte_accumulator = 0;
         } else if self.serial_state == GbaCartridgeEReaderSerialState::Starting {
             if control_bit_is_set(previous_control, EREADER_CONTROL0_CLOCK_MASK)
                 && !control_bit_is_set(previous_control, EREADER_CONTROL0_DATA_MASK)
@@ -278,6 +281,7 @@ impl GbaCartridgeEReader {
             {
                 self.serial_state = GbaCartridgeEReaderSerialState::Bit0;
                 self.serial_command = GbaCartridgeEReaderCommand::Idle as u8;
+                self.serial_byte_accumulator = 0;
             }
         } else if control_bit_is_set(previous_control, EREADER_CONTROL0_CLOCK_MASK) && !control_bit_is_set(control, EREADER_CONTROL0_CLOCK_MASK) {
             if control_bit_is_set(control, EREADER_CONTROL0_DIRECTION_MASK) {
