@@ -934,6 +934,35 @@ fn restarting_an_e_reader_serial_session_after_scan_control_interrupts_discards_
 }
 
 #[test]
+fn restarting_an_e_reader_serial_session_after_scan_control_interrupts_a_high_clock_phase_discards_stale_state() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+
+    e_reader_begin_serial_session(&mut cartridge);
+    write_e_reader_control0(&mut cartridge, 0x07);
+    write_e_reader_control0(&mut cartridge, 0x18);
+    write_e_reader_control0(&mut cartridge, 0x08);
+
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x22);
+    e_reader_write_serial_byte(&mut cartridge, 0x10);
+    e_reader_write_serial_byte(&mut cartridge, 0xA5);
+    e_reader_end_serial_session(&mut cartridge);
+
+    e_reader_select_serial_register(&mut cartridge, 0x10);
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x23);
+
+    assert_eq!(e_reader_read_serial_byte(&mut cartridge), 0xA5);
+}
+
+#[test]
 fn rejects_e_reader_scan_card_queueing_without_a_provisioned_e_reader() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom(0x0020_0000);
@@ -1556,24 +1585,14 @@ fn erase_flash_chip(cartridge: &mut GbaCartridge) {
 }
 
 fn e_reader_begin_serial_session(cartridge: &mut GbaCartridge) {
-    cartridge
-        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x03)
-        .unwrap();
-    cartridge
-        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x02)
-        .unwrap();
-    cartridge
-        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x00)
-        .unwrap();
+    write_e_reader_control0(cartridge, 0x03);
+    write_e_reader_control0(cartridge, 0x02);
+    write_e_reader_control0(cartridge, 0x00);
 }
 
 fn e_reader_end_serial_session(cartridge: &mut GbaCartridge) {
-    cartridge
-        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x06)
-        .unwrap();
-    cartridge
-        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x07)
-        .unwrap();
+    write_e_reader_control0(cartridge, 0x06);
+    write_e_reader_control0(cartridge, 0x07);
 }
 
 fn reset_e_reader(cartridge: &mut GbaCartridge) {
@@ -1636,13 +1655,9 @@ fn set_e_reader_scan_enabled(
     scan_enabled: bool,
 ) {
     let control_value = if scan_enabled { 0x18 } else { 0x08 };
-    cartridge
-        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, control_value)
-        .unwrap();
+    write_e_reader_control0(cartridge, control_value);
     if scan_enabled {
-        cartridge
-            .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, control_value)
-            .unwrap();
+        write_e_reader_control0(cartridge, control_value);
     }
 }
 
@@ -1685,24 +1700,16 @@ fn e_reader_write_serial_bits(
         let data_bit = (value >> bit_index) & 0x1;
         let high_control = 0x06 | data_bit;
         let low_control = 0x04 | data_bit;
-        cartridge
-            .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, high_control)
-            .unwrap();
-        cartridge
-            .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, low_control)
-            .unwrap();
+        write_e_reader_control0(cartridge, high_control);
+        write_e_reader_control0(cartridge, low_control);
     }
 }
 
 fn e_reader_read_serial_byte(cartridge: &mut GbaCartridge) -> u8 {
     let mut value = 0u8;
     for _bit_index in 0..8 {
-        cartridge
-            .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x02)
-            .unwrap();
-        cartridge
-            .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x00)
-            .unwrap();
+        write_e_reader_control0(cartridge, 0x02);
+        write_e_reader_control0(cartridge, 0x00);
         value <<= 1;
         value |= cartridge
             .read_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0)
@@ -1711,6 +1718,15 @@ fn e_reader_read_serial_byte(cartridge: &mut GbaCartridge) -> u8 {
     }
 
     value
+}
+
+fn write_e_reader_control0(
+    cartridge: &mut GbaCartridge,
+    control_value: u8,
+) {
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, control_value)
+        .unwrap();
 }
 
 fn clock_light_sensor_once(gpio: &mut crate::gba_cartridge_gpio::GbaCartridgeGpio) -> u8 {

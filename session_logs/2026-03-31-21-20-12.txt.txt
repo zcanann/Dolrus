@@ -1,0 +1,32 @@
+Session: 2026-03-31 21:20:12
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs kept the active seam inside `emulation-gba-cartridge`, specifically the e-Reader public-path hardening pass around interrupted serial control sequences.
+- Inspecting the current tests showed recent coverage for aborted bytes and scan-control interruptions after a completed serial byte, but no regression for a scan-control interruption that lands during the serial high-clock phase.
+- Covering that edge stayed inside the current GBA cartridge seam, respected `docs/architecture/dependency-rules.md`, and directly hardens the public MMIO contract later machine/session work will depend on.
+
+What changed this session:
+- Added `restarting_an_e_reader_serial_session_after_scan_control_interrupts_a_high_clock_phase_discards_stale_state`, a cartridge-level regression that interrupts an e-Reader serial transfer from the high-clock phase through the public `0xFFB0` control register and then verifies a fresh serial session can still write and read register `0x10`.
+- Added a small `write_e_reader_control0` test helper and routed the existing e-Reader serial/scanning helpers through it so the new regression can exercise the exact public control-register edge without duplicating raw MMIO writes.
+
+Why this helps:
+- The cartridge regression suite now explicitly locks in a control-path edge that sits between the two previously covered interruption cases: not a completed byte, but not a full reset either.
+- This gives future e-Reader hardening work a concrete guardrail around high-clock scan interruptions while keeping the seam entirely inside deterministic GBA cartridge emulation.
+- The result is enabling work rather than meta-work: it reduces risk while future serial/scan protocol behavior is ported through the same public MMIO surface.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge restarting_an_e_reader_serial_session_after_scan_control_interrupts_a_high_clock_phase_discards_stale_state` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue the e-Reader interruption hardening pass around mixed read-session interruptions, most likely by covering a partially consumed `ReadData` session that is interrupted by scan-control writes before a later write session restarts on the same public MMIO path.
