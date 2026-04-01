@@ -819,17 +819,59 @@ fn supports_e_reader_serial_register_reads_and_writes() {
     e_reader_write_serial_byte(&mut cartridge, 0x22);
     e_reader_write_serial_byte(&mut cartridge, 0x10);
     e_reader_write_serial_byte(&mut cartridge, 0xA5);
+    e_reader_write_serial_byte(&mut cartridge, 0x5C);
+    e_reader_end_serial_session(&mut cartridge);
 
-    cartridge
-        .e_reader_mut_for_testing()
-        .unwrap()
-        .set_active_serial_register_for_testing(0x10);
-    cartridge
-        .e_reader_mut_for_testing()
-        .unwrap()
-        .set_serial_command_for_testing(0x23);
+    e_reader_select_serial_register(&mut cartridge, 0x10);
+
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x23);
 
     assert_eq!(e_reader_read_serial_byte(&mut cartridge), 0xA5);
+    assert_eq!(e_reader_read_serial_byte(&mut cartridge), 0x5C);
+}
+
+#[test]
+fn ignores_writes_to_read_only_e_reader_serial_registers() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x22);
+    e_reader_write_serial_byte(&mut cartridge, 0x57);
+    e_reader_write_serial_byte(&mut cartridge, 0xA5);
+    e_reader_end_serial_session(&mut cartridge);
+
+    e_reader_select_serial_register(&mut cartridge, 0x57);
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x23);
+
+    assert_eq!(e_reader_read_serial_byte(&mut cartridge), 0x00);
+}
+
+#[test]
+fn reads_zero_from_non_existent_e_reader_serial_registers_instead_of_panicking() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+
+    e_reader_select_serial_register(&mut cartridge, 0x5B);
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x23);
+
+    assert_eq!(e_reader_read_serial_byte(&mut cartridge), 0x00);
+    assert_eq!(e_reader_read_serial_byte(&mut cartridge), 0x00);
 }
 
 #[test]
@@ -1466,6 +1508,15 @@ fn e_reader_begin_serial_session(cartridge: &mut GbaCartridge) {
         .unwrap();
 }
 
+fn e_reader_end_serial_session(cartridge: &mut GbaCartridge) {
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x06)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x07)
+        .unwrap();
+}
+
 fn reset_e_reader(cartridge: &mut GbaCartridge) {
     cartridge.write_u8(0x00FA_0000, 0x02).unwrap();
 }
@@ -1547,6 +1598,16 @@ fn set_e_reader_scan_height(
     e_reader_write_serial_byte(cartridge, 0x14);
     e_reader_write_serial_byte(cartridge, scan_height_high);
     e_reader_write_serial_byte(cartridge, scan_height_low);
+}
+
+fn e_reader_select_serial_register(
+    cartridge: &mut GbaCartridge,
+    register_index: u8,
+) {
+    e_reader_begin_serial_session(cartridge);
+    e_reader_write_serial_byte(cartridge, 0x22);
+    e_reader_write_serial_byte(cartridge, register_index);
+    e_reader_end_serial_session(cartridge);
 }
 
 fn e_reader_write_serial_byte(

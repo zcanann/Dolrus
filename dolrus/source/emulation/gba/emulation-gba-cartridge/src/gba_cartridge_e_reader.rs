@@ -352,8 +352,7 @@ impl GbaCartridgeEReader {
             None => return control & !EREADER_CONTROL0_DATA_MASK,
         };
 
-        let active_register_index = usize::from(self.active_serial_register & 0x7F);
-        let register_value = self.serial_registers[active_register_index];
+        let register_value = self.read_active_serial_register_value();
         let bit = (register_value >> (7 - bit_index)) & 0x1;
         control = (control & !EREADER_CONTROL0_DATA_MASK) | bit;
         self.serial_state = self.serial_state.advance();
@@ -431,6 +430,13 @@ impl GbaCartridgeEReader {
         ])
     }
 
+    fn read_active_serial_register_value(&self) -> u8 {
+        self.serial_registers
+            .get(usize::from(self.active_serial_register & 0x7F))
+            .copied()
+            .unwrap_or(0)
+    }
+
     #[cfg(test)]
     pub(crate) fn set_data_word_for_testing(
         &mut self,
@@ -438,22 +444,6 @@ impl GbaCartridgeEReader {
         value: u16,
     ) {
         self.data_words[word_index] = value;
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_active_serial_register_for_testing(
-        &mut self,
-        register_index: u8,
-    ) {
-        self.active_serial_register = register_index;
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_serial_command_for_testing(
-        &mut self,
-        command: u8,
-    ) {
-        self.serial_command = command;
     }
 }
 

@@ -1,0 +1,34 @@
+Session: 2026-03-31 20:56:05
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The workspace already contained uncommitted e-Reader serial-control changes from the immediately previous session, so the safest high-leverage continuation was to stay in that seam rather than branching into a different subsystem.
+- The current Rust e-Reader model indexed serial registers directly during read mode, which meant selecting a non-existent register above `0x5A` could panic the cartridge crate even though Dolrus explicitly aims to stay stable under invalid or unexpected hardware activity.
+- Hardening that boundary stays entirely inside `emulation-gba-cartridge`, respects the dependency rules, and directly supports future machine/link work by making cartridge behavior safer under malformed or exploratory serial traffic.
+
+What changed this session:
+- Added a small internal helper in `GbaCartridgeEReader` so serial read mode now fetches the active register value through a bounds-checked lookup and returns `0` for non-existent register indices instead of panicking.
+- Added a cartridge-level regression test proving that writes to read-only e-Reader serial register `0x57` are ignored when driven through the real control-register serial protocol.
+- Added a cartridge-level regression test proving that reading from non-existent e-Reader serial register `0x5B` returns zero bytes through the public serial protocol instead of crashing.
+- Kept the earlier uncommitted serial-session test cleanup from the prior session in place and built directly on it rather than reverting or bypassing it.
+
+Why this helps:
+- The e-Reader cartridge seam now fails closed for invalid serial-register reads, which is more consistent with Dolrus's stability goals than panicking on malformed register selection.
+- The new tests strengthen the public cartridge protocol surface instead of relying on internal mutation helpers, so future refactors can keep using the externally visible serial behavior as the contract.
+- This remains a narrow deterministic-emulation change, which makes it a good enabling step before broader GBA machine and linked-session integration continue to depend more heavily on cartridge hardware state.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge --lib` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue the e-Reader cartridge hardening pass around remaining protocol edges, most likely by replacing the last direct test-only data-word mutation with a public-path seam or by tightening reset/session behavior coverage where malformed serial sequences could still leak implementation details.

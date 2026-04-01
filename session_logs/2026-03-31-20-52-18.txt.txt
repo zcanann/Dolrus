@@ -1,0 +1,38 @@
+Session: 2026-03-31 20:52:18
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- Recent work had tightened e-Reader cartridge behavior, but the remaining serial register coverage still depended on white-box test-only setters that reached inside `GbaCartridgeEReader`.
+- That internal test surface made the cartridge seam less trustworthy for future porting, because the tests were not proving that the public cartridge path could actually drive register selection and readback.
+- Replacing that shortcut with real control-register sequencing stayed inside `emulation-gba-cartridge`, respected the dependency rules, and reduced unnecessary internal surface area without inventing new architecture.
+
+What changed this session:
+- Reworked `supports_e_reader_serial_register_reads_and_writes` to use the actual e-Reader serial protocol end to end:
+  - write two sequential serial register bytes through the cartridge,
+  - end the current serial session,
+  - select the target register again through a fresh session,
+  - enter read mode through a fresh session and read back both sequential bytes.
+- Added test helpers for ending a serial session and selecting an active serial register through the cartridge control register writes instead of mutating internal state directly.
+- Removed the now-unneeded `#[cfg(test)]` helpers that directly set `active_serial_register` and `serial_command` inside `GbaCartridgeEReader`.
+- Kept the existing `set_data_word_for_testing` helper because a separate ROM-register routing test still needs a narrow direct data-word injector.
+
+Why this helps:
+- The cartridge tests now validate the real serial-session seam that later cartridge and machine work will rely on, instead of depending on implementation-only shortcuts.
+- `GbaCartridgeEReader` exposes less unnecessary internal test surface, which fits the cleanup runbook and makes future refactors less coupled to private state shape.
+- This strengthens the e-Reader cartridge path without moving layers or introducing architecture outside the current GBA cartridge milestone.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge --lib supports_e_reader_serial_register_reads_and_writes` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue tightening `emulation-gba-cartridge` around remaining e-Reader seams, most likely by replacing other white-box-only coverage or splitting the current e-Reader implementation file once behavior coverage is stable enough to support a safe refactor.
