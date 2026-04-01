@@ -1,0 +1,44 @@
+Session: 2026-03-31 22:08:28
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The recent session logs kept the active seam inside `emulation-gba-cartridge`, specifically the public e-Reader serial/MMIO path.
+- Repo state showed the scan-driven interruption matrix was still missing low-phase partial-write coverage for scanline-control, plus partial-write and high-clock partial-read coverage for scan-control.
+- Completing those regressions was the smallest useful task that hardened deterministic cartridge behavior without inventing new architecture or jumping ahead of the current GBA seam.
+
+What changed this session:
+- Added `restarting_an_e_reader_serial_session_after_scanline_control_interrupts_a_partial_write_discards_stale_state` to `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+- Added `restarting_an_e_reader_serial_session_after_scan_control_interrupts_a_partial_write_discards_stale_state` to the same test module.
+- Added `restarting_an_e_reader_serial_session_after_scan_control_interrupts_a_high_clock_partial_write_discards_stale_state` to the same test module.
+- Added `restarting_an_e_reader_serial_session_after_scan_control_interrupts_a_high_clock_partial_read_discards_stale_state` to the same test module.
+- These regressions all:
+  - provision an e-Reader-backed Flash1M cartridge,
+  - enter the public serial/MMIO path through cartridge control-register writes,
+  - interrupt an in-flight serial transfer via scan-control or scanline-control register writes at the relevant low-phase or high-clock edge,
+  - then start a fresh serial session and verify register `0x10` can be rewritten and reread without stale state leaking across the interruption.
+- No Rust implementation change was required because the existing control-register abort paths already handled these cases correctly.
+
+Why this helps:
+- The scan-driven e-Reader interruption suite now covers the remaining public-surface stale-state edges that were still untested in the active cartridge seam.
+- That gives later machine and loader work a more complete regression base around scan-triggered serial abort behavior instead of relying on incomplete cartridge coverage.
+- The work stays entirely inside `emulation/gba/emulation-gba-cartridge`, which matches the dependency rules and the current milestone focus.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge scan_control -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge scanline_control -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Workspace notes:
+- The worktree contained only the intended cartridge test change before this session log was written.
+
+Next likely task:
+- Continue the same cartridge seam by adding any remaining public e-Reader interruption regressions that are still missing, or move one layer up and prove the same reset-safe and scan-safe behavior through machine-level e-Reader integration paths.
