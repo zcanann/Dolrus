@@ -56,6 +56,7 @@ pub(crate) struct GbaCartridgeEReader {
     current_scanline_block_loaded: bool,
     activated_scan_card_count: usize,
     active_scan_card_scanline_block_count: usize,
+    active_scan_card_blocks: VecDeque<[u16; EREADER_BLOCK_WORD_COUNT]>,
     active_scanline_blocks: VecDeque<[u16; EREADER_BLOCK_WORD_COUNT]>,
     queued_scan_cards: VecDeque<VecDeque<[u16; EREADER_BLOCK_WORD_COUNT]>>,
 }
@@ -79,6 +80,7 @@ impl GbaCartridgeEReader {
             current_scanline_block_loaded: false,
             activated_scan_card_count: 0,
             active_scan_card_scanline_block_count: 0,
+            active_scan_card_blocks: VecDeque::new(),
             active_scanline_blocks: VecDeque::new(),
             queued_scan_cards: VecDeque::new(),
         };
@@ -289,7 +291,7 @@ impl GbaCartridgeEReader {
 
         self.register_control0 = control;
         if !control_bit_is_set(previous_control, EREADER_CONTROL0_SCAN_MASK) && control_bit_is_set(control, EREADER_CONTROL0_SCAN_MASK) {
-            self.activate_next_scan_card_if_needed_for_scan_start();
+            self.prepare_scan_card_for_scan_start();
             self.scan_x = 0;
             self.scan_y = 0;
         } else if control_bit_is_set(control, EREADER_CONTROL0_LED_ENABLE_MASK)
@@ -394,18 +396,28 @@ impl GbaCartridgeEReader {
         self.register_control1 |= EREADER_CONTROL1_SCANLINE_MASK;
     }
 
-    fn activate_next_scan_card_if_needed_for_scan_start(&mut self) {
-        if self.scan_x > 0 || self.scan_y > 0 || self.active_scanline_blocks.is_empty() {
+    fn prepare_scan_card_for_scan_start(&mut self) {
+        if self.scan_x > 0 {
             self.activate_next_scan_card();
+            return;
         }
+
+        if self.active_scan_card_blocks.is_empty() {
+            self.activate_next_scan_card();
+            return;
+        }
+
+        self.active_scanline_blocks = self.active_scan_card_blocks.clone();
     }
 
     fn activate_next_scan_card(&mut self) {
         if let Some(next_scan_card) = self.queued_scan_cards.pop_front() {
+            self.active_scan_card_blocks = next_scan_card.clone();
             self.active_scanline_blocks = next_scan_card;
             self.activated_scan_card_count = self.activated_scan_card_count.saturating_add(1);
-            self.active_scan_card_scanline_block_count = self.active_scanline_blocks.len();
+            self.active_scan_card_scanline_block_count = self.active_scan_card_blocks.len();
         } else {
+            self.active_scan_card_blocks.clear();
             self.active_scanline_blocks.clear();
             self.activated_scan_card_count = 0;
             self.active_scan_card_scanline_block_count = 0;

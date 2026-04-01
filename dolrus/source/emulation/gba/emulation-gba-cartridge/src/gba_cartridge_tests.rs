@@ -1096,7 +1096,7 @@ fn queued_e_reader_scan_cards_feed_scanline_blocks_in_order() {
 }
 
 #[test]
-fn restarting_e_reader_scan_consumes_the_next_queued_scan_card() {
+fn restarting_e_reader_scan_before_advancing_to_the_next_scan_column_restarts_the_active_card() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom(0x0020_0000);
     let first_card_block = build_e_reader_scanline_block(0x1200);
@@ -1123,10 +1123,60 @@ fn restarting_e_reader_scan_consumes_the_next_queued_scan_card() {
 
     set_e_reader_scan_enabled(&mut cartridge, false);
     set_e_reader_scan_enabled(&mut cartridge, true);
+    let restarted_scan_status = cartridge.e_reader_scan_status().unwrap();
+    assert_eq!(restarted_scan_status.activated_scan_card_count(), 1);
+    assert_eq!(restarted_scan_status.queued_scan_card_count(), 1);
+    assert_eq!(restarted_scan_status.active_scan_card_scanline_block_count(), 1);
+    assert_eq!(restarted_scan_status.remaining_scanline_block_count(), 1);
+    advance_e_reader_scanline(&mut cartridge);
+    assert_e_reader_data_words(&cartridge, &build_e_reader_scanline_block(0x1200));
+}
+
+#[test]
+fn restarting_e_reader_scan_after_advancing_to_the_next_scan_column_consumes_the_next_queued_scan_card() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+    let first_card_block = build_e_reader_scanline_block(0x1200);
+    let second_card_block = build_e_reader_scanline_block(0x5600);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+    cartridge
+        .queue_e_reader_scan_card(vec![first_card_block])
+        .unwrap();
+    cartridge
+        .queue_e_reader_scan_card(vec![second_card_block])
+        .unwrap();
+    set_e_reader_scan_height(&mut cartridge, 1);
+
+    set_e_reader_scan_enabled(&mut cartridge, true);
+    let first_card_scan_status = cartridge.e_reader_scan_status().unwrap();
+    assert_eq!(first_card_scan_status.activated_scan_card_count(), 1);
+    assert_eq!(first_card_scan_status.queued_scan_card_count(), 1);
+    assert_eq!(first_card_scan_status.active_scan_card_scanline_block_count(), 1);
+    assert_eq!(first_card_scan_status.scan_x(), 0);
+    assert_e_reader_data_words(&cartridge, &build_e_reader_scanline_block(0x1200));
+
+    advance_e_reader_scanline(&mut cartridge);
+    let advanced_scan_status = cartridge.e_reader_scan_status().unwrap();
+    assert_eq!(advanced_scan_status.scan_x(), 210);
+    assert_eq!(advanced_scan_status.scan_y(), 0);
+    assert_eq!(advanced_scan_status.activated_scan_card_count(), 1);
+    assert_eq!(advanced_scan_status.queued_scan_card_count(), 1);
+    assert_eq!(advanced_scan_status.active_scan_card_scanline_block_count(), 1);
+    assert_e_reader_data_words(&cartridge, &[0; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT]);
+
+    set_e_reader_scan_enabled(&mut cartridge, false);
+    set_e_reader_scan_enabled(&mut cartridge, true);
     let second_card_scan_status = cartridge.e_reader_scan_status().unwrap();
     assert_eq!(second_card_scan_status.activated_scan_card_count(), 2);
     assert_eq!(second_card_scan_status.queued_scan_card_count(), 0);
     assert_eq!(second_card_scan_status.active_scan_card_scanline_block_count(), 1);
+    assert_eq!(second_card_scan_status.scan_x(), 0);
+    assert_eq!(second_card_scan_status.remaining_scanline_block_count(), 1);
     advance_e_reader_scanline(&mut cartridge);
     assert_e_reader_data_words(&cartridge, &build_e_reader_scanline_block(0x5600));
 
@@ -1136,6 +1186,9 @@ fn restarting_e_reader_scan_consumes_the_next_queued_scan_card() {
     assert_eq!(empty_restart_scan_status.activated_scan_card_count(), 0);
     assert_eq!(empty_restart_scan_status.queued_scan_card_count(), 0);
     assert_eq!(empty_restart_scan_status.active_scan_card_scanline_block_count(), 0);
+    assert_eq!(empty_restart_scan_status.remaining_scanline_block_count(), 0);
+    assert_e_reader_data_words(&cartridge, &build_e_reader_scanline_block(0x5600));
+
     advance_e_reader_scanline(&mut cartridge);
     assert_e_reader_data_words(&cartridge, &[0; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT]);
 }

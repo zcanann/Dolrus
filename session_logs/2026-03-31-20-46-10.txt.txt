@@ -1,0 +1,38 @@
+Session: 2026-03-31 20:46:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The most recent sessions were already tightening e-Reader reporting and reset behavior, and the local mGBA source exposed the next deterministic seam in the same area: scan restart should only consume the next queued card after scan progress has moved to a later column.
+- Dolrus was still using the mutable remaining-block queue itself as the restart source, which made restart behavior too eager and let same-column restarts consume the next queued card incorrectly.
+- Fixing that seam stays inside `emulation-gba-cartridge`, matches the dependency rules, and unblocks future cartridge/state work by making restart behavior deterministic instead of formatter-dependent.
+
+What changed this session:
+- Added a preserved active-card snapshot inside `GbaCartridgeEReader` so scan restarts can rebuild the remaining-block queue for the currently active card without consuming the next queued card.
+- Replaced the old scan-start helper with `prepare_scan_card_for_scan_start`, which now:
+  - restarts the active card when scan restarts happen with `scan_x == 0`,
+  - advances to the next queued card only after scan progress has moved to a later column,
+  - clears active-card state when a later-column restart occurs with no queued cards left.
+- Split the prior restart regression into two cartridge tests:
+  - one for same-column restart preserving the active card,
+  - one for later-column restart consuming the next queued card and then clearing correctly once the queue is empty.
+
+Why this helps:
+- The simplified Rust e-Reader model now matches the concrete restart boundary in the local mGBA reference more closely without copying mGBA's dotcode implementation.
+- Active-card restarts no longer destroy queue ordering or falsely advance batch progress, which makes future machine/state integration less brittle.
+- The change remains fully in the deterministic emulation layer, so higher layers continue consuming read-only cartridge state instead of compensating for cartridge behavior bugs.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge --lib` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue the local mGBA comparison in `emulation-gba-cartridge` around the remaining e-Reader control/register seams, most likely the next restart/reset detail that still differs but can be expressed inside the current Rust-native queue model.
