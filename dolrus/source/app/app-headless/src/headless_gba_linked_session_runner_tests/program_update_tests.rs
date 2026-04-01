@@ -676,6 +676,18 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
                 HeadlessGbaLinkedSessionAppliedProgramUpdate::UpdateCartridgeState(applied_program_update_cartridge_state) => {
                     assert_eq!(applied_program_update_cartridge_state.session_step_index(), 5);
                     assert_eq!(applied_program_update_cartridge_state.e_reader_scan_enabled(), Some(true));
+                    let hardware_snapshot = applied_program_update_cartridge_state
+                        .machine_cartridge_hardware_snapshot()
+                        .expect("expected live hardware snapshot");
+                    assert!(hardware_snapshot.provisioned_e_reader());
+                    assert!(hardware_snapshot.e_reader_scan_enabled());
+                    assert_eq!(hardware_snapshot.e_reader_scan_x(), 0);
+                    assert_eq!(hardware_snapshot.e_reader_scan_y(), 0);
+                    assert!(hardware_snapshot.e_reader_current_scanline_block_loaded());
+                    assert_eq!(hardware_snapshot.e_reader_activated_scan_card_count(), 2);
+                    assert_eq!(hardware_snapshot.e_reader_queued_scan_card_count(), 0);
+                    assert_eq!(hardware_snapshot.e_reader_active_scan_card_scanline_block_count(), 1);
+                    assert_eq!(hardware_snapshot.e_reader_remaining_scanline_block_count(), 0);
                 }
                 HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(_) | HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(_) => {
                     panic!("expected an e-reader restart update")

@@ -1,0 +1,36 @@
+Session: 2026-04-01 14:37:23
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Pick the next coherent unit in the active GBA linked-session owner-reporting seam and stop after landing one verified unit.
+
+Why this task was chosen:
+- Recent sessions removed stale cached load-report reads from final snapshots and validation paths, but applied program updates still only carried `GbaProgramLoadReport`.
+- That left an owner-visible gap: step-level program update records could describe metadata changes without exposing live cartridge hardware state after side-effecting updates such as e-Reader scan activation/restart.
+- The highest-leverage follow-up was to capture live cartridge hardware snapshots at the same moment applied program updates are recorded, reusing the same machine-state collection path already used for final media snapshots.
+
+What changed this session:
+- Added reusable live cartridge hardware snapshot collection in `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`.
+- Switched `headless_gba_linked_session_run_execution.rs` to reuse that helper for final machine media snapshot collection instead of keeping an inline duplicate collector.
+- Extended `HeadlessGbaLinkedSessionAppliedProgramLoadUpdate` and `HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate` in `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_program_update.rs` to carry an optional live cartridge hardware snapshot.
+- Updated `headless_gba_linked_session_media_step_execution.rs` to collect live hardware snapshots after program loads and cartridge-state updates, so applied update records reflect post-mutation machine state.
+- Updated `headless_gba_linked_session_program_media_output_formatter.rs` so applied program update lines can include the same live hardware fragment style already used by final media lines.
+- Added regression coverage in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs` proving an e-Reader restart update now captures the live post-update scan state, and extended formatter tests to cover live e-Reader hardware fragments on applied update lines.
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_timeline_validation.rs` only changed from `cargo fmt`.
+
+Why this helps:
+- Owner-visible applied program update reporting now surfaces live cartridge hardware effects immediately instead of requiring a later final-media snapshot to see them.
+- This is especially useful for e-Reader flows, where scan enable/reset/update steps can change active card progress and queue state beyond what `GbaProgramLoadReport` alone expresses.
+- The change stays inside `app/*`, reuses existing machine-state reporting logic, and avoids inventing new architecture beyond the current headless reporting boundary.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- Dependency direction remains unchanged and still follows `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue tightening owner-visible per-step reporting by exposing more live post-mutation state where update records still only describe requested actions rather than the machine state they produced.

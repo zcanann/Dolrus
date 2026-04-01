@@ -9,9 +9,8 @@ use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessio
 use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
 use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
-use crate::headless_gba_linked_session_machine_media_snapshot::{
-    HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot, HeadlessGbaLinkedSessionMachineMediaSnapshot,
-};
+use crate::headless_gba_linked_session_machine_media_collection::collect_machine_cartridge_hardware_snapshot;
+use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
 use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
 use crate::headless_gba_linked_session_owner_step_updates::{
     HeadlessGbaLinkedSessionOwnerStepCursor, HeadlessGbaLinkedSessionOwnerStepScripts, apply_owner_updates_for_session_step,
@@ -539,74 +538,6 @@ fn collect_machine_media_snapshots(
             .with_cartridge_hardware_snapshot(collect_machine_cartridge_hardware_snapshot(linked_session_driver, console_index)?))
         })
         .collect()
-}
-
-fn collect_machine_cartridge_hardware_snapshot(
-    linked_session_driver: &HeadlessGbaLinkedSessionDriver,
-    console_index: usize,
-) -> Result<Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>, DolrusError> {
-    let machine = linked_session_driver.linked_session().machine(console_index)?;
-
-    if machine.cartridge_header()?.is_none() {
-        return Ok(None);
-    }
-
-    let provisioned_rtc_gpio = machine.cartridge_provisioned_rtc_gpio()?;
-    let provisioned_e_reader = machine.cartridge_provisioned_e_reader()?;
-    let provisioned_light_sensor = machine.cartridge_provisioned_light_sensor()?;
-    let provisioned_gyro_sensor = machine.cartridge_provisioned_gyro_sensor()?;
-    let provisioned_rumble = machine.cartridge_provisioned_rumble()?;
-    let provisioned_tilt_sensor = machine.cartridge_provisioned_tilt_sensor()?;
-    let e_reader_scan_status = machine.cartridge_e_reader_scan_status()?;
-    let e_reader_scan_enabled = e_reader_scan_status.is_some_and(|scan_status| scan_status.scan_enabled());
-    let e_reader_scan_x = e_reader_scan_status.map_or(0, |scan_status| scan_status.scan_x());
-    let e_reader_scan_y = e_reader_scan_status.map_or(0, |scan_status| scan_status.scan_y());
-    let e_reader_configured_scan_height = e_reader_scan_status.map_or(0, |scan_status| scan_status.configured_scan_height());
-    let e_reader_current_scanline_block_loaded = e_reader_scan_status.is_some_and(|scan_status| scan_status.current_scanline_block_loaded());
-    let e_reader_activated_scan_card_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.activated_scan_card_count());
-    let e_reader_queued_scan_card_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.queued_scan_card_count());
-    let e_reader_active_scan_card_scanline_block_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.active_scan_card_scanline_block_count());
-    let e_reader_remaining_scanline_block_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.remaining_scanline_block_count());
-    let rumble_active = machine.cartridge_rumble_active()?;
-
-    if !provisioned_rtc_gpio
-        && !provisioned_e_reader
-        && !provisioned_light_sensor
-        && !provisioned_gyro_sensor
-        && !provisioned_rumble
-        && !provisioned_tilt_sensor
-        && !e_reader_scan_enabled
-        && e_reader_scan_x == 0
-        && e_reader_scan_y == 0
-        && e_reader_configured_scan_height == 0
-        && !e_reader_current_scanline_block_loaded
-        && e_reader_activated_scan_card_count == 0
-        && e_reader_queued_scan_card_count == 0
-        && e_reader_active_scan_card_scanline_block_count == 0
-        && e_reader_remaining_scanline_block_count == 0
-        && !rumble_active
-    {
-        return Ok(None);
-    }
-
-    Ok(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
-        provisioned_rtc_gpio,
-        provisioned_e_reader,
-        provisioned_light_sensor,
-        provisioned_gyro_sensor,
-        provisioned_rumble,
-        provisioned_tilt_sensor,
-        e_reader_scan_enabled,
-        e_reader_scan_x,
-        e_reader_scan_y,
-        e_reader_configured_scan_height,
-        e_reader_current_scanline_block_loaded,
-        e_reader_activated_scan_card_count,
-        e_reader_queued_scan_card_count,
-        e_reader_active_scan_card_scanline_block_count,
-        e_reader_remaining_scanline_block_count,
-        rumble_active,
-    )))
 }
 
 fn collect_machine_cartridge_save_bytes(linked_session_driver: &HeadlessGbaLinkedSessionDriver) -> Result<Vec<Option<Vec<u8>>>, DolrusError> {

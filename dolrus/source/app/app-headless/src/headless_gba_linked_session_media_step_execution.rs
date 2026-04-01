@@ -7,6 +7,7 @@ use crate::headless_gba_linked_session_applied_program_update::{
 use crate::headless_gba_linked_session_cartridge_save_writeback_capture::HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackStep;
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
+use crate::headless_gba_linked_session_machine_media_collection::collect_machine_cartridge_hardware_snapshot;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 use crate::headless_gba_linked_session_program_update_execution::apply_program_update_cartridge_state_step_to_driver;
 use crate::headless_gba_linked_session_program_update_script::{
@@ -105,9 +106,10 @@ fn apply_program_load_step_to_driver(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     program_load_step: &HeadlessGbaLinkedSessionProgramLoadStep,
 ) -> Result<HeadlessGbaLinkedSessionAppliedProgramUpdate, DolrusError> {
+    let console_index = program_load_step.console_index();
     let load_report = linked_session_driver
         .load_machine_program_with_provenance(
-            program_load_step.console_index(),
+            console_index,
             program_load_step.load_request().as_program_load_request(),
             program_load_step.load_request().provenance(),
             program_load_step.load_request().cartridge_rom_source_path(),
@@ -120,11 +122,13 @@ fn apply_program_load_step_to_driver(
                 program_load_step.session_step_index(),
             )
         })?;
+    let machine_cartridge_hardware_snapshot = collect_machine_cartridge_hardware_snapshot(linked_session_driver, console_index)?;
 
     Ok(HeadlessGbaLinkedSessionAppliedProgramLoadUpdate::new(
         program_load_step.session_step_index(),
-        program_load_step.console_index(),
+        console_index,
         load_report,
+        machine_cartridge_hardware_snapshot,
         program_load_step.load_request().provenance(),
         program_load_step
             .load_request()
@@ -202,6 +206,7 @@ fn build_applied_program_update_cartridge_state(
     machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
 ) -> Result<HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate, DolrusError> {
     let console_index = program_update_cartridge_state_step.console_index();
+    let machine_cartridge_hardware_snapshot = collect_machine_cartridge_hardware_snapshot(linked_session_driver, console_index)?;
     let mut applied_program_update = HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate::new(
         program_update_cartridge_state_step.session_step_index(),
         console_index,
@@ -212,6 +217,7 @@ fn build_applied_program_update_cartridge_state(
             .queued_e_reader_scan_card_bytes()
             .len(),
         machine_load_report,
+        machine_cartridge_hardware_snapshot,
         machine_media_provenance,
         linked_session_driver
             .machine_cartridge_rom_source_path(console_index)?

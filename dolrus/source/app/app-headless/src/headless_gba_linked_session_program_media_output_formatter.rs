@@ -1,6 +1,7 @@
 use emulation_gba_loader::{GbaCartridgeHardwareFeature, GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
 use emulation_session_types::SessionId;
 
+use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 use crate::headless_gba_linked_session_runner::{
     HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
@@ -61,13 +62,14 @@ fn format_applied_program_load_update_line(
     applied_program_load_update: &HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
 ) -> String {
     format!(
-        "program-update session={} step={} console={} kind=GameBoyAdvance action=load {} {} {}",
+        "program-update session={} step={} console={} kind=GameBoyAdvance action=load {} {} {}{}",
         session_id.0,
         applied_program_load_update.session_step_index(),
         applied_program_load_update.console_index(),
         format_program_load_report_fields(applied_program_load_update.machine_load_report()),
         format_optional_program_media_provenance_field(Some(applied_program_load_update.machine_media_provenance())),
         format_optional_cartridge_rom_source_path_field(applied_program_load_update.cartridge_rom_source_path()),
+        format_machine_cartridge_hardware_fragment(applied_program_load_update.machine_cartridge_hardware_snapshot()),
     )
 }
 
@@ -92,7 +94,7 @@ fn format_applied_program_update_cartridge_state_line(
     let cartridge_hardware_fields = format_cartridge_hardware_update_fields(applied_program_update_cartridge_state);
 
     format!(
-        "program-update session={} step={} console={} kind=GameBoyAdvance action={} {} queued-scan-cards={}{} {} {} {}",
+        "program-update session={} step={} console={} kind=GameBoyAdvance action={} {} queued-scan-cards={}{} {} {} {}{}",
         session_id.0,
         applied_program_update_cartridge_state.session_step_index(),
         applied_program_update_cartridge_state.console_index(),
@@ -103,6 +105,7 @@ fn format_applied_program_update_cartridge_state_line(
         format_program_load_report_fields(applied_program_update_cartridge_state.machine_load_report()),
         format_optional_program_media_provenance_field(Some(applied_program_update_cartridge_state.machine_media_provenance())),
         format_optional_cartridge_rom_source_path_field(applied_program_update_cartridge_state.cartridge_rom_source_path()),
+        format_machine_cartridge_hardware_fragment(applied_program_update_cartridge_state.machine_cartridge_hardware_snapshot()),
     )
 }
 
@@ -193,7 +196,11 @@ fn format_optional_cartridge_rom_source_path_field(cartridge_rom_source_path: Op
 }
 
 fn format_final_machine_cartridge_hardware_fragment(final_machine_media_view: HeadlessGbaLinkedSessionFinalMachineMediaView<'_>) -> String {
-    let Some(machine_cartridge_hardware_snapshot) = final_machine_media_view.machine_cartridge_hardware_snapshot() else {
+    format_machine_cartridge_hardware_fragment(final_machine_media_view.machine_cartridge_hardware_snapshot())
+}
+
+fn format_machine_cartridge_hardware_fragment(machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>) -> String {
+    let Some(machine_cartridge_hardware_snapshot) = machine_cartridge_hardware_snapshot else {
         return String::new();
     };
 
@@ -416,6 +423,7 @@ mod tests {
             3,
             1,
             machine_load_report,
+            None,
             HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
             Some("C:\\media\\replacement.gba".to_owned()),
         ));
@@ -586,6 +594,7 @@ mod tests {
             false,
             2,
             machine_load_report,
+            None,
             HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
             Some("C:\\media\\ereader.gba".to_owned()),
         ));
@@ -607,6 +616,7 @@ mod tests {
             true,
             0,
             machine_load_report,
+            None,
             HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
             Some("C:\\media\\save-backed.gba".to_owned()),
         ));
@@ -628,6 +638,7 @@ mod tests {
             true,
             2,
             machine_load_report,
+            None,
             HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
             Some("C:\\media\\ereader.gba".to_owned()),
         ));
@@ -650,6 +661,7 @@ mod tests {
                 false,
                 0,
                 machine_load_report,
+                None,
                 HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
                 Some("C:\\media\\boktai.gba".to_owned()),
             )
@@ -673,6 +685,9 @@ mod tests {
                 false,
                 0,
                 machine_load_report,
+                Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
+                    false, true, false, false, false, false, true, 210, 3, 14, true, 1, 1, 18, 17, false,
+                )),
                 HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
                 Some("C:\\media\\ereader.gba".to_owned()),
             )
@@ -685,7 +700,13 @@ mod tests {
         assert!(formatted_line.contains("action=update-cartridge-state"));
         assert!(formatted_line.contains("e-reader-scan-enabled=true"));
         assert!(formatted_line.contains("e-reader-scan-height=14"));
-        assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\ereader.gba\""));
+        assert!(formatted_line.contains("cartridge-source-path=\"C:\\\\media\\\\ereader.gba\""));
+        assert!(
+            formatted_line
+                .contains(
+                    "e_reader_scan=active(x=210,y=3,height=14,current_scanline_block=loaded,remaining_scanline_blocks=17,queued_scan_cards=1,active_scan_card=1/2,served_scanline_blocks=1/18)"
+                )
+        );
     }
 
     fn load_report_for_signatureless_cartridge_seeded_with_save_bytes() -> GbaProgramLoadReport {

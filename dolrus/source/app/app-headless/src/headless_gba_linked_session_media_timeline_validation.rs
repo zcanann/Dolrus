@@ -292,8 +292,7 @@ fn validate_existing_cartridge_hardware(
 
     let console_index = program_update_cartridge_state_step.console_index();
     let session_step_index = program_update_cartridge_state_step.session_step_index();
-    let current_machine_load_report = linked_session_driver
-        .current_machine_load_report(console_index)?;
+    let current_machine_load_report = linked_session_driver.current_machine_load_report(console_index)?;
     let Some(cartridge_metadata) = current_machine_load_report
         .as_ref()
         .and_then(|load_report| load_report.cartridge_metadata())

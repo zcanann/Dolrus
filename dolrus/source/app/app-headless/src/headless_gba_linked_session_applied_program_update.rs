@@ -1,5 +1,6 @@
 use emulation_gba_loader::GbaProgramLoadReport;
 
+use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -7,6 +8,7 @@ pub struct HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
     session_step_index: usize,
     console_index: usize,
     machine_load_report: GbaProgramLoadReport,
+    machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
     machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
     cartridge_rom_source_path: Option<String>,
 }
@@ -16,6 +18,7 @@ impl HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
         session_step_index: usize,
         console_index: usize,
         machine_load_report: GbaProgramLoadReport,
+        machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
         machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
         cartridge_rom_source_path: Option<String>,
     ) -> Self {
@@ -23,6 +26,7 @@ impl HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
             session_step_index,
             console_index,
             machine_load_report,
+            machine_cartridge_hardware_snapshot,
             machine_media_provenance,
             cartridge_rom_source_path,
         }
@@ -38,6 +42,10 @@ impl HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
 
     pub const fn machine_load_report(&self) -> &GbaProgramLoadReport {
         &self.machine_load_report
+    }
+
+    pub const fn machine_cartridge_hardware_snapshot(&self) -> Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot> {
+        self.machine_cartridge_hardware_snapshot
     }
 
     pub const fn machine_media_provenance(&self) -> HeadlessGbaLinkedSessionProgramMediaProvenance {
@@ -63,6 +71,7 @@ pub struct HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
     advanced_e_reader_scanline: bool,
     reset_e_reader: bool,
     machine_load_report: GbaProgramLoadReport,
+    machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
     machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
     cartridge_rom_source_path: Option<String>,
 }
@@ -74,6 +83,7 @@ impl HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
         replaced_cartridge_save: bool,
         queued_scan_card_count: usize,
         machine_load_report: GbaProgramLoadReport,
+        machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
         machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
         cartridge_rom_source_path: Option<String>,
     ) -> Self {
@@ -90,6 +100,7 @@ impl HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
             advanced_e_reader_scanline: false,
             reset_e_reader: false,
             machine_load_report,
+            machine_cartridge_hardware_snapshot,
             machine_media_provenance,
             cartridge_rom_source_path,
         }
@@ -192,6 +203,10 @@ impl HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
 
     pub const fn machine_load_report(&self) -> &GbaProgramLoadReport {
         &self.machine_load_report
+    }
+
+    pub const fn machine_cartridge_hardware_snapshot(&self) -> Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot> {
+        self.machine_cartridge_hardware_snapshot
     }
 
     pub const fn machine_media_provenance(&self) -> HeadlessGbaLinkedSessionProgramMediaProvenance {
