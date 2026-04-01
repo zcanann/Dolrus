@@ -1,0 +1,52 @@
+Session: 2026-03-31 20:22:04
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The previous sessions had already exposed live e-Reader scan geometry and block-level progress into owner-facing final-media output, but scan restarts and multi-card transitions were still opaque.
+- Repo state already had the right deterministic seam for this in `emulation-gba-cartridge`: activation of queued scan cards is centralized, so card-order tracking could be added without architecture invention or cross-layer leakage.
+- This is higher leverage than adding another raw register dump because it makes multi-card scan behavior interpretable during bring-up, especially when owners queue more than one card and need to see which queued card is active after a restart.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Extended `GbaCartridgeEReaderScanStatus` with:
+  - `activated_scan_card_count`,
+  - `queued_scan_card_count`.
+- Updated `emulation-gba-cartridge` to:
+  - increment activated-card count whenever a queued e-Reader card becomes active,
+  - include the remaining queued-card count in the read-only scan-status snapshot,
+  - clear the activated-card count when a restart occurs with no queued card to activate.
+- Added cartridge regressions that lock:
+  - idle scan status reporting of queued-but-not-yet-activated cards,
+  - active scan status reporting of the first activated card,
+  - exhausted scan status retaining the active card identity after scan data runs out,
+  - restart behavior promoting the next queued card to activated-card index 2,
+  - empty restarts clearing card-position state when no queued card remains.
+- Threaded the new status fields through the existing `app-headless` cartridge hardware snapshot path.
+- Updated final-media e-Reader formatting to include `active_scan_card=current/total` whenever a scan has activated at least one card.
+- Added formatter regressions that lock:
+  - first-card active scan reporting as `active_scan_card=1/2`,
+  - latched final-block reporting as `active_scan_card=1/1`,
+  - exhausted second-card reporting as `active_scan_card=2/2`,
+  - omission of the card-position fragment when scan geometry is configured but no card has been activated yet.
+
+Why this helps:
+- Owner-facing final-media output can now distinguish "still on the first queued card" from "a scan restart advanced to the second queued card" without having to infer that from raw coordinates or pending counts.
+- The card-position signal stays inside existing dependency boundaries: deterministic cartridge state remains in `emulation/*`, and `app-headless` only formats the snapshot.
+- This gives future e-Reader bring-up work a stable seam for any later batch-level reporting without forcing architecture changes.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Extend the same e-Reader inspection seam with one more batch-level signal for owner-facing output, likely focused on making queued-but-not-yet-activated card batches clearer after runtime queue updates or after a fully exhausted scan cycle.

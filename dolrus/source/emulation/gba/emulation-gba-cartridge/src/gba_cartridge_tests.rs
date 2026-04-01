@@ -873,6 +873,8 @@ fn e_reader_scan_status_starts_idle_after_queueing_cards() {
     assert_eq!(scan_status.scan_y(), 0);
     assert_eq!(scan_status.configured_scan_height(), 0);
     assert!(!scan_status.current_scanline_block_loaded());
+    assert_eq!(scan_status.activated_scan_card_count(), 0);
+    assert_eq!(scan_status.queued_scan_card_count(), 1);
     assert_eq!(scan_status.active_scan_card_scanline_block_count(), 0);
     assert_eq!(scan_status.remaining_scanline_block_count(), 0);
 }
@@ -902,6 +904,8 @@ fn e_reader_scan_status_tracks_active_scan_progress() {
     assert_eq!(initial_scan_status.scan_y(), 0);
     assert_eq!(initial_scan_status.configured_scan_height(), 2);
     assert!(initial_scan_status.current_scanline_block_loaded());
+    assert_eq!(initial_scan_status.activated_scan_card_count(), 1);
+    assert_eq!(initial_scan_status.queued_scan_card_count(), 0);
     assert_eq!(initial_scan_status.active_scan_card_scanline_block_count(), 2);
     assert_eq!(initial_scan_status.remaining_scanline_block_count(), 1);
 
@@ -912,6 +916,8 @@ fn e_reader_scan_status_tracks_active_scan_progress() {
     assert_eq!(advanced_scan_status.scan_y(), 1);
     assert_eq!(advanced_scan_status.configured_scan_height(), 2);
     assert!(advanced_scan_status.current_scanline_block_loaded());
+    assert_eq!(advanced_scan_status.activated_scan_card_count(), 1);
+    assert_eq!(advanced_scan_status.queued_scan_card_count(), 0);
     assert_eq!(advanced_scan_status.active_scan_card_scanline_block_count(), 2);
     assert_eq!(advanced_scan_status.remaining_scanline_block_count(), 0);
 
@@ -922,6 +928,8 @@ fn e_reader_scan_status_tracks_active_scan_progress() {
     assert_eq!(paused_scan_status.scan_y(), 1);
     assert_eq!(paused_scan_status.configured_scan_height(), 2);
     assert!(paused_scan_status.current_scanline_block_loaded());
+    assert_eq!(paused_scan_status.activated_scan_card_count(), 1);
+    assert_eq!(paused_scan_status.queued_scan_card_count(), 0);
     assert_eq!(paused_scan_status.active_scan_card_scanline_block_count(), 2);
     assert_eq!(paused_scan_status.remaining_scanline_block_count(), 0);
 }
@@ -944,6 +952,8 @@ fn e_reader_scan_status_distinguishes_a_latched_last_scanline_block_from_exhaust
     let active_scan_status = cartridge.e_reader_scan_status().unwrap();
     assert!(active_scan_status.scan_enabled());
     assert!(active_scan_status.current_scanline_block_loaded());
+    assert_eq!(active_scan_status.activated_scan_card_count(), 1);
+    assert_eq!(active_scan_status.queued_scan_card_count(), 0);
     assert_eq!(active_scan_status.active_scan_card_scanline_block_count(), 1);
     assert_eq!(cartridge.pending_e_reader_scan_card_count(), 0);
     assert_eq!(active_scan_status.remaining_scanline_block_count(), 0);
@@ -952,6 +962,8 @@ fn e_reader_scan_status_distinguishes_a_latched_last_scanline_block_from_exhaust
     let exhausted_scan_status = cartridge.e_reader_scan_status().unwrap();
     assert!(exhausted_scan_status.scan_enabled());
     assert!(!exhausted_scan_status.current_scanline_block_loaded());
+    assert_eq!(exhausted_scan_status.activated_scan_card_count(), 1);
+    assert_eq!(exhausted_scan_status.queued_scan_card_count(), 0);
     assert_eq!(exhausted_scan_status.active_scan_card_scanline_block_count(), 1);
     assert_eq!(exhausted_scan_status.remaining_scanline_block_count(), 0);
 }
@@ -1052,15 +1064,27 @@ fn restarting_e_reader_scan_consumes_the_next_queued_scan_card() {
         .unwrap();
 
     set_e_reader_scan_enabled(&mut cartridge, true);
+    let first_card_scan_status = cartridge.e_reader_scan_status().unwrap();
+    assert_eq!(first_card_scan_status.activated_scan_card_count(), 1);
+    assert_eq!(first_card_scan_status.queued_scan_card_count(), 1);
+    assert_eq!(first_card_scan_status.active_scan_card_scanline_block_count(), 1);
     assert_e_reader_data_words(&cartridge, &build_e_reader_scanline_block(0x1200));
 
     set_e_reader_scan_enabled(&mut cartridge, false);
     set_e_reader_scan_enabled(&mut cartridge, true);
+    let second_card_scan_status = cartridge.e_reader_scan_status().unwrap();
+    assert_eq!(second_card_scan_status.activated_scan_card_count(), 2);
+    assert_eq!(second_card_scan_status.queued_scan_card_count(), 0);
+    assert_eq!(second_card_scan_status.active_scan_card_scanline_block_count(), 1);
     advance_e_reader_scanline(&mut cartridge);
     assert_e_reader_data_words(&cartridge, &build_e_reader_scanline_block(0x5600));
 
     set_e_reader_scan_enabled(&mut cartridge, false);
     set_e_reader_scan_enabled(&mut cartridge, true);
+    let empty_restart_scan_status = cartridge.e_reader_scan_status().unwrap();
+    assert_eq!(empty_restart_scan_status.activated_scan_card_count(), 0);
+    assert_eq!(empty_restart_scan_status.queued_scan_card_count(), 0);
+    assert_eq!(empty_restart_scan_status.active_scan_card_scanline_block_count(), 0);
     advance_e_reader_scanline(&mut cartridge);
     assert_e_reader_data_words(&cartridge, &[0; GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT]);
 }

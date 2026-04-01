@@ -54,6 +54,7 @@ pub(crate) struct GbaCartridgeEReader {
     scan_x: i32,
     scan_y: i32,
     current_scanline_block_loaded: bool,
+    activated_scan_card_count: usize,
     active_scan_card_scanline_block_count: usize,
     active_scanline_blocks: VecDeque<[u16; EREADER_BLOCK_WORD_COUNT]>,
     queued_scan_cards: VecDeque<VecDeque<[u16; EREADER_BLOCK_WORD_COUNT]>>,
@@ -76,6 +77,7 @@ impl GbaCartridgeEReader {
             scan_x: 0,
             scan_y: 0,
             current_scanline_block_loaded: false,
+            activated_scan_card_count: 0,
             active_scan_card_scanline_block_count: 0,
             active_scanline_blocks: VecDeque::new(),
             queued_scan_cards: VecDeque::new(),
@@ -118,6 +120,8 @@ impl GbaCartridgeEReader {
             u16::try_from(self.scan_y).unwrap_or(0),
             self.configured_scan_height(),
             self.current_scanline_block_loaded,
+            self.activated_scan_card_count,
+            self.queued_scan_cards.len(),
             self.active_scan_card_scanline_block_count,
             self.active_scanline_blocks.len(),
         )
@@ -247,6 +251,7 @@ impl GbaCartridgeEReader {
         self.scan_x = 0;
         self.scan_y = 0;
         self.current_scanline_block_loaded = false;
+        self.activated_scan_card_count = 0;
         self.active_scan_card_scanline_block_count = 0;
     }
 
@@ -400,8 +405,15 @@ impl GbaCartridgeEReader {
     }
 
     fn activate_next_scan_card(&mut self) {
-        self.active_scanline_blocks = self.queued_scan_cards.pop_front().unwrap_or_default();
-        self.active_scan_card_scanline_block_count = self.active_scanline_blocks.len();
+        if let Some(next_scan_card) = self.queued_scan_cards.pop_front() {
+            self.active_scanline_blocks = next_scan_card;
+            self.activated_scan_card_count = self.activated_scan_card_count.saturating_add(1);
+            self.active_scan_card_scanline_block_count = self.active_scanline_blocks.len();
+        } else {
+            self.active_scanline_blocks.clear();
+            self.activated_scan_card_count = 0;
+            self.active_scan_card_scanline_block_count = 0;
+        }
     }
 
     fn configured_scan_height(&self) -> u16 {

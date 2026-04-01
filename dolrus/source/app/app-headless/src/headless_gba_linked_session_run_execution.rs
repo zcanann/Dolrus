@@ -622,6 +622,8 @@ fn collect_machine_cartridge_hardware_snapshot(
     let e_reader_scan_y = e_reader_scan_status.map_or(0, |scan_status| scan_status.scan_y());
     let e_reader_configured_scan_height = e_reader_scan_status.map_or(0, |scan_status| scan_status.configured_scan_height());
     let e_reader_current_scanline_block_loaded = e_reader_scan_status.is_some_and(|scan_status| scan_status.current_scanline_block_loaded());
+    let e_reader_activated_scan_card_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.activated_scan_card_count());
+    let e_reader_queued_scan_card_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.queued_scan_card_count());
     let e_reader_active_scan_card_scanline_block_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.active_scan_card_scanline_block_count());
     let e_reader_remaining_scanline_block_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.remaining_scanline_block_count());
     let rumble_active = machine.cartridge_rumble_active()?;
@@ -638,6 +640,8 @@ fn collect_machine_cartridge_hardware_snapshot(
         && e_reader_scan_y == 0
         && e_reader_configured_scan_height == 0
         && !e_reader_current_scanline_block_loaded
+        && e_reader_activated_scan_card_count == 0
+        && e_reader_queued_scan_card_count == 0
         && e_reader_active_scan_card_scanline_block_count == 0
         && e_reader_remaining_scanline_block_count == 0
         && !rumble_active
@@ -658,6 +662,8 @@ fn collect_machine_cartridge_hardware_snapshot(
         e_reader_scan_y,
         e_reader_configured_scan_height,
         e_reader_current_scanline_block_loaded,
+        e_reader_activated_scan_card_count,
+        e_reader_queued_scan_card_count,
         e_reader_active_scan_card_scanline_block_count,
         e_reader_remaining_scanline_block_count,
         rumble_active,
