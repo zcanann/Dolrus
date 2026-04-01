@@ -2,6 +2,7 @@
 pub enum HeadlessGbaLinkedSessionProgramMediaProvenance {
     OwnerProvided,
     SynthesizedGameBoyPlayerJoybusBootstrap,
+    #[cfg(test)]
     DriverProvided,
 }
 
@@ -10,6 +11,7 @@ impl HeadlessGbaLinkedSessionProgramMediaProvenance {
         match self {
             Self::OwnerProvided => "owner-provided",
             Self::SynthesizedGameBoyPlayerJoybusBootstrap => "synthesized-game-boy-player-joybus-bootstrap",
+            #[cfg(test)]
             Self::DriverProvided => "driver-provided",
         }
     }

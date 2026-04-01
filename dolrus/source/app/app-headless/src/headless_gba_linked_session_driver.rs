@@ -7,9 +7,9 @@ use emulation_session_orchestrator::{
 };
 use emulation_session_types::SessionId;
 
-use crate::headless_gba_linked_session_driver_reporting::{
-    HeadlessGbaLinkedSessionJoybusHostCommandWaitReport, HeadlessGbaLinkedSessionServicedJoybusCommand, HeadlessGbaLinkedSessionStepReport,
-};
+use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionStepReport;
+#[cfg(test)]
+use crate::headless_gba_linked_session_driver_reporting::{HeadlessGbaLinkedSessionJoybusHostCommandWaitReport, HeadlessGbaLinkedSessionServicedJoybusCommand};
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 
@@ -39,6 +39,7 @@ impl HeadlessGbaLinkedSessionDriver {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn from_program_load_requests(
         session_id: SessionId,
         machine_load_requests: &[GbaProgramLoadRequest<'_>],
@@ -52,6 +53,7 @@ impl HeadlessGbaLinkedSessionDriver {
         Self::from_optional_program_load_requests(session_id, &optional_machine_load_requests)
     }
 
+    #[cfg(test)]
     pub(crate) fn from_optional_program_load_requests(
         session_id: SessionId,
         machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
@@ -61,6 +63,7 @@ impl HeadlessGbaLinkedSessionDriver {
         Ok(driver)
     }
 
+    #[cfg(test)]
     pub(crate) fn from_machine_count_and_optional_program_load_requests(
         session_id: SessionId,
         machine_count: usize,
@@ -148,6 +151,7 @@ impl HeadlessGbaLinkedSessionDriver {
             .and_then(Option::as_deref))
     }
 
+    #[cfg(test)]
     pub(crate) fn load_machine_program(
         &mut self,
         console_index: usize,
@@ -301,6 +305,7 @@ impl HeadlessGbaLinkedSessionDriver {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn wait_until_pending_joybus_host_command_requests(&mut self) -> Result<HeadlessGbaLinkedSessionJoybusHostCommandWaitReport, DolrusError> {
         let wait_outcome = self
             .linked_session
@@ -363,6 +368,7 @@ impl HeadlessGbaLinkedSessionDriver {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn step(
         &mut self,
         elapsed_cycles: u32,
@@ -397,6 +403,7 @@ impl HeadlessGbaLinkedSessionDriver {
         mem::take(&mut self.queued_completed_frame_publications)
     }
 
+    #[cfg(test)]
     fn service_next_pending_joybus_host_command(&mut self) -> Result<Option<HeadlessGbaLinkedSessionServicedJoybusCommand>, DolrusError> {
         let Some(serviced_command) = self
             .linked_session
@@ -410,6 +417,7 @@ impl HeadlessGbaLinkedSessionDriver {
         Ok(Some(serviced_command))
     }
 
+    #[cfg(test)]
     pub(crate) fn service_pending_joybus_host_command_batch(
         &mut self,
         target_request_count: usize,
@@ -421,6 +429,7 @@ impl HeadlessGbaLinkedSessionDriver {
             .collect())
     }
 
+    #[cfg(test)]
     pub(crate) fn service_blocked_joybus_host_work(
         &mut self,
         step_report: &HeadlessGbaLinkedSessionStepReport,
@@ -445,6 +454,7 @@ impl HeadlessGbaLinkedSessionDriver {
         self.queued_completed_frame_publications.len()
     }
 
+    #[cfg(test)]
     fn load_optional_program_requests(
         &mut self,
         machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],

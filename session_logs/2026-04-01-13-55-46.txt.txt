@@ -1,0 +1,31 @@
+Session: 2026-04-01 13:55:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Decide the next coherent unit of work from repo state, then stop after landing one unit and writing a session log.
+
+Why this task was chosen:
+- The workspace already contained an uncommitted Rust cleanup unit in `app-headless` that exactly matched the most recent session log (`2026-04-01-13-48-17.txt.txt`).
+- `cargo check -p app-headless` was already clean, so the highest-leverage action from actual repo state was to verify and land that carry-over unit instead of mixing in a second, unrelated change.
+- This keeps the handoff surface coherent: one app-layer cleanup unit is now verified and ready to commit, and the next session can pivot back to deterministic emulation work without inheriting dirty state.
+
+What changed this session:
+- No additional source-code behavior changes were introduced beyond the existing carry-over `app-headless` cleanup already present in the working tree.
+- Added this session log to record that the carry-over cleanup was verified and landed as the coherent stopping point for this run.
+
+Why this helps:
+- The workspace is no longer left in a partially landed state from the previous session.
+- The verified `app-headless` cleanup can be committed without conflating it with a new emulation-layer task.
+- The next session can return to higher-value GBA emulation porting with a clean baseline instead of spending time re-validating inherited local edits.
+
+Verification:
+- `cargo check -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed cleanly.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate boundaries or dependency directions changed; the carry-over work remains inside `app/*`, consistent with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Pivot back to deterministic GBA porting in `emulation/*`, using the current `emulation-session-orchestrator`, `emulation-gba-machine`, `emulation-gba-serial`, and e-reader seams as the most likely next high-value areas rather than continuing app-layer cleanup.

@@ -1,11 +1,16 @@
 use emulation_session_orchestrator::{
-    GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
-    GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
-    GbaLinkedSessionStepOutcome, GbaLinkedSessionWaitedJoybusHostWorkBatch,
+    GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest,
+    GbaLinkedSessionServicedJoybusHostCommand, GbaLinkedSessionStepOutcome,
+};
+#[cfg(test)]
+use emulation_session_orchestrator::{
+    GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand, GbaLinkedSessionWaitedJoybusHostWorkBatch,
 };
 
 pub type HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest = GbaLinkedSessionJoybusHostCommandRequest;
+#[cfg(test)]
 pub type HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest;
+#[cfg(test)]
 pub type HeadlessGbaLinkedSessionGameBoyPlayerServicedJoybusCommand = GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand;
 pub type HeadlessGbaLinkedSessionServicedJoybusCommand = GbaLinkedSessionServicedJoybusHostCommand;
 
@@ -19,6 +24,7 @@ impl HeadlessGbaLinkedSessionStepReport {
         Self { step_outcome }
     }
 
+    #[cfg(test)]
     pub fn blocked_on_joybus_host_work(&self) -> bool {
         self.step_outcome.blocked_on_joybus_host_work()
     }
@@ -33,20 +39,24 @@ impl HeadlessGbaLinkedSessionStepReport {
         self.step_outcome.machine_step_outcomes().len()
     }
 
+    #[cfg(test)]
     pub fn pending_joybus_host_command_request_count(&self) -> usize {
         self.step_outcome.pending_joybus_host_command_requests().len()
     }
 
+    #[cfg(test)]
     pub(crate) fn pending_joybus_host_command_requests(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
         self.step_outcome.pending_joybus_host_command_requests()
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionJoybusHostCommandWaitReport {
     waited_batch: GbaLinkedSessionWaitedJoybusHostWorkBatch,
 }
 
+#[cfg(test)]
 impl HeadlessGbaLinkedSessionJoybusHostCommandWaitReport {
     pub(crate) fn new(waited_batch: GbaLinkedSessionWaitedJoybusHostWorkBatch) -> Self {
         Self { waited_batch }

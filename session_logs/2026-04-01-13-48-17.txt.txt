@@ -1,0 +1,38 @@
+Session: 2026-04-01 13:48:17
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The recent sessions concentrated churn in `app-headless` reporting and runner helpers.
+- `cargo check -p app-headless` showed that the production binary was still compiling a broad test-only surface: runner wrappers, driver helpers, provenance variants, and reporting accessors that only exist to support unit tests.
+- Under the controlled-burn runbook, trimming that dead app-layer surface was the highest-leverage removal task because it reduces maintenance drag in the current hot area without inventing new architecture or touching deterministic emulation crates.
+
+What changed this session:
+- Gated test-only app-headless runner helpers behind `#[cfg(test)]` in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs`
+- Gated test-only driver and reporting helpers behind `#[cfg(test)]`, and restored one test-only single-command JoyBus service helper needed by driver tests, in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`
+- Gated test-only `HeadlessGbaLinkedSessionRunOutcome` accessors and the test-only `DriverProvided` provenance variant so the production binary no longer compiles those APIs.
+- Removed the unused `session_step_index` field and accessor from `HeadlessGbaLinkedSessionSessionStepView`, and updated its unit test to rely on iteration order instead of redundant stored state.
+
+Why this helps:
+- The app-layer production binary now only exposes the runner, driver, and report helpers that `main.rs` and production formatting/validation paths actually use.
+- Test-only plumbing remains available to unit tests, but it no longer bloats the non-test compile surface or obscures which APIs are real production seams.
+- `cargo check -p app-headless` now finishes cleanly instead of reporting the earlier dead-code and unused-import warnings in this hot area.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo check -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed cleanly.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The cleanup stays entirely inside `app/*`, matching `docs/architecture/dependency-rules.md`; no crate boundaries or layer directions changed.
+
+Next likely task:
+- Continue the controlled burn in `app-headless` by trimming any remaining test-only reexports or report accessors that still leak into production, or pivot to the next removal target in the current GBA owner/reporting seam if another `cargo check` hotspot appears.

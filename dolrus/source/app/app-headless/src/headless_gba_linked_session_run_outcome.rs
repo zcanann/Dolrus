@@ -1,4 +1,5 @@
 use emulation_gba_loader::GbaProgramLoadReport;
+#[cfg(test)]
 use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
 use emulation_session_types::SessionId;
 
@@ -79,6 +80,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.initial_machine_load_reports().count()
     }
 
+    #[cfg(test)]
     pub fn initial_machine_load_report(
         &self,
         console_index: usize,
@@ -151,6 +153,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.applied_program_updates.len()
     }
 
+    #[cfg(test)]
     pub fn applied_program_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedProgramUpdate] {
         &self.applied_program_updates
     }
@@ -163,6 +166,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.applied_input_updates.len()
     }
 
+    #[cfg(test)]
     pub fn applied_input_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedInputUpdate] {
         &self.applied_input_updates
     }
@@ -171,6 +175,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.applied_joybus_mode_updates.len()
     }
 
+    #[cfg(test)]
     pub fn applied_joybus_mode_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedJoybusModeUpdate] {
         &self.applied_joybus_mode_updates
     }
@@ -179,6 +184,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.applied_joybus_host_transfer_updates.len()
     }
 
+    #[cfg(test)]
     pub fn applied_joybus_host_transfer_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate] {
         &self.applied_joybus_host_transfer_updates
     }
@@ -187,6 +193,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.applied_joybus_packet_updates.len()
     }
 
+    #[cfg(test)]
     pub fn applied_joybus_packet_updates(&self) -> &[HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate] {
         &self.applied_joybus_packet_updates
     }
@@ -202,6 +209,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         &completed_frame_publication_batch_reports[..pre_run_report_count]
     }
 
+    #[cfg(test)]
     pub fn completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
         self.run_report.completed_frame_publication_batch_reports()
     }
@@ -210,6 +218,7 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         self.run_report.completed_frame_publication_count()
     }
 
+    #[cfg(test)]
     pub fn completed_frame_publications(&self) -> &[GbaLinkedSessionCompletedFramePublication] {
         self.run_report.completed_frame_publications()
     }

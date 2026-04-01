@@ -38,6 +38,7 @@ pub(crate) fn run_gba_linked_session_with_driver(
     )
 }
 
+#[cfg(test)]
 pub(crate) fn run_gba_linked_session_with_driver_and_input_script(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     linked_session_driver: HeadlessGbaLinkedSessionDriver,
@@ -70,6 +71,7 @@ pub(crate) fn run_gba_linked_session_with_driver_and_scripts(
     )
 }
 
+#[cfg(test)]
 pub(crate) fn run_gba_linked_session_with_owner_configuration(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     input_script: HeadlessGbaLinkedSessionInputScript,
@@ -131,6 +133,7 @@ pub(crate) fn run_gba_linked_session_program_load_requests(
     )
 }
 
+#[cfg(test)]
 pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configuration(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     owned_program_load_requests: Vec<Option<HeadlessOwnedGbaProgramLoadRequest>>,
@@ -187,6 +190,7 @@ pub(crate) fn run_gba_linked_session_program_load_requests_with_owner_configurat
     )
 }
 
+#[cfg(test)]
 pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration(
     configuration: HeadlessGbaLinkedSessionRunConfiguration,
     linked_session_driver: HeadlessGbaLinkedSessionDriver,

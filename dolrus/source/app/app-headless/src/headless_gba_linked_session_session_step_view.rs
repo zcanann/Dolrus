@@ -9,7 +9,6 @@ use crate::headless_gba_linked_session_driver_reporting::{
 
 #[derive(Clone, Copy)]
 pub(crate) struct HeadlessGbaLinkedSessionSessionStepView<'a> {
-    session_step_index: usize,
     applied_program_updates: &'a [HeadlessGbaLinkedSessionAppliedProgramUpdate],
     applied_input_updates: &'a [HeadlessGbaLinkedSessionAppliedInputUpdate],
     applied_joybus_mode_updates: &'a [HeadlessGbaLinkedSessionAppliedJoybusModeUpdate],
@@ -21,7 +20,6 @@ pub(crate) struct HeadlessGbaLinkedSessionSessionStepView<'a> {
 
 impl<'a> HeadlessGbaLinkedSessionSessionStepView<'a> {
     const fn new(
-        session_step_index: usize,
         applied_program_updates: &'a [HeadlessGbaLinkedSessionAppliedProgramUpdate],
         applied_input_updates: &'a [HeadlessGbaLinkedSessionAppliedInputUpdate],
         applied_joybus_mode_updates: &'a [HeadlessGbaLinkedSessionAppliedJoybusModeUpdate],
@@ -31,7 +29,6 @@ impl<'a> HeadlessGbaLinkedSessionSessionStepView<'a> {
         completed_frame_publication_batch_reports: &'a [HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport],
     ) -> Self {
         Self {
-            session_step_index,
             applied_program_updates,
             applied_input_updates,
             applied_joybus_mode_updates,
@@ -40,10 +37,6 @@ impl<'a> HeadlessGbaLinkedSessionSessionStepView<'a> {
             blocked_joybus_host_work_reports,
             completed_frame_publication_batch_reports,
         }
-    }
-
-    pub(crate) const fn session_step_index(&self) -> usize {
-        self.session_step_index
     }
 
     pub(crate) fn applied_program_updates(&self) -> &'a [HeadlessGbaLinkedSessionAppliedProgramUpdate] {
@@ -184,7 +177,6 @@ impl<'a> Iterator for HeadlessGbaLinkedSessionSessionStepViewIter<'a> {
         self.remaining_completed_frame_publication_batch_reports = remaining_completed_frame_publication_batch_reports;
 
         Some(HeadlessGbaLinkedSessionSessionStepView::new(
-            session_step_index,
             applied_program_updates,
             applied_input_updates,
             applied_joybus_mode_updates,
@@ -283,7 +275,6 @@ mod tests {
         .collect::<Vec<_>>();
 
         assert_eq!(session_step_views.len(), 2);
-        assert_eq!(session_step_views[0].session_step_index(), 0);
         assert_eq!(session_step_views[0].applied_program_updates().len(), 1);
         assert_eq!(session_step_views[0].applied_input_updates().len(), 0);
         assert_eq!(session_step_views[0].applied_joybus_mode_updates().len(), 1);
@@ -303,7 +294,6 @@ mod tests {
         );
         assert_eq!(session_step_views[0].completed_frame_publication_count(), 2);
 
-        assert_eq!(session_step_views[1].session_step_index(), 1);
         assert_eq!(session_step_views[1].applied_program_updates().len(), 0);
         assert_eq!(session_step_views[1].applied_input_updates().len(), 1);
         assert_eq!(session_step_views[1].applied_joybus_mode_updates().len(), 0);
