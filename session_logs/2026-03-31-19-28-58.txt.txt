@@ -1,0 +1,38 @@
+Session: 2026-03-31 19:28:58
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage cleanup task from the current repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent sessions kept expanding `app-headless` with new owner-facing GBA cartridge sensor and JoyBus control flags.
+- `headless_app_command.rs` had become a mixed-responsibility file containing command types, help-text composition, and multiple linked-session parsing flows, which was increasing friction for future owner-surface additions.
+- Cleaning that seam stays inside `app/*`, respects `dependency-rules.md`, and directly unblocks more CLI and owner-script work without inventing new architecture.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Split `app-headless` command handling into focused files:
+  - `headless_app_command.rs` now primarily defines the command types, top-level dispatch, default command construction, and the shared run-command builder.
+  - `headless_app_command_help.rs` now owns the long help-text composition and related usage/description constants.
+  - `headless_app_command_gba_linked_parsing.rs` now owns the linked-session CLI parsing flows for frame-target, step-batch, and JoyBus wait commands.
+- Tightened `HeadlessAppCommand` and `HeadlessAppOutputDetail` visibility to `pub(crate)` because they are internal to the binary crate and do not need wider exposure.
+- Kept all existing parsing behavior and validation paths intact by reusing the existing parsing helpers in `headless_app_command_parsing.rs` and centralizing final command construction through one builder.
+
+Why this helps:
+- Future owner-facing GBA CLI additions no longer need to modify the same file that defines the command enum and help entrypoints.
+- Help text, parsing flow, and command surface now have clearer file responsibilities, which better matches the cleanup runbook’s guidance to split monolithic modules and keep filenames descriptive.
+- The refactor reduces the risk of unrelated parser and help-text churn colliding in one hotspot while preserving the current app-layer architecture.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Apply the same cleanup pressure to the remaining large `app-headless` owner-facing files, most likely by splitting the linked-session output formatter or the media timeline validation surface into narrower formatting and validation files before more GBA owner controls land there.

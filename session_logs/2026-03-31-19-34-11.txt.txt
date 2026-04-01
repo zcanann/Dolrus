@@ -1,0 +1,41 @@
+Session: 2026-03-31 19:34:11
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next implementation task from the current repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- Recent sessions added more GBA cartridge override and owner-control behavior, but `app-headless` detailed output still hid several loader facts that matter for bring-up: RTC override state, required cartridge hardware, and any unhandled hardware requirements.
+- The loader already computes this metadata in `emulation-gba-loader`, so exposing it in the existing app-layer reporting surface adds leverage without inventing new architecture or crossing dependency boundaries.
+- Making those override cases visible helps future GBA reference runs and owner-facing debugging, especially for signatureless cartridges that rely on title overrides instead of ROM signatures.
+
+Worktree note:
+- The worktree was not clean at session start.
+- I kept the inherited uncommitted `app-headless` command-splitting changes from the immediately previous session (`headless_app_command.rs`, `headless_app_command_gba_linked_parsing.rs`, `headless_app_command_help.rs`, and `session_logs/2026-03-31-19-28-58.txt.txt`) and verified them together with this session's changes.
+
+What changed this session:
+- Extended `headless_gba_linked_session_program_media_output_formatter.rs` so cartridge metadata output now includes:
+  - RTC GPIO override state, including detected-vs-provisioned drift such as `rtc_gpio=enabled(detected=false)`.
+  - `required_hardware=` lists derived from loader overrides.
+  - `unhandled_required_hardware=` lists when metadata ever carries unsupported hardware requirements.
+- Added `build_test_cartridge_rom_with_game_code` to `headless_gba_test_media.rs` so formatter and owner-surface tests can build override-backed cartridges without duplicating header patching logic.
+- Added formatter regressions that pin:
+  - RTC override reporting for `AXVE`.
+  - Mixed required hardware reporting for `RZWE` (rumble + gyro).
+
+Why this helps:
+- Owner-facing detailed output now tells the truth about why a cartridge is behaving differently from its raw ROM signatures, which is important for GBA override bring-up and debugging.
+- Future GBA work can see required hardware directly in `app-headless` logs instead of having to inspect loader internals or reproduce the same metadata manually.
+- The added tests keep these override-reporting details stable as loader metadata evolves.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Extend owner-facing detailed output or driver-reporting surfaces to expose live cartridge hardware state that changes after boot, such as rumble-active state or other runtime cartridge-side signals, so override-backed cartridges stay inspectable after initial load.

@@ -1,4 +1,4 @@
-use emulation_gba_loader::{GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
+use emulation_gba_loader::{GbaCartridgeHardwareFeature, GbaCartridgeLoadMetadata, GbaFirmwareLoadMetadata, GbaProgramLoadReport};
 use emulation_session_types::SessionId;
 
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
@@ -185,14 +185,20 @@ fn format_cartridge_metadata(cartridge_metadata: Option<&GbaCartridgeLoadMetadat
         Some(cartridge_metadata) => {
             let cartridge_header = cartridge_metadata.header();
             let save_type_fragment = format_cartridge_save_type_fragment(cartridge_metadata);
+            let rtc_gpio_fragment = format_cartridge_rtc_gpio_fragment(cartridge_metadata);
+            let required_hardware_fragment = format_required_hardware_fragment(cartridge_metadata);
+            let unhandled_required_hardware_fragment = format_unhandled_required_hardware_fragment(cartridge_metadata);
             let e_reader_scan_card_fragment = format_e_reader_scan_card_fragment(cartridge_metadata);
             let pristine_rom_byte_fragment = format!(",pristine_rom_bytes={}", cartridge_metadata.pristine_rom_byte_count());
             format!(
-                "{}(code={},maker={}{}{}{},visible_rom_bytes={},header_check={})",
+                "{}(code={},maker={}{}{}{}{}{}{},visible_rom_bytes={},header_check={})",
                 cartridge_header.game_title_text(),
                 cartridge_header.game_code_text(),
                 cartridge_header.maker_code_text(),
                 save_type_fragment,
+                rtc_gpio_fragment,
+                required_hardware_fragment,
+                unhandled_required_hardware_fragment,
                 e_reader_scan_card_fragment,
                 pristine_rom_byte_fragment,
                 cartridge_metadata.visible_rom_byte_count(),
@@ -217,6 +223,39 @@ fn format_cartridge_save_type_fragment(cartridge_metadata: &GbaCartridgeLoadMeta
     }
 }
 
+fn format_cartridge_rtc_gpio_fragment(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {
+    match (cartridge_metadata.provisioned_rtc_backed_gpio(), cartridge_metadata.detected_rtc_backed_gpio()) {
+        (false, false) => String::new(),
+        (true, true) => ",rtc_gpio=enabled".to_owned(),
+        (true, false) => ",rtc_gpio=enabled(detected=false)".to_owned(),
+        (false, true) => ",rtc_gpio=disabled(detected=true)".to_owned(),
+    }
+}
+
+fn format_required_hardware_fragment(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {
+    format_hardware_feature_list_fragment("required_hardware", cartridge_metadata.required_hardware_features())
+}
+
+fn format_unhandled_required_hardware_fragment(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {
+    format_hardware_feature_list_fragment("unhandled_required_hardware", cartridge_metadata.unhandled_required_hardware_features())
+}
+
+fn format_hardware_feature_list_fragment(
+    field_name: &str,
+    hardware_features: &[GbaCartridgeHardwareFeature],
+) -> String {
+    if hardware_features.is_empty() {
+        return String::new();
+    }
+
+    let feature_names = hardware_features
+        .iter()
+        .map(|hardware_feature| format!("{hardware_feature:?}"))
+        .collect::<Vec<_>>()
+        .join("|");
+    format!(",{field_name}={feature_names}")
+}
+
 fn format_e_reader_scan_card_fragment(cartridge_metadata: &GbaCartridgeLoadMetadata) -> String {
     if !cartridge_metadata.provisioned_e_reader() {
         return String::new();
@@ -236,7 +275,7 @@ mod tests {
         HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate,
     };
     use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
-    use crate::headless_gba_test_media::{build_boktai_test_cartridge_rom, build_test_cartridge_rom};
+    use crate::headless_gba_test_media::{build_boktai_test_cartridge_rom, build_test_cartridge_rom, build_test_cartridge_rom_with_game_code};
 
     #[test]
     fn machine_load_report_formatter_marks_provisioned_save_type_when_detection_is_missing() {
@@ -287,6 +326,40 @@ mod tests {
 
         assert!(formatted_line.contains("e_reader_scan_cards=2"));
         assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\ereader.gba\""));
+    }
+
+    #[test]
+    fn machine_load_report_formatter_reports_rtc_override_state_and_required_hardware() {
+        let machine_load_report = load_report_for_rtc_override_cartridge();
+
+        let formatted_line = format_machine_load_report_line(
+            SessionId(209),
+            0,
+            &machine_load_report,
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:\\media\\rtc.gba"),
+        );
+
+        assert!(formatted_line.contains("rtc_gpio=enabled(detected=false)"));
+        assert!(formatted_line.contains("required_hardware=RtcBackedGpio"));
+        assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\rtc.gba\""));
+    }
+
+    #[test]
+    fn machine_load_report_formatter_reports_mixed_required_hardware() {
+        let machine_load_report = load_report_for_mixed_rumble_and_gyro_cartridge();
+
+        let formatted_line = format_machine_load_report_line(
+            SessionId(210),
+            0,
+            &machine_load_report,
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            None,
+        );
+
+        assert!(formatted_line.contains("required_hardware=Rumble|GyroSensor"));
+        assert!(!formatted_line.contains("unhandled_required_hardware="));
+        assert!(formatted_line.ends_with("cartridge-source-path=none"));
     }
 
     #[test]
@@ -417,6 +490,22 @@ mod tests {
 
     fn load_report_for_boktai_cartridge() -> GbaProgramLoadReport {
         let cartridge_rom_bytes = build_boktai_test_cartridge_rom(0x0002_0000);
+
+        let (_machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+
+        load_report
+    }
+
+    fn load_report_for_rtc_override_cartridge() -> GbaProgramLoadReport {
+        let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"AXVE");
+
+        let (_machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
+
+        load_report
+    }
+
+    fn load_report_for_mixed_rumble_and_gyro_cartridge() -> GbaProgramLoadReport {
+        let cartridge_rom_bytes = build_test_cartridge_rom_with_game_code(0x0002_0000, *b"RZWE");
 
         let (_machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
 

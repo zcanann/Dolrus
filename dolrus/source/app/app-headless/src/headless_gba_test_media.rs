@@ -77,6 +77,16 @@ pub(crate) fn build_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
     rom_bytes
 }
 
+pub(crate) fn build_test_cartridge_rom_with_game_code(
+    rom_byte_count: usize,
+    game_code: [u8; 4],
+) -> Vec<u8> {
+    let mut rom_bytes = build_test_cartridge_rom(rom_byte_count);
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(&game_code);
+    rom_bytes[0x00BD] = compute_test_cartridge_complement_check(&rom_bytes);
+    rom_bytes
+}
+
 pub(crate) fn build_e_reader_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
     let mut rom_bytes = build_test_cartridge_rom(rom_byte_count);
     rom_bytes[0x00A0..0x00AC].copy_from_slice(b"EREADER DEMO");
