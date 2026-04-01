@@ -55,25 +55,19 @@ impl GbaCartridgeEReader {
         &mut self,
         local_address: u32,
         value: u8,
-    ) -> bool {
+    ) -> GbaCartridgeEReaderWriteOutcome {
         match local_address {
-            EREADER_FLASH_CONTROL0_LOCAL_ADDRESS => {
-                self.write_control0(value);
-                true
-            }
-            EREADER_FLASH_CONTROL1_LOCAL_ADDRESS => {
-                self.write_control1(value);
-                true
-            }
+            EREADER_FLASH_CONTROL0_LOCAL_ADDRESS => GbaCartridgeEReaderWriteOutcome::new_handled(self.write_control0(value)),
+            EREADER_FLASH_CONTROL1_LOCAL_ADDRESS => GbaCartridgeEReaderWriteOutcome::new_handled(self.write_control1(value)),
             EREADER_FLASH_LED_LOW_LOCAL_ADDRESS => {
                 self.register_led = (self.register_led & 0xFF00) | u16::from(value);
-                true
+                GbaCartridgeEReaderWriteOutcome::new_handled(false)
             }
             EREADER_FLASH_LED_HIGH_LOCAL_ADDRESS => {
                 self.register_led = (self.register_led & 0x00FF) | (u16::from(value) << 8);
-                true
+                GbaCartridgeEReaderWriteOutcome::new_handled(false)
             }
-            _ => false,
+            _ => GbaCartridgeEReaderWriteOutcome::unhandled(),
         }
     }
 

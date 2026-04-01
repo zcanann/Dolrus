@@ -66,6 +66,36 @@ pub(crate) struct GbaCartridgeEReader {
     queued_scan_cards: VecDeque<Vec<[u16; EREADER_BLOCK_WORD_COUNT]>>,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct GbaCartridgeEReaderWriteOutcome {
+    handled: bool,
+    game_pak_interrupt_requested: bool,
+}
+
+impl GbaCartridgeEReaderWriteOutcome {
+    pub(crate) const fn new_handled(game_pak_interrupt_requested: bool) -> Self {
+        Self {
+            handled: true,
+            game_pak_interrupt_requested,
+        }
+    }
+
+    pub(crate) const fn unhandled() -> Self {
+        Self {
+            handled: false,
+            game_pak_interrupt_requested: false,
+        }
+    }
+
+    pub(crate) const fn was_handled(self) -> bool {
+        self.handled
+    }
+
+    pub(crate) const fn game_pak_interrupt_requested(self) -> bool {
+        self.game_pak_interrupt_requested
+    }
+}
+
 impl GbaCartridgeEReader {
     pub(crate) fn new() -> Self {
         let mut e_reader = Self {

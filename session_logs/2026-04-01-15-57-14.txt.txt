@@ -1,0 +1,44 @@
+Session: 2026-04-01 15:57:14
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA bring-up unit that extends the recent `GamePak` interrupt seam through the normal ARM7TDMI CPU store path and stop after landing it with verification.
+
+Why this task was chosen:
+- The two most recent sessions added a typed `GamePak` interrupt seam in `emulation-gba-machine` and wired host-side e-Reader controls into it.
+- The remaining high-leverage gap was CPU-driven e-Reader register traffic: normal ARM7TDMI stores into the Game Pak save window still updated cartridge state without surfacing the cartridge-originated `GamePak` IRQ request.
+- Closing that gap keeps interrupt ownership in `emulation-gba-machine`, matches the dependency guardrails, and unblocks future cartridge/peripheral work that reaches the same behavior through normal guest execution instead of host-only helpers.
+
+What changed this session:
+- Added a cartridge-local write outcome in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_e_reader.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_e_reader/register_access.rs`
+  so e-Reader save-window writes can report both "handled" and "requested GamePak IRQ".
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs` to expose `GbaCartridge::write_u8_and_report_game_pak_interrupt`, keeping the existing `BusDevice` API intact while letting higher layers observe cartridge-originated `GamePak` IRQ requests.
+- Added `GbaMemoryMap::store_with_game_pak_interrupt_reporting` plus narrow Game Pak translation helpers in `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs` so CPU stores can surface Game Pak IRQ side effects without broadening the shared bus trait.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs` so non-MMIO ARM7TDMI stores consume that sideband and immediately raise/synchronize the machine-owned `GamePak` interrupt path.
+- Added CPU-path integration coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`:
+  - `cpu_game_pak_stores_that_enable_e_reader_scan_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step`
+  - `cpu_game_pak_stores_that_advance_an_e_reader_scanline_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step`
+
+Why this helps:
+- Guest code that toggles e-Reader control registers through the normal Game Pak save window now reaches the same typed `GamePak` interrupt seam as the host-facing cartridge helpers.
+- The generic bus contract stays unchanged; only the GBA cartridge and GBA memory/machine layers participate in the sideband, which preserves the current placement guardrails.
+- Future cartridge-backed peripherals can follow the same pattern for machine-owned interrupt delivery without letting device code mutate IF directly.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine --lib` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Verification notes:
+- The first full workspace run exposed a regression in aligned palette/VRAM writes because the initial sideband plumbing reused byte-store semantics for halfword/word byte splits.
+- Fixed that by separating raw aligned-byte writes from true byte-store handling in `emulation-gba-memory`, then reran targeted and full verification successfully.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stays inside `emulation/gba/*` and keeps deterministic interrupt ownership in `emulation-gba-machine`, which matches `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Port the remaining e-Reader `GamePak` interrupt timing detail from mGBA by modeling the delayed/post-event cycle consumption instead of always raising the interrupt immediately once the cartridge requests it, or extend the same cartridge-side sideband pattern to any other cartridge-originated interruptable peripherals that still only work through host helpers.

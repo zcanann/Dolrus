@@ -4,6 +4,7 @@ use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
+use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET};
 use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_ppu::GbaPpuController;
@@ -268,10 +269,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             if local_io_register_offset(address).is_ok() {
                 self.block_instruction_audio_mmio_replay_if_started();
             }
-            self.memory_map
-                .store(address, Arm7tdmiMemoryAccessWidth::Byte, u32::from(value))?;
-            self.refresh_arm7tdmi_irq_entry_delay_if_interrupt_control_write(aligned_halfword_address)?;
-            return Ok(());
+            return self.store_non_mmio_value(address, Arm7tdmiMemoryAccessWidth::Byte, u32::from(value));
         }
 
         let current_halfword = self.read_io_halfword(aligned_halfword_address)?;
@@ -356,9 +354,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             });
         }
 
-        self.memory_map
-            .store(aligned_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(value))
-            .and_then(|_| self.refresh_arm7tdmi_irq_entry_delay_if_interrupt_control_write(aligned_address))
+        self.store_non_mmio_value(aligned_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(value))
     }
 
     fn route_machine_owned_mmio_halfword_store(
@@ -436,6 +432,32 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         }
 
         self.refresh_arm7tdmi_irq_entry_delay_from_register_bank()
+    }
+
+    fn store_non_mmio_value(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        let game_pak_interrupt_requested = self
+            .memory_map
+            .store_with_game_pak_interrupt_reporting(address, access_width, value)?;
+        self.refresh_arm7tdmi_irq_entry_delay_if_interrupt_control_write(access_width.aligned_address(address))?;
+        if game_pak_interrupt_requested {
+            self.request_game_pak_interrupt_from_memory_side_effect()?;
+        }
+
+        Ok(())
+    }
+
+    fn request_game_pak_interrupt_from_memory_side_effect(&mut self) -> Result<(), DolrusError> {
+        let irq_entry_delay_remaining_cycles = &mut *self.arm7tdmi_irq_entry_delay_remaining_cycles;
+        self.memory_map.with_io_register_bank_mut(|register_bank| {
+            request_interrupt(register_bank, GbaInterruptKind::GamePak);
+            synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles);
+            Ok(())
+        })
     }
 
     fn record_load_timing(

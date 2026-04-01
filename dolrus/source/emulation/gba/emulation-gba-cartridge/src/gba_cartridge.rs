@@ -590,24 +590,27 @@ impl GbaCartridge {
         &mut self,
         local_address: u32,
         value: u8,
-    ) {
-        if self.write_e_reader_save_u8(local_address, value) {
-            return;
+    ) -> bool {
+        if let Some(write_outcome) = self.write_e_reader_save_u8(local_address, value) {
+            if write_outcome.was_handled() {
+                return write_outcome.game_pak_interrupt_requested();
+            }
         }
 
         self.save_device.write_u8(local_address, value);
+        false
     }
 
     fn write_e_reader_save_u8(
         &mut self,
         local_address: u32,
         value: u8,
-    ) -> bool {
+    ) -> Option<crate::gba_cartridge_e_reader::GbaCartridgeEReaderWriteOutcome> {
         let Some(e_reader) = self.e_reader.as_mut() else {
-            return false;
+            return None;
         };
 
-        e_reader.write_save_u8(local_address, value)
+        Some(e_reader.write_save_u8(local_address, value))
     }
 
     fn write_gpio_u8(
@@ -665,19 +668,30 @@ impl BusDevice for GbaCartridge {
         address: u32,
         value: u8,
     ) -> Result<(), DolrusError> {
+        self.write_u8_and_report_game_pak_interrupt(address, value)
+            .map(|_| ())
+    }
+}
+
+impl GbaCartridge {
+    pub fn write_u8_and_report_game_pak_interrupt(
+        &mut self,
+        address: u32,
+        value: u8,
+    ) -> Result<bool, DolrusError> {
         if address < GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS {
             if self
                 .e_reader
                 .as_mut()
                 .is_some_and(|e_reader| e_reader.write_rom_u8(address, value))
             {
-                return Ok(());
+                return Ok(false);
             }
             if self.write_gpio_u8(address, value) {
-                return Ok(());
+                return Ok(false);
             }
             if self.write_tilt_sensor_u8(address, value) {
-                return Ok(());
+                return Ok(false);
             }
 
             return Err(DolrusError::new(format!("gba cartridge ROM is read-only at local address 0x{address:08X}")));
@@ -687,8 +701,7 @@ impl BusDevice for GbaCartridge {
             return Err(DolrusError::new(format!("gba cartridge local address 0x{address:08X} is out of range")));
         };
 
-        self.write_save_u8(save_local_address, value);
-        Ok(())
+        Ok(self.write_save_u8(save_local_address, value))
     }
 }
 

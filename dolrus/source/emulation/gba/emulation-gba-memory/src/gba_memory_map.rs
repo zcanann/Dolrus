@@ -440,21 +440,93 @@ impl GbaMemoryMap {
         address: u32,
         value: u8,
     ) -> Result<(), DolrusError> {
+        self.write_u8_with_game_pak_interrupt_reporting(address, value)
+            .map(|_| ())
+    }
+
+    pub fn store_with_game_pak_interrupt_reporting(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+    ) -> Result<bool, DolrusError> {
+        if is_game_pak_save_address(address) {
+            return self.store_game_pak_save_value_with_game_pak_interrupt_reporting(address, access_width, value);
+        }
+
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => {
+                let touches_joybus_transmit_registers = touches_joybus_transmit_register_window(address, 1);
+                let game_pak_interrupt_requested = self.write_u8_with_game_pak_interrupt_reporting(address, value as u8)?;
+                if touches_joybus_transmit_registers {
+                    self.mark_joybus_transfer_pending()?;
+                }
+                Ok(game_pak_interrupt_requested)
+            }
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                let aligned_address = access_width.aligned_address(address);
+                let touches_joybus_transmit_registers = touches_joybus_transmit_register_window(aligned_address, 2);
+                let game_pak_interrupt_requested = self.store_halfword_aligned_with_game_pak_interrupt_reporting(aligned_address, value as u16)?;
+                if touches_joybus_transmit_registers {
+                    self.mark_joybus_transfer_pending()?;
+                }
+                Ok(game_pak_interrupt_requested)
+            }
+            Arm7tdmiMemoryAccessWidth::Word => {
+                let aligned_address = access_width.aligned_address(address);
+                let touches_joybus_transmit_registers = touches_joybus_transmit_register_window(aligned_address, 4);
+                let game_pak_interrupt_requested = self.store_word_aligned_with_game_pak_interrupt_reporting(aligned_address, value)?;
+                if touches_joybus_transmit_registers {
+                    self.mark_joybus_transfer_pending()?;
+                }
+                Ok(game_pak_interrupt_requested)
+            }
+        }
+    }
+
+    fn write_u8_with_game_pak_interrupt_reporting(
+        &mut self,
+        address: u32,
+        value: u8,
+    ) -> Result<bool, DolrusError> {
         if is_palette_ram_address(address) {
-            return self.write_repeated_byte_to_aligned_halfword(address, value);
+            self.write_repeated_byte_to_aligned_halfword(address, value)?;
+            return Ok(false);
         }
         if is_vram_address(address) {
             if !self.vram_byte_store_is_writable(address)? {
-                return Ok(());
+                return Ok(false);
             }
 
-            return self.write_repeated_byte_to_aligned_halfword(address, value);
+            self.write_repeated_byte_to_aligned_halfword(address, value)?;
+            return Ok(false);
         }
         if is_oam_address(address) {
-            return Ok(());
+            return Ok(false);
+        }
+        if let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(address) {
+            return self
+                .cartridge_mut()?
+                .write_u8_and_report_game_pak_interrupt(cartridge_local_address, value);
         }
 
-        self.mapped_bus.write_u8(address, value)
+        self.mapped_bus.write_u8(address, value)?;
+        Ok(false)
+    }
+
+    fn write_aligned_u8_with_game_pak_interrupt_reporting(
+        &mut self,
+        address: u32,
+        value: u8,
+    ) -> Result<bool, DolrusError> {
+        if let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(address) {
+            return self
+                .cartridge_mut()?
+                .write_u8_and_report_game_pak_interrupt(cartridge_local_address, value);
+        }
+
+        self.mapped_bus.write_u8(address, value)?;
+        Ok(false)
     }
 
     pub fn read_palette_entry(
@@ -646,52 +718,61 @@ impl GbaMemoryMap {
         aligned_address: u32,
         value: u16,
     ) -> Result<(), DolrusError> {
+        self.store_halfword_aligned_with_game_pak_interrupt_reporting(aligned_address, value)
+            .map(|_| ())
+    }
+
+    fn store_halfword_aligned_with_game_pak_interrupt_reporting(
+        &mut self,
+        aligned_address: u32,
+        value: u16,
+    ) -> Result<bool, DolrusError> {
         if self.store_game_pak_rom2_eeprom_halfword(aligned_address, value, 1)? {
-            return Ok(());
+            return Ok(false);
         }
 
         if is_vram_address(aligned_address) && !self.vram_aligned_store_is_writable(aligned_address)? {
-            return Ok(());
+            return Ok(false);
         }
 
         let [lower_byte, upper_byte] = value.to_le_bytes();
-        self.mapped_bus.write_u8(aligned_address, lower_byte)?;
-        self.mapped_bus
-            .write_u8(offset_address(aligned_address, 1)?, upper_byte)
+        let mut game_pak_interrupt_requested = self.write_aligned_u8_with_game_pak_interrupt_reporting(aligned_address, lower_byte)?;
+        game_pak_interrupt_requested |= self.write_aligned_u8_with_game_pak_interrupt_reporting(offset_address(aligned_address, 1)?, upper_byte)?;
+
+        Ok(game_pak_interrupt_requested)
     }
 
-    fn store_word_aligned(
+    fn store_word_aligned_with_game_pak_interrupt_reporting(
         &mut self,
         aligned_address: u32,
         value: u32,
-    ) -> Result<(), DolrusError> {
+    ) -> Result<bool, DolrusError> {
         if is_vram_address(aligned_address) && !self.vram_aligned_store_is_writable(aligned_address)? {
-            return Ok(());
+            return Ok(false);
         }
 
         let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
-        self.mapped_bus.write_u8(aligned_address, byte_0)?;
-        self.mapped_bus
-            .write_u8(offset_address(aligned_address, 1)?, byte_1)?;
-        self.mapped_bus
-            .write_u8(offset_address(aligned_address, 2)?, byte_2)?;
-        self.mapped_bus
-            .write_u8(offset_address(aligned_address, 3)?, byte_3)
+        let mut game_pak_interrupt_requested = self.write_aligned_u8_with_game_pak_interrupt_reporting(aligned_address, byte_0)?;
+        game_pak_interrupt_requested |= self.write_aligned_u8_with_game_pak_interrupt_reporting(offset_address(aligned_address, 1)?, byte_1)?;
+        game_pak_interrupt_requested |= self.write_aligned_u8_with_game_pak_interrupt_reporting(offset_address(aligned_address, 2)?, byte_2)?;
+        game_pak_interrupt_requested |= self.write_aligned_u8_with_game_pak_interrupt_reporting(offset_address(aligned_address, 3)?, byte_3)?;
+
+        Ok(game_pak_interrupt_requested)
     }
 
-    fn store_game_pak_save_value(
+    fn store_game_pak_save_value_with_game_pak_interrupt_reporting(
         &mut self,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
         value: u32,
-    ) -> Result<(), DolrusError> {
+    ) -> Result<bool, DolrusError> {
         let stored_byte = match access_width {
             Arm7tdmiMemoryAccessWidth::Byte => value as u8,
             Arm7tdmiMemoryAccessWidth::Halfword => ((value >> (8 * (address & 0x1))) & 0xFF) as u8,
             Arm7tdmiMemoryAccessWidth::Word => ((value >> (8 * (address & 0x3))) & 0xFF) as u8,
         };
 
-        self.write_u8(address, stored_byte)
+        self.write_u8_with_game_pak_interrupt_reporting(address, stored_byte)
     }
 
     fn firmware_mut(&mut self) -> Result<&mut GbaFirmware, DolrusError> {
@@ -857,38 +938,8 @@ impl Arm7tdmiMemory for GbaMemoryMap {
         access_width: Arm7tdmiMemoryAccessWidth,
         value: u32,
     ) -> Result<(), DolrusError> {
-        if is_game_pak_save_address(address) {
-            return self.store_game_pak_save_value(address, access_width, value);
-        }
-
-        match access_width {
-            Arm7tdmiMemoryAccessWidth::Byte => {
-                let touches_joybus_transmit_registers = touches_joybus_transmit_register_window(address, 1);
-                self.write_u8(address, value as u8)?;
-                if touches_joybus_transmit_registers {
-                    self.mark_joybus_transfer_pending()?;
-                }
-                Ok(())
-            }
-            Arm7tdmiMemoryAccessWidth::Halfword => {
-                let aligned_address = access_width.aligned_address(address);
-                let touches_joybus_transmit_registers = touches_joybus_transmit_register_window(aligned_address, 2);
-                self.store_halfword_aligned(aligned_address, value as u16)?;
-                if touches_joybus_transmit_registers {
-                    self.mark_joybus_transfer_pending()?;
-                }
-                Ok(())
-            }
-            Arm7tdmiMemoryAccessWidth::Word => {
-                let aligned_address = access_width.aligned_address(address);
-                let touches_joybus_transmit_registers = touches_joybus_transmit_register_window(aligned_address, 4);
-                self.store_word_aligned(aligned_address, value)?;
-                if touches_joybus_transmit_registers {
-                    self.mark_joybus_transfer_pending()?;
-                }
-                Ok(())
-            }
-        }
+        self.store_with_game_pak_interrupt_reporting(address, access_width, value)
+            .map(|_| ())
     }
 }
 
@@ -930,6 +981,26 @@ fn is_game_pak_save_address(address: u32) -> bool {
 
 fn is_game_pak_rom2_ex_address(address: u32) -> bool {
     (GBA_GAME_PAK_ROM2_EX_START_ADDRESS..=GBA_GAME_PAK_ROM2_EX_END_ADDRESS).contains(&address)
+}
+
+fn translate_game_pak_cartridge_local_address(address: u32) -> Option<u32> {
+    if (GBA_GAME_PAK_ROM0_START_ADDRESS..=GBA_GAME_PAK_ROM0_END_ADDRESS).contains(&address) {
+        return Some(address - GBA_GAME_PAK_ROM0_START_ADDRESS);
+    }
+    if (GBA_GAME_PAK_ROM1_START_ADDRESS..=GBA_GAME_PAK_ROM1_END_ADDRESS).contains(&address) {
+        return Some(address - GBA_GAME_PAK_ROM1_START_ADDRESS);
+    }
+    if (GBA_GAME_PAK_ROM2_START_ADDRESS..=GBA_GAME_PAK_ROM2_END_ADDRESS).contains(&address) {
+        return Some(address - GBA_GAME_PAK_ROM2_START_ADDRESS);
+    }
+    if (GBA_GAME_PAK_ROM2_EX_START_ADDRESS..=GBA_GAME_PAK_ROM2_EX_END_ADDRESS).contains(&address) {
+        return Some(address - GBA_GAME_PAK_ROM2_EX_START_ADDRESS);
+    }
+    if (GBA_GAME_PAK_SAVE_START_ADDRESS..=GBA_GAME_PAK_SAVE_END_ADDRESS).contains(&address) {
+        return Some(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + (address - GBA_GAME_PAK_SAVE_START_ADDRESS));
+    }
+
+    None
 }
 
 fn touches_joybus_transmit_register_window(
