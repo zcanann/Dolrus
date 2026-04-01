@@ -1,0 +1,41 @@
+Session: 2026-03-31 22:03:44
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs kept the active seam inside `emulation-gba-cartridge`, specifically the public e-Reader cartridge MMIO path.
+- Recent work already covered reset interruption for partial read/write bytes, including high-clock reset edges, and scanline-control interruption for low-phase reads.
+- The remaining small but useful gap was the analogous high-clock interruption coverage for the scanline-control path, which hardens stale-state handling on the same public cartridge surface without jumping ahead to broader machine architecture.
+
+What changed this session:
+- Added `restarting_an_e_reader_serial_session_after_scanline_control_interrupts_a_high_clock_partial_write_discards_stale_state` to `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+- Added `restarting_an_e_reader_serial_session_after_scanline_control_interrupts_a_high_clock_partial_read_discards_stale_state` to the same test module.
+- Both regressions:
+  - provision an e-Reader-backed Flash1M cartridge,
+  - enter the public serial/MMIO path through cartridge control-register writes,
+  - interrupt an in-flight serial transfer with the scanline-control register while the clock line is still high,
+  - then start a fresh serial session and verify register `0x10` can be rewritten and reread without stale state leaking across the interruption.
+- No Rust implementation change was required because the current `write_control1` path already aborts active serial sessions correctly.
+
+Why this helps:
+- The scanline-control regression matrix now includes the same high-clock stale-state edges already covered for reset and scan-control interruptions.
+- That keeps the current cartridge seam moving with deterministic public-surface hardening work instead of shifting prematurely into broader loader or machine design.
+- The work stays entirely inside `emulation/gba/emulation-gba-cartridge`, which matches the dependency rules and the active GBA bring-up seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge scanline_control -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Workspace notes:
+- The worktree only contained the intended cartridge test change for this session before the session log was written.
+
+Next likely task:
+- Continue the same e-Reader hardening seam by adding the remaining scanline-control interruption coverage for low-phase partial writes, or step one layer up and prove queued scan-card/update flows preserve the same reset-safe behavior through loader or linked-session entry points.
