@@ -287,6 +287,62 @@ fn update_machine_cartridge_state_preserves_reset_scan_progress_and_restart_cons
 }
 
 #[test]
+fn set_machine_cartridge_e_reader_scan_enabled_refreshes_cached_load_report_after_consuming_a_queued_card() {
+    std::thread::Builder::new()
+        .name("emulation-session-program-e-reader-load-report-refresh-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(121);
+            let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+            let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"E-READER\0\0\0\0", b"PSAE", Some((0x0100, b"FLASH1M_V")));
+
+            session
+                .load_machine_program(1, GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes))
+                .unwrap();
+            session
+                .update_machine_cartridge_state(1, None, &[&[0x12, 0x34]])
+                .unwrap();
+
+            assert_eq!(
+                session
+                    .machine_load_report(1)
+                    .unwrap()
+                    .unwrap()
+                    .cartridge_metadata()
+                    .unwrap()
+                    .queued_e_reader_scan_card_count(),
+                1
+            );
+
+            session
+                .set_machine_cartridge_e_reader_scan_enabled(1, true)
+                .unwrap();
+
+            assert_eq!(
+                session
+                    .machine(1)
+                    .unwrap()
+                    .cartridge_queued_e_reader_scan_card_count()
+                    .unwrap(),
+                0
+            );
+            assert_eq!(
+                session
+                    .machine_load_report(1)
+                    .unwrap()
+                    .unwrap()
+                    .cartridge_metadata()
+                    .unwrap()
+                    .queued_e_reader_scan_card_count(),
+                0
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn update_machine_cartridge_state_refreshes_only_the_requested_console_load_report_for_save_bytes() {
     std::thread::Builder::new()
         .name("emulation-session-program-load-save-gba-test".to_owned())

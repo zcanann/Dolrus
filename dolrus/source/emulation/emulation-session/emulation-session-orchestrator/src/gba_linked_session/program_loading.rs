@@ -34,7 +34,7 @@ impl GbaLinkedSession {
     ) -> Result<GbaProgramLoadReport, DolrusError> {
         self.ensure_machine_program_replacement_is_idle(console_index)?;
 
-        let refreshed_load_report = {
+        {
             let existing_load_report = self
                 .machine_load_report(console_index)?
                 .cloned()
@@ -56,12 +56,9 @@ impl GbaLinkedSession {
             for queued_scan_card_bytes in queued_e_reader_scan_card_bytes {
                 machine.queue_cartridge_e_reader_scan_card_bytes(queued_scan_card_bytes)?;
             }
+        }
 
-            GbaProgramLoader::build_machine_load_report(machine, existing_load_report.boot_path())?
-        };
-
-        self.machine_load_reports[console_index] = Some(refreshed_load_report.clone());
-        Ok(refreshed_load_report)
+        self.refresh_machine_load_report_for_current_media_state(console_index)
     }
 
     fn ensure_machine_program_replacement_is_idle(
@@ -106,5 +103,23 @@ impl GbaLinkedSession {
         self.machine_load_reports[console_index] = replacement_load_report;
         self.tracked_inflight_transfers = None;
         self.synchronize_topology()
+    }
+
+    pub(super) fn refresh_machine_load_report_for_current_media_state(
+        &mut self,
+        console_index: usize,
+    ) -> Result<GbaProgramLoadReport, DolrusError> {
+        let existing_load_report = self
+            .machine_load_report(console_index)?
+            .cloned()
+            .ok_or_else(|| {
+                DolrusError::new(format!(
+                    "gba linked session expected machine {console_index} to have a loaded program before refreshing cartridge metadata"
+                ))
+            })?;
+
+        let refreshed_load_report = GbaProgramLoader::build_machine_load_report(self.machine(console_index)?, existing_load_report.boot_path())?;
+        self.machine_load_reports[console_index] = Some(refreshed_load_report.clone());
+        Ok(refreshed_load_report)
     }
 }

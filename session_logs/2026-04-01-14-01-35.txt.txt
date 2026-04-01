@@ -1,0 +1,33 @@
+Session: 2026-04-01 14:01:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next coherent unit of work from repo state, current milestone direction, and the active GBA session/e-reader seam.
+
+Why this task was chosen:
+- The last verified session explicitly called out the GBA session orchestrator, machine, serial, and e-reader seam as the most likely next high-value area after the `app-headless` cleanup landed.
+- Inspecting the current repo state showed that `GbaLinkedSession` caches `GbaProgramLoadReport` values, and `update_machine_cartridge_state` refreshes that cache, but later e-reader scan control mutations could consume queued scan cards without rebuilding the cached report.
+- That mismatch is a small but concrete owner-facing correctness bug in the current hot area: session metadata could drift from actual machine state even though the underlying emulation state was correct.
+
+What changed this session:
+- Added `refresh_machine_load_report_for_current_media_state` in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/program_loading.rs` so the session can rebuild cached load metadata from the current machine state while preserving the original boot path.
+- Switched `update_machine_cartridge_state` to use that shared refresh path after applying save or queued e-reader scan-card updates.
+- Updated `set_machine_cartridge_e_reader_scan_enabled` in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/cartridge_hardware.rs` to refresh the cached load report after scan-start mutations.
+- Added a regression test in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs` that proves starting an e-reader scan consumes the queued scan card in both machine state and `machine_load_report()`.
+
+Why this helps:
+- The owner-facing session metadata now stays synchronized with the real cartridge state when e-reader scan start consumes queued scan cards.
+- This removes a stale-report edge case without inventing new architecture or broadening layer boundaries.
+- The new refresh helper gives future session-level cartridge-state mutations a single place to keep cached load reports coherent.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays within `emulation/emulation-session/*` and uses the existing `emulation-gba-loader` report builder, which is already an allowed dependency under `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue tightening the GBA owner/session seam by checking for other session-level state mutations that can make cached metadata or owner-visible snapshots drift from underlying machine state, especially around cartridge hardware and JoyBus coordination.

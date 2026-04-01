@@ -37,7 +37,9 @@ impl GbaLinkedSession {
         scan_enabled: bool,
     ) -> Result<(), DolrusError> {
         self.machine_mut(console_index)?
-            .set_cartridge_e_reader_scan_enabled(scan_enabled)
+            .set_cartridge_e_reader_scan_enabled(scan_enabled)?;
+        self.refresh_machine_load_report_for_current_media_state(console_index)?;
+        Ok(())
     }
 
     pub fn set_machine_cartridge_e_reader_scan_height(
