@@ -139,7 +139,12 @@ mod tests {
             vec![None],
             HeadlessGbaLinkedSessionOwnerStepResults {
                 applied_program_updates: vec![HeadlessGbaLinkedSessionAppliedProgramUpdate::from(
-                    HeadlessGbaLinkedSessionAppliedProgramClearUpdate::new(0, 0),
+                    HeadlessGbaLinkedSessionAppliedProgramClearUpdate::new(
+                        0,
+                        0,
+                        HeadlessGbaLinkedSessionMachineMediaSnapshot::default(),
+                        HeadlessGbaLinkedSessionMachineMediaSnapshot::default(),
+                    ),
                 )],
                 applied_input_updates: vec![HeadlessGbaLinkedSessionAppliedInputUpdate::new(
                     1, 0, 0x0001, false,

@@ -224,6 +224,7 @@ mod tests {
     use crate::headless_gba_linked_session_driver_reporting::{
         HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport,
     };
+    use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
 
     #[test]
     fn session_step_views_group_each_report_type_by_step_and_ignore_pre_run_batches() {
@@ -237,7 +238,12 @@ mod tests {
         let step_1_completed_frame_batch =
             HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport::new(Some(1), build_completed_frame_publications(session_id, 3));
         let applied_program_updates = [HeadlessGbaLinkedSessionAppliedProgramUpdate::from(
-            HeadlessGbaLinkedSessionAppliedProgramClearUpdate::new(0, 0),
+            HeadlessGbaLinkedSessionAppliedProgramClearUpdate::new(
+                0,
+                0,
+                HeadlessGbaLinkedSessionMachineMediaSnapshot::default(),
+                HeadlessGbaLinkedSessionMachineMediaSnapshot::default(),
+            ),
         )];
         let applied_input_updates = [HeadlessGbaLinkedSessionAppliedInputUpdate::new(
             1, 0, 0x0001, false,

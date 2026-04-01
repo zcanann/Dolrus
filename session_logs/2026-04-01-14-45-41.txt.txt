@@ -1,0 +1,35 @@
+Session: 2026-04-01 14:45:41
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Pick the next coherent unit in the active GBA linked-session/headless reporting seam and stop after landing one verified unit.
+
+Why this task was chosen:
+- The recent sessions moved load-report and cartridge-state reporting toward live machine state, but `--clear-program-step` still emitted an owner-visible update line with only step and console identity.
+- That left a concrete reporting blind spot: a clear step removed live media state yet did not say what media or hardware state had just been cleared.
+- The highest-leverage follow-up was to make clear updates report the removed media identity and the resulting blank post-clear state, using the same live machine snapshot path already used for initial/final media reporting.
+
+What changed this session:
+- Added reusable single-console machine media snapshot collection in `dolrus/source/app/app-headless/src/headless_gba_linked_session_machine_media_collection.rs`.
+- Reused that helper from `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution.rs` so run-level initial/final media collection and per-step clear reporting stay on the same snapshot path.
+- Extended `HeadlessGbaLinkedSessionAppliedProgramClearUpdate` in `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_program_update.rs` to retain both the cleared pre-step media snapshot and the post-clear machine snapshot, with accessors for cleared load report, provenance, source path, and hardware state.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_step_execution.rs` so clear steps capture the current machine media snapshot before clearing, clear the machine, then capture the blank post-clear snapshot for reporting.
+- Expanded `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs` so `action=clear` lines now include `cleared-*` media fields for the removed program and the normal post-clear `boot=none firmware=none cartridge=none source=none cartridge-source-path=none` result fields.
+- Updated lightweight constructor call sites in summary/session-step tests and added targeted regression coverage in formatter tests and runner program-update tests for the richer clear reporting.
+
+Why this helps:
+- Owner-visible detailed reports now explain what a clear step actually removed, instead of forcing the owner to infer that only from earlier load lines or the final blank machine snapshot.
+- The change reduces another reporting inconsistency in the current app-headless seam: load, cartridge-state, and clear program updates now all reflect live machine media state at the moment the update is recorded.
+- The work stays inside `app/*`, reuses existing snapshot plumbing, and does not introduce new architecture beyond the current headless reporting boundary.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- Dependency direction remains inside `app/*` and continues to follow `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue tightening owner-visible reporting for other update types or CLI paths that still summarize media transitions without carrying both the immediate mutation context and the resulting machine state.

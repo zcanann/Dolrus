@@ -7,7 +7,7 @@ use crate::headless_gba_linked_session_applied_program_update::{
 use crate::headless_gba_linked_session_cartridge_save_writeback_capture::HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackStep;
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
-use crate::headless_gba_linked_session_machine_media_collection::collect_machine_cartridge_hardware_snapshot;
+use crate::headless_gba_linked_session_machine_media_collection::{collect_machine_cartridge_hardware_snapshot, collect_machine_media_snapshot};
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 use crate::headless_gba_linked_session_program_update_execution::apply_program_update_cartridge_state_step_to_driver;
 use crate::headless_gba_linked_session_program_update_script::{
@@ -73,6 +73,7 @@ pub(crate) fn apply_program_update_step_to_driver(
             apply_program_update_cartridge_state_step_with_report(linked_session_driver, program_update_cartridge_state_step)
         }
         HeadlessGbaLinkedSessionProgramUpdateStep::Clear(program_clear_step) => {
+            let cleared_machine_media_snapshot = collect_machine_media_snapshot(linked_session_driver, program_clear_step.console_index())?;
             linked_session_driver
                 .clear_machine_program(program_clear_step.console_index())
                 .map_err(|error| {
@@ -83,7 +84,13 @@ pub(crate) fn apply_program_update_step_to_driver(
                         program_clear_step.session_step_index(),
                     )
                 })?;
-            Ok(HeadlessGbaLinkedSessionAppliedProgramClearUpdate::new(program_clear_step.session_step_index(), program_clear_step.console_index()).into())
+            Ok(HeadlessGbaLinkedSessionAppliedProgramClearUpdate::new(
+                program_clear_step.session_step_index(),
+                program_clear_step.console_index(),
+                cleared_machine_media_snapshot,
+                collect_machine_media_snapshot(linked_session_driver, program_clear_step.console_index())?,
+            )
+            .into())
         }
     }
 }

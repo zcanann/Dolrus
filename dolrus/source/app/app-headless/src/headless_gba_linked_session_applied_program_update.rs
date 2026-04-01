@@ -1,6 +1,8 @@
 use emulation_gba_loader::GbaProgramLoadReport;
 
-use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot;
+use crate::headless_gba_linked_session_machine_media_snapshot::{
+    HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot, HeadlessGbaLinkedSessionMachineMediaSnapshot,
+};
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -218,20 +220,26 @@ impl HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionAppliedProgramClearUpdate {
     session_step_index: usize,
     console_index: usize,
+    cleared_machine_media_snapshot: HeadlessGbaLinkedSessionMachineMediaSnapshot,
+    machine_media_snapshot_after_clear: HeadlessGbaLinkedSessionMachineMediaSnapshot,
 }
 
 impl HeadlessGbaLinkedSessionAppliedProgramClearUpdate {
-    pub const fn new(
+    pub(crate) const fn new(
         session_step_index: usize,
         console_index: usize,
+        cleared_machine_media_snapshot: HeadlessGbaLinkedSessionMachineMediaSnapshot,
+        machine_media_snapshot_after_clear: HeadlessGbaLinkedSessionMachineMediaSnapshot,
     ) -> Self {
         Self {
             session_step_index,
             console_index,
+            cleared_machine_media_snapshot,
+            machine_media_snapshot_after_clear,
         }
     }
 
@@ -241,6 +249,42 @@ impl HeadlessGbaLinkedSessionAppliedProgramClearUpdate {
 
     pub const fn console_index(&self) -> usize {
         self.console_index
+    }
+
+    pub fn cleared_machine_load_report(&self) -> Option<&GbaProgramLoadReport> {
+        self.cleared_machine_media_snapshot.machine_load_report()
+    }
+
+    pub const fn cleared_machine_media_provenance(&self) -> Option<HeadlessGbaLinkedSessionProgramMediaProvenance> {
+        self.cleared_machine_media_snapshot.machine_media_provenance()
+    }
+
+    pub fn cleared_cartridge_rom_source_path(&self) -> Option<&str> {
+        self.cleared_machine_media_snapshot.cartridge_rom_source_path()
+    }
+
+    pub const fn cleared_machine_cartridge_hardware_snapshot(&self) -> Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot> {
+        self.cleared_machine_media_snapshot
+            .machine_cartridge_hardware_snapshot()
+    }
+
+    pub fn machine_load_report_after_clear(&self) -> Option<&GbaProgramLoadReport> {
+        self.machine_media_snapshot_after_clear.machine_load_report()
+    }
+
+    pub const fn machine_media_provenance_after_clear(&self) -> Option<HeadlessGbaLinkedSessionProgramMediaProvenance> {
+        self.machine_media_snapshot_after_clear
+            .machine_media_provenance()
+    }
+
+    pub fn cartridge_rom_source_path_after_clear(&self) -> Option<&str> {
+        self.machine_media_snapshot_after_clear
+            .cartridge_rom_source_path()
+    }
+
+    pub const fn machine_cartridge_hardware_snapshot_after_clear(&self) -> Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot> {
+        self.machine_media_snapshot_after_clear
+            .machine_cartridge_hardware_snapshot()
     }
 }
 

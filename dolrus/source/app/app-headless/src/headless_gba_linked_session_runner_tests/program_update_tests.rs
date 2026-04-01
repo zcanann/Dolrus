@@ -135,10 +135,29 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
             .unwrap();
 
             assert_eq!(run_outcome.applied_program_update_count(), 1);
-            match run_outcome.applied_program_updates()[0] {
+            match &run_outcome.applied_program_updates()[0] {
                 HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(applied_program_clear_update) => {
                     assert_eq!(applied_program_clear_update.session_step_index(), 1);
                     assert_eq!(applied_program_clear_update.console_index(), 0);
+                    assert_eq!(
+                        applied_program_clear_update
+                            .cleared_machine_load_report()
+                            .unwrap()
+                            .boot_path(),
+                        GbaMachineBootPath::Multiboot
+                    );
+                    assert_eq!(
+                        applied_program_clear_update.cleared_machine_media_provenance(),
+                        Some(HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided)
+                    );
+                    assert!(
+                        applied_program_clear_update
+                            .machine_load_report_after_clear()
+                            .is_none()
+                    );
+                    assert_eq!(applied_program_clear_update.machine_media_provenance_after_clear(), None);
+                    assert_eq!(applied_program_clear_update.cartridge_rom_source_path_after_clear(), None);
+                    assert_eq!(applied_program_clear_update.machine_cartridge_hardware_snapshot_after_clear(), None);
                 }
                 HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(_) | HeadlessGbaLinkedSessionAppliedProgramUpdate::UpdateCartridgeState(_) => {
                     panic!("expected a program clear update")

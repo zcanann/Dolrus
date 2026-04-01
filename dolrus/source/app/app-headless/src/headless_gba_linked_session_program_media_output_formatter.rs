@@ -78,10 +78,18 @@ fn format_applied_program_clear_update_line(
     applied_program_clear_update: &HeadlessGbaLinkedSessionAppliedProgramClearUpdate,
 ) -> String {
     format!(
-        "program-update session={} step={} console={} kind=GameBoyAdvance action=clear",
+        "program-update session={} step={} console={} kind=GameBoyAdvance action=clear {} {} {}{} {} {} {}{}",
         session_id.0,
         applied_program_clear_update.session_step_index(),
         applied_program_clear_update.console_index(),
+        format_optional_program_load_report_fields_with_prefix("cleared-", applied_program_clear_update.cleared_machine_load_report()),
+        format_optional_program_media_provenance_field_with_prefix("cleared-", applied_program_clear_update.cleared_machine_media_provenance()),
+        format_optional_cartridge_rom_source_path_field_with_prefix("cleared-", applied_program_clear_update.cleared_cartridge_rom_source_path()),
+        format_machine_cartridge_hardware_fragment_with_prefix("cleared-", applied_program_clear_update.cleared_machine_cartridge_hardware_snapshot(),),
+        format_optional_program_load_report_fields(applied_program_clear_update.machine_load_report_after_clear()),
+        format_optional_program_media_provenance_field(applied_program_clear_update.machine_media_provenance_after_clear()),
+        format_optional_cartridge_rom_source_path_field(applied_program_clear_update.cartridge_rom_source_path_after_clear()),
+        format_machine_cartridge_hardware_fragment(applied_program_clear_update.machine_cartridge_hardware_snapshot_after_clear()),
     )
 }
 
@@ -181,17 +189,48 @@ fn format_optional_program_load_report_fields(machine_load_report: Option<&GbaPr
     machine_load_report.map_or_else(|| "boot=none firmware=none cartridge=none".to_owned(), format_program_load_report_fields)
 }
 
+fn format_optional_program_load_report_fields_with_prefix(
+    prefix: &str,
+    machine_load_report: Option<&GbaProgramLoadReport>,
+) -> String {
+    let boot_value = machine_load_report
+        .map(|machine_load_report| format!("{:?}", machine_load_report.boot_path()))
+        .unwrap_or_else(|| "none".to_owned());
+    let firmware_value = machine_load_report
+        .map(|machine_load_report| format_firmware_metadata(machine_load_report.firmware_metadata()))
+        .unwrap_or_else(|| "none".to_owned());
+    let cartridge_value = machine_load_report
+        .map(|machine_load_report| format_cartridge_metadata(machine_load_report.cartridge_metadata()))
+        .unwrap_or_else(|| "none".to_owned());
+
+    format!("{prefix}boot={boot_value} {prefix}firmware={firmware_value} {prefix}cartridge={cartridge_value}")
+}
+
 fn format_optional_program_media_provenance_field(machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>) -> String {
+    format_optional_program_media_provenance_field_with_prefix("", machine_media_provenance)
+}
+
+fn format_optional_program_media_provenance_field_with_prefix(
+    prefix: &str,
+    machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>,
+) -> String {
     format!(
-        "source={}",
+        "{prefix}source={}",
         machine_media_provenance.map_or("none", HeadlessGbaLinkedSessionProgramMediaProvenance::output_label)
     )
 }
 
 fn format_optional_cartridge_rom_source_path_field(cartridge_rom_source_path: Option<&str>) -> String {
+    format_optional_cartridge_rom_source_path_field_with_prefix("", cartridge_rom_source_path)
+}
+
+fn format_optional_cartridge_rom_source_path_field_with_prefix(
+    prefix: &str,
+    cartridge_rom_source_path: Option<&str>,
+) -> String {
     match cartridge_rom_source_path {
-        Some(cartridge_rom_source_path) => format!("cartridge-source-path={cartridge_rom_source_path:?}"),
-        None => "cartridge-source-path=none".to_owned(),
+        Some(cartridge_rom_source_path) => format!("{prefix}cartridge-source-path={cartridge_rom_source_path:?}"),
+        None => format!("{prefix}cartridge-source-path=none"),
     }
 }
 
@@ -200,6 +239,13 @@ fn format_final_machine_cartridge_hardware_fragment(final_machine_media_view: He
 }
 
 fn format_machine_cartridge_hardware_fragment(machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>) -> String {
+    format_machine_cartridge_hardware_fragment_with_prefix("", machine_cartridge_hardware_snapshot)
+}
+
+fn format_machine_cartridge_hardware_fragment_with_prefix(
+    prefix: &str,
+    machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
+) -> String {
     let Some(machine_cartridge_hardware_snapshot) = machine_cartridge_hardware_snapshot else {
         return String::new();
     };
@@ -218,7 +264,7 @@ fn format_machine_cartridge_hardware_fragment(machine_cartridge_hardware_snapsho
 
     let mut fragment = String::new();
     if !provisioned_hardware.is_empty() {
-        fragment.push_str(&format!(" provisioned_hardware={}", provisioned_hardware.join("|")));
+        fragment.push_str(&format!(" {prefix}provisioned_hardware={}", provisioned_hardware.join("|")));
     }
     if machine_cartridge_hardware_snapshot.provisioned_e_reader() {
         if machine_cartridge_hardware_snapshot.e_reader_scan_enabled()
@@ -255,7 +301,7 @@ fn format_machine_cartridge_hardware_fragment(machine_cartridge_hardware_snapsho
                 format!(",served_scanline_blocks={served_scanline_block_count}/{active_scan_card_scanline_block_count}")
             };
             fragment.push_str(&format!(
-                " e_reader_scan={}(x={},y={},height={},current_scanline_block={},remaining_scanline_blocks={}{}{}{})",
+                " {prefix}e_reader_scan={}(x={},y={},height={},current_scanline_block={},remaining_scanline_blocks={}{}{}{})",
                 if machine_cartridge_hardware_snapshot.e_reader_scan_enabled() {
                     "active"
                 } else {
@@ -278,7 +324,7 @@ fn format_machine_cartridge_hardware_fragment(machine_cartridge_hardware_snapsho
     }
     if machine_cartridge_hardware_snapshot.provisioned_rumble() || machine_cartridge_hardware_snapshot.rumble_active() {
         fragment.push_str(&format!(
-            " rumble={}",
+            " {prefix}rumble={}",
             if machine_cartridge_hardware_snapshot.rumble_active() {
                 "active"
             } else {
@@ -390,7 +436,7 @@ mod tests {
 
     use super::{format_applied_program_update_line, format_final_machine_media_line, format_machine_load_report_line};
     use crate::headless_gba_linked_session_applied_program_update::{
-        HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
+        HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
         HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate,
     };
     use crate::headless_gba_linked_session_machine_media_snapshot::{
@@ -433,6 +479,34 @@ mod tests {
         assert!(formatted_line.contains("program-update session=202 step=3 console=1 kind=GameBoyAdvance action=load"));
         assert!(formatted_line.contains("save=Sram"));
         assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\replacement.gba\""));
+    }
+
+    #[test]
+    fn applied_program_clear_formatter_reports_cleared_media_and_blank_post_clear_state() {
+        let cleared_machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+            Some(load_report_for_e_reader_cartridge_with_queued_scan_cards()),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:\\media\\ereader.gba".to_owned()),
+        )
+        .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
+            false, true, false, false, false, false, true, 210, 3, 14, true, 1, 1, 18, 17, false,
+        )));
+        let applied_program_update = HeadlessGbaLinkedSessionAppliedProgramUpdate::from(HeadlessGbaLinkedSessionAppliedProgramClearUpdate::new(
+            4,
+            0,
+            cleared_machine_media_snapshot,
+            HeadlessGbaLinkedSessionMachineMediaSnapshot::default(),
+        ));
+
+        let formatted_line = format_applied_program_update_line(SessionId(216), &applied_program_update);
+
+        assert!(formatted_line.contains("action=clear"));
+        assert!(formatted_line.contains("cleared-boot=SkipBios"));
+        assert!(formatted_line.contains("cleared-source=owner-provided"));
+        assert!(formatted_line.contains("cleared-cartridge-source-path=\"C:\\\\media\\\\ereader.gba\""));
+        assert!(formatted_line.contains("cleared-provisioned_hardware=EReader"));
+        assert!(formatted_line.contains("cleared-e_reader_scan=active("));
+        assert!(formatted_line.ends_with("boot=none firmware=none cartridge=none source=none cartridge-source-path=none"));
     }
 
     #[test]

@@ -1,7 +1,23 @@
 use common_errors::DolrusError;
 
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
-use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot;
+use crate::headless_gba_linked_session_machine_media_snapshot::{
+    HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot, HeadlessGbaLinkedSessionMachineMediaSnapshot,
+};
+
+pub(crate) fn collect_machine_media_snapshot(
+    linked_session_driver: &HeadlessGbaLinkedSessionDriver,
+    console_index: usize,
+) -> Result<HeadlessGbaLinkedSessionMachineMediaSnapshot, DolrusError> {
+    Ok(HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+        linked_session_driver.current_machine_load_report(console_index)?,
+        linked_session_driver.machine_media_provenance(console_index)?,
+        linked_session_driver
+            .machine_cartridge_rom_source_path(console_index)?
+            .map(ToOwned::to_owned),
+    )
+    .with_cartridge_hardware_snapshot(collect_machine_cartridge_hardware_snapshot(linked_session_driver, console_index)?))
+}
 
 pub(crate) fn collect_machine_cartridge_hardware_snapshot(
     linked_session_driver: &HeadlessGbaLinkedSessionDriver,

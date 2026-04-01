@@ -9,7 +9,7 @@ use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessio
 use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionJoybusHostTransferScript;
 use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionJoybusModeScript;
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
-use crate::headless_gba_linked_session_machine_media_collection::collect_machine_cartridge_hardware_snapshot;
+use crate::headless_gba_linked_session_machine_media_collection::collect_machine_media_snapshot;
 use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
 use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
 use crate::headless_gba_linked_session_owner_step_updates::{
@@ -527,16 +527,7 @@ fn collect_machine_media_snapshots(
         .topology_summary()
         .console_handles()
         .len())
-        .map(|console_index| {
-            Ok(HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
-                linked_session_driver.current_machine_load_report(console_index)?,
-                linked_session_driver.machine_media_provenance(console_index)?,
-                linked_session_driver
-                    .machine_cartridge_rom_source_path(console_index)?
-                    .map(ToOwned::to_owned),
-            )
-            .with_cartridge_hardware_snapshot(collect_machine_cartridge_hardware_snapshot(linked_session_driver, console_index)?))
-        })
+        .map(|console_index| collect_machine_media_snapshot(linked_session_driver, console_index))
         .collect()
 }
 
