@@ -46,12 +46,13 @@ pub(crate) fn format_final_machine_media_line(
     final_machine_media_view: HeadlessGbaLinkedSessionFinalMachineMediaView<'_>,
 ) -> String {
     format!(
-        "final-media session={} console={} kind=GameBoyAdvance {} {} {}",
+        "final-media session={} console={} kind=GameBoyAdvance {} {} {}{}",
         session_id.0,
         final_machine_media_view.console_index(),
         format_optional_program_load_report_fields(final_machine_media_view.machine_load_report()),
         format_optional_program_media_provenance_field(final_machine_media_view.machine_media_provenance()),
         format_optional_cartridge_rom_source_path_field(final_machine_media_view.cartridge_rom_source_path()),
+        format_final_machine_cartridge_hardware_fragment(final_machine_media_view),
     )
 }
 
@@ -171,6 +172,47 @@ fn format_optional_cartridge_rom_source_path_field(cartridge_rom_source_path: Op
     }
 }
 
+fn format_final_machine_cartridge_hardware_fragment(final_machine_media_view: HeadlessGbaLinkedSessionFinalMachineMediaView<'_>) -> String {
+    let Some(machine_cartridge_hardware_snapshot) = final_machine_media_view.machine_cartridge_hardware_snapshot() else {
+        return String::new();
+    };
+
+    let provisioned_hardware = [
+        (machine_cartridge_hardware_snapshot.provisioned_rtc_gpio(), "RtcBackedGpio"),
+        (machine_cartridge_hardware_snapshot.provisioned_e_reader(), "EReader"),
+        (machine_cartridge_hardware_snapshot.provisioned_light_sensor(), "LightSensor"),
+        (machine_cartridge_hardware_snapshot.provisioned_gyro_sensor(), "GyroSensor"),
+        (machine_cartridge_hardware_snapshot.provisioned_rumble(), "Rumble"),
+        (machine_cartridge_hardware_snapshot.provisioned_tilt_sensor(), "TiltSensor"),
+    ]
+    .into_iter()
+    .filter_map(|(enabled, hardware_name)| enabled.then_some(hardware_name))
+    .collect::<Vec<_>>();
+
+    let mut fragment = String::new();
+    if !provisioned_hardware.is_empty() {
+        fragment.push_str(&format!(" provisioned_hardware={}", provisioned_hardware.join("|")));
+    }
+    if machine_cartridge_hardware_snapshot.provisioned_e_reader() {
+        fragment.push_str(&format!(
+            " pending_e_reader_scan_cards={}",
+            machine_cartridge_hardware_snapshot.pending_e_reader_scan_card_count()
+        ));
+    }
+    if machine_cartridge_hardware_snapshot.provisioned_rumble() || machine_cartridge_hardware_snapshot.rumble_active() {
+        fragment.push_str(&format!(
+            " rumble={}",
+            if machine_cartridge_hardware_snapshot.rumble_active() {
+                "active"
+            } else {
+                "inactive"
+            }
+        ));
+    }
+
+    fragment
+}
+
 fn format_firmware_metadata(firmware_metadata: Option<&GbaFirmwareLoadMetadata>) -> String {
     match firmware_metadata {
         Some(firmware_metadata) => {
@@ -269,10 +311,13 @@ mod tests {
     use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
     use emulation_session_types::SessionId;
 
-    use super::{format_applied_program_update_line, format_machine_load_report_line};
+    use super::{format_applied_program_update_line, format_final_machine_media_line, format_machine_load_report_line};
     use crate::headless_gba_linked_session_applied_program_update::{
         HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
         HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate,
+    };
+    use crate::headless_gba_linked_session_machine_media_snapshot::{
+        HeadlessGbaLinkedSessionFinalMachineMediaView, HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot, HeadlessGbaLinkedSessionMachineMediaSnapshot,
     };
     use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
     use crate::headless_gba_test_media::{build_boktai_test_cartridge_rom, build_test_cartridge_rom, build_test_cartridge_rom_with_game_code};
@@ -360,6 +405,25 @@ mod tests {
         assert!(formatted_line.contains("required_hardware=Rumble|GyroSensor"));
         assert!(!formatted_line.contains("unhandled_required_hardware="));
         assert!(formatted_line.ends_with("cartridge-source-path=none"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_reports_live_cartridge_hardware_state() {
+        let machine_load_report = load_report_for_mixed_rumble_and_gyro_cartridge();
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+            Some(machine_load_report),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:\\media\\warioware.gba".to_owned()),
+        )
+        .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
+            false, false, false, true, true, false, 0, true,
+        )));
+
+        let formatted_line = format_final_machine_media_line(SessionId(211), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert!(formatted_line.contains("provisioned_hardware=GyroSensor|Rumble"));
+        assert!(formatted_line.contains("rumble=active"));
+        assert!(formatted_line.ends_with("provisioned_hardware=GyroSensor|Rumble rumble=active"));
     }
 
     #[test]

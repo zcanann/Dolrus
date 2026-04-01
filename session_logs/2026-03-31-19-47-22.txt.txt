@@ -1,0 +1,44 @@
+Session: 2026-03-31 19:47:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from current repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs had already exposed loader-level cartridge override metadata in `app-headless`, and the latest handoff explicitly pointed at the remaining owner-facing gap: live cartridge hardware state after boot was still invisible in detailed output.
+- Repo state already had the necessary machine-level getters for provisioned cartridge hardware, pending e-Reader scan cards, and rumble-active state, so this was unblocked implementation work rather than architecture invention.
+- Surfacing that runtime state in the existing final-media reporting path improves future GBA bring-up and debugging without crossing the dependency rules or pushing behavior into the wrong layer.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Extended `app-headless` machine media snapshots with an optional runtime cartridge-hardware snapshot that records:
+  - provisioned RTC GPIO, e-Reader, light sensor, gyro sensor, rumble, and tilt sensor flags,
+  - pending e-Reader scan card count,
+  - rumble active state.
+- Updated final machine-media collection in `headless_gba_linked_session_run_execution.rs` to gather that runtime state from existing `GbaMachine` getters while leaving blank/plain-cartridge sessions unchanged.
+- Extended `headless_gba_linked_session_program_media_output_formatter.rs` so `final-media` lines now append:
+  - `provisioned_hardware=...` for live provisioned cartridge hardware,
+  - `pending_e_reader_scan_cards=N` when e-Reader hardware is provisioned,
+  - `rumble=active|inactive` when rumble hardware is provisioned or currently active.
+- Added regressions that lock:
+  - formatter output for live runtime hardware fragments, including active rumble,
+  - runner/output collection of provisioned cartridge hardware into final detailed output.
+
+Why this helps:
+- Owner-facing detailed output now exposes runtime cartridge state that can diverge from the initial load report after boot, which is useful for GBA cartridge-hardware bring-up and debugging.
+- Future linked-session and override work can inspect what hardware is actually provisioned on the running machine rather than inferring it only from loader metadata.
+- The change stays entirely inside `app/*` while consuming existing emulation/session seams, so it adds leverage without inventing new architecture.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Extend the same owner-facing runtime inspection seam to cover more mutable cartridge-side state that can change after startup, most likely e-Reader queue consumption progress or other live cartridge/MMIO-visible state that is currently only observable indirectly through lower-level tests.

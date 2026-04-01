@@ -2,11 +2,80 @@ use emulation_gba_loader::GbaProgramLoadReport;
 
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
+    provisioned_rtc_gpio: bool,
+    provisioned_e_reader: bool,
+    provisioned_light_sensor: bool,
+    provisioned_gyro_sensor: bool,
+    provisioned_rumble: bool,
+    provisioned_tilt_sensor: bool,
+    pending_e_reader_scan_card_count: usize,
+    rumble_active: bool,
+}
+
+impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
+    pub(crate) const fn new(
+        provisioned_rtc_gpio: bool,
+        provisioned_e_reader: bool,
+        provisioned_light_sensor: bool,
+        provisioned_gyro_sensor: bool,
+        provisioned_rumble: bool,
+        provisioned_tilt_sensor: bool,
+        pending_e_reader_scan_card_count: usize,
+        rumble_active: bool,
+    ) -> Self {
+        Self {
+            provisioned_rtc_gpio,
+            provisioned_e_reader,
+            provisioned_light_sensor,
+            provisioned_gyro_sensor,
+            provisioned_rumble,
+            provisioned_tilt_sensor,
+            pending_e_reader_scan_card_count,
+            rumble_active,
+        }
+    }
+
+    pub const fn provisioned_rtc_gpio(&self) -> bool {
+        self.provisioned_rtc_gpio
+    }
+
+    pub const fn provisioned_e_reader(&self) -> bool {
+        self.provisioned_e_reader
+    }
+
+    pub const fn provisioned_light_sensor(&self) -> bool {
+        self.provisioned_light_sensor
+    }
+
+    pub const fn provisioned_gyro_sensor(&self) -> bool {
+        self.provisioned_gyro_sensor
+    }
+
+    pub const fn provisioned_rumble(&self) -> bool {
+        self.provisioned_rumble
+    }
+
+    pub const fn provisioned_tilt_sensor(&self) -> bool {
+        self.provisioned_tilt_sensor
+    }
+
+    pub const fn pending_e_reader_scan_card_count(&self) -> usize {
+        self.pending_e_reader_scan_card_count
+    }
+
+    pub const fn rumble_active(&self) -> bool {
+        self.rumble_active
+    }
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionMachineMediaSnapshot {
     machine_load_report: Option<GbaProgramLoadReport>,
     machine_media_provenance: Option<HeadlessGbaLinkedSessionProgramMediaProvenance>,
     cartridge_rom_source_path: Option<String>,
+    machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
 }
 
 impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
@@ -19,7 +88,16 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
             machine_load_report,
             machine_media_provenance,
             cartridge_rom_source_path,
+            machine_cartridge_hardware_snapshot: None,
         }
+    }
+
+    pub(crate) const fn with_cartridge_hardware_snapshot(
+        mut self,
+        machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
+    ) -> Self {
+        self.machine_cartridge_hardware_snapshot = machine_cartridge_hardware_snapshot;
+        self
     }
 
     pub fn machine_load_report(&self) -> Option<&GbaProgramLoadReport> {
@@ -32,6 +110,10 @@ impl HeadlessGbaLinkedSessionMachineMediaSnapshot {
 
     pub fn cartridge_rom_source_path(&self) -> Option<&str> {
         self.cartridge_rom_source_path.as_deref()
+    }
+
+    pub const fn machine_cartridge_hardware_snapshot(&self) -> Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot> {
+        self.machine_cartridge_hardware_snapshot
     }
 }
 
@@ -66,5 +148,10 @@ impl<'a> HeadlessGbaLinkedSessionFinalMachineMediaView<'a> {
 
     pub fn cartridge_rom_source_path(&self) -> Option<&'a str> {
         self.machine_media_snapshot.cartridge_rom_source_path()
+    }
+
+    pub const fn machine_cartridge_hardware_snapshot(&self) -> Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot> {
+        self.machine_media_snapshot
+            .machine_cartridge_hardware_snapshot()
     }
 }

@@ -203,9 +203,10 @@ mod tests {
     use common_errors::DolrusError;
     use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse, GbaGameBoyPlayerPendingJoybusHostCommand};
     use emulation_gba_loader::GbaProgramLoadRequest;
+    use emulation_gba_machine::GbaMachine;
     use emulation_session_orchestrator::{
-        GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest,
-        GbaLinkedSessionServicedJoybusHostCommand,
+        GbaLinkedSession, GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest,
+        GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
     };
     use emulation_session_types::SessionId;
     use emulation_session_types::{ConsoleHandle, ConsoleKind};
@@ -234,9 +235,12 @@ mod tests {
         HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
         run_gba_linked_session_driver_on_emulation_thread, run_gba_linked_session_driver_on_emulation_thread_with_input_script,
         run_gba_linked_session_on_emulation_thread, run_gba_linked_session_program_load_requests_on_emulation_thread,
-        run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_owner_configuration,
+        run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_driver,
+        run_gba_linked_session_with_owner_configuration,
     };
-    use crate::headless_gba_test_media::{build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom};
+    use crate::headless_gba_test_media::{
+        build_boktai_test_cartridge_rom, build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom,
+    };
 
     #[test]
     fn summary_only_output_stays_single_line() {
@@ -276,6 +280,34 @@ mod tests {
                 "\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none cartridge-source-path=none"
             )
         );
+    }
+
+    #[test]
+    fn detailed_output_lists_collected_final_cartridge_hardware_state() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-output-final-hardware-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let session_id = SessionId(99);
+                let boktai_rom_bytes = build_boktai_test_cartridge_rom(0x0002_0000);
+                let mut machine = GbaMachine::new().unwrap();
+                machine.load_cartridge_rom_bytes(&boktai_rom_bytes).unwrap();
+                machine.provision_cartridge_light_sensor(true).unwrap();
+                let linked_session_driver =
+                    HeadlessGbaLinkedSessionDriver::from_linked_session(GbaLinkedSession::from_machines(session_id, vec![machine]).unwrap());
+                let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_target_completed_frame_publication_count(0);
+                let run_outcome = run_gba_linked_session_with_driver(configuration, linked_session_driver).unwrap();
+
+                let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+
+                assert!(formatted_output.contains("\nfinal-media session=99 console=0 kind=GameBoyAdvance"));
+                assert!(formatted_output.contains("provisioned_hardware=LightSensor"));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]
