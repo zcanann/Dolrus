@@ -1,0 +1,33 @@
+Session: 2026-04-01 16:58:05
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that closes the highest-leverage remaining scanline-path Game Pak IRQ timing gap without inventing new architecture.
+
+Why this task was chosen:
+- The previous two sessions focused on unifying Game Pak IRQ request behavior and covering deferred LED-scaled delay handling for host and CPU entrypoints, but the scanline path still lacked discard-order parity coverage.
+- The remaining concrete gap was the "request while masked, then clear `IF` before enabling `IE`" case for scanline-triggered e-Reader/Game Pak IRQs.
+- Adding that coverage stays inside `emulation/gba/*`, strengthens the active cartridge-backed timing seam, and reduces regression risk for future e-Reader or Game Pak IRQ work.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+- Added host-path coverage for `advance_cartridge_e_reader_scanline()` proving that a deferred LED-scaled Game Pak IRQ delay is discarded when `IF.GamePak` is cleared before `IE.GamePak` is enabled.
+- Added the matching CPU-side coverage for `CONTROL1` scanline-advance stores through `with_arm7tdmi_memory(...)` for the same discard-order case.
+
+Why this helps:
+- The scanline-triggered e-Reader/Game Pak IRQ seam now has host-vs-CPU parity for both deferred-delay rearm and deferred-delay discard ordering.
+- Future changes to shared Game Pak IRQ request logic now have regression coverage for the full masked-request lifecycle on the scanline path, not just the "enable later" case.
+- The work remains machine-local and follows the current ownership model in `emulation-gba-machine` instead of spreading timing behavior into a new layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine --lib machine_interrupt_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays within `emulation/gba/*` and follows `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Add any remaining scanline-path host-vs-CPU parity coverage if reference work exposes another concrete Game Pak IRQ ordering edge, or move to the next cartridge-backed timing seam only if a more immediate behavior gap becomes visible.
