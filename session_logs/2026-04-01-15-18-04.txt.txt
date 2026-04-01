@@ -1,0 +1,35 @@
+Session: 2026-04-01 15:18:04
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent unit from the active `app-headless` reporting seam and stop after landing it with verification.
+
+Why this task was chosen:
+- The repo state was still dirty from the prior `app-headless` reporting work, and the two most recent logs were both about pulling output-contract ownership out of `main.rs`.
+- `main.rs` still contained one heavy JoyBus CLI test that re-asserted digest drift and blocked/serviced line ordering already covered by `headless_gba_linked_session_joybus_output_formatter.rs` and `headless_gba_linked_session_output_formatter.rs`.
+- Removing that duplication was the smallest coherent unit that continued the active seam without inventing new architecture or disturbing unrelated emulation crates.
+
+What changed this session:
+- Removed `run_headless_app_with_arguments_keeps_waited_joybus_batch_lines_distinct_across_cli_workflows` from `dolrus/source/app/app-headless/src/main.rs`.
+- Removed the now-unused `extract_report_line` and `extract_report_lines` test helpers from `main.rs`.
+- Kept the earlier uncommitted formatter/reporting edits in:
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+  - `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+  because those changes were already the active seam and their formatter-level coverage now owns the output contract that the deleted CLI test used to duplicate.
+
+Why this helps:
+- `main.rs` loses another chunk of formatter-owned line-contract assertions, which keeps CLI tests focused on command wiring and file/media behavior instead of output-string drift.
+- JoyBus digest drift and blocked/serviced ordering now remain owned by the narrower formatter test seams that already exercise them directly.
+- The work stays inside `app/*` and does not change dependency direction.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer-boundary changes were introduced.
+
+Next likely task:
+- Continue thinning `app-headless/src/main.rs` by deleting other line-by-line reporting assertions that are already covered in formatter or runner tests, especially around mixed-media load-report/final-media output where the formatting seam already has direct coverage.

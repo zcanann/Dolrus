@@ -188,6 +188,7 @@ mod tests {
     use super::format_gba_linked_session_run_output;
     use crate::headless_app_command::HeadlessAppOutputDetail;
     use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
+    use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
     use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
     use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
     use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
@@ -206,11 +207,13 @@ mod tests {
     };
     use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
     use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
-    use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
+    use crate::headless_gba_linked_session_program_load_files::{HeadlessGbaLinkedSessionProgramLoadFiles, HeadlessOwnedGbaProgramLoadRequest};
+    use crate::headless_gba_linked_session_program_update_script::{HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateScript};
     use crate::headless_gba_linked_session_runner::{
         HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
         run_gba_linked_session_driver_on_emulation_thread, run_gba_linked_session_driver_on_emulation_thread_with_input_script,
         run_gba_linked_session_on_emulation_thread, run_gba_linked_session_program_load_requests_on_emulation_thread,
+        run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates,
         run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_driver,
         run_gba_linked_session_with_owner_configuration,
     };
@@ -402,6 +405,88 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn detailed_output_places_step_writebacks_before_same_step_program_updates_and_final_writebacks_after_final_media() {
+        let session_id = SessionId(134);
+        let mut initial_cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        let mut replacement_cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+        initial_cartridge_rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+        replacement_cartridge_rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+
+        let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_target_session_step_count(1)
+            .with_elapsed_cycles_per_step(0);
+        let run_outcome = run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates(
+            configuration,
+            vec![Some(
+                HeadlessOwnedGbaProgramLoadRequest::new()
+                    .with_cartridge_rom_bytes(initial_cartridge_rom_bytes)
+                    .with_cartridge_rom_source_path("C:/media/initial.gba"),
+            )],
+            HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramLoadStep::new(
+                        0,
+                        0,
+                        HeadlessOwnedGbaProgramLoadRequest::new()
+                            .with_cartridge_rom_bytes(replacement_cartridge_rom_bytes)
+                            .with_cartridge_rom_source_path("C:/media/replacement.gba"),
+                    )
+                    .into(),
+                )
+                .unwrap(),
+            HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            HeadlessGbaLinkedSessionInputScript::default(),
+            HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        )
+        .unwrap();
+        let writeback_reports = [
+            HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
+                0,
+                Some(0),
+                HeadlessGbaLinkedSessionMachineMediaSnapshot::default(),
+                "C:/captures/before-replace.sav".to_owned(),
+                0x8000,
+            ),
+            HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
+                0,
+                None,
+                HeadlessGbaLinkedSessionMachineMediaSnapshot::default(),
+                "C:/captures/after-replace.sav".to_owned(),
+                0x8000,
+            ),
+        ];
+
+        let formatted_output = format_gba_linked_session_run_output(
+            configuration.run_mode(),
+            HeadlessAppOutputDetail::DetailedReport,
+            &run_outcome,
+            &writeback_reports,
+        );
+        let step_writeback_line_index = formatted_output
+            .find("\ncartridge-save-writeback session=134 step=0 console=0 kind=GameBoyAdvance bytes=32768 path=\"C:/captures/before-replace.sav\"")
+            .unwrap();
+        let program_update_line_index = formatted_output
+            .find("\nprogram-update session=134 step=0 console=0 kind=GameBoyAdvance action=load")
+            .unwrap();
+        let final_media_line_index = formatted_output
+            .find("\nfinal-media session=134 console=0 kind=GameBoyAdvance boot=SkipBios")
+            .unwrap();
+        let final_writeback_line_index = formatted_output
+            .find("\ncartridge-save-writeback session=134 console=0 kind=GameBoyAdvance bytes=32768 path=\"C:/captures/after-replace.sav\"")
+            .unwrap();
+
+        assert!(formatted_output.contains("Applied program updates: 1."));
+        assert!(formatted_output.contains("Cartridge save write-backs: 2."));
+        assert!(step_writeback_line_index < program_update_line_index);
+        assert!(program_update_line_index < final_media_line_index);
+        assert!(final_media_line_index < final_writeback_line_index);
     }
 
     #[test]

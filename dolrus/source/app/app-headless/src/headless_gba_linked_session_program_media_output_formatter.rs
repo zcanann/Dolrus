@@ -461,11 +461,12 @@ mod tests {
     use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
     use emulation_session_types::SessionId;
 
-    use super::{format_applied_program_update_line, format_final_machine_media_line, format_machine_load_report_line};
+    use super::{format_applied_program_update_line, format_cartridge_save_writeback_line, format_final_machine_media_line, format_machine_load_report_line};
     use crate::headless_gba_linked_session_applied_program_update::{
         HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
         HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate,
     };
+    use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
     use crate::headless_gba_linked_session_machine_media_snapshot::{
         HeadlessGbaLinkedSessionFinalMachineMediaView, HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot, HeadlessGbaLinkedSessionMachineMediaSnapshot,
     };
@@ -487,6 +488,29 @@ mod tests {
         assert!(formatted_line.contains("save=Eeprom(detected=none)"));
         assert!(formatted_line.contains("source=owner-provided"));
         assert!(formatted_line.ends_with("cartridge-source-path=none"));
+    }
+
+    #[test]
+    fn cartridge_save_writeback_formatter_reports_step_scoped_machine_media_state() {
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+            Some(load_report_for_boktai_cartridge()),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:\\media\\boktai.gba".to_owned()),
+        )
+        .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
+            false, false, true, false, false, false, false, 0, 0, 0, false, 0, 0, 0, 0, false,
+        )));
+        let writeback_report =
+            HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(0, Some(4), machine_media_snapshot, "C:\\captures\\console-0.sav".to_owned(), 0x8000);
+
+        let formatted_line = format_cartridge_save_writeback_line(SessionId(218), &writeback_report);
+
+        assert!(formatted_line.contains("cartridge-save-writeback session=218 step=4 console=0 kind=GameBoyAdvance bytes=32768"));
+        assert!(formatted_line.contains("path=\"C:\\\\captures\\\\console-0.sav\""));
+        assert!(formatted_line.contains("boot=SkipBios"));
+        assert!(formatted_line.contains("source=owner-provided"));
+        assert!(formatted_line.contains("cartridge-source-path=\"C:\\\\media\\\\boktai.gba\""));
+        assert!(formatted_line.ends_with("provisioned_hardware=LightSensor"));
     }
 
     #[test]

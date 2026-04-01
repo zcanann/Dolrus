@@ -1,0 +1,36 @@
+Session: 2026-04-01 15:12:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Choose one coherent burn task from the active `app-headless` reporting seam and stop after landing it with verification.
+
+Why this task was chosen:
+- The two most recent sessions moved cartridge save writeback summary/detail ownership into the formatter seam, but `app-headless/src/main.rs` still carried several end-to-end CLI tests that re-asserted writeback line content and ordering already owned by formatter and runner code.
+- Those tests were slower, made `main.rs` even more monolithic, and kept output-contract assertions away from the code that now owns the contract.
+- The highest-leverage burn was to delete the redundant CLI assertions while backfilling any missing focused formatter coverage.
+
+What changed this session:
+- Added a direct formatter-level regression in `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs` for `format_cartridge_save_writeback_line`, covering step-scoped writeback formatting plus machine media provenance, source-path quoting, and live hardware state.
+- Added a direct report-order regression in `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs` to assert that step-scoped writebacks stay ahead of same-step program updates and final writebacks stay after final-media lines.
+- Removed three redundant writeback-focused CLI tests from `dolrus/source/app/app-headless/src/main.rs` that only re-tested formatter-owned line content and ordering:
+  - `run_headless_app_with_arguments_reports_detailed_cartridge_save_writeback_lines`
+  - `run_headless_app_with_arguments_writes_cartridge_save_output_files_for_step_loaded_cartridges`
+  - `run_headless_app_with_arguments_can_write_step_and_final_cartridge_save_outputs_across_same_step_replacement`
+- Kept the thinner CLI coverage that still proves actual output files are written and kept the runner/validation tests that own writeback capture and legality rules.
+
+Why this helps:
+- The output contract now lives closer to the formatter code instead of being duplicated through `main.rs`.
+- `main.rs` loses over 200 lines of reporting-specific test weight, which reduces maintenance cost in the current reporting seam.
+- The work stays entirely inside `app/*` and does not change dependency direction or architecture placement.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- This was a test-location burn only; no dependency or layer boundary changes were introduced.
+
+Next likely task:
+- Continue removing duplicated CLI/reporting assertions that now belong to narrower formatter or runner modules, especially anywhere `main.rs` is still carrying line-by-line output contract tests after the reporting seam has already been extracted.
