@@ -318,6 +318,10 @@ impl GbaCartridgeEReader {
         &mut self,
         value: u8,
     ) {
+        if self.serial_state != GbaCartridgeEReaderSerialState::Inactive {
+            self.abort_serial_session();
+        }
+
         self.register_control1 = (value & 0x32) | 0x80;
         if control_bit_is_set(self.register_control0, EREADER_CONTROL0_SCAN_MASK) && !control_bit_is_set(self.register_control1, EREADER_CONTROL1_SCANLINE_MASK)
         {

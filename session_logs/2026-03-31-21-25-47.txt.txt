@@ -1,0 +1,32 @@
+Session: 2026-03-31 21:25:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The active seam from the two most recent logs remained inside `emulation-gba-cartridge`, specifically e-Reader serial interruption hardening through the public MMIO surface.
+- Reviewing the current cartridge code showed that `0xFFB1` scanline-control writes did not abort an active serial session, unlike the recently hardened `0xFFB0` scan/LED control path.
+- That gap could poison the next serial transaction with stale command/state, so fixing it stayed inside the current cartridge seam and directly hardens a public device contract that later machine and session work will rely on.
+
+What changed this session:
+- Added `restarting_an_e_reader_serial_session_after_scanline_control_interrupts_discards_stale_state`, a cartridge-level regression that starts an e-Reader serial session, interrupts it through the public `0xFFB1` control register, then verifies a fresh serial session can still write and read register `0x10`.
+- Updated `GbaCartridgeEReader::write_control1` to abort any active serial session before processing the control write, mirroring the stale-state protection already present on the public `0xFFB0` interruption path.
+
+Why this helps:
+- Public e-Reader control writes now fail closed instead of silently leaving `serial_state` and `serial_command` live across unrelated MMIO traffic.
+- The regression covers a real caller-facing path rather than private state mutation, which keeps the behavior aligned with how later GBA machine/session orchestration will interact with the cartridge.
+- This is enabling work, not meta-work: it reduces risk in the current porting seam before more serial, scan, and machine integration behavior is layered on top.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge restarting_an_e_reader_serial_session_after_scanline_control_interrupts_discards_stale_state` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue the e-Reader interruption hardening pass around partially consumed `ReadData` sessions, especially public control-register interruptions that land during a read transfer rather than between completed bytes.
