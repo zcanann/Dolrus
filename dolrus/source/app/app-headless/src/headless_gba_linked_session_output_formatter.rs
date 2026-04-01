@@ -80,85 +80,40 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
         detail_lines.extend(format_completed_frame_publication_batch_lines(completed_frame_publication_batch_report));
     }
 
-    let applied_program_updates = run_outcome.applied_program_updates();
-    let applied_input_updates = run_outcome.applied_input_updates();
-    let applied_joybus_mode_updates = run_outcome.applied_joybus_mode_updates();
-    let applied_joybus_host_transfer_updates = run_outcome.applied_joybus_host_transfer_updates();
-    let applied_joybus_packet_updates = run_outcome.applied_joybus_packet_updates();
-    let blocked_joybus_host_work_reports = run_outcome.blocked_joybus_host_work_reports();
-    let completed_frame_publication_batch_reports = run_outcome.completed_frame_publication_batch_reports();
-
-    let mut next_applied_program_update_index = 0;
-    let mut next_applied_input_update_index = 0;
-    let mut next_applied_joybus_mode_update_index = 0;
-    let mut next_applied_joybus_host_transfer_update_index = 0;
-    let mut next_applied_joybus_packet_update_index = 0;
-    let mut next_blocked_joybus_host_work_report_index = 0;
-    let mut next_completed_frame_publication_batch_index = run_outcome
-        .pre_run_completed_frame_publication_batch_reports()
-        .len();
-
-    for session_step_index in 0..run_outcome.session_step_count() {
-        let applied_program_update_range_start = next_applied_program_update_index;
-        next_applied_program_update_index += applied_program_updates[applied_program_update_range_start..]
-            .partition_point(|applied_program_update| applied_program_update.session_step_index() == session_step_index);
-        for applied_program_update in &applied_program_updates[applied_program_update_range_start..next_applied_program_update_index] {
+    for session_step_view in run_outcome.session_step_views() {
+        for applied_program_update in session_step_view.applied_program_updates() {
             detail_lines.push(format_applied_program_update_line(run_outcome.session_id(), applied_program_update));
         }
 
-        let applied_input_update_range_start = next_applied_input_update_index;
-        next_applied_input_update_index += applied_input_updates[applied_input_update_range_start..]
-            .partition_point(|applied_input_update| applied_input_update.session_step_index() == session_step_index);
-        for applied_input_update in &applied_input_updates[applied_input_update_range_start..next_applied_input_update_index] {
+        for applied_input_update in session_step_view.applied_input_updates() {
             detail_lines.push(format_applied_input_update_line(run_outcome.session_id(), applied_input_update));
         }
 
-        let applied_joybus_mode_update_range_start = next_applied_joybus_mode_update_index;
-        next_applied_joybus_mode_update_index += applied_joybus_mode_updates[applied_joybus_mode_update_range_start..]
-            .partition_point(|applied_joybus_mode_update| applied_joybus_mode_update.session_step_index() == session_step_index);
         detail_lines.extend(format_applied_joybus_mode_update_batch_lines(
             run_outcome.session_id(),
-            &applied_joybus_mode_updates[applied_joybus_mode_update_range_start..next_applied_joybus_mode_update_index],
+            session_step_view.applied_joybus_mode_updates(),
         ));
 
-        let applied_joybus_host_transfer_update_range_start = next_applied_joybus_host_transfer_update_index;
-        next_applied_joybus_host_transfer_update_index += applied_joybus_host_transfer_updates[applied_joybus_host_transfer_update_range_start..]
-            .partition_point(|applied_joybus_host_transfer_update| applied_joybus_host_transfer_update.session_step_index() == session_step_index);
         detail_lines.extend(format_applied_joybus_host_transfer_update_batch_lines(
             run_outcome.session_id(),
-            &applied_joybus_host_transfer_updates[applied_joybus_host_transfer_update_range_start..next_applied_joybus_host_transfer_update_index],
+            session_step_view.applied_joybus_host_transfer_updates(),
         ));
 
-        let applied_joybus_packet_update_range_start = next_applied_joybus_packet_update_index;
-        next_applied_joybus_packet_update_index += applied_joybus_packet_updates[applied_joybus_packet_update_range_start..]
-            .partition_point(|applied_joybus_packet_update| applied_joybus_packet_update.session_step_index() == session_step_index);
         detail_lines.extend(format_applied_joybus_packet_update_batch_lines(
             run_outcome.session_id(),
-            &applied_joybus_packet_updates[applied_joybus_packet_update_range_start..next_applied_joybus_packet_update_index],
+            session_step_view.applied_joybus_packet_updates(),
         ));
 
-        let blocked_joybus_host_work_report_range_start = next_blocked_joybus_host_work_report_index;
-        next_blocked_joybus_host_work_report_index += blocked_joybus_host_work_reports[blocked_joybus_host_work_report_range_start..]
-            .partition_point(|blocked_joybus_host_work_report| blocked_joybus_host_work_report.session_step_index() == session_step_index);
-        for blocked_joybus_host_work_report in
-            &blocked_joybus_host_work_reports[blocked_joybus_host_work_report_range_start..next_blocked_joybus_host_work_report_index]
-        {
+        for blocked_joybus_host_work_report in session_step_view.blocked_joybus_host_work_reports() {
             detail_lines.push(format_waited_joybus_host_work_line(
                 blocked_joybus_host_work_report,
-                completed_frame_publication_count_for_session_step(completed_frame_publication_batch_reports, session_step_index),
+                session_step_view.completed_frame_publication_count(),
             ));
             detail_lines.extend(format_blocked_joybus_host_work_batch_lines(blocked_joybus_host_work_report));
             detail_lines.extend(format_serviced_joybus_command_batch_lines(blocked_joybus_host_work_report));
         }
 
-        let completed_frame_publication_batch_range_start = next_completed_frame_publication_batch_index;
-        next_completed_frame_publication_batch_index += completed_frame_publication_batch_reports[completed_frame_publication_batch_range_start..]
-            .partition_point(|completed_frame_publication_batch_report| {
-                completed_frame_publication_batch_report.session_step_index() == Some(session_step_index)
-            });
-        for completed_frame_publication_batch_report in
-            &completed_frame_publication_batch_reports[completed_frame_publication_batch_range_start..next_completed_frame_publication_batch_index]
-        {
+        for completed_frame_publication_batch_report in session_step_view.completed_frame_publication_batch_reports() {
             detail_lines.extend(format_completed_frame_publication_batch_lines(completed_frame_publication_batch_report));
         }
     }
@@ -179,19 +134,6 @@ fn format_optional_u64(value: Option<u64>) -> String {
 
 fn format_optional_u16(value: Option<u16>) -> String {
     value.map_or_else(|| "none".to_owned(), |value| value.to_string())
-}
-
-fn completed_frame_publication_count_for_session_step(
-    completed_frame_publication_batch_reports: &[crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport],
-    session_step_index: usize,
-) -> usize {
-    completed_frame_publication_batch_reports
-        .iter()
-        .filter(|completed_frame_publication_batch_report| completed_frame_publication_batch_report.session_step_index() == Some(session_step_index))
-        .map(
-            crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport::completed_frame_publication_count,
-        )
-        .sum()
 }
 
 #[cfg(test)]

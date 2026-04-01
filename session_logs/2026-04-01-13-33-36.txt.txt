@@ -1,0 +1,41 @@
+Session: 2026-04-01 13:33:36
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The last two sessions collapsed duplicated owner-step execution and owner-step result plumbing inside `app-headless`.
+- After that cleanup, the next drift hotspot was `headless_gba_linked_session_output_formatter.rs`, which still manually advanced seven parallel slice cursors to group per-step updates and reports.
+- Extracting that grouping into a dedicated app-layer step view was the smallest concrete task that reduces future reporting drift when new owner-step result kinds or per-step report batches are added, while staying entirely inside `app/*` and respecting `docs/architecture/dependency-rules.md`.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_session_step_view.rs`.
+- Introduced:
+  - `HeadlessGbaLinkedSessionSessionStepView`, which exposes the per-step slices for applied program updates, input updates, JoyBus mode updates, JoyBus host transfer updates, JoyBus packet updates, blocked JoyBus host-work reports, and completed frame publication batches.
+  - `HeadlessGbaLinkedSessionSessionStepViewIter`, which walks the already step-ordered run outcome data once and yields one coherent view per session step.
+- Rewired `headless_gba_linked_session_run_outcome.rs` to expose `session_step_views()` and trim pre-run frame publication batches before constructing the iterator.
+- Rewired `headless_gba_linked_session_output_formatter.rs` to consume `session_step_views()` instead of hand-maintaining per-vector cursor state and a separate same-step frame-count helper.
+- Added focused unit coverage in the new step-view helper to verify that:
+  - report slices are grouped by session step across all supported update/report kinds,
+  - pre-run frame publication batches stay out of per-step views.
+- Added the new module declaration to `main.rs`.
+
+Why this helps:
+- Detailed report ordering now depends on one app-layer grouping helper rather than duplicated cursor logic embedded in the formatter.
+- Adding another owner-step-derived report type now has a clearer extension point: the step view can expose one more slice instead of growing another local cursor and partition block inside the formatter.
+- Pre-run frame publication handling remains explicit in the run outcome, while per-step formatting now only deals with true session-step data.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless headless_gba_linked_session_session_step_view -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless headless_gba_linked_session_output_formatter -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The new iterator remains in `app-headless` because it groups owner-facing report data for CLI formatting; it does not model deterministic emulation behavior.
+
+Next likely task:
+- Continue shrinking the owner-facing reporting seam by moving any remaining repeated run-outcome summary/count logic behind explicit app-layer helpers, or pivot back to the next GBA enablement seam once the headless reporting surface stops being the active drift hotspot.

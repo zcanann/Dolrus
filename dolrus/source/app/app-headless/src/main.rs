@@ -35,6 +35,7 @@ mod headless_gba_linked_session_program_update_script;
 mod headless_gba_linked_session_run_execution;
 mod headless_gba_linked_session_run_outcome;
 mod headless_gba_linked_session_runner;
+mod headless_gba_linked_session_session_step_view;
 #[cfg(test)]
 mod headless_gba_test_media;
 

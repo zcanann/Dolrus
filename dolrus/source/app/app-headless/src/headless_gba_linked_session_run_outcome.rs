@@ -14,6 +14,7 @@ use crate::headless_gba_linked_session_driver_reporting::{
 use crate::headless_gba_linked_session_machine_media_snapshot::{HeadlessGbaLinkedSessionFinalMachineMediaView, HeadlessGbaLinkedSessionMachineMediaSnapshot};
 use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
+use crate::headless_gba_linked_session_session_step_view::HeadlessGbaLinkedSessionSessionStepViewIter;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionRunOutcome {
@@ -247,6 +248,29 @@ impl HeadlessGbaLinkedSessionRunOutcome {
 
     pub const fn session_step_count(&self) -> usize {
         self.run_report.session_step_count()
+    }
+
+    pub(crate) fn session_step_views(&self) -> HeadlessGbaLinkedSessionSessionStepViewIter<'_> {
+        let completed_frame_publication_batch_reports = self.run_report.completed_frame_publication_batch_reports();
+        let pre_run_report_count = completed_frame_publication_batch_reports
+            .iter()
+            .take_while(|completed_frame_publication_batch_report| {
+                completed_frame_publication_batch_report
+                    .session_step_index()
+                    .is_none()
+            })
+            .count();
+
+        HeadlessGbaLinkedSessionSessionStepViewIter::new(
+            self.session_step_count(),
+            &self.applied_program_updates,
+            &self.applied_input_updates,
+            &self.applied_joybus_mode_updates,
+            &self.applied_joybus_host_transfer_updates,
+            &self.applied_joybus_packet_updates,
+            self.run_report.blocked_joybus_host_work_reports(),
+            &completed_frame_publication_batch_reports[pre_run_report_count..],
+        )
     }
 
     fn initial_machine_media(
