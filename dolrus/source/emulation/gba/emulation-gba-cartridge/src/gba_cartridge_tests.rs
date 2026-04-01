@@ -853,6 +853,67 @@ fn rejects_e_reader_scan_card_queueing_without_a_provisioned_e_reader() {
 }
 
 #[test]
+fn e_reader_scan_status_starts_idle_after_queueing_cards() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+    cartridge
+        .queue_e_reader_scan_card(vec![build_e_reader_scanline_block(0x1200)])
+        .unwrap();
+
+    let scan_status = cartridge.e_reader_scan_status().unwrap();
+
+    assert!(!scan_status.scan_enabled());
+    assert_eq!(scan_status.scan_x(), 0);
+    assert_eq!(scan_status.scan_y(), 0);
+    assert_eq!(scan_status.remaining_scanline_block_count(), 0);
+}
+
+#[test]
+fn e_reader_scan_status_tracks_active_scan_progress() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+    cartridge
+        .queue_e_reader_scan_card(vec![
+            build_e_reader_scanline_block(0x1200),
+            build_e_reader_scanline_block(0x3400),
+        ])
+        .unwrap();
+
+    set_e_reader_scan_enabled(&mut cartridge, true);
+    let initial_scan_status = cartridge.e_reader_scan_status().unwrap();
+    assert!(initial_scan_status.scan_enabled());
+    assert_eq!(initial_scan_status.scan_x(), 0);
+    assert_eq!(initial_scan_status.scan_y(), 0);
+    assert_eq!(initial_scan_status.remaining_scanline_block_count(), 1);
+
+    advance_e_reader_scanline(&mut cartridge);
+    let advanced_scan_status = cartridge.e_reader_scan_status().unwrap();
+    assert!(advanced_scan_status.scan_enabled());
+    assert_eq!(advanced_scan_status.scan_x(), 0);
+    assert_eq!(advanced_scan_status.scan_y(), 1);
+    assert_eq!(advanced_scan_status.remaining_scanline_block_count(), 0);
+
+    set_e_reader_scan_enabled(&mut cartridge, false);
+    let paused_scan_status = cartridge.e_reader_scan_status().unwrap();
+    assert!(!paused_scan_status.scan_enabled());
+    assert_eq!(paused_scan_status.scan_x(), 0);
+    assert_eq!(paused_scan_status.scan_y(), 1);
+    assert_eq!(paused_scan_status.remaining_scanline_block_count(), 0);
+}
+
+#[test]
 fn queued_e_reader_scan_card_bytes_pack_little_endian_words_and_zero_pad_partial_blocks() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom(0x0020_0000);

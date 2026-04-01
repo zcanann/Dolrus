@@ -1,5 +1,7 @@
 use std::collections::VecDeque;
 
+use crate::gba_cartridge_e_reader_scan_status::GbaCartridgeEReaderScanStatus;
+
 pub const GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT: usize = 44;
 pub const GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT: usize = GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT * 2;
 const EREADER_BLOCK_WORD_COUNT: usize = GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT;
@@ -103,6 +105,15 @@ impl GbaCartridgeEReader {
 
     pub(crate) fn pending_scan_card_count(&self) -> usize {
         self.queued_scan_cards.len() + usize::from(!self.active_scanline_blocks.is_empty())
+    }
+
+    pub(crate) fn scan_status(&self) -> GbaCartridgeEReaderScanStatus {
+        GbaCartridgeEReaderScanStatus::new(
+            control_bit_is_set(self.register_control0, EREADER_CONTROL0_SCAN_MASK),
+            u16::try_from(self.scan_x).unwrap_or(0),
+            u16::try_from(self.scan_y).unwrap_or(0),
+            self.active_scanline_blocks.len(),
+        )
     }
 
     pub(crate) fn read_rom_u8(

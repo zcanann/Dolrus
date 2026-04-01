@@ -1,0 +1,39 @@
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GbaCartridgeEReaderScanStatus {
+    scan_enabled: bool,
+    scan_x: u16,
+    scan_y: u16,
+    remaining_scanline_block_count: usize,
+}
+
+impl GbaCartridgeEReaderScanStatus {
+    pub const fn new(
+        scan_enabled: bool,
+        scan_x: u16,
+        scan_y: u16,
+        remaining_scanline_block_count: usize,
+    ) -> Self {
+        Self {
+            scan_enabled,
+            scan_x,
+            scan_y,
+            remaining_scanline_block_count,
+        }
+    }
+
+    pub const fn scan_enabled(&self) -> bool {
+        self.scan_enabled
+    }
+
+    pub const fn scan_x(&self) -> u16 {
+        self.scan_x
+    }
+
+    pub const fn scan_y(&self) -> u16 {
+        self.scan_y
+    }
+
+    pub const fn remaining_scanline_block_count(&self) -> usize {
+        self.remaining_scanline_block_count
+    }
+}

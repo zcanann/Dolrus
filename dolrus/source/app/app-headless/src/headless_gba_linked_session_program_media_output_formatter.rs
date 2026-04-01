@@ -198,6 +198,23 @@ fn format_final_machine_cartridge_hardware_fragment(final_machine_media_view: He
             " pending_e_reader_scan_cards={}",
             machine_cartridge_hardware_snapshot.pending_e_reader_scan_card_count()
         ));
+        if machine_cartridge_hardware_snapshot.e_reader_scan_enabled()
+            || machine_cartridge_hardware_snapshot.e_reader_scan_x() != 0
+            || machine_cartridge_hardware_snapshot.e_reader_scan_y() != 0
+            || machine_cartridge_hardware_snapshot.e_reader_remaining_scanline_block_count() != 0
+        {
+            fragment.push_str(&format!(
+                " e_reader_scan={}(x={},y={},remaining_scanline_blocks={})",
+                if machine_cartridge_hardware_snapshot.e_reader_scan_enabled() {
+                    "active"
+                } else {
+                    "idle"
+                },
+                machine_cartridge_hardware_snapshot.e_reader_scan_x(),
+                machine_cartridge_hardware_snapshot.e_reader_scan_y(),
+                machine_cartridge_hardware_snapshot.e_reader_remaining_scanline_block_count(),
+            ));
+        }
     }
     if machine_cartridge_hardware_snapshot.provisioned_rumble() || machine_cartridge_hardware_snapshot.rumble_active() {
         fragment.push_str(&format!(
@@ -416,7 +433,7 @@ mod tests {
             Some("C:\\media\\warioware.gba".to_owned()),
         )
         .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
-            false, false, false, true, true, false, 0, true,
+            false, false, false, true, true, false, 0, false, 0, 0, 0, true,
         )));
 
         let formatted_line = format_final_machine_media_line(SessionId(211), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
@@ -424,6 +441,25 @@ mod tests {
         assert!(formatted_line.contains("provisioned_hardware=GyroSensor|Rumble"));
         assert!(formatted_line.contains("rumble=active"));
         assert!(formatted_line.ends_with("provisioned_hardware=GyroSensor|Rumble rumble=active"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_reports_live_e_reader_scan_progress() {
+        let machine_load_report = load_report_for_e_reader_cartridge_with_queued_scan_cards();
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+            Some(machine_load_report),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:\\media\\ereader.gba".to_owned()),
+        )
+        .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
+            false, true, false, false, false, false, 1, true, 210, 3, 17, false,
+        )));
+
+        let formatted_line = format_final_machine_media_line(SessionId(212), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert!(formatted_line.contains("provisioned_hardware=EReader"));
+        assert!(formatted_line.contains("pending_e_reader_scan_cards=1"));
+        assert!(formatted_line.contains("e_reader_scan=active(x=210,y=3,remaining_scanline_blocks=17)"));
     }
 
     #[test]

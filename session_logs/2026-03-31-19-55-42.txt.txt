@@ -1,0 +1,45 @@
+Session: 2026-03-31 19:55:42
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The latest two session logs had already exposed loader metadata and broad runtime cartridge hardware state into `app-headless`, but they still left the main e-Reader runtime blind spot untouched: once scan-card consumption begins, owner-facing final output could not show whether a scan was active or how far along it was.
+- Repo state already contained enough e-Reader internal state to expose this cleanly without inventing new architecture. The missing piece was a small deterministic emulation seam and wiring it into the existing final-media reporting path.
+- This is higher leverage than more metadata-only work because it improves live GBA cartridge debugging during bring-up and closes a gap where `pending_e_reader_scan_cards` alone can no longer describe what the running machine is actually doing.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added a small emulation-side `GbaCartridgeEReaderScanStatus` snapshot in `emulation-gba-cartridge` that reports:
+  - whether e-Reader scanning is currently enabled,
+  - the current `scan_x` and `scan_y` position,
+  - remaining active scanline-block count for the currently loaded scan-card stream.
+- Threaded that status through `emulation-gba-cartridge`, `emulation-gba-memory`, and `emulation-gba-machine` as a read-only runtime inspection seam.
+- Extended `app-headless` final machine-media snapshots so final detailed output can carry:
+  - `e_reader_scan=active|idle`,
+  - current scan position,
+  - remaining scanline-block count,
+  alongside the existing provisioned hardware and pending scan-card count output.
+- Added regressions that lock:
+  - cartridge-level e-Reader scan status before scan start, during active scanning, and after pausing,
+  - formatter output for live e-Reader scan progress fragments.
+
+Why this helps:
+- Owner-facing final-media output can now distinguish "cards are queued" from "a card is actively being scanned" and show where the scan currently is.
+- This makes e-Reader bring-up and queue-consumption debugging possible from the existing headless reporting surface instead of forcing inspection through lower-level unit tests.
+- The change stays inside existing crate boundaries: deterministic state remains in `emulation/*`, while `app-headless` only consumes that state for reporting.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Extend the same runtime inspection seam to cover more live e-Reader state that affects bring-up but is still opaque in owner-facing output, most likely serial-register driven scan configuration or other cartridge/MMIO-visible progress markers that distinguish queued, active, and exhausted scan-card flows more precisely.

@@ -2,7 +2,8 @@ use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::{AddressRange, AddressTranslation, BusDevice, BusDeviceHandle, MappedBus};
 use emulation_gba_cartridge::{
-    GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType,
+    GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeEReaderScanStatus, GbaCartridgeHeader,
+    GbaCartridgeSaveType,
 };
 use emulation_gba_firmware::{GbaFirmware, GbaFirmwareImageKind};
 use emulation_gba_io::{
@@ -289,6 +290,10 @@ impl GbaMemoryMap {
 
     pub fn cartridge_pending_e_reader_scan_card_count(&self) -> Result<usize, DolrusError> {
         Ok(self.cartridge()?.pending_e_reader_scan_card_count())
+    }
+
+    pub fn cartridge_e_reader_scan_status(&self) -> Result<Option<GbaCartridgeEReaderScanStatus>, DolrusError> {
+        Ok(self.cartridge()?.e_reader_scan_status())
     }
 
     pub fn bios_loaded(&self) -> Result<bool, DolrusError> {

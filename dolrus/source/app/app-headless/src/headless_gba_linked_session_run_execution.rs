@@ -616,6 +616,11 @@ fn collect_machine_cartridge_hardware_snapshot(
     let provisioned_rumble = machine.cartridge_provisioned_rumble()?;
     let provisioned_tilt_sensor = machine.cartridge_provisioned_tilt_sensor()?;
     let pending_e_reader_scan_card_count = machine.cartridge_pending_e_reader_scan_card_count()?;
+    let e_reader_scan_status = machine.cartridge_e_reader_scan_status()?;
+    let e_reader_scan_enabled = e_reader_scan_status.is_some_and(|scan_status| scan_status.scan_enabled());
+    let e_reader_scan_x = e_reader_scan_status.map_or(0, |scan_status| scan_status.scan_x());
+    let e_reader_scan_y = e_reader_scan_status.map_or(0, |scan_status| scan_status.scan_y());
+    let e_reader_remaining_scanline_block_count = e_reader_scan_status.map_or(0, |scan_status| scan_status.remaining_scanline_block_count());
     let rumble_active = machine.cartridge_rumble_active()?;
 
     if !provisioned_rtc_gpio
@@ -625,6 +630,10 @@ fn collect_machine_cartridge_hardware_snapshot(
         && !provisioned_rumble
         && !provisioned_tilt_sensor
         && pending_e_reader_scan_card_count == 0
+        && !e_reader_scan_enabled
+        && e_reader_scan_x == 0
+        && e_reader_scan_y == 0
+        && e_reader_remaining_scanline_block_count == 0
         && !rumble_active
     {
         return Ok(None);
@@ -638,6 +647,10 @@ fn collect_machine_cartridge_hardware_snapshot(
         provisioned_rumble,
         provisioned_tilt_sensor,
         pending_e_reader_scan_card_count,
+        e_reader_scan_enabled,
+        e_reader_scan_x,
+        e_reader_scan_y,
+        e_reader_remaining_scanline_block_count,
         rumble_active,
     )))
 }

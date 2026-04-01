@@ -32,7 +32,7 @@ use common_errors::DolrusError;
 use common_types::FrameIndex;
 use emulation_arm_core::ArmRegisterFile;
 use emulation_gba_audio::GbaAudioController;
-use emulation_gba_cartridge::{GbaCartridgeHeader, GbaCartridgeSaveType};
+use emulation_gba_cartridge::{GbaCartridgeEReaderScanStatus, GbaCartridgeHeader, GbaCartridgeSaveType};
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_firmware::GbaFirmwareImageKind;
 use emulation_gba_input::GbaInputController;
@@ -205,6 +205,10 @@ impl GbaMachine {
 
     pub fn cartridge_pending_e_reader_scan_card_count(&self) -> Result<usize, DolrusError> {
         self.memory_map.cartridge_pending_e_reader_scan_card_count()
+    }
+
+    pub fn cartridge_e_reader_scan_status(&self) -> Result<Option<GbaCartridgeEReaderScanStatus>, DolrusError> {
+        self.memory_map.cartridge_e_reader_scan_status()
     }
 
     pub fn bios_checksum(&self) -> Result<Option<u32>, DolrusError> {

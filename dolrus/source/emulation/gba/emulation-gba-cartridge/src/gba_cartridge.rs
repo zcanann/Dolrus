@@ -5,6 +5,7 @@ use crate::gba_cartridge_detection::{detect_rtc_gpio, detect_save_type};
 use crate::gba_cartridge_e_reader::{
     EREADER_CALIBRATION_REGION_0_OFFSET, EREADER_CALIBRATION_REGION_1_OFFSET, GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT, GbaCartridgeEReader,
 };
+use crate::gba_cartridge_e_reader_scan_status::GbaCartridgeEReaderScanStatus;
 use crate::gba_cartridge_gpio::GbaCartridgeGpio;
 use crate::gba_cartridge_save_device::GbaCartridgeSaveDevice;
 use crate::gba_cartridge_tilt_sensor::GbaCartridgeTiltSensor;
@@ -329,6 +330,10 @@ impl GbaCartridge {
             .as_ref()
             .map(GbaCartridgeEReader::pending_scan_card_count)
             .unwrap_or(0)
+    }
+
+    pub fn e_reader_scan_status(&self) -> Option<GbaCartridgeEReaderScanStatus> {
+        self.e_reader.as_ref().map(GbaCartridgeEReader::scan_status)
     }
 
     pub fn provision_tilt_sensor(

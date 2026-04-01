@@ -11,6 +11,10 @@ pub struct HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
     provisioned_rumble: bool,
     provisioned_tilt_sensor: bool,
     pending_e_reader_scan_card_count: usize,
+    e_reader_scan_enabled: bool,
+    e_reader_scan_x: u16,
+    e_reader_scan_y: u16,
+    e_reader_remaining_scanline_block_count: usize,
     rumble_active: bool,
 }
 
@@ -23,6 +27,10 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
         provisioned_rumble: bool,
         provisioned_tilt_sensor: bool,
         pending_e_reader_scan_card_count: usize,
+        e_reader_scan_enabled: bool,
+        e_reader_scan_x: u16,
+        e_reader_scan_y: u16,
+        e_reader_remaining_scanline_block_count: usize,
         rumble_active: bool,
     ) -> Self {
         Self {
@@ -33,6 +41,10 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
             provisioned_rumble,
             provisioned_tilt_sensor,
             pending_e_reader_scan_card_count,
+            e_reader_scan_enabled,
+            e_reader_scan_x,
+            e_reader_scan_y,
+            e_reader_remaining_scanline_block_count,
             rumble_active,
         }
     }
@@ -63,6 +75,22 @@ impl HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot {
 
     pub const fn pending_e_reader_scan_card_count(&self) -> usize {
         self.pending_e_reader_scan_card_count
+    }
+
+    pub const fn e_reader_scan_enabled(&self) -> bool {
+        self.e_reader_scan_enabled
+    }
+
+    pub const fn e_reader_scan_x(&self) -> u16 {
+        self.e_reader_scan_x
+    }
+
+    pub const fn e_reader_scan_y(&self) -> u16 {
+        self.e_reader_scan_y
+    }
+
+    pub const fn e_reader_remaining_scanline_block_count(&self) -> usize {
+        self.e_reader_remaining_scanline_block_count
     }
 
     pub const fn rumble_active(&self) -> bool {
