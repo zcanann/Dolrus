@@ -1,0 +1,53 @@
+Session: 2026-04-01 16:10:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA bring-up unit that extends the recent Game Pak/e-Reader interrupt seam with the remaining mGBA timing detail instead of broadening scope.
+
+Why this task was chosen:
+- The two most recent sessions had already wired e-Reader scan operations into the machine-owned `GamePak` interrupt path for both host-side helpers and CPU-driven save-window stores.
+- Local mGBA reference code in `mgba/src/gba/cart/ereader.c` still showed a missing timing detail: scan-data reads call `GBARaiseIRQ(..., -led)`, which means the IRQ entry event is armed with the normal delay plus an LED-derived extension instead of always using the base delay immediately.
+- This is a high-leverage follow-up because it keeps the interrupt seam architecture-safe, improves reference fidelity in an already active subsystem, and avoids inventing broader scheduling architecture outside `emulation/gba/*`.
+
+What changed this session:
+- Added a typed cartridge-side interrupt sideband in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_game_pak_interrupt_request.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/lib.rs`
+  so e-Reader register accesses can report both "requested a Game Pak IRQ" and "additional IRQ entry delay cycles."
+- Updated e-Reader scan/register handling in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_e_reader.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_e_reader/register_access.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_e_reader/scan_cards.rs`
+  to compute the mGBA-style LED-derived delay extension as `min(register_led * 2, 0x4000)` whenever scan-data reads request `GamePak`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs` so host helpers and save-window writes now return the typed Game Pak interrupt request instead of a plain boolean.
+- Threaded that typed request through `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs` and `dolrus/source/emulation/gba/emulation-gba-memory/src/lib.rs`, preserving the existing GBA-local sideband pattern and still avoiding changes to the shared bus trait.
+- Extended machine-owned IRQ countdown handling in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+  so Game Pak requests only add the LED-derived delay when they newly arm the IRQ-entry countdown, matching the existing scheduling behavior for already-pending IRQs.
+- Added regression coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+  covering the LED-scaled/capped delay at the cartridge seam and end-to-end host/CPU e-Reader control paths.
+
+Why this helps:
+- e-Reader scan-data requests now preserve the remaining mGBA timing behavior instead of collapsing every Game Pak IRQ back to the base 7-cycle entry delay.
+- The typed request keeps IRQ ownership in `emulation-gba-machine`; cartridge and memory code only describe the side effect and the timing metadata.
+- Existing non-e-Reader Game Pak IRQ paths stay simple: they still use the same helper with zero additional delay, so the change remains tightly scoped.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge --lib` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine --lib machine_interrupt_integration_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-memory --lib` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stays within `emulation/gba/*`, keeps deterministic IRQ register ownership in `emulation-gba-machine`, and continues to use a GBA-local sideband instead of widening `emulation-common-bus`, which matches `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Port the remaining e-Reader/Game Pak interrupt timing edge cases that depend on when IRQs are enabled after a delayed request was latched, or move to the next smallest GBA enabling seam that still lacks timing/reference coverage once the current cartridge interrupt behavior is exhausted.

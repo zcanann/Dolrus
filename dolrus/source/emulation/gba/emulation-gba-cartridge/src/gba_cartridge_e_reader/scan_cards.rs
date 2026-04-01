@@ -19,7 +19,7 @@ impl GbaCartridgeEReader {
         self.queued_scan_cards.len()
     }
 
-    pub(super) fn read_scanline_block(&mut self) -> bool {
+    pub(super) fn read_scanline_block(&mut self) -> GbaCartridgeGamePakInterruptRequest {
         if let Some(scanline_block) = self
             .active_scan_card_blocks
             .get(self.next_active_scanline_block_index)
@@ -33,7 +33,12 @@ impl GbaCartridgeEReader {
             self.current_scanline_block_loaded = false;
         }
         self.register_control1 |= EREADER_CONTROL1_SCANLINE_MASK;
-        control_bit_is_set(self.register_control0, EREADER_CONTROL0_LED_ENABLE_MASK)
+        if !control_bit_is_set(self.register_control0, EREADER_CONTROL0_LED_ENABLE_MASK) {
+            return GbaCartridgeGamePakInterruptRequest::none();
+        }
+
+        let additional_irq_entry_delay_cycles = u32::from(self.register_led).saturating_mul(2).min(0x4000);
+        GbaCartridgeGamePakInterruptRequest::requested_with_additional_irq_entry_delay_cycles(additional_irq_entry_delay_cycles)
     }
 
     pub(super) fn prepare_scan_card_for_scan_start(&mut self) {

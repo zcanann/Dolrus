@@ -61,11 +61,11 @@ impl GbaCartridgeEReader {
             EREADER_FLASH_CONTROL1_LOCAL_ADDRESS => GbaCartridgeEReaderWriteOutcome::new_handled(self.write_control1(value)),
             EREADER_FLASH_LED_LOW_LOCAL_ADDRESS => {
                 self.register_led = (self.register_led & 0xFF00) | u16::from(value);
-                GbaCartridgeEReaderWriteOutcome::new_handled(false)
+                GbaCartridgeEReaderWriteOutcome::new_handled(GbaCartridgeGamePakInterruptRequest::none())
             }
             EREADER_FLASH_LED_HIGH_LOCAL_ADDRESS => {
                 self.register_led = (self.register_led & 0x00FF) | (u16::from(value) << 8);
-                GbaCartridgeEReaderWriteOutcome::new_handled(false)
+                GbaCartridgeEReaderWriteOutcome::new_handled(GbaCartridgeGamePakInterruptRequest::none())
             }
             _ => GbaCartridgeEReaderWriteOutcome::unhandled(),
         }
@@ -120,10 +120,10 @@ impl GbaCartridgeEReader {
     pub(super) fn write_control0(
         &mut self,
         value: u8,
-    ) -> bool {
+    ) -> GbaCartridgeGamePakInterruptRequest {
         let mut control = value & 0x7F;
         let previous_control = self.register_control0;
-        let mut game_pak_interrupt_requested = false;
+        let mut game_pak_interrupt_request = GbaCartridgeGamePakInterruptRequest::none();
         if self.serial_state != GbaCartridgeEReaderSerialState::Inactive
             && (control_bit_is_set(control, EREADER_CONTROL0_LED_ENABLE_MASK) || control_bit_is_set(control, EREADER_CONTROL0_SCAN_MASK))
         {
@@ -171,22 +171,22 @@ impl GbaCartridgeEReader {
             && control_bit_is_set(control, EREADER_CONTROL0_SCAN_MASK)
             && !control_bit_is_set(self.register_control1, EREADER_CONTROL1_SCANLINE_MASK)
         {
-            game_pak_interrupt_requested = self.read_scanline_block();
+            game_pak_interrupt_request = self.read_scanline_block();
         }
 
-        game_pak_interrupt_requested
+        game_pak_interrupt_request
     }
 
     pub(super) fn write_control1(
         &mut self,
         value: u8,
-    ) -> bool {
+    ) -> GbaCartridgeGamePakInterruptRequest {
         if self.serial_state != GbaCartridgeEReaderSerialState::Inactive {
             self.abort_serial_session();
         }
 
         self.register_control1 = (value & 0x32) | 0x80;
-        let mut game_pak_interrupt_requested = false;
+        let mut game_pak_interrupt_request = GbaCartridgeGamePakInterruptRequest::none();
         if control_bit_is_set(self.register_control0, EREADER_CONTROL0_SCAN_MASK) && !control_bit_is_set(self.register_control1, EREADER_CONTROL1_SCANLINE_MASK)
         {
             self.scan_y += 1;
@@ -198,9 +198,9 @@ impl GbaCartridgeEReader {
                 }
             }
 
-            game_pak_interrupt_requested = self.read_scanline_block();
+            game_pak_interrupt_request = self.read_scanline_block();
         }
 
-        game_pak_interrupt_requested
+        game_pak_interrupt_request
     }
 }

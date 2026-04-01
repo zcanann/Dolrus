@@ -46,6 +46,21 @@ pub(super) fn consume_arm7tdmi_irq_entry_delay_cycles(
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(remaining_irq_entry_delay_cycle_count.saturating_sub(additional_active_cycle_count));
 }
 
+pub(super) fn extend_arm7tdmi_irq_entry_delay_cycles(
+    machine: &mut GbaMachine,
+    additional_delay_cycle_count: u32,
+) {
+    if additional_delay_cycle_count == 0 {
+        return;
+    }
+
+    let Some(remaining_irq_entry_delay_cycle_count) = machine.arm7tdmi_irq_entry_delay_remaining_cycles else {
+        return;
+    };
+
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(remaining_irq_entry_delay_cycle_count.saturating_add(additional_delay_cycle_count));
+}
+
 pub(super) fn resume_arm7tdmi_from_low_power_state_if_wake_condition_is_met(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
     let Some(_) = machine.arm7tdmi_low_power_state else {
         return Ok(true);

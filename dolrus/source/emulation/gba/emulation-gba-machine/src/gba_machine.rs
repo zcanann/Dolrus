@@ -216,11 +216,11 @@ impl GbaMachine {
         &mut self,
         scan_enabled: bool,
     ) -> Result<(), DolrusError> {
-        if self
+        let game_pak_interrupt_request = self
             .memory_map
-            .set_cartridge_e_reader_scan_enabled(scan_enabled)?
-        {
-            return self.request_game_pak_interrupt();
+            .set_cartridge_e_reader_scan_enabled(scan_enabled)?;
+        if game_pak_interrupt_request.requested() {
+            return self.request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(game_pak_interrupt_request.additional_irq_entry_delay_cycles());
         }
 
         Ok(())
@@ -235,8 +235,9 @@ impl GbaMachine {
     }
 
     pub fn advance_cartridge_e_reader_scanline(&mut self) -> Result<(), DolrusError> {
-        if self.memory_map.advance_cartridge_e_reader_scanline()? {
-            return self.request_game_pak_interrupt();
+        let game_pak_interrupt_request = self.memory_map.advance_cartridge_e_reader_scanline()?;
+        if game_pak_interrupt_request.requested() {
+            return self.request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(game_pak_interrupt_request.additional_irq_entry_delay_cycles());
         }
 
         Ok(())

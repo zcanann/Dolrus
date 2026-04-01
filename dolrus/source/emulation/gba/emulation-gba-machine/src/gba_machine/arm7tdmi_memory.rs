@@ -444,20 +444,32 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             .memory_map
             .store_with_game_pak_interrupt_reporting(address, access_width, value)?;
         self.refresh_arm7tdmi_irq_entry_delay_if_interrupt_control_write(access_width.aligned_address(address))?;
-        if game_pak_interrupt_requested {
-            self.request_game_pak_interrupt_from_memory_side_effect()?;
+        if game_pak_interrupt_requested.requested() {
+            self.request_game_pak_interrupt_from_memory_side_effect(game_pak_interrupt_requested.additional_irq_entry_delay_cycles())?;
         }
 
         Ok(())
     }
 
-    fn request_game_pak_interrupt_from_memory_side_effect(&mut self) -> Result<(), DolrusError> {
+    fn request_game_pak_interrupt_from_memory_side_effect(
+        &mut self,
+        additional_irq_entry_delay_cycles: u32,
+    ) -> Result<(), DolrusError> {
+        let irq_delay_was_inactive = self.arm7tdmi_irq_entry_delay_remaining_cycles.is_none();
         let irq_entry_delay_remaining_cycles = &mut *self.arm7tdmi_irq_entry_delay_remaining_cycles;
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             request_interrupt(register_bank, GbaInterruptKind::GamePak);
             synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles);
             Ok(())
-        })
+        })?;
+        if irq_delay_was_inactive {
+            if let Some(remaining_irq_entry_delay_cycle_count) = self.arm7tdmi_irq_entry_delay_remaining_cycles.as_mut() {
+                *remaining_irq_entry_delay_cycle_count =
+                    remaining_irq_entry_delay_cycle_count.saturating_add(additional_irq_entry_delay_cycles);
+            }
+        }
+
+        Ok(())
     }
 
     fn record_load_timing(

@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 
 use crate::gba_cartridge_e_reader_scan_status::GbaCartridgeEReaderScanStatus;
+use crate::gba_cartridge_game_pak_interrupt_request::GbaCartridgeGamePakInterruptRequest;
 
 mod register_access;
 mod scan_cards;
@@ -69,21 +70,21 @@ pub(crate) struct GbaCartridgeEReader {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct GbaCartridgeEReaderWriteOutcome {
     handled: bool,
-    game_pak_interrupt_requested: bool,
+    game_pak_interrupt_request: GbaCartridgeGamePakInterruptRequest,
 }
 
 impl GbaCartridgeEReaderWriteOutcome {
-    pub(crate) const fn new_handled(game_pak_interrupt_requested: bool) -> Self {
+    pub(crate) const fn new_handled(game_pak_interrupt_request: GbaCartridgeGamePakInterruptRequest) -> Self {
         Self {
             handled: true,
-            game_pak_interrupt_requested,
+            game_pak_interrupt_request,
         }
     }
 
     pub(crate) const fn unhandled() -> Self {
         Self {
             handled: false,
-            game_pak_interrupt_requested: false,
+            game_pak_interrupt_request: GbaCartridgeGamePakInterruptRequest::none(),
         }
     }
 
@@ -91,8 +92,8 @@ impl GbaCartridgeEReaderWriteOutcome {
         self.handled
     }
 
-    pub(crate) const fn game_pak_interrupt_requested(self) -> bool {
-        self.game_pak_interrupt_requested
+    pub(crate) const fn game_pak_interrupt_request(self) -> GbaCartridgeGamePakInterruptRequest {
+        self.game_pak_interrupt_request
     }
 }
 
@@ -163,17 +164,17 @@ impl GbaCartridgeEReader {
     pub(crate) fn set_scan_enabled_from_host(
         &mut self,
         scan_enabled: bool,
-    ) -> bool {
+    ) -> GbaCartridgeGamePakInterruptRequest {
         let control_value = if scan_enabled { 0x18 } else { 0x08 };
-        let mut game_pak_interrupt_requested = self.write_control0(control_value);
+        let mut game_pak_interrupt_request = self.write_control0(control_value);
         if scan_enabled {
-            game_pak_interrupt_requested |= self.write_control0(control_value);
+            game_pak_interrupt_request = game_pak_interrupt_request.merge_with_later(self.write_control0(control_value));
         }
 
-        game_pak_interrupt_requested
+        game_pak_interrupt_request
     }
 
-    pub(crate) fn advance_scanline_from_host(&mut self) -> bool {
+    pub(crate) fn advance_scanline_from_host(&mut self) -> GbaCartridgeGamePakInterruptRequest {
         self.write_control1(0x00)
     }
 }

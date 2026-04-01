@@ -6,6 +6,7 @@ use crate::gba_cartridge_e_reader::{
     EREADER_CALIBRATION_REGION_0_OFFSET, EREADER_CALIBRATION_REGION_1_OFFSET, GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT, GbaCartridgeEReader,
 };
 use crate::gba_cartridge_e_reader_scan_status::GbaCartridgeEReaderScanStatus;
+use crate::gba_cartridge_game_pak_interrupt_request::GbaCartridgeGamePakInterruptRequest;
 use crate::gba_cartridge_gpio::GbaCartridgeGpio;
 use crate::gba_cartridge_save_device::GbaCartridgeSaveDevice;
 use crate::gba_cartridge_tilt_sensor::GbaCartridgeTiltSensor;
@@ -341,7 +342,7 @@ impl GbaCartridge {
     pub fn set_e_reader_scan_enabled(
         &mut self,
         scan_enabled: bool,
-    ) -> Result<bool, DolrusError> {
+    ) -> Result<GbaCartridgeGamePakInterruptRequest, DolrusError> {
         let Some(e_reader) = self.e_reader.as_mut() else {
             return Err(DolrusError::new("gba cartridge e-reader control requires a provisioned e-reader"));
         };
@@ -365,7 +366,7 @@ impl GbaCartridge {
         Ok(())
     }
 
-    pub fn advance_e_reader_scanline(&mut self) -> Result<bool, DolrusError> {
+    pub fn advance_e_reader_scanline(&mut self) -> Result<GbaCartridgeGamePakInterruptRequest, DolrusError> {
         let Some(e_reader) = self.e_reader.as_mut() else {
             return Err(DolrusError::new("gba cartridge e-reader control requires a provisioned e-reader"));
         };
@@ -590,15 +591,15 @@ impl GbaCartridge {
         &mut self,
         local_address: u32,
         value: u8,
-    ) -> bool {
+    ) -> GbaCartridgeGamePakInterruptRequest {
         if let Some(write_outcome) = self.write_e_reader_save_u8(local_address, value) {
             if write_outcome.was_handled() {
-                return write_outcome.game_pak_interrupt_requested();
+                return write_outcome.game_pak_interrupt_request();
             }
         }
 
         self.save_device.write_u8(local_address, value);
-        false
+        GbaCartridgeGamePakInterruptRequest::none()
     }
 
     fn write_e_reader_save_u8(
@@ -678,20 +679,20 @@ impl GbaCartridge {
         &mut self,
         address: u32,
         value: u8,
-    ) -> Result<bool, DolrusError> {
+    ) -> Result<GbaCartridgeGamePakInterruptRequest, DolrusError> {
         if address < GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS {
             if self
                 .e_reader
                 .as_mut()
                 .is_some_and(|e_reader| e_reader.write_rom_u8(address, value))
             {
-                return Ok(false);
+                return Ok(GbaCartridgeGamePakInterruptRequest::none());
             }
             if self.write_gpio_u8(address, value) {
-                return Ok(false);
+                return Ok(GbaCartridgeGamePakInterruptRequest::none());
             }
             if self.write_tilt_sensor_u8(address, value) {
-                return Ok(false);
+                return Ok(GbaCartridgeGamePakInterruptRequest::none());
             }
 
             return Err(DolrusError::new(format!("gba cartridge ROM is read-only at local address 0x{address:08X}")));

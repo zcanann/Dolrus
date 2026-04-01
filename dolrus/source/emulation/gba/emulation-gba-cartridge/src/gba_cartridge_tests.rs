@@ -1574,6 +1574,35 @@ fn e_reader_scan_status_tracks_active_scan_progress() {
 }
 
 #[test]
+fn e_reader_scan_control_reports_led_scaled_game_pak_irq_delay_cycles() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB2, 0x00)
+        .unwrap();
+    cartridge
+        .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB3, 0x30)
+        .unwrap();
+
+    let first_request = cartridge
+        .write_u8_and_report_game_pak_interrupt(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x18)
+        .unwrap();
+    let second_request = cartridge
+        .write_u8_and_report_game_pak_interrupt(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, 0x18)
+        .unwrap();
+
+    assert!(!first_request.requested());
+    assert!(second_request.requested());
+    assert_eq!(second_request.additional_irq_entry_delay_cycles(), 0x4000);
+}
+
+#[test]
 fn e_reader_scan_status_distinguishes_a_latched_last_scanline_block_from_exhausted_scan_data() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom(0x0020_0000);
