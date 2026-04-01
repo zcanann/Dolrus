@@ -1,0 +1,48 @@
+Session: 2026-03-31 22:53:04
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The worktree already contained the previous session's uncommitted `app-headless` cartridge-state execution cleanup. That work was coherent, local to the active GBA owner-configuration seam, and worth keeping rather than discarding.
+- The most obvious remaining gap from the recent logs was still the missing CLI-level end-to-end regression for the newly added e-Reader hardware step flags.
+- Adding that regression was the smallest concrete task that closed a real owner-facing coverage gap without inventing new architecture, while the carried-forward cleanup continued to reduce drift risk between validation and execution.
+
+What changed this session:
+- Kept the pending `app-headless` cartridge-state execution cleanup already in the worktree:
+  - new shared helper `headless_gba_linked_session_program_update_execution.rs`,
+  - `headless_gba_linked_session_owner_step_updates.rs` and `headless_gba_linked_session_media_timeline_validation.rs` now reuse that helper,
+  - `headless_gba_linked_session_program_update_script.rs` gained `has_cartridge_media_updates` and `targets_e_reader_hardware`.
+- Added one CLI-level end-to-end regression in `app-headless/src/main.rs`:
+  - `run_headless_app_with_arguments_applies_e_reader_hardware_steps`.
+- The new regression loads an e-Reader cartridge ROM and drives all four owner-facing e-Reader control flags through the real CLI path:
+  - `--e-reader-scan-enabled-step`,
+  - `--e-reader-scan-height-step`,
+  - `--e-reader-scan-advance-step`,
+  - `--e-reader-reset-step`.
+- The regression asserts detailed output for:
+  - the initial e-Reader load report,
+  - each applied program update line,
+  - and final media reporting that still exposes provisioned e-Reader hardware.
+
+Why this helps:
+- The owner-facing CLI now has end-to-end regression coverage for the same e-Reader control surface that recent runner and parser work added.
+- The shared cartridge-state execution path stays covered by both validation/execution reuse and the public CLI surface, reducing drift risk as more GBA owner-step features are added.
+- This stayed inside `app/*` and preserved the dependency direction required by `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_headless_app_with_arguments_applies_e_reader_hardware_steps -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- Dependency direction remained inside `app/*` consuming existing emulation/session seams.
+
+Workspace notes:
+- The worktree started with the previous session's uncommitted `app-headless` cleanup plus its session log. I kept that work because it was coherent with the active task and verified it together with the new CLI regression.
+
+Next likely task:
+- Continue shrinking the active `app-headless` seam by collapsing the remaining duplicated JoyBus owner-step versus media-timeline validation application paths, which are still mirrored across validation and execution.

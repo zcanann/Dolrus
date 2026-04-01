@@ -139,6 +139,10 @@ impl HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep {
         &self.queued_e_reader_scan_card_bytes
     }
 
+    pub fn has_cartridge_media_updates(&self) -> bool {
+        self.cartridge_save_bytes.is_some() || !self.queued_e_reader_scan_card_bytes.is_empty()
+    }
+
     pub const fn light_sensor_luminance_level(&self) -> Option<u8> {
         self.light_sensor_luminance_level
     }
@@ -175,6 +179,10 @@ impl HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep {
             || self.e_reader_scan_height.is_some()
             || self.advance_e_reader_scanline
             || self.reset_e_reader
+    }
+
+    pub const fn targets_e_reader_hardware(&self) -> bool {
+        self.e_reader_scan_enabled.is_some() || self.e_reader_scan_height.is_some() || self.advance_e_reader_scanline || self.reset_e_reader
     }
 }
 
@@ -388,6 +396,18 @@ mod tests {
         assert_eq!(program_update_step.e_reader_scan_height(), Some(14));
         assert!(program_update_step.advances_e_reader_scanline());
         assert!(program_update_step.resets_e_reader());
+        assert!(!program_update_step.has_cartridge_media_updates());
         assert!(program_update_step.has_cartridge_hardware_updates());
+        assert!(program_update_step.targets_e_reader_hardware());
+    }
+
+    #[test]
+    fn cartridge_state_update_steps_report_media_updates_when_save_or_scan_cards_change() {
+        let save_update_step = HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(0, 1, Some(vec![0xAA]), Vec::new());
+        let scan_card_update_step = HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(0, 1, None, vec![vec![0x12, 0x34]]);
+
+        assert!(save_update_step.has_cartridge_media_updates());
+        assert!(!save_update_step.targets_e_reader_hardware());
+        assert!(scan_card_update_step.has_cartridge_media_updates());
     }
 }

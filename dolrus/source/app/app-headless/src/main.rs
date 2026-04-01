@@ -25,6 +25,7 @@ mod headless_gba_linked_session_owner_step_updates;
 mod headless_gba_linked_session_program_load_files;
 mod headless_gba_linked_session_program_media_output_formatter;
 mod headless_gba_linked_session_program_media_provenance;
+mod headless_gba_linked_session_program_update_execution;
 mod headless_gba_linked_session_program_update_files;
 mod headless_gba_linked_session_program_update_script;
 mod headless_gba_linked_session_run_execution;
@@ -466,6 +467,60 @@ mod tests {
                 assert!(formatted_output.contains("gyro-sensor-sample=0x0ABC"));
                 assert!(formatted_output.contains("\nprogram-update session=0 step=0 console=2 kind=GameBoyAdvance action=set-tilt-sensor-samples"));
                 assert!(formatted_output.contains("tilt-sensor-x-sample=0x0345 tilt-sensor-y-sample=0x0678"));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_applies_e_reader_hardware_steps() {
+        std::thread::Builder::new()
+            .name("app-headless-main-e-reader-hardware-steps-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("e-reader-hardware-steps");
+                let cartridge_rom_file_path = temporary_directory.join("ereader.gba");
+
+                fs::write(&cartridge_rom_file_path, build_e_reader_test_cartridge_rom(0x0002_0000)).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-step-batch".to_owned(),
+                    "--cycles-per-step".to_owned(),
+                    "0".to_owned(),
+                    "--session-steps".to_owned(),
+                    "4".to_owned(),
+                    "--detailed-report".to_owned(),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", cartridge_rom_file_path.display()),
+                    "--e-reader-scan-enabled-step".to_owned(),
+                    "0=0=1".to_owned(),
+                    "--e-reader-scan-height-step".to_owned(),
+                    "0=1=14".to_owned(),
+                    "--e-reader-scan-advance-step".to_owned(),
+                    "0=2".to_owned(),
+                    "--e-reader-reset-step".to_owned(),
+                    "0=3".to_owned(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Applied program updates: 4."));
+                assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
+                assert!(formatted_output.contains("code=PSAE"));
+                assert!(formatted_output.contains("\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=set-e-reader-scan-enabled"));
+                assert!(formatted_output.contains("e-reader-scan-enabled=true"));
+                assert!(formatted_output.contains("\nprogram-update session=0 step=1 console=0 kind=GameBoyAdvance action=set-e-reader-scan-height"));
+                assert!(formatted_output.contains("e-reader-scan-height=14"));
+                assert!(formatted_output.contains("\nprogram-update session=0 step=2 console=0 kind=GameBoyAdvance action=advance-e-reader-scanline"));
+                assert!(formatted_output.contains("e-reader-scanline-advanced=true"));
+                assert!(formatted_output.contains("\nprogram-update session=0 step=3 console=0 kind=GameBoyAdvance action=reset-e-reader"));
+                assert!(formatted_output.contains("e-reader-reset=true"));
+                assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
+                assert!(formatted_output.contains("provisioned_hardware=EReader"));
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })

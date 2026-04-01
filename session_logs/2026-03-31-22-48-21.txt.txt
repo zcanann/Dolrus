@@ -1,0 +1,48 @@
+Session: 2026-03-31 22:48:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage cleanup task from the active GBA/e-Reader seam and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent sessions expanded owner-facing e-Reader cartridge control in `app-headless`, which left the same cartridge-state execution logic duplicated between real owner-step application and media-timeline validation.
+- That duplication was unnecessary code directly on the active seam. It increased drift risk for future GBA porting work because validation and execution could silently diverge.
+- Removing that duplicate execution path was higher leverage than adding more tests or surface area because it simplifies the owner-facing path that recent work is actively extending.
+
+What changed this session:
+- Added `headless_gba_linked_session_program_update_execution.rs` in `app-headless` to centralize cartridge-state program-update execution against `HeadlessGbaLinkedSessionDriver`.
+- Moved the shared cartridge-state mutation sequence into that helper:
+  - media refresh via `update_machine_cartridge_state`,
+  - light sensor updates,
+  - gyro updates,
+  - tilt updates,
+  - e-Reader scan height/enabled/advance/reset updates.
+- Rewired `headless_gba_linked_session_owner_step_updates.rs` to reuse that helper instead of keeping its own copy of the cartridge-state mutation block.
+- Rewired `headless_gba_linked_session_media_timeline_validation.rs` to reuse the same helper, deleting its duplicate cartridge-state execution block.
+- Added two small query helpers on `HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep`:
+  - `has_cartridge_media_updates`,
+  - `targets_e_reader_hardware`.
+- Replaced repeated inline predicates in validation with those helpers and added unit coverage for the new step queries.
+
+Why this helps:
+- Owner-step execution and media-timeline validation now exercise the same cartridge-state mutation path, so recent e-Reader behavior is less likely to drift between "validation accepted this" and "runtime applied something different".
+- The active `app-headless` seam is smaller and easier to extend during further GBA porting.
+- This stays inside `app/*` and does not introduce any new architectural concept beyond removing duplicated implementation.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless headless_gba_linked_session_program_update_script -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless validate_media_timeline_accepts_e_reader_hardware_steps_for_provisioned_e_reader_cartridges -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_preserves_reset_scan_progress_while_queueing_a_new_card -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- Dependency direction remained inside `app/*` consuming existing `emulation-session-orchestrator` seams, consistent with `docs/architecture/dependency-rules.md`.
+
+Workspace notes:
+- The worktree contained only the intended `app-headless` cleanup changes for this unit plus this session log.
+
+Next likely task:
+- Continue the controlled burn in `app-headless` by collapsing the remaining duplicated owner-step versus validation application paths for JoyBus mode/host-transfer/packet steps, which are still mirrored in two places on the same active seam.

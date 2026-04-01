@@ -13,6 +13,7 @@ use crate::headless_gba_linked_session_joybus_host_transfer_script::{
 use crate::headless_gba_linked_session_joybus_mode_script::{HeadlessGbaLinkedSessionJoybusModeScript, HeadlessGbaLinkedSessionJoybusModeStep};
 use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
+use crate::headless_gba_linked_session_program_update_execution::apply_program_update_cartridge_state_step_to_driver;
 use crate::headless_gba_linked_session_program_update_script::{
     HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep, HeadlessGbaLinkedSessionProgramUpdateScript, HeadlessGbaLinkedSessionProgramUpdateStep,
 };
@@ -230,10 +231,7 @@ fn program_update_step_requires_validation(program_update_step: &HeadlessGbaLink
     match program_update_step {
         HeadlessGbaLinkedSessionProgramUpdateStep::Load(program_load_step) => load_request_has_scan_cards(program_load_step.load_request()),
         HeadlessGbaLinkedSessionProgramUpdateStep::UpdateCartridgeState(program_update_cartridge_state_step) => {
-            !program_update_cartridge_state_step
-                .queued_e_reader_scan_card_bytes()
-                .is_empty()
-                || program_update_cartridge_state_step.has_cartridge_hardware_updates()
+            program_update_cartridge_state_step.has_cartridge_media_updates() || program_update_cartridge_state_step.has_cartridge_hardware_updates()
         }
         HeadlessGbaLinkedSessionProgramUpdateStep::Clear(_) => false,
     }
@@ -338,15 +336,7 @@ fn validate_existing_cartridge_hardware(
         .machine_load_report(console_index)?
         .and_then(|load_report| load_report.cartridge_metadata())
     else {
-        let required_hardware_kind = if program_update_cartridge_state_step
-            .e_reader_scan_enabled()
-            .is_some()
-            || program_update_cartridge_state_step
-                .e_reader_scan_height()
-                .is_some()
-            || program_update_cartridge_state_step.advances_e_reader_scanline()
-            || program_update_cartridge_state_step.resets_e_reader()
-        {
+        let required_hardware_kind = if program_update_cartridge_state_step.targets_e_reader_hardware() {
             "e-reader"
         } else {
             "sensor"
@@ -383,16 +373,7 @@ fn validate_existing_cartridge_hardware(
             "app-headless expected GBA console {console_index} to already have a cartridge with provisioned tilt-sensor hardware before session step {session_step_index} when a step-scoped cartridge tilt-sensor update was configured"
         )));
     }
-    if (program_update_cartridge_state_step
-        .e_reader_scan_enabled()
-        .is_some()
-        || program_update_cartridge_state_step
-            .e_reader_scan_height()
-            .is_some()
-        || program_update_cartridge_state_step.advances_e_reader_scanline()
-        || program_update_cartridge_state_step.resets_e_reader())
-        && !cartridge_metadata.provisioned_e_reader()
-    {
+    if program_update_cartridge_state_step.targets_e_reader_hardware() && !cartridge_metadata.provisioned_e_reader() {
         return Err(DolrusError::new(format!(
             "app-headless expected GBA console {console_index} to already have a cartridge with provisioned e-reader hardware before session step {session_step_index} when a step-scoped cartridge e-reader update was configured"
         )));
@@ -473,48 +454,7 @@ fn apply_program_update_step(
             )?;
         }
         HeadlessGbaLinkedSessionProgramUpdateStep::UpdateCartridgeState(program_update_cartridge_state_step) => {
-            let queued_scan_card_bytes = program_update_cartridge_state_step
-                .queued_e_reader_scan_card_bytes()
-                .iter()
-                .map(Vec::as_slice)
-                .collect::<Vec<_>>();
-            if program_update_cartridge_state_step
-                .cartridge_save_bytes()
-                .is_some()
-                || !queued_scan_card_bytes.is_empty()
-            {
-                linked_session_driver.update_machine_cartridge_state(
-                    program_update_cartridge_state_step.console_index(),
-                    program_update_cartridge_state_step.cartridge_save_bytes(),
-                    &queued_scan_card_bytes,
-                )?;
-            }
-            if let Some(light_sensor_luminance_level) = program_update_cartridge_state_step.light_sensor_luminance_level() {
-                linked_session_driver
-                    .set_machine_cartridge_light_sensor_luminance_level(program_update_cartridge_state_step.console_index(), light_sensor_luminance_level)?;
-            }
-            if let Some(gyro_sensor_sample) = program_update_cartridge_state_step.gyro_sensor_sample() {
-                linked_session_driver.set_machine_cartridge_gyro_sensor_sample(program_update_cartridge_state_step.console_index(), gyro_sensor_sample)?;
-            }
-            if let Some((x_sample, y_sample)) = program_update_cartridge_state_step.tilt_sensor_sample_levels() {
-                linked_session_driver.set_machine_cartridge_tilt_sensor_sample_levels(
-                    program_update_cartridge_state_step.console_index(),
-                    x_sample,
-                    y_sample,
-                )?;
-            }
-            if let Some(scan_height) = program_update_cartridge_state_step.e_reader_scan_height() {
-                linked_session_driver.set_machine_cartridge_e_reader_scan_height(program_update_cartridge_state_step.console_index(), scan_height)?;
-            }
-            if let Some(scan_enabled) = program_update_cartridge_state_step.e_reader_scan_enabled() {
-                linked_session_driver.set_machine_cartridge_e_reader_scan_enabled(program_update_cartridge_state_step.console_index(), scan_enabled)?;
-            }
-            if program_update_cartridge_state_step.advances_e_reader_scanline() {
-                linked_session_driver.advance_machine_cartridge_e_reader_scanline(program_update_cartridge_state_step.console_index())?;
-            }
-            if program_update_cartridge_state_step.resets_e_reader() {
-                linked_session_driver.reset_machine_cartridge_e_reader(program_update_cartridge_state_step.console_index())?;
-            }
+            apply_program_update_cartridge_state_step_to_driver(linked_session_driver, program_update_cartridge_state_step)?;
         }
         HeadlessGbaLinkedSessionProgramUpdateStep::Clear(program_clear_step) => {
             linked_session_driver.clear_machine_program(program_clear_step.console_index())?;
