@@ -293,17 +293,27 @@ fn apply_program_update_cartridge_state_step(
     program_update_cartridge_state_step: &HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep,
 ) -> Result<HeadlessGbaLinkedSessionAppliedProgramUpdate, DolrusError> {
     let console_index = program_update_cartridge_state_step.console_index();
+    let session_step_index = program_update_cartridge_state_step.session_step_index();
     let queued_scan_card_bytes = program_update_cartridge_state_step
         .queued_e_reader_scan_card_bytes()
         .iter()
         .map(Vec::as_slice)
         .collect::<Vec<_>>();
 
-    let machine_load_report = linked_session_driver.update_machine_cartridge_state(
-        console_index,
-        program_update_cartridge_state_step.cartridge_save_bytes(),
-        &queued_scan_card_bytes,
-    )?;
+    let machine_load_report = linked_session_driver
+        .update_machine_cartridge_state(
+            console_index,
+            program_update_cartridge_state_step.cartridge_save_bytes(),
+            &queued_scan_card_bytes,
+        )
+        .map_err(|error| {
+            map_program_replacement_step_error(
+                error,
+                owner_step_label_for_program_update_cartridge_state_step(program_update_cartridge_state_step),
+                console_index,
+                session_step_index,
+            )
+        })?;
 
     let machine_media_provenance = linked_session_driver
         .machine_media_provenance(console_index)?
@@ -314,7 +324,7 @@ fn apply_program_update_cartridge_state_step(
         })?;
 
     Ok(HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate::new(
-        program_update_cartridge_state_step.session_step_index(),
+        session_step_index,
         console_index,
         program_update_cartridge_state_step
             .cartridge_save_bytes()
@@ -329,6 +339,24 @@ fn apply_program_update_cartridge_state_step(
             .map(ToOwned::to_owned),
     )
     .into())
+}
+
+fn owner_step_label_for_program_update_cartridge_state_step(
+    program_update_cartridge_state_step: &HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep
+) -> &'static str {
+    let updates_cartridge_save = program_update_cartridge_state_step
+        .cartridge_save_bytes()
+        .is_some();
+    let queues_scan_cards = !program_update_cartridge_state_step
+        .queued_e_reader_scan_card_bytes()
+        .is_empty();
+
+    match (updates_cartridge_save, queues_scan_cards) {
+        (true, true) => "the step-scoped cartridge state update",
+        (true, false) => "--cartridge-save-file-step",
+        (false, true) => "--e-reader-scan-card-file-step",
+        (false, false) => "the step-scoped cartridge state update",
+    }
 }
 
 fn apply_input_updates_for_session_step(

@@ -15,9 +15,10 @@ use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSess
 use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSessionJoybusPacketScript;
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_program_update_script::{
-    HeadlessGbaLinkedSessionProgramClearStep, HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateScript,
+    HeadlessGbaLinkedSessionProgramClearStep, HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep,
+    HeadlessGbaLinkedSessionProgramUpdateScript,
 };
-use crate::headless_gba_test_media::{build_active_normal_8_transfer_multiboot_payload, build_test_cartridge_rom};
+use crate::headless_gba_test_media::{build_active_normal_8_transfer_multiboot_payload, build_e_reader_test_cartridge_rom, build_test_cartridge_rom};
 
 use super::test_support::{
     HeadlessGbaLinkedSessionJoybusHostTransferScriptTestExt, HeadlessGbaLinkedSessionJoybusModeScriptTestExt,
@@ -423,6 +424,110 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_clear_prog
 }
 
 #[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_cartridge_save_steps_while_pending_host_work_is_blocked() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-cartridge-save-pending-host-validation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(118);
+            let mut driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                2,
+                &[
+                    None,
+                    Some(HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_test_cartridge_rom(0x0002_0000))),
+                ],
+            )
+            .unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(1, 0, Some(vec![0xA5; 0x0000_0200]), Vec::new()).into(),
+                )
+                .unwrap();
+
+            driver
+                .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
+                .unwrap();
+
+            let run_error = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(2)
+                    .with_target_session_step_count(1),
+                driver,
+                program_update_script,
+                Default::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap_err();
+
+            assert_eq!(
+                run_error.message(),
+                "app-headless cannot apply --cartridge-save-file-step for GBA console 1 at session step 0 in a direct driver run while pending JoyBus host work remains blocked on an attached console"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_e_reader_scan_card_steps_while_pending_host_work_is_blocked() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-scan-card-pending-host-validation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(119);
+            let mut driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                2,
+                &[
+                    None,
+                    Some(HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_e_reader_test_cartridge_rom(0x0002_0000))),
+                ],
+            )
+            .unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(1, 0, None, vec![vec![0x12, 0x34]]).into(),
+                )
+                .unwrap();
+
+            driver
+                .prime_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
+                .unwrap();
+
+            let run_error = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(2)
+                    .with_target_session_step_count(1),
+                driver,
+                program_update_script,
+                Default::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap_err();
+
+            assert_eq!(
+                run_error.message(),
+                "app-headless cannot apply --e-reader-scan-card-file-step for GBA console 1 at session step 0 in a direct driver run while pending JoyBus host work remains blocked on an attached console"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_program_load_steps_while_an_attached_console_has_an_active_linked_transfer() {
     std::thread::Builder::new()
         .name("app-headless-gba-runner-program-load-active-transfer-validation-test".to_owned())
@@ -479,6 +584,124 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_program_lo
             assert_eq!(
                 run_error.message(),
                 "app-headless cannot apply the step-scoped program media update for GBA console 1 at session step 0 in a direct driver run while an attached console remains in an active linked serial transfer"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_cartridge_save_steps_while_an_attached_console_has_an_active_linked_transfer() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-cartridge-save-active-transfer-validation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(120);
+            let mut driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                2,
+                &[
+                    Some(HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(
+                        build_active_normal_8_transfer_multiboot_payload(0x11, 0x4082),
+                    )),
+                    Some(HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_test_cartridge_rom(0x0002_0000))),
+                ],
+            )
+            .unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(1, 0, Some(vec![0xA5; 0x0000_0200]), Vec::new()).into(),
+                )
+                .unwrap();
+
+            let bootstrap_error = driver
+                .step_machine_until_executed_arm7tdmi_instruction_count(0, 8)
+                .unwrap_err();
+
+            assert_eq!(
+                bootstrap_error.message(),
+                "gba linked session observed only 1 of 2 attached machines still reporting an active linked transfer while refreshing session-owned transfer tracking"
+            );
+
+            let run_error = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(2)
+                    .with_target_session_step_count(1),
+                driver,
+                program_update_script,
+                Default::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap_err();
+
+            assert_eq!(
+                run_error.message(),
+                "app-headless cannot apply --cartridge-save-file-step for GBA console 1 at session step 0 in a direct driver run while an attached console remains in an active linked serial transfer"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_e_reader_scan_card_steps_while_an_attached_console_has_an_active_linked_transfer() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-scan-card-active-transfer-validation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(121);
+            let mut driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                2,
+                &[
+                    Some(HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(
+                        build_active_normal_8_transfer_multiboot_payload(0x11, 0x4082),
+                    )),
+                    Some(HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_e_reader_test_cartridge_rom(0x0002_0000))),
+                ],
+            )
+            .unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(1, 0, None, vec![vec![0x12, 0x34]]).into(),
+                )
+                .unwrap();
+
+            let bootstrap_error = driver
+                .step_machine_until_executed_arm7tdmi_instruction_count(0, 8)
+                .unwrap_err();
+
+            assert_eq!(
+                bootstrap_error.message(),
+                "gba linked session observed only 1 of 2 attached machines still reporting an active linked transfer while refreshing session-owned transfer tracking"
+            );
+
+            let run_error = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(2)
+                    .with_target_session_step_count(1),
+                driver,
+                program_update_script,
+                Default::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap_err();
+
+            assert_eq!(
+                run_error.message(),
+                "app-headless cannot apply --e-reader-scan-card-file-step for GBA console 1 at session step 0 in a direct driver run while an attached console remains in an active linked serial transfer"
             );
         })
         .unwrap()

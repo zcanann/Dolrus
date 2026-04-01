@@ -1,0 +1,50 @@
+Session: 2026-03-31 18:43:40
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current linked-session / owner-facing GBA workflow state and complete one coherent implementation unit.
+
+Why this task was chosen:
+- The two most recent sessions finished direct-driver owner-step error translation for step-scoped program load and clear operations when linked media mutation was blocked by pending JoyBus host work or an active linked serial transfer.
+- The adjacent media-mutation seam that still behaved inconsistently was step-scoped cartridge-state updates (`--cartridge-save-file-step` and `--e-reader-scan-card-file-step`): lower layers still allowed those mutations while replacement operations were blocked, and `app-headless` had no direct-driver translation coverage for them.
+- Tightening that seam was the smallest coherent follow-up that improves owner-facing linked-session safety without inventing new architecture outside the existing `emulation-session-orchestrator` and `app-headless` boundaries.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/program_loading.rs` so `update_machine_cartridge_state` now uses the same idle replacement guard as program load and clear. Step-scoped cartridge save reloads and e-Reader scan-card queueing are now rejected while:
+  - any attached console remains in an active linked serial transfer.
+  - any attached console remains blocked on pending JoyBus host work.
+- Added orchestrator regressions in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs` covering both blocker classes for:
+  - `queue_machine_e_reader_scan_card_bytes`.
+  - `load_machine_cartridge_save_bytes`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_owner_step_updates.rs` so direct-driver cartridge-state owner steps map those lower-layer blocker errors into app-layer wording, with labels chosen per owner operation:
+  - `--cartridge-save-file-step` when only save bytes were updated.
+  - `--e-reader-scan-card-file-step` when only scan cards were queued.
+  - `the step-scoped cartridge state update` when both are present in the same step.
+- Added runner regressions in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/validation_tests.rs` covering direct-driver owner-step failures for:
+  - `--cartridge-save-file-step` blocked on pending JoyBus host work.
+  - `--e-reader-scan-card-file-step` blocked on pending JoyBus host work.
+  - `--cartridge-save-file-step` blocked by an attached console with an active linked serial transfer.
+  - `--e-reader-scan-card-file-step` blocked by an attached console with an active linked serial transfer.
+
+Why this helps:
+- All step-scoped media mutation paths now share one safety rule in the linked-session orchestrator instead of allowing cartridge-state changes during transfer states that already block full media replacement.
+- Owner-facing direct-driver scripting now keeps lower-layer wording encapsulated for cartridge-state mutation the same way it already did for program load and clear.
+- The change stays within the existing placement guardrails:
+  - deterministic linked-session safety remains in `emulation-session-orchestrator`.
+  - owner-facing CLI translation remains in `app-headless`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue checking whether any remaining direct-driver owner-step media mutations still leak raw lower-layer wording, especially mixed save-plus-scan cartridge-state updates if an exact owner label is important.
+- If this owner-facing seam is now fully covered, return to the next smallest GBA bring-up task that advances the architecture-defined porting order rather than adding more app-layer translation work.

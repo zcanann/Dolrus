@@ -48,6 +48,8 @@ impl GbaLinkedSession {
         cartridge_save_bytes: Option<&[u8]>,
         queued_e_reader_scan_card_bytes: &[&[u8]],
     ) -> Result<GbaProgramLoadReport, DolrusError> {
+        self.ensure_machine_program_replacement_is_idle(console_index)?;
+
         let refreshed_load_report = {
             let existing_load_report = self
                 .machine_load_report(console_index)?
