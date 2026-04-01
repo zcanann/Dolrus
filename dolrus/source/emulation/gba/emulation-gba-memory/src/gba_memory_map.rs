@@ -299,7 +299,7 @@ impl GbaMemoryMap {
     pub fn set_cartridge_e_reader_scan_enabled(
         &mut self,
         scan_enabled: bool,
-    ) -> Result<(), DolrusError> {
+    ) -> Result<bool, DolrusError> {
         self.cartridge_mut()?.set_e_reader_scan_enabled(scan_enabled)
     }
 
@@ -311,7 +311,7 @@ impl GbaMemoryMap {
             .set_e_reader_scan_height(configured_scan_height)
     }
 
-    pub fn advance_cartridge_e_reader_scanline(&mut self) -> Result<(), DolrusError> {
+    pub fn advance_cartridge_e_reader_scanline(&mut self) -> Result<bool, DolrusError> {
         self.cartridge_mut()?.advance_e_reader_scanline()
     }
 

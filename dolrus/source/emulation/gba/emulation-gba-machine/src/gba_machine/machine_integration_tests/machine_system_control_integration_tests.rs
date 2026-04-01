@@ -406,6 +406,65 @@ fn stopped_machine_enters_the_irq_vector_when_a_serial_wake_interrupt_is_service
 }
 
 #[test]
+fn stopped_machine_resumes_mainline_execution_when_a_game_pak_wake_interrupt_is_pending_but_ime_is_clear() {
+    let mut machine = build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None);
+
+    enter_stop_state(&mut machine);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            Ok(())
+        })
+        .unwrap();
+    machine.request_game_pak_interrupt().unwrap();
+
+    let (executed_instruction_count, _serviced_dma_transfer_count) = step_machine_until_executed_arm7tdmi_instruction_count(&mut machine, 1);
+
+    assert_eq!(executed_instruction_count, 1);
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x11);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::System
+    );
+}
+
+#[test]
+fn stopped_machine_enters_the_irq_vector_when_a_game_pak_wake_interrupt_is_serviceable() {
+    let mut machine = build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, Some(ARM_OPCODE_MOV_R2_IMMEDIATE_0X33));
+
+    enter_stop_state(&mut machine);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine.request_game_pak_interrupt().unwrap();
+
+    let (executed_instruction_count, _serviced_dma_transfer_count) = step_machine_until_executed_arm7tdmi_instruction_count(&mut machine, 1);
+
+    assert_eq!(executed_instruction_count, 1);
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x33);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::Irq
+    );
+}
+
+#[test]
 fn non_bios_execution_cannot_write_system_control_registers_or_enter_halt() {
     let program_instruction_address = 0x0200_0300;
     let mut machine = GbaMachine::new().unwrap();

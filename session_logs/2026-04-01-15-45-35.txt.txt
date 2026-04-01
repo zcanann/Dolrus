@@ -1,0 +1,47 @@
+Session: 2026-04-01 15:45:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA bring-up unit that builds on the current uncommitted `GamePak` machine seam and stop after landing it with verification.
+
+Why this task was chosen:
+- The workspace already contained uncommitted `emulation-gba-machine` changes from the immediately prior session that added a typed `GamePak` interrupt seam plus raw IRQ-delay and STOP wake tests.
+- Local mGBA reference code in `mgba/src/gba/cart/ereader.c` shows the e-Reader scan-data path raises `GBA_IRQ_GAMEPAK` when scan data is read with the LED/scan path active.
+- Dolrus already had host-facing e-Reader controls (`set_cartridge_e_reader_scan_enabled` and `advance_cartridge_e_reader_scanline`), but those controls only updated cartridge state and never drove the machine-owned `GamePak` interrupt seam.
+- Wiring that behavior through the existing seam is a small, architecture-safe enabling task for future cartridge-side and linked-session work.
+
+What changed this session:
+- Added host-facing e-Reader control helpers in `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_e_reader.rs` so scan-start and scanline-advance operations can report whether they requested a `GamePak` interrupt.
+- Updated e-Reader control/register logic in:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_e_reader/register_access.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_e_reader/scan_cards.rs`
+  so scan-data reads now surface a `GamePak` interrupt request when the LED/scan path is active.
+- Threaded the resulting interrupt-request signal through:
+  - `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+  and reused `GbaMachine::request_game_pak_interrupt` instead of letting cartridge code touch IF directly.
+- Added cartridge-facing machine integration coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`:
+  - `enabling_e_reader_scan_requests_a_game_pak_irq_through_the_cartridge_seam_without_waiting_for_a_machine_step`
+  - `advancing_an_e_reader_scanline_requests_a_game_pak_irq_through_the_cartridge_seam_without_waiting_for_a_machine_step`
+- Kept the prior uncommitted raw `GamePak` seam and STOP wake coverage from the 2026-04-01 15:34:43 session because this unit depends on it:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+  - `session_logs/2026-04-01-15-34-43.txt.txt`
+
+Why this helps:
+- Host-managed e-Reader scan operations now model the same `GamePak` IRQ side effect that mGBA’s e-Reader path uses, instead of only updating cartridge data registers.
+- The cartridge layer still stays free of IRQ register ownership; it only reports that an interrupt should be raised, while `emulation-gba-machine` remains responsible for IF mutation and IRQ-delay synchronization.
+- This gives future session/orchestrator or cartridge-peripheral work a concrete, typed path for cartridge-originated `GamePak` interrupts without reverting to raw IF bit manipulation.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stays within `emulation/gba/*` and keeps deterministic interrupt ownership in `emulation-gba-machine`, which matches the dependency guardrails.
+
+Next likely task:
+- Port the remaining e-Reader `GamePak` IRQ timing detail from mGBA by modeling the LED-derived delay/post-event cycle consumption instead of always raising the interrupt immediately through the host seam, or extend the same interrupt behavior to CPU-driven e-Reader register writes through the MMIO path.

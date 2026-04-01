@@ -19,7 +19,7 @@ impl GbaCartridgeEReader {
         self.queued_scan_cards.len()
     }
 
-    pub(super) fn read_scanline_block(&mut self) {
+    pub(super) fn read_scanline_block(&mut self) -> bool {
         if let Some(scanline_block) = self
             .active_scan_card_blocks
             .get(self.next_active_scanline_block_index)
@@ -33,6 +33,7 @@ impl GbaCartridgeEReader {
             self.current_scanline_block_loaded = false;
         }
         self.register_control1 |= EREADER_CONTROL1_SCANLINE_MASK;
+        control_bit_is_set(self.register_control0, EREADER_CONTROL0_LED_ENABLE_MASK)
     }
 
     pub(super) fn prepare_scan_card_for_scan_start(&mut self) {

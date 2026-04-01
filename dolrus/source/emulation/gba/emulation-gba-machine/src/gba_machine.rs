@@ -9,6 +9,7 @@ mod boot;
 mod dma_audio_binding;
 mod dma_destination_store;
 mod dma_service;
+mod game_pak;
 mod keypad;
 mod mmio_addressing;
 mod mmio_ownership;
@@ -215,8 +216,14 @@ impl GbaMachine {
         &mut self,
         scan_enabled: bool,
     ) -> Result<(), DolrusError> {
-        self.memory_map
-            .set_cartridge_e_reader_scan_enabled(scan_enabled)
+        if self
+            .memory_map
+            .set_cartridge_e_reader_scan_enabled(scan_enabled)?
+        {
+            return self.request_game_pak_interrupt();
+        }
+
+        Ok(())
     }
 
     pub fn set_cartridge_e_reader_scan_height(
@@ -228,7 +235,11 @@ impl GbaMachine {
     }
 
     pub fn advance_cartridge_e_reader_scanline(&mut self) -> Result<(), DolrusError> {
-        self.memory_map.advance_cartridge_e_reader_scanline()
+        if self.memory_map.advance_cartridge_e_reader_scanline()? {
+            return self.request_game_pak_interrupt();
+        }
+
+        Ok(())
     }
 
     pub fn reset_cartridge_e_reader(&mut self) -> Result<(), DolrusError> {

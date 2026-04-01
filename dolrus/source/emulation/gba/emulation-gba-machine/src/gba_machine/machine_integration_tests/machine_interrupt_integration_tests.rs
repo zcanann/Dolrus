@@ -524,6 +524,85 @@ fn joybus_serial_commands_rearm_a_pending_irq_delivery_delay_without_waiting_for
 }
 
 #[test]
+fn game_pak_interrupt_requests_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    machine.request_game_pak_interrupt().unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::GamePak.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn enabling_e_reader_scan_requests_a_game_pak_irq_through_the_cartridge_seam_without_waiting_for_a_machine_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    provision_e_reader_test_cartridge(&mut machine);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::GamePak.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn advancing_an_e_reader_scanline_requests_a_game_pak_irq_through_the_cartridge_seam_without_waiting_for_a_machine_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    provision_e_reader_test_cartridge(&mut machine);
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    machine.advance_cartridge_e_reader_scanline().unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::GamePak.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn serial_completion_irqs_can_consume_cycles_that_remain_after_a_local_transfer_reaches_ready_state() {
     let mut machine = GbaMachine::new().unwrap();
     machine
@@ -566,6 +645,39 @@ fn serial_completion_irqs_can_consume_cycles_that_remain_after_a_local_transfer_
             Ok(())
         })
         .unwrap();
+}
+
+fn provision_e_reader_test_cartridge(machine: &mut GbaMachine) {
+    machine
+        .load_cartridge_rom_bytes(&build_test_e_reader_cartridge_rom())
+        .unwrap();
+    machine.provision_cartridge_e_reader(true).unwrap();
+}
+
+fn build_test_e_reader_cartridge_rom() -> Vec<u8> {
+    let mut rom_bytes = vec![0xFF; 0x0002_0000];
+
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
+    rom_bytes[0x00A0..0x00AC].copy_from_slice(b"E-READER\0\0\0\0");
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"PSAE");
+    rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+    rom_bytes[0x00B2] = 0x96;
+    rom_bytes[0x00B3] = 0x00;
+    rom_bytes[0x00B4] = 0x00;
+    rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
+    rom_bytes[0x00BC] = 3;
+    rom_bytes[0x00BD] = compute_test_cartridge_header_checksum(&rom_bytes);
+    rom_bytes[0x0100..0x0109].copy_from_slice(b"FLASH1M_V");
+
+    rom_bytes
+}
+
+fn compute_test_cartridge_header_checksum(rom_bytes: &[u8]) -> u8 {
+    let header_sum = rom_bytes[0x00A0..=0x00BC]
+        .iter()
+        .fold(0u8, |running_sum, byte_value| running_sum.wrapping_add(*byte_value));
+
+    0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
 }
 
 #[test]

@@ -17,7 +17,6 @@ const GBA_CLASSIC_NES_ROM_BYTE_COUNT: usize = 0x0010_0000;
 const GBA_CLASSIC_NES_VISIBLE_ROM_BYTE_COUNT: usize = 0x0040_0000;
 const GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS: u32 = GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32;
 const GBA_CARTRIDGE_E_READER_CONTROL0_LOCAL_ADDRESS: u32 = GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0;
-const GBA_CARTRIDGE_E_READER_CONTROL1_LOCAL_ADDRESS: u32 = GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB1;
 const GBA_CARTRIDGE_E_READER_RESET_LOCAL_ADDRESS: u32 = 0x00FA_0000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -342,16 +341,12 @@ impl GbaCartridge {
     pub fn set_e_reader_scan_enabled(
         &mut self,
         scan_enabled: bool,
-    ) -> Result<(), DolrusError> {
-        self.ensure_e_reader_is_provisioned()?;
+    ) -> Result<bool, DolrusError> {
+        let Some(e_reader) = self.e_reader.as_mut() else {
+            return Err(DolrusError::new("gba cartridge e-reader control requires a provisioned e-reader"));
+        };
 
-        let control_value = if scan_enabled { 0x18 } else { 0x08 };
-        self.write_u8(GBA_CARTRIDGE_E_READER_CONTROL0_LOCAL_ADDRESS, control_value)?;
-        if scan_enabled {
-            self.write_u8(GBA_CARTRIDGE_E_READER_CONTROL0_LOCAL_ADDRESS, control_value)?;
-        }
-
-        Ok(())
+        Ok(e_reader.set_scan_enabled_from_host(scan_enabled))
     }
 
     pub fn set_e_reader_scan_height(
@@ -370,10 +365,12 @@ impl GbaCartridge {
         Ok(())
     }
 
-    pub fn advance_e_reader_scanline(&mut self) -> Result<(), DolrusError> {
-        self.ensure_e_reader_is_provisioned()?;
-        self.write_u8(GBA_CARTRIDGE_E_READER_CONTROL1_LOCAL_ADDRESS, 0x00)?;
-        Ok(())
+    pub fn advance_e_reader_scanline(&mut self) -> Result<bool, DolrusError> {
+        let Some(e_reader) = self.e_reader.as_mut() else {
+            return Err(DolrusError::new("gba cartridge e-reader control requires a provisioned e-reader"));
+        };
+
+        Ok(e_reader.advance_scanline_from_host())
     }
 
     pub fn reset_e_reader(&mut self) -> Result<(), DolrusError> {

@@ -129,6 +129,23 @@ impl GbaCartridgeEReader {
             .copied()
             .unwrap_or(0)
     }
+
+    pub(crate) fn set_scan_enabled_from_host(
+        &mut self,
+        scan_enabled: bool,
+    ) -> bool {
+        let control_value = if scan_enabled { 0x18 } else { 0x08 };
+        let mut game_pak_interrupt_requested = self.write_control0(control_value);
+        if scan_enabled {
+            game_pak_interrupt_requested |= self.write_control0(control_value);
+        }
+
+        game_pak_interrupt_requested
+    }
+
+    pub(crate) fn advance_scanline_from_host(&mut self) -> bool {
+        self.write_control1(0x00)
+    }
 }
 
 fn control_bit_is_set(
