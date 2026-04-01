@@ -15,6 +15,10 @@ use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedS
 use crate::headless_gba_linked_session_joybus_step_execution::{
     apply_joybus_host_transfer_step_to_driver, apply_joybus_mode_step_to_driver, apply_joybus_packet_step_to_driver,
 };
+use crate::headless_gba_linked_session_media_owner_step_walk::{
+    HeadlessGbaLinkedSessionMediaOwnerStepCursor, HeadlessGbaLinkedSessionMediaOwnerStepScripts, HeadlessGbaLinkedSessionMediaOwnerStepVisitor,
+    visit_media_owner_steps_for_session_step,
+};
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_program_update_execution::apply_program_update_cartridge_state_step_to_driver;
 use crate::headless_gba_linked_session_program_update_script::{
@@ -67,109 +71,26 @@ pub(crate) fn validate_configured_media_timeline(
             .step_machine_until_executed_arm7tdmi_instruction_count(bootstrap_target.console_index(), bootstrap_target.instruction_step_count() as u32)?;
     }
 
-    let highest_owner_step_index = [
-        program_update_script
-            .program_update_steps()
-            .last()
-            .map(HeadlessGbaLinkedSessionProgramUpdateStep::session_step_index),
-        cartridge_save_writeback_script
-            .writeback_steps()
-            .last()
-            .map(HeadlessGbaLinkedSessionCartridgeSaveWritebackStep::session_step_index),
-        joybus_mode_script
-            .joybus_mode_steps()
-            .last()
-            .map(HeadlessGbaLinkedSessionJoybusModeStep::session_step_index),
-        joybus_host_transfer_script
-            .joybus_host_transfer_steps()
-            .last()
-            .map(HeadlessGbaLinkedSessionJoybusHostTransferStep::session_step_index),
-        joybus_packet_script
-            .joybus_packet_steps()
-            .last()
-            .map(HeadlessGbaLinkedSessionJoybusPacketStep::session_step_index),
-    ]
-    .into_iter()
-    .flatten()
-    .max();
-
-    let mut next_program_update_step_index = 0;
-    let mut next_writeback_step_index = 0;
-    let mut next_joybus_mode_step_index = 0;
-    let mut next_joybus_host_transfer_step_index = 0;
-    let mut next_joybus_packet_step_index = 0;
+    let media_owner_step_scripts = HeadlessGbaLinkedSessionMediaOwnerStepScripts::new(
+        cartridge_save_writeback_script,
+        program_update_script,
+        joybus_mode_script,
+        joybus_host_transfer_script,
+        joybus_packet_script,
+    );
+    let highest_owner_step_index = media_owner_step_scripts.highest_session_step_index();
+    let mut media_owner_step_cursor = HeadlessGbaLinkedSessionMediaOwnerStepCursor::default();
 
     for session_step_index in 0..=highest_owner_step_index.unwrap_or(0) {
-        while let Some(writeback_step) = cartridge_save_writeback_script
-            .writeback_steps()
-            .get(next_writeback_step_index)
-        {
-            if writeback_step.session_step_index() != session_step_index {
-                break;
-            }
-
-            ensure_step_writeback_has_save_bytes(&linked_session_driver, writeback_step)?;
-            next_writeback_step_index = next_writeback_step_index
-                .checked_add(1)
-                .ok_or_else(|| DolrusError::new("app-headless writeback validation step index overflowed"))?;
-        }
-
-        while let Some(program_update_step) = program_update_script
-            .program_update_steps()
-            .get(next_program_update_step_index)
-        {
-            if program_update_step.session_step_index() != session_step_index {
-                break;
-            }
-
-            validate_program_update_step_scan_cards(&linked_session_driver, program_update_step)?;
-            apply_program_update_step(&mut linked_session_driver, program_update_step)?;
-            next_program_update_step_index = next_program_update_step_index
-                .checked_add(1)
-                .ok_or_else(|| DolrusError::new("app-headless program update validation step index overflowed"))?;
-        }
-
-        while let Some(joybus_mode_step) = joybus_mode_script
-            .joybus_mode_steps()
-            .get(next_joybus_mode_step_index)
-        {
-            if joybus_mode_step.session_step_index() != session_step_index {
-                break;
-            }
-
-            apply_joybus_mode_step_to_driver(&mut linked_session_driver, *joybus_mode_step)?;
-            next_joybus_mode_step_index = next_joybus_mode_step_index
-                .checked_add(1)
-                .ok_or_else(|| DolrusError::new("app-headless JoyBus mode validation step index overflowed"))?;
-        }
-
-        while let Some(joybus_host_transfer_step) = joybus_host_transfer_script
-            .joybus_host_transfer_steps()
-            .get(next_joybus_host_transfer_step_index)
-        {
-            if joybus_host_transfer_step.session_step_index() != session_step_index {
-                break;
-            }
-
-            apply_joybus_host_transfer_step_to_driver(&mut linked_session_driver, *joybus_host_transfer_step)?;
-            next_joybus_host_transfer_step_index = next_joybus_host_transfer_step_index
-                .checked_add(1)
-                .ok_or_else(|| DolrusError::new("app-headless JoyBus host-transfer validation step index overflowed"))?;
-        }
-
-        while let Some(joybus_packet_step) = joybus_packet_script
-            .joybus_packet_steps()
-            .get(next_joybus_packet_step_index)
-        {
-            if joybus_packet_step.session_step_index() != session_step_index {
-                break;
-            }
-
-            apply_joybus_packet_step_to_driver(&mut linked_session_driver, *joybus_packet_step)?;
-            next_joybus_packet_step_index = next_joybus_packet_step_index
-                .checked_add(1)
-                .ok_or_else(|| DolrusError::new("app-headless JoyBus packet validation step index overflowed"))?;
-        }
+        let mut media_owner_step_visitor = MediaTimelineValidationStepVisitor {
+            linked_session_driver: &mut linked_session_driver,
+        };
+        visit_media_owner_steps_for_session_step(
+            &media_owner_step_scripts,
+            &mut media_owner_step_cursor,
+            session_step_index,
+            &mut media_owner_step_visitor,
+        )?;
 
         if session_step_index < highest_owner_step_index.unwrap_or(0) {
             linked_session_driver.step_and_service_blocked_joybus_host_work(elapsed_cycles_per_step)?;
@@ -192,6 +113,48 @@ pub(crate) fn validate_configured_media_timeline(
     }
 
     Ok(())
+}
+
+struct MediaTimelineValidationStepVisitor<'a> {
+    linked_session_driver: &'a mut HeadlessGbaLinkedSessionDriver,
+}
+
+impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for MediaTimelineValidationStepVisitor<'_> {
+    fn visit_writeback_step(
+        &mut self,
+        writeback_step: &HeadlessGbaLinkedSessionCartridgeSaveWritebackStep,
+    ) -> Result<(), DolrusError> {
+        ensure_step_writeback_has_save_bytes(self.linked_session_driver, writeback_step)
+    }
+
+    fn visit_program_update_step(
+        &mut self,
+        program_update_step: &HeadlessGbaLinkedSessionProgramUpdateStep,
+    ) -> Result<(), DolrusError> {
+        validate_program_update_step_scan_cards(self.linked_session_driver, program_update_step)?;
+        apply_program_update_step(self.linked_session_driver, program_update_step)
+    }
+
+    fn visit_joybus_mode_step(
+        &mut self,
+        joybus_mode_step: &HeadlessGbaLinkedSessionJoybusModeStep,
+    ) -> Result<(), DolrusError> {
+        apply_joybus_mode_step_to_driver(self.linked_session_driver, *joybus_mode_step).map(|_| ())
+    }
+
+    fn visit_joybus_host_transfer_step(
+        &mut self,
+        joybus_host_transfer_step: &HeadlessGbaLinkedSessionJoybusHostTransferStep,
+    ) -> Result<(), DolrusError> {
+        apply_joybus_host_transfer_step_to_driver(self.linked_session_driver, *joybus_host_transfer_step).map(|_| ())
+    }
+
+    fn visit_joybus_packet_step(
+        &mut self,
+        joybus_packet_step: &HeadlessGbaLinkedSessionJoybusPacketStep,
+    ) -> Result<(), DolrusError> {
+        apply_joybus_packet_step_to_driver(self.linked_session_driver, *joybus_packet_step).map(|_| ())
+    }
 }
 
 fn media_timeline_requires_validation(

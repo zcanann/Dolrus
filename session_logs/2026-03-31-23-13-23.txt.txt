@@ -1,0 +1,46 @@
+Session: 2026-03-31 23:13:23
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs converged on the remaining duplicated owner-step walking seam in `app-headless`.
+- Runtime execution and media validation were still maintaining separate cursor-advancement logic for the same media-affecting step families: step writebacks, program updates, and JoyBus owner steps.
+- Collapsing that duplication was the smallest concrete change that reduced drift risk in the active GBA linked-session owner seam without inventing new architecture or crossing the placement rules in `docs/architecture/dependency-rules.md`.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_owner_step_walk.rs`.
+- Moved shared media-affecting owner-step traversal into that helper:
+  - shared script bundle and cursor types,
+  - highest configured session-step discovery,
+  - shared per-session cursor advancement for writeback, program update, JoyBus mode, JoyBus host-transfer, and JoyBus packet steps.
+- Used a small visitor trait in the helper so both runtime execution and media validation can reuse the traversal while keeping their distinct side effects and error mapping.
+- Rewired `headless_gba_linked_session_owner_step_updates.rs` to use the shared walker for:
+  - cartridge save writeback capture,
+  - program update application,
+  - JoyBus mode, host-transfer, and packet application.
+- Rewired `headless_gba_linked_session_media_timeline_validation.rs` to use the same shared walker instead of maintaining its own duplicated cursor logic.
+- Added focused unit coverage for the new helper to verify:
+  - highest session-step discovery across mixed step kinds,
+  - per-session cursor advancement only visits matching steps and preserves category order.
+
+Why this helps:
+- Validation and direct execution now advance through the same media-affecting owner-step timeline, which reduces the chance that one path drifts when new owner-step types are added.
+- The active `app-headless` GBA seam is smaller and more explicit: validation owns policy, execution owns side effects, and the traversal logic lives in one place.
+- This stayed inside `app/*` and preserved the dependency direction required by `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless headless_gba_linked_session_media_owner_step_walk -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless headless_gba_linked_session_media_timeline_validation -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless validation_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The new helper remains in `app-headless` because it is specific to owner-facing CLI/session-step orchestration rather than deterministic emulation core behavior.
+
+Next likely task:
+- Continue shrinking the owner-facing `app-headless` seam by extracting the remaining direct-run versus validation duplication around step-scoped cartridge/writeback policy checks, now that the shared media-step traversal path is unified.
