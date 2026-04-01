@@ -53,6 +53,7 @@ pub(crate) struct GbaCartridgeEReader {
     serial_byte_accumulator: u8,
     scan_x: i32,
     scan_y: i32,
+    current_scanline_block_loaded: bool,
     active_scanline_blocks: VecDeque<[u16; EREADER_BLOCK_WORD_COUNT]>,
     queued_scan_cards: VecDeque<VecDeque<[u16; EREADER_BLOCK_WORD_COUNT]>>,
 }
@@ -73,6 +74,7 @@ impl GbaCartridgeEReader {
             serial_byte_accumulator: 0,
             scan_x: 0,
             scan_y: 0,
+            current_scanline_block_loaded: false,
             active_scanline_blocks: VecDeque::new(),
             queued_scan_cards: VecDeque::new(),
         };
@@ -112,6 +114,7 @@ impl GbaCartridgeEReader {
             control_bit_is_set(self.register_control0, EREADER_CONTROL0_SCAN_MASK),
             u16::try_from(self.scan_x).unwrap_or(0),
             u16::try_from(self.scan_y).unwrap_or(0),
+            self.current_scanline_block_loaded,
             self.active_scanline_blocks.len(),
         )
     }
@@ -239,6 +242,7 @@ impl GbaCartridgeEReader {
         self.serial_byte_accumulator = 0;
         self.scan_x = 0;
         self.scan_y = 0;
+        self.current_scanline_block_loaded = false;
     }
 
     fn write_control0(
@@ -377,10 +381,13 @@ impl GbaCartridgeEReader {
     }
 
     fn read_scanline_block(&mut self) {
-        self.data_words = self
-            .active_scanline_blocks
-            .pop_front()
-            .unwrap_or([0; EREADER_BLOCK_WORD_COUNT]);
+        if let Some(scanline_block) = self.active_scanline_blocks.pop_front() {
+            self.data_words = scanline_block;
+            self.current_scanline_block_loaded = true;
+        } else {
+            self.data_words = [0; EREADER_BLOCK_WORD_COUNT];
+            self.current_scanline_block_loaded = false;
+        }
         self.register_control1 |= EREADER_CONTROL1_SCANLINE_MASK;
     }
 

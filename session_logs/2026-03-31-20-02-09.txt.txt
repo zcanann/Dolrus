@@ -1,0 +1,41 @@
+Session: 2026-03-31 20:02:09
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs had already exposed queued e-Reader cards and active scan coordinates into owner-facing final-media output, but one important runtime blind spot remained: once the last queued scanline block is latched into the e-Reader data window, reporting falls to zero pending cards and zero remaining blocks even though the machine is still serving real scan data.
+- Repo state already had the correct deterministic seam to solve this without architecture invention. The missing piece was tracking whether the current e-Reader scanline register window contains a real latched block or exhausted zero-fill and threading that through the existing app-headless reporting path.
+- This is higher leverage than adding more raw register dumps because it directly distinguishes an active last-block scan from a genuinely exhausted scan-card flow, which matters for future e-Reader bring-up and debugging.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Extended `GbaCartridgeEReaderScanStatus` with a `current_scanline_block_loaded` flag.
+- Updated `emulation-gba-cartridge` to track whether the current e-Reader data window was populated from an actual queued scanline block or from exhausted zero-fill when the scan advances beyond available card data.
+- Threaded that new status bit through the existing `app-headless` machine cartridge hardware snapshot path and final-media formatter.
+- Updated final-media e-Reader output to include `current_scanline_block=loaded|empty` inside the existing `e_reader_scan=...` fragment.
+- Added regressions that lock:
+  - idle scan status reporting of `current_scanline_block_loaded=false`,
+  - active scan status reporting while a real scanline block is latched,
+  - transition from a last real latched block to exhausted scan data after advancing again,
+  - final-media formatting for both normal active scan progress and the specific zero-pending-yet-still-loaded last-block case.
+
+Why this helps:
+- Owner-facing final-media output can now distinguish "the pending queue is empty because the last real scanline block is currently latched" from "the e-Reader has advanced into exhausted zero-filled scan data."
+- This closes a concrete debugging gap for e-Reader behavior without leaking broad internal implementation detail into higher layers.
+- The change remains within existing dependency boundaries: deterministic cartridge state stays in `emulation/*`, while `app-headless` only consumes that state for reporting.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Extend the same e-Reader runtime inspection seam with one more owner-relevant configuration signal, most likely serial-register driven scan geometry such as the configured scan height, so active scan progress can be interpreted against the cartridge’s current scan setup instead of only raw coordinates.

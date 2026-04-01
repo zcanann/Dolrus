@@ -201,10 +201,11 @@ fn format_final_machine_cartridge_hardware_fragment(final_machine_media_view: He
         if machine_cartridge_hardware_snapshot.e_reader_scan_enabled()
             || machine_cartridge_hardware_snapshot.e_reader_scan_x() != 0
             || machine_cartridge_hardware_snapshot.e_reader_scan_y() != 0
+            || machine_cartridge_hardware_snapshot.e_reader_current_scanline_block_loaded()
             || machine_cartridge_hardware_snapshot.e_reader_remaining_scanline_block_count() != 0
         {
             fragment.push_str(&format!(
-                " e_reader_scan={}(x={},y={},remaining_scanline_blocks={})",
+                " e_reader_scan={}(x={},y={},current_scanline_block={},remaining_scanline_blocks={})",
                 if machine_cartridge_hardware_snapshot.e_reader_scan_enabled() {
                     "active"
                 } else {
@@ -212,6 +213,11 @@ fn format_final_machine_cartridge_hardware_fragment(final_machine_media_view: He
                 },
                 machine_cartridge_hardware_snapshot.e_reader_scan_x(),
                 machine_cartridge_hardware_snapshot.e_reader_scan_y(),
+                if machine_cartridge_hardware_snapshot.e_reader_current_scanline_block_loaded() {
+                    "loaded"
+                } else {
+                    "empty"
+                },
                 machine_cartridge_hardware_snapshot.e_reader_remaining_scanline_block_count(),
             ));
         }
@@ -433,7 +439,7 @@ mod tests {
             Some("C:\\media\\warioware.gba".to_owned()),
         )
         .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
-            false, false, false, true, true, false, 0, false, 0, 0, 0, true,
+            false, false, false, true, true, false, 0, false, 0, 0, false, 0, true,
         )));
 
         let formatted_line = format_final_machine_media_line(SessionId(211), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
@@ -452,14 +458,32 @@ mod tests {
             Some("C:\\media\\ereader.gba".to_owned()),
         )
         .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
-            false, true, false, false, false, false, 1, true, 210, 3, 17, false,
+            false, true, false, false, false, false, 1, true, 210, 3, true, 17, false,
         )));
 
         let formatted_line = format_final_machine_media_line(SessionId(212), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
 
         assert!(formatted_line.contains("provisioned_hardware=EReader"));
         assert!(formatted_line.contains("pending_e_reader_scan_cards=1"));
-        assert!(formatted_line.contains("e_reader_scan=active(x=210,y=3,remaining_scanline_blocks=17)"));
+        assert!(formatted_line.contains("e_reader_scan=active(x=210,y=3,current_scanline_block=loaded,remaining_scanline_blocks=17)"));
+    }
+
+    #[test]
+    fn final_machine_media_formatter_reports_a_latched_last_scanline_block_even_after_the_pending_queue_is_empty() {
+        let machine_load_report = load_report_for_e_reader_cartridge_with_queued_scan_cards();
+        let machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+            Some(machine_load_report),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
+            Some("C:\\media\\ereader.gba".to_owned()),
+        )
+        .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
+            false, true, false, false, false, false, 0, true, 0, 0, true, 0, false,
+        )));
+
+        let formatted_line = format_final_machine_media_line(SessionId(213), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+        assert!(formatted_line.contains("pending_e_reader_scan_cards=0"));
+        assert!(formatted_line.contains("e_reader_scan=active(x=0,y=0,current_scanline_block=loaded,remaining_scanline_blocks=0)"));
     }
 
     #[test]
