@@ -1,0 +1,34 @@
+Session: 2026-03-31 21:34:44
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The recent active seam remained inside `emulation-gba-cartridge`, specifically the e-Reader scan and serial path.
+- Inspecting the current e-Reader implementation showed clone-heavy duplicate scan-card state: it stored both the full active card and a second queue of remaining scanline blocks, then cloned whole cards again on activation and restart.
+- That duplication was unnecessary deterministic emulation state in the current cartridge seam and directly worked against the README goal of staying stable without unnecessary complexity or speed loss.
+
+What changed this session:
+- Removed the duplicate `active_scanline_blocks` queue and the redundant cached active-card block-count field from `GbaCartridgeEReader`.
+- Replaced clone-based restart tracking with a single `active_scan_card_blocks` buffer plus `next_active_scanline_block_index`.
+- Updated scan status reporting to derive total and remaining block counts from the active-card buffer and index instead of keeping separate mutable copies.
+- Kept public behavior unchanged: restarting a scan at column zero still rewinds the active card, advancing into a later column still consumes the next queued card, and reset still preserves scan-progress metadata already covered by the existing regression suite.
+
+Why this helps:
+- This removes unnecessary data duplication from the current GBA cartridge seam instead of layering more behavior on top of it.
+- Scan restarts and card activation no longer clone whole scan-card queues, which is a direct speed and simplicity win in the active path.
+- The refactor stays within `emulation/gba/emulation-gba-cartridge`, matching the dependency rules and avoiding any new architectural surface area.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue CONTROLLED BURN work in the same seam by removing remaining cartridge-side state duplication or white-box helper exposure around e-Reader/GPIO behaviors if it is not required by the public cartridge contract.

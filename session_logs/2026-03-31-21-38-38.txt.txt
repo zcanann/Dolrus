@@ -1,0 +1,45 @@
+Session: 2026-03-31 21:38:38
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The recent session logs kept the active seam inside `emulation-gba-cartridge`, specifically the e-Reader public serial/MMIO interruption path.
+- The last EXECUTION session explicitly called out one remaining mixed read-session edge: a partial `ReadData` interruption through public `0xFFB0` during the control0 clock/data sequence rather than through `0xFFB1`.
+- That gap is still squarely inside the current GBA cartridge milestone seam, adds coverage on the public hardware surface that later machine/session work depends on, and does not require inventing new architecture.
+
+What changed this session:
+- Added `restarting_an_e_reader_serial_session_after_scan_control_interrupts_a_partial_read_discards_stale_state` to `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+- The new regression:
+  - writes bytes into e-Reader serial register `0x10`,
+  - starts a public `ReadData` session,
+  - consumes the first byte,
+  - consumes three bits of the second byte,
+  - raises the next read clock phase,
+  - interrupts the in-flight read through public `0xFFB0` scan-control writes,
+  - then verifies a fresh write and read session can still overwrite and reread register `0x10` without stale read-state leaking forward.
+- Added `e_reader_read_serial_bits` as a small test helper so the regression can stop mid-byte without open-coding raw control toggles everywhere.
+
+Why this helps:
+- The cartridge regression suite now covers the remaining public control0-side read interruption edge that future e-Reader serial work can accidentally break.
+- The covered path stays entirely inside deterministic GBA cartridge emulation, matching the dependency rules and keeping work inside the current milestone seam.
+- This is enabling work rather than meta-work: it hardens the public MMIO behavior that machine-level and linked-session integration will rely on later.
+
+Repo-state decision:
+- The workspace already contained an uncommitted `gba_cartridge_e_reader.rs` refactor and its corresponding prior session log from the immediately previous session.
+- I kept those changes because they are in the same cartridge seam, do not cross architecture boundaries, and the full workspace verification passed with them present.
+
+Verification:
+- `cargo test -p emulation-gba-cartridge restarting_an_e_reader_serial_session_after_scan_control_interrupts_a_partial_read_discards_stale_state -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-cartridge restarting_an_e_reader_serial_session_after_scanline_control_interrupts_a_partial_read_discards_stale_state -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue the same e-Reader public-path hardening seam by checking whether any remaining `ReadData` interruption or restart cases still require white-box helpers instead of public MMIO-only regressions, then remove that gap if present.

@@ -1030,6 +1030,48 @@ fn restarting_an_e_reader_serial_session_after_scanline_control_interrupts_a_par
 }
 
 #[test]
+fn restarting_an_e_reader_serial_session_after_scan_control_interrupts_a_partial_read_discards_stale_state() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x22);
+    e_reader_write_serial_byte(&mut cartridge, 0x10);
+    e_reader_write_serial_byte(&mut cartridge, 0xA5);
+    e_reader_write_serial_byte(&mut cartridge, 0x5C);
+    e_reader_end_serial_session(&mut cartridge);
+
+    e_reader_select_serial_register(&mut cartridge, 0x10);
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x23);
+    assert_eq!(e_reader_read_serial_byte(&mut cartridge), 0xA5);
+    assert_eq!(e_reader_read_serial_bits(&mut cartridge, 3), 0x02);
+    write_e_reader_control0(&mut cartridge, 0x02);
+    write_e_reader_control0(&mut cartridge, 0x18);
+    write_e_reader_control0(&mut cartridge, 0x08);
+
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x22);
+    e_reader_write_serial_byte(&mut cartridge, 0x10);
+    e_reader_write_serial_byte(&mut cartridge, 0x3C);
+    e_reader_write_serial_byte(&mut cartridge, 0xC3);
+    e_reader_end_serial_session(&mut cartridge);
+
+    e_reader_select_serial_register(&mut cartridge, 0x10);
+    e_reader_begin_serial_session(&mut cartridge);
+    e_reader_write_serial_byte(&mut cartridge, 0x23);
+
+    assert_eq!(e_reader_read_serial_byte(&mut cartridge), 0x3C);
+    assert_eq!(e_reader_read_serial_byte(&mut cartridge), 0xC3);
+}
+
+#[test]
 fn rejects_e_reader_scan_card_queueing_without_a_provisioned_e_reader() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom(0x0020_0000);
@@ -1773,8 +1815,15 @@ fn e_reader_write_serial_bits(
 }
 
 fn e_reader_read_serial_byte(cartridge: &mut GbaCartridge) -> u8 {
+    e_reader_read_serial_bits(cartridge, 8)
+}
+
+fn e_reader_read_serial_bits(
+    cartridge: &mut GbaCartridge,
+    bit_count: u8,
+) -> u8 {
     let mut value = 0u8;
-    for _bit_index in 0..8 {
+    for _bit_index in 0..bit_count {
         write_e_reader_control0(cartridge, 0x02);
         write_e_reader_control0(cartridge, 0x00);
         value <<= 1;

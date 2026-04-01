@@ -55,10 +55,9 @@ pub(crate) struct GbaCartridgeEReader {
     scan_y: i32,
     current_scanline_block_loaded: bool,
     activated_scan_card_count: usize,
-    active_scan_card_scanline_block_count: usize,
-    active_scan_card_blocks: VecDeque<[u16; EREADER_BLOCK_WORD_COUNT]>,
-    active_scanline_blocks: VecDeque<[u16; EREADER_BLOCK_WORD_COUNT]>,
-    queued_scan_cards: VecDeque<VecDeque<[u16; EREADER_BLOCK_WORD_COUNT]>>,
+    active_scan_card_blocks: Vec<[u16; EREADER_BLOCK_WORD_COUNT]>,
+    next_active_scanline_block_index: usize,
+    queued_scan_cards: VecDeque<Vec<[u16; EREADER_BLOCK_WORD_COUNT]>>,
 }
 
 impl GbaCartridgeEReader {
@@ -79,9 +78,8 @@ impl GbaCartridgeEReader {
             scan_y: 0,
             current_scanline_block_loaded: false,
             activated_scan_card_count: 0,
-            active_scan_card_scanline_block_count: 0,
-            active_scan_card_blocks: VecDeque::new(),
-            active_scanline_blocks: VecDeque::new(),
+            active_scan_card_blocks: Vec::new(),
+            next_active_scanline_block_index: 0,
             queued_scan_cards: VecDeque::new(),
         };
         e_reader.reset();
@@ -100,8 +98,7 @@ impl GbaCartridgeEReader {
         &mut self,
         scanline_blocks: Vec<[u16; EREADER_BLOCK_WORD_COUNT]>,
     ) {
-        self.queued_scan_cards
-            .push_back(scanline_blocks.into_iter().collect());
+        self.queued_scan_cards.push_back(scanline_blocks);
     }
 
     pub(crate) fn queue_scan_card_bytes(
@@ -124,8 +121,10 @@ impl GbaCartridgeEReader {
             self.current_scanline_block_loaded,
             self.activated_scan_card_count,
             self.queued_scan_cards.len(),
-            self.active_scan_card_scanline_block_count,
-            self.active_scanline_blocks.len(),
+            self.active_scan_card_blocks.len(),
+            self.active_scan_card_blocks
+                .len()
+                .saturating_sub(self.next_active_scanline_block_index),
         )
     }
 
@@ -401,9 +400,14 @@ impl GbaCartridgeEReader {
     }
 
     fn read_scanline_block(&mut self) {
-        if let Some(scanline_block) = self.active_scanline_blocks.pop_front() {
+        if let Some(scanline_block) = self
+            .active_scan_card_blocks
+            .get(self.next_active_scanline_block_index)
+            .copied()
+        {
             self.data_words = scanline_block;
             self.current_scanline_block_loaded = true;
+            self.next_active_scanline_block_index += 1;
         } else {
             self.data_words = [0; EREADER_BLOCK_WORD_COUNT];
             self.current_scanline_block_loaded = false;
@@ -422,20 +426,18 @@ impl GbaCartridgeEReader {
             return;
         }
 
-        self.active_scanline_blocks = self.active_scan_card_blocks.clone();
+        self.next_active_scanline_block_index = 0;
     }
 
     fn activate_next_scan_card(&mut self) {
         if let Some(next_scan_card) = self.queued_scan_cards.pop_front() {
-            self.active_scan_card_blocks = next_scan_card.clone();
-            self.active_scanline_blocks = next_scan_card;
+            self.active_scan_card_blocks = next_scan_card;
+            self.next_active_scanline_block_index = 0;
             self.activated_scan_card_count = self.activated_scan_card_count.saturating_add(1);
-            self.active_scan_card_scanline_block_count = self.active_scan_card_blocks.len();
         } else {
             self.active_scan_card_blocks.clear();
-            self.active_scanline_blocks.clear();
+            self.next_active_scanline_block_index = 0;
             self.activated_scan_card_count = 0;
-            self.active_scan_card_scanline_block_count = 0;
         }
     }
 
