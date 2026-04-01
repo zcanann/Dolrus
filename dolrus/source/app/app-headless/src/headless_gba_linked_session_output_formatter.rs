@@ -230,6 +230,7 @@ mod tests {
         HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep, HeadlessGbaLinkedSessionJoybusPacketScript,
     };
     use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
+    use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
     use crate::headless_gba_linked_session_program_load_files::HeadlessGbaLinkedSessionProgramLoadFiles;
     use crate::headless_gba_linked_session_runner::{
         HeadlessGbaLinkedSessionRunConfiguration, HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome,
@@ -1187,12 +1188,7 @@ mod tests {
             vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default(); attached_console_count],
             vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default(); attached_console_count],
             vec![None; attached_console_count],
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
+            HeadlessGbaLinkedSessionOwnerStepResults::default(),
             run_report,
         )
     }

@@ -2,8 +2,6 @@ use crate::headless_gba_linked_session_applied_input_update::HeadlessGbaLinkedSe
 use crate::headless_gba_linked_session_applied_joybus_host_transfer_update::HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate;
 use crate::headless_gba_linked_session_applied_joybus_mode_update::HeadlessGbaLinkedSessionAppliedJoybusModeUpdate;
 use crate::headless_gba_linked_session_applied_joybus_packet_update::HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate;
-use crate::headless_gba_linked_session_applied_program_update::HeadlessGbaLinkedSessionAppliedProgramUpdate;
-use crate::headless_gba_linked_session_cartridge_save_writeback_capture::HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::{
     HeadlessGbaLinkedSessionCartridgeSaveWritebackScript, HeadlessGbaLinkedSessionCartridgeSaveWritebackStep,
 };
@@ -22,6 +20,7 @@ use crate::headless_gba_linked_session_media_owner_step_walk::{
     visit_media_owner_steps_for_session_step,
 };
 use crate::headless_gba_linked_session_media_step_execution::{apply_program_update_step_to_driver, capture_cartridge_save_writeback_for_step};
+use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
 use crate::headless_gba_linked_session_program_update_script::{HeadlessGbaLinkedSessionProgramUpdateScript, HeadlessGbaLinkedSessionProgramUpdateStep};
 use common_errors::DolrusError;
 
@@ -63,20 +62,11 @@ pub(crate) fn apply_owner_updates_for_session_step(
     owner_step_scripts: &HeadlessGbaLinkedSessionOwnerStepScripts<'_>,
     owner_step_cursor: &mut HeadlessGbaLinkedSessionOwnerStepCursor,
     session_step_index: usize,
-    applied_program_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
-    captured_cartridge_save_writebacks: &mut Vec<HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback>,
-    applied_input_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
-    applied_joybus_mode_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
-    applied_joybus_host_transfer_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
-    applied_joybus_packet_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
+    owner_step_results: &mut HeadlessGbaLinkedSessionOwnerStepResults,
 ) -> Result<(), DolrusError> {
     let mut media_owner_step_visitor = OwnerStepApplicationVisitor {
         linked_session_driver,
-        applied_program_updates,
-        captured_cartridge_save_writebacks,
-        applied_joybus_mode_updates,
-        applied_joybus_host_transfer_updates,
-        applied_joybus_packet_updates,
+        owner_step_results,
     };
     visit_media_owner_steps_for_session_step(
         &owner_step_scripts.media_owner_step_scripts,
@@ -84,23 +74,20 @@ pub(crate) fn apply_owner_updates_for_session_step(
         session_step_index,
         &mut media_owner_step_visitor,
     )?;
-    applied_input_updates.extend(apply_input_updates_for_session_step(
+    apply_input_updates_for_session_step(
         linked_session_driver,
         owner_step_scripts.input_script,
         &mut owner_step_cursor.next_input_step_index,
         session_step_index,
-    )?);
+        owner_step_results,
+    )?;
 
     Ok(())
 }
 
 struct OwnerStepApplicationVisitor<'a> {
     linked_session_driver: &'a mut HeadlessGbaLinkedSessionDriver,
-    applied_program_updates: &'a mut Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
-    captured_cartridge_save_writebacks: &'a mut Vec<HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback>,
-    applied_joybus_mode_updates: &'a mut Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
-    applied_joybus_host_transfer_updates: &'a mut Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
-    applied_joybus_packet_updates: &'a mut Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
+    owner_step_results: &'a mut HeadlessGbaLinkedSessionOwnerStepResults,
 }
 
 impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisitor<'_> {
@@ -108,8 +95,8 @@ impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisit
         &mut self,
         writeback_step: &HeadlessGbaLinkedSessionCartridgeSaveWritebackStep,
     ) -> Result<(), DolrusError> {
-        self.captured_cartridge_save_writebacks
-            .push(capture_cartridge_save_writeback_for_step(self.linked_session_driver, writeback_step)?);
+        self.owner_step_results
+            .push_cartridge_save_writeback(capture_cartridge_save_writeback_for_step(self.linked_session_driver, writeback_step)?);
         Ok(())
     }
 
@@ -117,8 +104,8 @@ impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisit
         &mut self,
         program_update_step: &HeadlessGbaLinkedSessionProgramUpdateStep,
     ) -> Result<(), DolrusError> {
-        self.applied_program_updates
-            .push(apply_program_update_step_to_driver(self.linked_session_driver, program_update_step)?);
+        self.owner_step_results
+            .push_program_update(apply_program_update_step_to_driver(self.linked_session_driver, program_update_step)?);
         Ok(())
     }
 
@@ -126,8 +113,8 @@ impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisit
         &mut self,
         joybus_mode_step: &HeadlessGbaLinkedSessionJoybusModeStep,
     ) -> Result<(), DolrusError> {
-        self.applied_joybus_mode_updates
-            .push(apply_joybus_mode_step(self.linked_session_driver, *joybus_mode_step)?);
+        self.owner_step_results
+            .push_joybus_mode_update(apply_joybus_mode_step(self.linked_session_driver, *joybus_mode_step)?);
         Ok(())
     }
 
@@ -135,8 +122,8 @@ impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisit
         &mut self,
         joybus_host_transfer_step: &HeadlessGbaLinkedSessionJoybusHostTransferStep,
     ) -> Result<(), DolrusError> {
-        self.applied_joybus_host_transfer_updates
-            .push(apply_joybus_host_transfer_step(self.linked_session_driver, *joybus_host_transfer_step)?);
+        self.owner_step_results
+            .push_joybus_host_transfer_update(apply_joybus_host_transfer_step(self.linked_session_driver, *joybus_host_transfer_step)?);
         Ok(())
     }
 
@@ -144,8 +131,8 @@ impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisit
         &mut self,
         joybus_packet_step: &HeadlessGbaLinkedSessionJoybusPacketStep,
     ) -> Result<(), DolrusError> {
-        self.applied_joybus_packet_updates
-            .push(apply_joybus_packet_step(self.linked_session_driver, *joybus_packet_step)?);
+        self.owner_step_results
+            .push_joybus_packet_update(apply_joybus_packet_step(self.linked_session_driver, *joybus_packet_step)?);
         Ok(())
     }
 }
@@ -155,19 +142,18 @@ fn apply_input_updates_for_session_step(
     input_script: &HeadlessGbaLinkedSessionInputScript,
     next_input_step_index: &mut usize,
     session_step_index: usize,
-) -> Result<Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>, DolrusError> {
-    let mut applied_input_updates = Vec::new();
-
+    owner_step_results: &mut HeadlessGbaLinkedSessionOwnerStepResults,
+) -> Result<(), DolrusError> {
     while let Some(pressed_keys_step) = input_script.pressed_keys_steps().get(*next_input_step_index) {
         if pressed_keys_step.session_step_index() != session_step_index {
             break;
         }
 
-        applied_input_updates.push(apply_pressed_keys_step(linked_session_driver, *pressed_keys_step)?);
+        owner_step_results.push_input_update(apply_pressed_keys_step(linked_session_driver, *pressed_keys_step)?);
         *next_input_step_index += 1;
     }
 
-    Ok(applied_input_updates)
+    Ok(())
 }
 
 fn apply_pressed_keys_step(

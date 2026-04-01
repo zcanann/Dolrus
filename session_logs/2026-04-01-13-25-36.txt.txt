@@ -1,0 +1,45 @@
+Session: 2026-04-01 13:25:36
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The recent sessions were already collapsing duplicated owner-step behavior inside `app-headless`.
+- After shared media-step walking and shared media-step execution landed, the remaining high-churn seam was the runner plumbing that still threaded six separate owner-step result vectors through every run mode and into the run outcome.
+- Collapsing that plumbing was the smallest concrete change that reduces future drift when more owner-step kinds are added, while staying entirely inside `app/*` and respecting `docs/architecture/dependency-rules.md`.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_owner_step_results.rs`.
+- Introduced `HeadlessGbaLinkedSessionOwnerStepResults` as the single app-layer aggregate for:
+  - applied program updates,
+  - captured step writebacks,
+  - applied input updates,
+  - applied JoyBus mode updates,
+  - applied JoyBus host-transfer updates,
+  - applied JoyBus packet updates.
+- Rewired `headless_gba_linked_session_owner_step_updates.rs` so owner-step execution records directly into that aggregate instead of threading six separate mutable vectors through the media visitor and input-step path.
+- Rewired `headless_gba_linked_session_run_execution.rs` so all three run modes carry a single owner-step-results aggregate through the step loop and pass that aggregate into the final run outcome.
+- Updated `headless_gba_linked_session_run_outcome.rs` so the constructor accepts the aggregate and destructures it into the existing public outcome fields without changing the outward reporting API.
+- Updated `headless_gba_linked_session_output_formatter.rs` test fixtures and `headless_gba_linked_session_run_outcome.rs` unit tests to use the new aggregate-based constructor.
+- Added the new module declaration to `main.rs`.
+
+Why this helps:
+- New owner-step kinds now require one new field in the aggregate instead of expanding every runner loop signature and every owner-step application callsite.
+- Owner-step application is more explicit: the app-layer runner owns one coherent bucket of owner-applied results rather than maintaining six separate collections in lockstep.
+- Public reporting behavior stays unchanged, so existing output formatters and CLI-facing behavior remain stable while the internal orchestration seam gets smaller.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless owner_script_application_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless headless_gba_linked_session_run_outcome -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless headless_gba_linked_session_output_formatter -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The new aggregate remains in `app-headless` because it is specific to owner-facing run orchestration and result collection, not deterministic emulation core behavior.
+
+Next likely task:
+- Continue shrinking the active `app-headless` owner seam by extracting or consolidating the remaining duplicated report-shaping and constructor-heavy owner-step test fixtures, or pivot back down-stack once the owner-facing GBA linked-session surface is no longer the main drift hotspot.

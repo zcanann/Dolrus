@@ -12,6 +12,7 @@ use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport, HeadlessGbaLinkedSessionRunReport,
 };
 use crate::headless_gba_linked_session_machine_media_snapshot::{HeadlessGbaLinkedSessionFinalMachineMediaView, HeadlessGbaLinkedSessionMachineMediaSnapshot};
+use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
 use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -37,14 +38,17 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         initial_machine_media_snapshots: Vec<HeadlessGbaLinkedSessionMachineMediaSnapshot>,
         final_machine_media_snapshots: Vec<HeadlessGbaLinkedSessionMachineMediaSnapshot>,
         machine_cartridge_save_bytes: Vec<Option<Vec<u8>>>,
-        applied_program_updates: Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
-        captured_cartridge_save_writebacks: Vec<HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback>,
-        applied_input_updates: Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
-        applied_joybus_mode_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
-        applied_joybus_host_transfer_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
-        applied_joybus_packet_updates: Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
+        owner_step_results: HeadlessGbaLinkedSessionOwnerStepResults,
         run_report: HeadlessGbaLinkedSessionRunReport,
     ) -> Self {
+        let HeadlessGbaLinkedSessionOwnerStepResults {
+            applied_program_updates,
+            captured_cartridge_save_writebacks,
+            applied_input_updates,
+            applied_joybus_mode_updates,
+            applied_joybus_host_transfer_updates,
+            applied_joybus_packet_updates,
+        } = owner_step_results;
         Self {
             session_id,
             attached_console_count,
@@ -269,6 +273,7 @@ mod tests {
     use super::HeadlessGbaLinkedSessionRunOutcome;
     use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
     use crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionMachineMediaSnapshot;
+    use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
 
     #[test]
     fn machine_load_views_do_not_synthesize_driver_provenance_when_none_was_recorded() {
@@ -286,12 +291,7 @@ mod tests {
                 None,
             )],
             vec![None],
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
+            HeadlessGbaLinkedSessionOwnerStepResults::default(),
             HeadlessGbaLinkedSessionRunReport::default(),
         );
 
@@ -315,12 +315,7 @@ mod tests {
             )],
             vec![HeadlessGbaLinkedSessionMachineMediaSnapshot::default()],
             vec![None],
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
+            HeadlessGbaLinkedSessionOwnerStepResults::default(),
             HeadlessGbaLinkedSessionRunReport::default(),
         );
 

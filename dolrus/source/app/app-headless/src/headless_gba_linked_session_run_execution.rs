@@ -1,12 +1,6 @@
 use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachineBootPath;
 
-use crate::headless_gba_linked_session_applied_input_update::HeadlessGbaLinkedSessionAppliedInputUpdate;
-use crate::headless_gba_linked_session_applied_joybus_host_transfer_update::HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate;
-use crate::headless_gba_linked_session_applied_joybus_mode_update::HeadlessGbaLinkedSessionAppliedJoybusModeUpdate;
-use crate::headless_gba_linked_session_applied_joybus_packet_update::HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate;
-use crate::headless_gba_linked_session_applied_program_update::HeadlessGbaLinkedSessionAppliedProgramUpdate;
-use crate::headless_gba_linked_session_cartridge_save_writeback_capture::HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
 use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
 use crate::headless_gba_linked_session_driver_reporting::HeadlessGbaLinkedSessionRunReport;
@@ -18,6 +12,7 @@ use crate::headless_gba_linked_session_joybus_packet_script::HeadlessGbaLinkedSe
 use crate::headless_gba_linked_session_machine_media_snapshot::{
     HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot, HeadlessGbaLinkedSessionMachineMediaSnapshot,
 };
+use crate::headless_gba_linked_session_owner_step_results::HeadlessGbaLinkedSessionOwnerStepResults;
 use crate::headless_gba_linked_session_owner_step_updates::{
     HeadlessGbaLinkedSessionOwnerStepCursor, HeadlessGbaLinkedSessionOwnerStepScripts, apply_owner_updates_for_session_step,
 };
@@ -249,12 +244,7 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
         &joybus_packet_script,
     );
     let mut owner_step_cursor = HeadlessGbaLinkedSessionOwnerStepCursor::default();
-    let mut applied_program_updates = Vec::new();
-    let mut applied_input_updates = Vec::new();
-    let mut applied_joybus_mode_updates = Vec::new();
-    let mut applied_joybus_host_transfer_updates = Vec::new();
-    let mut applied_joybus_packet_updates = Vec::new();
-    let mut captured_cartridge_save_writebacks = Vec::new();
+    let mut owner_step_results = HeadlessGbaLinkedSessionOwnerStepResults::default();
     let initial_machine_media_snapshots = collect_machine_media_snapshots(&linked_session_driver)?;
     run_report.record_completed_frame_publication_batch(None, linked_session_driver.drain_completed_frame_publications());
 
@@ -266,12 +256,7 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
             &owner_step_scripts,
             &mut owner_step_cursor,
             &mut run_report,
-            &mut applied_program_updates,
-            &mut captured_cartridge_save_writebacks,
-            &mut applied_input_updates,
-            &mut applied_joybus_mode_updates,
-            &mut applied_joybus_host_transfer_updates,
-            &mut applied_joybus_packet_updates,
+            &mut owner_step_results,
             configuration.elapsed_cycles_per_step(),
             target_completed_frame_publication_count,
         )?,
@@ -280,12 +265,7 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
             &owner_step_scripts,
             &mut owner_step_cursor,
             &mut run_report,
-            &mut applied_program_updates,
-            &mut captured_cartridge_save_writebacks,
-            &mut applied_input_updates,
-            &mut applied_joybus_mode_updates,
-            &mut applied_joybus_host_transfer_updates,
-            &mut applied_joybus_packet_updates,
+            &mut owner_step_results,
             configuration.elapsed_cycles_per_step(),
             target_session_step_count,
         )?,
@@ -296,12 +276,7 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
             &owner_step_scripts,
             &mut owner_step_cursor,
             &mut run_report,
-            &mut applied_program_updates,
-            &mut captured_cartridge_save_writebacks,
-            &mut applied_input_updates,
-            &mut applied_joybus_mode_updates,
-            &mut applied_joybus_host_transfer_updates,
-            &mut applied_joybus_packet_updates,
+            &mut owner_step_results,
             target_pending_joybus_host_work_batch_count,
         )?,
     }
@@ -316,12 +291,7 @@ pub(crate) fn run_gba_linked_session_with_driver_and_owner_configuration_and_pro
         initial_machine_media_snapshots,
         final_machine_media_snapshots,
         machine_cartridge_save_bytes,
-        applied_program_updates,
-        captured_cartridge_save_writebacks,
-        applied_input_updates,
-        applied_joybus_mode_updates,
-        applied_joybus_host_transfer_updates,
-        applied_joybus_packet_updates,
+        owner_step_results,
         run_report,
     ))
 }
@@ -366,12 +336,7 @@ fn run_until_completed_frame_publication_count_with_scripts(
     owner_step_scripts: &HeadlessGbaLinkedSessionOwnerStepScripts<'_>,
     owner_step_cursor: &mut HeadlessGbaLinkedSessionOwnerStepCursor,
     run_report: &mut HeadlessGbaLinkedSessionRunReport,
-    applied_program_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
-    captured_cartridge_save_writebacks: &mut Vec<HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback>,
-    applied_input_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
-    applied_joybus_mode_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
-    applied_joybus_host_transfer_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
-    applied_joybus_packet_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
+    owner_step_results: &mut HeadlessGbaLinkedSessionOwnerStepResults,
     elapsed_cycles_per_step: u32,
     target_completed_frame_publication_count: usize,
 ) -> Result<(), DolrusError> {
@@ -391,12 +356,7 @@ fn run_until_completed_frame_publication_count_with_scripts(
             owner_step_scripts,
             owner_step_cursor,
             run_report.session_step_count(),
-            applied_program_updates,
-            captured_cartridge_save_writebacks,
-            applied_input_updates,
-            applied_joybus_mode_updates,
-            applied_joybus_host_transfer_updates,
-            applied_joybus_packet_updates,
+            owner_step_results,
         )?;
         execute_next_session_step(linked_session_driver, run_report, elapsed_cycles_per_step)?;
     }
@@ -409,12 +369,7 @@ fn run_for_session_step_count_with_scripts(
     owner_step_scripts: &HeadlessGbaLinkedSessionOwnerStepScripts<'_>,
     owner_step_cursor: &mut HeadlessGbaLinkedSessionOwnerStepCursor,
     run_report: &mut HeadlessGbaLinkedSessionRunReport,
-    applied_program_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
-    captured_cartridge_save_writebacks: &mut Vec<HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback>,
-    applied_input_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
-    applied_joybus_mode_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
-    applied_joybus_host_transfer_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
-    applied_joybus_packet_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
+    owner_step_results: &mut HeadlessGbaLinkedSessionOwnerStepResults,
     elapsed_cycles_per_step: u32,
     target_session_step_count: usize,
 ) -> Result<(), DolrusError> {
@@ -424,12 +379,7 @@ fn run_for_session_step_count_with_scripts(
             owner_step_scripts,
             owner_step_cursor,
             run_report.session_step_count(),
-            applied_program_updates,
-            captured_cartridge_save_writebacks,
-            applied_input_updates,
-            applied_joybus_mode_updates,
-            applied_joybus_host_transfer_updates,
-            applied_joybus_packet_updates,
+            owner_step_results,
         )?;
         execute_next_session_step(linked_session_driver, run_report, elapsed_cycles_per_step)?;
     }
@@ -442,12 +392,7 @@ fn run_until_pending_joybus_host_work_batch_count_with_scripts(
     owner_step_scripts: &HeadlessGbaLinkedSessionOwnerStepScripts<'_>,
     owner_step_cursor: &mut HeadlessGbaLinkedSessionOwnerStepCursor,
     run_report: &mut HeadlessGbaLinkedSessionRunReport,
-    applied_program_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedProgramUpdate>,
-    captured_cartridge_save_writebacks: &mut Vec<HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback>,
-    applied_input_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedInputUpdate>,
-    applied_joybus_mode_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate>,
-    applied_joybus_host_transfer_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate>,
-    applied_joybus_packet_updates: &mut Vec<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate>,
+    owner_step_results: &mut HeadlessGbaLinkedSessionOwnerStepResults,
     target_pending_joybus_host_work_batch_count: usize,
 ) -> Result<(), DolrusError> {
     while run_report.blocked_joybus_host_work_reports().len() < target_pending_joybus_host_work_batch_count {
@@ -457,12 +402,7 @@ fn run_until_pending_joybus_host_work_batch_count_with_scripts(
             owner_step_scripts,
             owner_step_cursor,
             session_step_index,
-            applied_program_updates,
-            captured_cartridge_save_writebacks,
-            applied_input_updates,
-            applied_joybus_mode_updates,
-            applied_joybus_host_transfer_updates,
-            applied_joybus_packet_updates,
+            owner_step_results,
         )?;
         run_report.record_blocked_joybus_host_work_batch(
             session_step_index,
