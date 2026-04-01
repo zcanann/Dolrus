@@ -1,0 +1,42 @@
+Session: 2026-03-31 20:08:07
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The previous two session logs had already exposed live e-Reader scan state into owner-facing final-media output, but that output still lacked the serial-configured scan geometry needed to interpret the raw `scan_y` coordinate.
+- Repo state already stored the configured scan height in e-Reader serial registers and used it in scan advancement logic, so surfacing it required no architecture invention and stayed inside the existing read-only cartridge inspection seam.
+- This is higher leverage than adding more generic register dumps because it makes active and idle scan status immediately more meaningful during e-Reader bring-up without leaking broad implementation detail across layers.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Extended `GbaCartridgeEReaderScanStatus` with `configured_scan_height`.
+- Updated `emulation-gba-cartridge` to derive that value directly from the existing e-Reader serial scan-height registers and include it in the read-only scan-status snapshot.
+- Threaded the new field through the existing `app-headless` machine cartridge hardware snapshot path.
+- Updated final-media e-Reader output to include `height=...` inside the existing `e_reader_scan=...` fragment.
+- Added regressions that lock:
+  - idle scan status reporting of `configured_scan_height=0`,
+  - active scan status reporting after serial-configuring a nonzero scan height,
+  - direct scan-status reporting of serial-written scan height values,
+  - final-media formatting for active scan progress with configured geometry,
+  - final-media formatting for idle-but-configured scan geometry.
+
+Why this helps:
+- Owner-facing final-media output can now report scan progress against the cartridge's configured scan height instead of only raw `x` and `y` coordinates.
+- Idle configurations are now visible too, which helps distinguish "not scanning yet" from "no scan geometry configured."
+- The change stays within dependency rules: deterministic cartridge state remains in `emulation/*`, while `app-headless` only consumes that state for reporting.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Extend the same e-Reader inspection seam with another owner-relevant scan configuration or progress signal, likely exposing enough scan-window context to distinguish configured geometry from card-content availability more precisely across longer scans.

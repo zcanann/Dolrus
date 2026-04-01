@@ -871,6 +871,7 @@ fn e_reader_scan_status_starts_idle_after_queueing_cards() {
     assert!(!scan_status.scan_enabled());
     assert_eq!(scan_status.scan_x(), 0);
     assert_eq!(scan_status.scan_y(), 0);
+    assert_eq!(scan_status.configured_scan_height(), 0);
     assert!(!scan_status.current_scanline_block_loaded());
     assert_eq!(scan_status.remaining_scanline_block_count(), 0);
 }
@@ -891,12 +892,14 @@ fn e_reader_scan_status_tracks_active_scan_progress() {
             build_e_reader_scanline_block(0x3400),
         ])
         .unwrap();
+    set_e_reader_scan_height(&mut cartridge, 2);
 
     set_e_reader_scan_enabled(&mut cartridge, true);
     let initial_scan_status = cartridge.e_reader_scan_status().unwrap();
     assert!(initial_scan_status.scan_enabled());
     assert_eq!(initial_scan_status.scan_x(), 0);
     assert_eq!(initial_scan_status.scan_y(), 0);
+    assert_eq!(initial_scan_status.configured_scan_height(), 2);
     assert!(initial_scan_status.current_scanline_block_loaded());
     assert_eq!(initial_scan_status.remaining_scanline_block_count(), 1);
 
@@ -905,6 +908,7 @@ fn e_reader_scan_status_tracks_active_scan_progress() {
     assert!(advanced_scan_status.scan_enabled());
     assert_eq!(advanced_scan_status.scan_x(), 0);
     assert_eq!(advanced_scan_status.scan_y(), 1);
+    assert_eq!(advanced_scan_status.configured_scan_height(), 2);
     assert!(advanced_scan_status.current_scanline_block_loaded());
     assert_eq!(advanced_scan_status.remaining_scanline_block_count(), 0);
 
@@ -913,6 +917,7 @@ fn e_reader_scan_status_tracks_active_scan_progress() {
     assert!(!paused_scan_status.scan_enabled());
     assert_eq!(paused_scan_status.scan_x(), 0);
     assert_eq!(paused_scan_status.scan_y(), 1);
+    assert_eq!(paused_scan_status.configured_scan_height(), 2);
     assert!(paused_scan_status.current_scanline_block_loaded());
     assert_eq!(paused_scan_status.remaining_scanline_block_count(), 0);
 }
@@ -943,6 +948,24 @@ fn e_reader_scan_status_distinguishes_a_latched_last_scanline_block_from_exhaust
     assert!(exhausted_scan_status.scan_enabled());
     assert!(!exhausted_scan_status.current_scanline_block_loaded());
     assert_eq!(exhausted_scan_status.remaining_scanline_block_count(), 0);
+}
+
+#[test]
+fn e_reader_scan_status_reports_configured_scan_height_from_serial_registers() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0020_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+    cartridge
+        .provision_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    cartridge.provision_e_reader(true).unwrap();
+
+    set_e_reader_scan_height(&mut cartridge, 0x0123);
+
+    let scan_status = cartridge.e_reader_scan_status().unwrap();
+
+    assert_eq!(scan_status.configured_scan_height(), 0x0123);
 }
 
 #[test]
@@ -1373,6 +1396,19 @@ fn set_e_reader_scan_enabled(
             .write_u8(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0, control_value)
             .unwrap();
     }
+}
+
+fn set_e_reader_scan_height(
+    cartridge: &mut GbaCartridge,
+    configured_scan_height: u16,
+) {
+    let [scan_height_low, scan_height_high] = configured_scan_height.to_le_bytes();
+
+    e_reader_begin_serial_session(cartridge);
+    e_reader_write_serial_byte(cartridge, 0x22);
+    e_reader_write_serial_byte(cartridge, 0x14);
+    e_reader_write_serial_byte(cartridge, scan_height_high);
+    e_reader_write_serial_byte(cartridge, scan_height_low);
 }
 
 fn e_reader_write_serial_byte(

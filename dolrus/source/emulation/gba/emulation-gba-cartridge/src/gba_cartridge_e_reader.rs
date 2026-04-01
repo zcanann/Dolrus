@@ -114,6 +114,7 @@ impl GbaCartridgeEReader {
             control_bit_is_set(self.register_control0, EREADER_CONTROL0_SCAN_MASK),
             u16::try_from(self.scan_x).unwrap_or(0),
             u16::try_from(self.scan_y).unwrap_or(0),
+            self.configured_scan_height(),
             self.current_scanline_block_loaded,
             self.active_scanline_blocks.len(),
         )
@@ -302,10 +303,7 @@ impl GbaCartridgeEReader {
         if control_bit_is_set(self.register_control0, EREADER_CONTROL0_SCAN_MASK) && !control_bit_is_set(self.register_control1, EREADER_CONTROL1_SCANLINE_MASK)
         {
             self.scan_y += 1;
-            let expected_scan_height = u16::from_le_bytes([
-                self.serial_registers[EREADER_SERIAL_SCAN_HEIGHT_REGISTER_LOW],
-                self.serial_registers[EREADER_SERIAL_SCAN_HEIGHT_REGISTER_HIGH],
-            ]) as i32;
+            let expected_scan_height = i32::from(self.configured_scan_height());
             if self.scan_y == expected_scan_height {
                 self.scan_y = 0;
                 if self.scan_x < 4050 {
@@ -399,6 +397,13 @@ impl GbaCartridgeEReader {
 
     fn activate_next_scan_card(&mut self) {
         self.active_scanline_blocks = self.queued_scan_cards.pop_front().unwrap_or_default();
+    }
+
+    fn configured_scan_height(&self) -> u16 {
+        u16::from_le_bytes([
+            self.serial_registers[EREADER_SERIAL_SCAN_HEIGHT_REGISTER_LOW],
+            self.serial_registers[EREADER_SERIAL_SCAN_HEIGHT_REGISTER_HIGH],
+        ])
     }
 
     #[cfg(test)]
