@@ -2,10 +2,7 @@ use crate::headless_gba_linked_session_applied_input_update::HeadlessGbaLinkedSe
 use crate::headless_gba_linked_session_applied_joybus_host_transfer_update::HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate;
 use crate::headless_gba_linked_session_applied_joybus_mode_update::HeadlessGbaLinkedSessionAppliedJoybusModeUpdate;
 use crate::headless_gba_linked_session_applied_joybus_packet_update::HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate;
-use crate::headless_gba_linked_session_applied_program_update::{
-    HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
-    HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate,
-};
+use crate::headless_gba_linked_session_applied_program_update::HeadlessGbaLinkedSessionAppliedProgramUpdate;
 use crate::headless_gba_linked_session_cartridge_save_writeback_capture::HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::{
     HeadlessGbaLinkedSessionCartridgeSaveWritebackScript, HeadlessGbaLinkedSessionCartridgeSaveWritebackStep,
@@ -24,11 +21,8 @@ use crate::headless_gba_linked_session_media_owner_step_walk::{
     HeadlessGbaLinkedSessionMediaOwnerStepCursor, HeadlessGbaLinkedSessionMediaOwnerStepScripts, HeadlessGbaLinkedSessionMediaOwnerStepVisitor,
     visit_media_owner_steps_for_session_step,
 };
-use crate::headless_gba_linked_session_program_update_execution::apply_program_update_cartridge_state_step_to_driver;
-use crate::headless_gba_linked_session_program_update_script::{
-    HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep, HeadlessGbaLinkedSessionProgramUpdateScript,
-    HeadlessGbaLinkedSessionProgramUpdateStep,
-};
+use crate::headless_gba_linked_session_media_step_execution::{apply_program_update_step_to_driver, capture_cartridge_save_writeback_for_step};
+use crate::headless_gba_linked_session_program_update_script::{HeadlessGbaLinkedSessionProgramUpdateScript, HeadlessGbaLinkedSessionProgramUpdateStep};
 use common_errors::DolrusError;
 
 pub(crate) struct HeadlessGbaLinkedSessionOwnerStepScripts<'a> {
@@ -124,7 +118,7 @@ impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisit
         program_update_step: &HeadlessGbaLinkedSessionProgramUpdateStep,
     ) -> Result<(), DolrusError> {
         self.applied_program_updates
-            .push(apply_program_update_step(self.linked_session_driver, program_update_step)?);
+            .push(apply_program_update_step_to_driver(self.linked_session_driver, program_update_step)?);
         Ok(())
     }
 
@@ -153,238 +147,6 @@ impl HeadlessGbaLinkedSessionMediaOwnerStepVisitor for OwnerStepApplicationVisit
         self.applied_joybus_packet_updates
             .push(apply_joybus_packet_step(self.linked_session_driver, *joybus_packet_step)?);
         Ok(())
-    }
-}
-
-fn capture_cartridge_save_writeback_for_step(
-    linked_session_driver: &HeadlessGbaLinkedSessionDriver,
-    writeback_step: &HeadlessGbaLinkedSessionCartridgeSaveWritebackStep,
-) -> Result<HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback, DolrusError> {
-    let console_index = writeback_step.console_index();
-    let session_step_index = writeback_step.session_step_index();
-    let cartridge_save_bytes = linked_session_driver.cartridge_save_bytes(console_index)?.ok_or_else(|| {
-        DolrusError::new(format!(
-            "app-headless expected cartridge save bytes for GBA console {console_index} at session step {session_step_index} when --cartridge-save-output-file-step was configured"
-        ))
-    })?;
-    let machine_media_provenance = linked_session_driver.machine_media_provenance(console_index)?.ok_or_else(|| {
-        DolrusError::new(format!(
-            "app-headless expected current media provenance for GBA console {console_index} at session step {session_step_index} when --cartridge-save-output-file-step was configured"
-        ))
-    })?;
-    let cartridge_rom_source_path = linked_session_driver
-        .machine_cartridge_rom_source_path(console_index)?
-        .map(ToOwned::to_owned);
-
-    Ok(HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback::new(
-        console_index,
-        session_step_index,
-        machine_media_provenance,
-        cartridge_rom_source_path,
-        writeback_step.output_file_path().to_owned(),
-        cartridge_save_bytes,
-    ))
-}
-
-fn apply_program_update_step(
-    linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
-    program_update_step: &HeadlessGbaLinkedSessionProgramUpdateStep,
-) -> Result<HeadlessGbaLinkedSessionAppliedProgramUpdate, DolrusError> {
-    match program_update_step {
-        HeadlessGbaLinkedSessionProgramUpdateStep::Load(program_load_step) => apply_program_load_step(linked_session_driver, program_load_step),
-        HeadlessGbaLinkedSessionProgramUpdateStep::UpdateCartridgeState(program_update_cartridge_state_step) => {
-            apply_program_update_cartridge_state_step(linked_session_driver, program_update_cartridge_state_step)
-        }
-        HeadlessGbaLinkedSessionProgramUpdateStep::Clear(program_clear_step) => {
-            linked_session_driver
-                .clear_machine_program(program_clear_step.console_index())
-                .map_err(|error| {
-                    map_program_replacement_step_error(
-                        error,
-                        "--clear-program-step",
-                        program_clear_step.console_index(),
-                        program_clear_step.session_step_index(),
-                    )
-                })?;
-            Ok(HeadlessGbaLinkedSessionAppliedProgramClearUpdate::new(program_clear_step.session_step_index(), program_clear_step.console_index()).into())
-        }
-    }
-}
-
-fn apply_program_load_step(
-    linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
-    program_load_step: &HeadlessGbaLinkedSessionProgramLoadStep,
-) -> Result<HeadlessGbaLinkedSessionAppliedProgramUpdate, DolrusError> {
-    let load_report = linked_session_driver
-        .load_machine_program_with_provenance(
-            program_load_step.console_index(),
-            program_load_step.load_request().as_program_load_request(),
-            program_load_step.load_request().provenance(),
-            program_load_step.load_request().cartridge_rom_source_path(),
-        )
-        .map_err(|error| {
-            map_program_replacement_step_error(
-                error,
-                "the step-scoped program media update",
-                program_load_step.console_index(),
-                program_load_step.session_step_index(),
-            )
-        })?;
-
-    Ok(HeadlessGbaLinkedSessionAppliedProgramLoadUpdate::new(
-        program_load_step.session_step_index(),
-        program_load_step.console_index(),
-        load_report,
-        program_load_step.load_request().provenance(),
-        program_load_step
-            .load_request()
-            .cartridge_rom_source_path()
-            .map(ToOwned::to_owned),
-    )
-    .into())
-}
-
-fn map_program_replacement_step_error(
-    error: DolrusError,
-    owner_step_label: &str,
-    console_index: usize,
-    session_step_index: usize,
-) -> DolrusError {
-    let is_program_replacement_error = error
-        .message()
-        .starts_with("gba linked session cannot replace machine ");
-    let is_active_transfer_tracking_error = error
-        .message()
-        .contains("active linked transfer while refreshing session-owned transfer tracking");
-
-    if !is_program_replacement_error && !is_active_transfer_tracking_error {
-        return error;
-    }
-
-    if error.message().contains("active linked serial transfer") || is_active_transfer_tracking_error {
-        return DolrusError::new(format!(
-            "app-headless cannot apply {owner_step_label} for GBA console {console_index} at session step {session_step_index} in a direct driver run while an attached console remains in an active linked serial transfer"
-        ));
-    }
-
-    if error.message().contains("blocked on pending JoyBus host work") {
-        return DolrusError::new(format!(
-            "app-headless cannot apply {owner_step_label} for GBA console {console_index} at session step {session_step_index} in a direct driver run while pending JoyBus host work remains blocked on an attached console"
-        ));
-    }
-
-    error
-}
-
-fn apply_program_update_cartridge_state_step(
-    linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
-    program_update_cartridge_state_step: &HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep,
-) -> Result<HeadlessGbaLinkedSessionAppliedProgramUpdate, DolrusError> {
-    let console_index = program_update_cartridge_state_step.console_index();
-    let session_step_index = program_update_cartridge_state_step.session_step_index();
-    let mut machine_load_report = if program_update_cartridge_state_step.has_cartridge_media_updates() {
-        apply_program_update_cartridge_state_step_to_driver(linked_session_driver, program_update_cartridge_state_step)
-            .map_err(|error| {
-                map_program_replacement_step_error(
-                    error,
-                    owner_step_label_for_program_update_cartridge_state_step(program_update_cartridge_state_step),
-                    console_index,
-                    session_step_index,
-                )
-            })?
-            .ok_or_else(|| {
-                DolrusError::new(format!(
-                    "app-headless expected GBA console {console_index} cartridge-state execution to refresh its load report at session step {session_step_index}"
-                ))
-            })?
-    } else {
-        linked_session_driver
-            .machine_load_report(console_index)?
-            .cloned()
-            .ok_or_else(|| {
-                DolrusError::new(format!(
-                    "app-headless expected GBA console {console_index} to already have loaded program media before session step {session_step_index} when a step-scoped cartridge hardware update was configured"
-                ))
-            })?
-    };
-    if !program_update_cartridge_state_step.has_cartridge_media_updates() {
-        apply_program_update_cartridge_state_step_to_driver(linked_session_driver, program_update_cartridge_state_step)?;
-    }
-
-    if program_update_cartridge_state_step.has_cartridge_hardware_updates() {
-        machine_load_report = linked_session_driver
-            .machine_load_report(console_index)?
-            .cloned()
-            .ok_or_else(|| {
-                DolrusError::new(format!(
-                    "app-headless expected GBA console {console_index} to preserve its load report after applying a step-scoped cartridge hardware update"
-                ))
-            })?;
-    }
-
-    let machine_media_provenance = linked_session_driver
-        .machine_media_provenance(console_index)?
-        .ok_or_else(|| {
-            DolrusError::new(format!(
-                "app-headless expected GBA console {console_index} to preserve media provenance after updating cartridge state"
-            ))
-        })?;
-
-    let mut applied_program_update = HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate::new(
-        session_step_index,
-        console_index,
-        program_update_cartridge_state_step
-            .cartridge_save_bytes()
-            .is_some(),
-        program_update_cartridge_state_step
-            .queued_e_reader_scan_card_bytes()
-            .len(),
-        machine_load_report,
-        machine_media_provenance,
-        linked_session_driver
-            .machine_cartridge_rom_source_path(console_index)?
-            .map(ToOwned::to_owned),
-    );
-    if let Some(light_sensor_luminance_level) = program_update_cartridge_state_step.light_sensor_luminance_level() {
-        applied_program_update = applied_program_update.with_light_sensor_luminance_level(light_sensor_luminance_level);
-    }
-    if let Some(gyro_sensor_sample) = program_update_cartridge_state_step.gyro_sensor_sample() {
-        applied_program_update = applied_program_update.with_gyro_sensor_sample(gyro_sensor_sample);
-    }
-    if let Some((x_sample, y_sample)) = program_update_cartridge_state_step.tilt_sensor_sample_levels() {
-        applied_program_update = applied_program_update.with_tilt_sensor_sample_levels(x_sample, y_sample);
-    }
-    if let Some(scan_height) = program_update_cartridge_state_step.e_reader_scan_height() {
-        applied_program_update = applied_program_update.with_e_reader_scan_height(scan_height);
-    }
-    if let Some(scan_enabled) = program_update_cartridge_state_step.e_reader_scan_enabled() {
-        applied_program_update = applied_program_update.with_e_reader_scan_enabled(scan_enabled);
-    }
-    if program_update_cartridge_state_step.advances_e_reader_scanline() {
-        applied_program_update = applied_program_update.with_e_reader_scanline_advance();
-    }
-    if program_update_cartridge_state_step.resets_e_reader() {
-        applied_program_update = applied_program_update.with_e_reader_reset();
-    }
-
-    Ok(applied_program_update.into())
-}
-
-fn owner_step_label_for_program_update_cartridge_state_step(
-    program_update_cartridge_state_step: &HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep
-) -> &'static str {
-    let updates_cartridge_save = program_update_cartridge_state_step
-        .cartridge_save_bytes()
-        .is_some();
-    let queues_scan_cards = !program_update_cartridge_state_step
-        .queued_e_reader_scan_card_bytes()
-        .is_empty();
-
-    match (updates_cartridge_save, queues_scan_cards) {
-        (true, true) => "the step-scoped cartridge state update",
-        (true, false) => "--cartridge-save-file-step",
-        (false, true) => "--e-reader-scan-card-file-step",
-        (false, false) => "the step-scoped cartridge state update",
     }
 }
 

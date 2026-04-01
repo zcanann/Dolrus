@@ -1,0 +1,48 @@
+Session: 2026-04-01 13:16:03
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs converged on the remaining duplication between direct owner-step execution and media-timeline validation in `app-headless`.
+- After the recent JoyBus and owner-step walk extractions, the biggest remaining drift risk was that program-update application and cartridge-save writeback checks still lived in both `headless_gba_linked_session_owner_step_updates.rs` and `headless_gba_linked_session_media_timeline_validation.rs`.
+- Extracting that shared app-layer behavior was the smallest concrete task that reduced future drift in the active owner-facing GBA linked-session seam without crossing the placement rules in `docs/architecture/dependency-rules.md`.
+
+What changed this session:
+- Added `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_step_execution.rs`.
+- Moved shared app-layer media owner-step behavior into that helper:
+  - step-scoped cartridge save writeback capture,
+  - step-scoped and final writeback save-byte validation,
+  - step-scoped program update application for load, clear, and cartridge-state updates,
+  - app-layer error remapping for direct-driver program replacement failures.
+- Rewired `headless_gba_linked_session_owner_step_updates.rs` to use the shared helper for:
+  - cartridge save writeback capture,
+  - program update application.
+- Rewired `headless_gba_linked_session_media_timeline_validation.rs` to use the same helper for:
+  - step and final writeback save-byte checks,
+  - program update application after validation-specific scan-card and cartridge-hardware policy checks.
+- Added focused unit coverage in the new helper for:
+  - preserving media provenance and source-path context when capturing a step writeback,
+  - rejecting final writebacks for cartridges without save storage,
+  - mapping blocked JoyBus host work into the app-layer cartridge-save-step error.
+- Adjusted the new helper tests to use the same explicit 8 MB test-thread stack pattern already used elsewhere in `app-headless` after the first targeted run hit Windows stack overflows under the default unit-test stack.
+
+Why this helps:
+- Direct execution and media validation now drive the same program-update application path and the same save-writeback byte checks, which reduces the chance that one path drifts when future step kinds or error mapping change.
+- Validation still owns validation-specific cartridge policy checks, while the shared helper now owns the shared app-layer media mutation seam.
+- This stayed entirely inside `app/*` and preserved the dependency direction required by `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless headless_gba_linked_session_media_step_execution -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless headless_gba_linked_session_media_timeline_validation -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The new helper remains in `app-headless` because it is specific to owner-facing CLI/session-step orchestration and app-layer error surfacing, not deterministic emulation core behavior.
+
+Next likely task:
+- Continue shrinking the owner-facing `app-headless` seam by extracting any remaining shared policy around non-media owner-step validation versus direct execution, or pivot back to the next active GBA bring-up seam once this owner-script duplication is fully collapsed.
