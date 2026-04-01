@@ -1,0 +1,45 @@
+Session: 2026-04-01 16:26:45
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA bring-up unit that continues the active e-Reader/Game Pak IRQ timing seam instead of broadening scope.
+
+Why this task was chosen:
+- The previous two sessions established typed Game Pak IRQ requests plus deferred LED-scaled delay metadata when `IF.GamePak` becomes pending before `IE.GamePak` is enabled.
+- Repo state still had one narrow follow-up gap in the same seam: if a delayed Game Pak IRQ request arrived while a non-Game Pak IRQ countdown was already active, the extra Game Pak delay metadata was dropped unless the Game Pak IRQ was already enableable.
+- Fixing that stays inside `emulation/gba/*`, keeps IRQ ownership in `emulation-gba-machine`, and adds coverage for a timing edge that can affect future cartridge/e-Reader porting work.
+
+What changed this session:
+- Added a reusable machine-local helper in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`
+  so deferred Game Pak IRQ delay metadata can be latched whenever `IF.GamePak` is pending but `GamePak` is not yet enableable, even if another IRQ countdown is already active.
+- Updated host-driven Game Pak IRQ requests in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+  to use that helper after re-synchronizing the machine-owned IRQ delivery state.
+- Updated CPU/memory-originated Game Pak IRQ requests in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+  so CPU-side e-Reader control stores preserve the same deferred delay metadata under the same active-countdown edge case.
+- Added integration coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+  for:
+  - host-side e-Reader scan enable while a timer IRQ countdown is already active and `IE.GamePak` is still disabled,
+  - CPU-side e-Reader control stores under the same active timer countdown condition,
+  - later clearing the timer IRQ and enabling `IE.GamePak`, which must rearm the Game Pak IRQ countdown with the preserved LED-scaled delay.
+
+Why this helps:
+- The machine no longer loses e-Reader/Game Pak delay metadata just because another IRQ countdown was already in flight when `IF.GamePak` was raised.
+- The change remains architecture-safe: cartridge and memory layers still report Game Pak side effects, while deferred IRQ timing state stays machine-owned in `emulation-gba-machine`.
+- The new tests pin the recent IRQ seam against regressions for both host and CPU request paths.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine --lib machine_interrupt_integration_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stays within `emulation/gba/*`, keeps deterministic IRQ timing state in the machine layer, and does not widen shared bus or interrupt abstractions.
+
+Next likely task:
+- Cover the remaining Game Pak IRQ countdown precedence cases where a deferred Game Pak request later becomes enableable before or during an already-armed non-Game Pak countdown, or move to the next smallest cartridge-backed timing seam once this interrupt path is fully exhausted.

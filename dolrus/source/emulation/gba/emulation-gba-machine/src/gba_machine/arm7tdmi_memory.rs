@@ -13,7 +13,7 @@ use emulation_gba_timers::GbaTimerController;
 
 use super::{
     GbaMachine,
-    arm7tdmi_irq_delivery::synchronize_arm7tdmi_irq_entry_delay_from_register_bank,
+    arm7tdmi_irq_delivery::{latch_pending_game_pak_irq_entry_delay_if_not_enabled, synchronize_arm7tdmi_irq_entry_delay_from_register_bank},
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_timing::{
         GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionCycleCounter,
@@ -468,13 +468,12 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             request_interrupt(register_bank, GbaInterruptKind::GamePak);
             synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles, pending_game_pak_irq_entry_delay_cycles);
+            latch_pending_game_pak_irq_entry_delay_if_not_enabled(register_bank, pending_game_pak_irq_entry_delay_cycles, additional_irq_entry_delay_cycles);
             Ok(())
         })?;
         if irq_delay_was_inactive {
             if let Some(remaining_irq_entry_delay_cycle_count) = self.arm7tdmi_irq_entry_delay_remaining_cycles.as_mut() {
                 *remaining_irq_entry_delay_cycle_count = remaining_irq_entry_delay_cycle_count.saturating_add(additional_irq_entry_delay_cycles);
-            } else if additional_irq_entry_delay_cycles != 0 && self.pending_game_pak_irq_entry_delay_cycles.is_none() {
-                *self.pending_game_pak_irq_entry_delay_cycles = Some(additional_irq_entry_delay_cycles);
             }
         }
 

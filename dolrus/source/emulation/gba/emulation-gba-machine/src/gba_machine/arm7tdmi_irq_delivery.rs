@@ -59,6 +59,24 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
     *remaining_irq_entry_delay_cycle_count = remaining_irq_entry_delay_cycle_count.saturating_add(additional_delay_cycle_count);
 }
 
+pub(super) fn latch_pending_game_pak_irq_entry_delay_if_not_enabled(
+    register_bank: &GbaIoRegisterBank,
+    pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
+    additional_delay_cycle_count: u32,
+) {
+    if additional_delay_cycle_count == 0 || pending_game_pak_irq_entry_delay_cycles.is_some() {
+        return;
+    }
+    if register_bank.interrupt_request() & GBA_GAME_PAK_INTERRUPT_MASK == 0 {
+        return;
+    }
+    if enabled_pending_interrupts(register_bank) & GBA_GAME_PAK_INTERRUPT_MASK != 0 {
+        return;
+    }
+
+    *pending_game_pak_irq_entry_delay_cycles = Some(additional_delay_cycle_count);
+}
+
 pub(super) fn consume_arm7tdmi_irq_entry_delay_cycles(
     machine: &mut GbaMachine,
     additional_active_cycle_count: u32,
