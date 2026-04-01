@@ -15,6 +15,26 @@ pub(crate) fn build_pending_joybus_host_transfer_multiboot_payload(joybus_transm
     build_pending_joybus_host_transfer_sequence_multiboot_payload(&[joybus_transmit_data])
 }
 
+pub(crate) fn build_active_normal_8_transfer_multiboot_payload(
+    send_data: u8,
+    serial_control_value: u16,
+) -> Vec<u8> {
+    build_multiboot_serial_write_payload(&[
+        TestMultibootSerialWrite::Halfword {
+            register_offset: 0x0034,
+            value: 0x0000,
+        },
+        TestMultibootSerialWrite::Halfword {
+            register_offset: 0x002A,
+            value: u16::from(send_data),
+        },
+        TestMultibootSerialWrite::Halfword {
+            register_offset: 0x0028,
+            value: serial_control_value,
+        },
+    ])
+}
+
 pub(crate) fn build_pending_joybus_host_transfer_sequence_multiboot_payload(joybus_transmit_data_sequence: &[u32]) -> Vec<u8> {
     let mut serial_writes = Vec::with_capacity(joybus_transmit_data_sequence.len() * 4);
 

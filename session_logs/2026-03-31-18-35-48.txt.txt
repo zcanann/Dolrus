@@ -1,0 +1,38 @@
+Session: 2026-03-31 18:35:48
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task from the current linked-session / owner-facing GBA workflow state and complete one coherent implementation unit.
+
+Why this task was chosen:
+- The two most recent sessions tightened direct-driver owner-step error translation for JoyBus-blocked program replacement and JoyBus packet/mode/host-transfer failures in `app-headless`.
+- The adjacent untranslated seam that was still unguarded by regressions was direct-driver program replacement while an attached console has an active linked serial transfer.
+- `headless_gba_linked_session_owner_step_updates.rs` already translated that lower-layer failure into app-layer wording, but there were no runner regressions proving the owner-facing message stayed stable.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Added `build_active_normal_8_transfer_multiboot_payload` in `dolrus/source/app/app-headless/src/headless_gba_test_media.rs` so app-layer tests can preload a multiboot payload that leaves a linked normal serial transfer active.
+- Added direct-driver runner regressions in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/validation_tests.rs` covering:
+  - step-scoped program load rejection while an attached console remains in an active linked serial transfer.
+  - `--clear-program-step` rejection while an attached console remains in an active linked serial transfer.
+- The new tests intentionally preserve the lower-layer `refreshing session-owned transfer tracking` error during setup, then verify that the subsequent owner-step failure is translated into the existing app-layer direct-driver wording instead of leaking raw orchestrator text.
+
+Why this helps:
+- The app-layer translation for direct-driver program replacement is now locked down for both major blocker classes already handled by the mapper: pending JoyBus host work and active linked serial transfer state.
+- This keeps owner-facing linked-session scripting behavior stable while lower-layer serial coordination work continues to evolve.
+- The change stays in `app-headless`, which matches the dependency rules because this is owner-workflow regression coverage rather than deterministic emulation logic.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+
+Next likely task:
+- Continue tightening any remaining direct-driver owner-step paths that still leak raw lower-layer wording during media mutation or serial-state edge cases.
+- If no comparable app-layer gaps remain, return to the next smallest GBA bring-up seam that unblocks future porting without inventing new architecture.

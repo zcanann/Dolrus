@@ -17,7 +17,7 @@ use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgr
 use crate::headless_gba_linked_session_program_update_script::{
     HeadlessGbaLinkedSessionProgramClearStep, HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateScript,
 };
-use crate::headless_gba_test_media::build_test_cartridge_rom;
+use crate::headless_gba_test_media::{build_active_normal_8_transfer_multiboot_payload, build_test_cartridge_rom};
 
 use super::test_support::{
     HeadlessGbaLinkedSessionJoybusHostTransferScriptTestExt, HeadlessGbaLinkedSessionJoybusModeScriptTestExt,
@@ -415,6 +415,127 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_clear_prog
             assert_eq!(
                 run_error.message(),
                 "app-headless cannot apply --clear-program-step for GBA console 1 at session step 0 in a direct driver run while pending JoyBus host work remains blocked on an attached console"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_program_load_steps_while_an_attached_console_has_an_active_linked_transfer() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-program-load-active-transfer-validation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(116);
+            let mut driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                2,
+                &[
+                    Some(HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(
+                        build_active_normal_8_transfer_multiboot_payload(0x11, 0x4082),
+                    )),
+                    None,
+                ],
+            )
+            .unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramLoadStep::new(
+                        1,
+                        0,
+                        HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_test_cartridge_rom(0x0002_0000)),
+                    )
+                    .into(),
+                )
+                .unwrap();
+
+            let bootstrap_error = driver
+                .step_machine_until_executed_arm7tdmi_instruction_count(0, 8)
+                .unwrap_err();
+
+            assert_eq!(
+                bootstrap_error.message(),
+                "gba linked session observed only 1 of 2 attached machines still reporting an active linked transfer while refreshing session-owned transfer tracking"
+            );
+
+            let run_error = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(2)
+                    .with_target_session_step_count(1),
+                driver,
+                program_update_script,
+                Default::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap_err();
+
+            assert_eq!(
+                run_error.message(),
+                "app-headless cannot apply the step-scoped program media update for GBA console 1 at session step 0 in a direct driver run while an attached console remains in an active linked serial transfer"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_rejects_clear_program_steps_while_an_attached_console_has_an_active_linked_transfer() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-program-clear-active-transfer-validation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(117);
+            let mut driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                2,
+                &[
+                    Some(HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(
+                        build_active_normal_8_transfer_multiboot_payload(0x11, 0x4082),
+                    )),
+                    Some(HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_test_cartridge_rom(0x0002_0000))),
+                ],
+            )
+            .unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(HeadlessGbaLinkedSessionProgramClearStep::new(1, 0).into())
+                .unwrap();
+
+            let bootstrap_error = driver
+                .step_machine_until_executed_arm7tdmi_instruction_count(0, 8)
+                .unwrap_err();
+
+            assert_eq!(
+                bootstrap_error.message(),
+                "gba linked session observed only 1 of 2 attached machines still reporting an active linked transfer while refreshing session-owned transfer tracking"
+            );
+
+            let run_error = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(2)
+                    .with_target_session_step_count(1),
+                driver,
+                program_update_script,
+                Default::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap_err();
+
+            assert_eq!(
+                run_error.message(),
+                "app-headless cannot apply --clear-program-step for GBA console 1 at session step 0 in a direct driver run while an attached console remains in an active linked serial transfer"
             );
         })
         .unwrap()
