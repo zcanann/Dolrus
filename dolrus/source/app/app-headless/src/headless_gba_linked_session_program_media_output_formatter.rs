@@ -62,10 +62,14 @@ fn format_applied_program_load_update_line(
     applied_program_load_update: &HeadlessGbaLinkedSessionAppliedProgramLoadUpdate,
 ) -> String {
     format!(
-        "program-update session={} step={} console={} kind=GameBoyAdvance action=load {} {} {}{}",
+        "program-update session={} step={} console={} kind=GameBoyAdvance action=load {} {} {}{} {} {} {}{}",
         session_id.0,
         applied_program_load_update.session_step_index(),
         applied_program_load_update.console_index(),
+        format_optional_program_load_report_fields_with_prefix("replaced-", applied_program_load_update.replaced_machine_load_report()),
+        format_optional_program_media_provenance_field_with_prefix("replaced-", applied_program_load_update.replaced_machine_media_provenance()),
+        format_optional_cartridge_rom_source_path_field_with_prefix("replaced-", applied_program_load_update.replaced_cartridge_rom_source_path()),
+        format_machine_cartridge_hardware_fragment_with_prefix("replaced-", applied_program_load_update.replaced_machine_cartridge_hardware_snapshot()),
         format_program_load_report_fields(applied_program_load_update.machine_load_report()),
         format_optional_program_media_provenance_field(Some(applied_program_load_update.machine_media_provenance())),
         format_optional_cartridge_rom_source_path_field(applied_program_load_update.cartridge_rom_source_path()),
@@ -468,6 +472,7 @@ mod tests {
         let applied_program_update = HeadlessGbaLinkedSessionAppliedProgramUpdate::from(HeadlessGbaLinkedSessionAppliedProgramLoadUpdate::new(
             3,
             1,
+            HeadlessGbaLinkedSessionMachineMediaSnapshot::default(),
             machine_load_report,
             None,
             HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
@@ -477,8 +482,45 @@ mod tests {
         let formatted_line = format_applied_program_update_line(SessionId(202), &applied_program_update);
 
         assert!(formatted_line.contains("program-update session=202 step=3 console=1 kind=GameBoyAdvance action=load"));
+        assert!(formatted_line.contains("replaced-boot=none"));
+        assert!(formatted_line.contains("replaced-source=none"));
         assert!(formatted_line.contains("save=Sram"));
         assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\replacement.gba\""));
+    }
+
+    #[test]
+    fn applied_program_load_formatter_reports_replaced_media_and_post_load_state() {
+        let replaced_machine_media_snapshot = HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
+            Some(load_report_for_e_reader_cartridge_with_queued_scan_cards()),
+            Some(HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided),
+            Some("C:\\media\\old-ereader.gba".to_owned()),
+        )
+        .with_cartridge_hardware_snapshot(Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
+            false, true, false, false, false, false, true, 210, 3, 14, true, 1, 1, 18, 17, false,
+        )));
+        let applied_program_update = HeadlessGbaLinkedSessionAppliedProgramUpdate::from(HeadlessGbaLinkedSessionAppliedProgramLoadUpdate::new(
+            4,
+            0,
+            replaced_machine_media_snapshot,
+            load_report_for_boktai_cartridge(),
+            Some(HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot::new(
+                false, false, true, false, false, false, false, 0, 0, 0, false, 0, 0, 0, 0, false,
+            )),
+            HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
+            Some("C:\\media\\boktai.gba".to_owned()),
+        ));
+
+        let formatted_line = format_applied_program_update_line(SessionId(217), &applied_program_update);
+
+        assert!(formatted_line.contains("action=load"));
+        assert!(formatted_line.contains("replaced-boot=SkipBios"));
+        assert!(formatted_line.contains("replaced-source=driver-provided"));
+        assert!(formatted_line.contains("replaced-cartridge-source-path=\"C:\\\\media\\\\old-ereader.gba\""));
+        assert!(formatted_line.contains("replaced-provisioned_hardware=EReader"));
+        assert!(formatted_line.contains("replaced-e_reader_scan=active("));
+        assert!(formatted_line.contains("source=owner-provided"));
+        assert!(formatted_line.contains("cartridge-source-path=\"C:\\\\media\\\\boktai.gba\""));
+        assert!(formatted_line.ends_with("provisioned_hardware=LightSensor"));
     }
 
     #[test]

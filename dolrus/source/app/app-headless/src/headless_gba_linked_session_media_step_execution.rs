@@ -114,6 +114,7 @@ fn apply_program_load_step_to_driver(
     program_load_step: &HeadlessGbaLinkedSessionProgramLoadStep,
 ) -> Result<HeadlessGbaLinkedSessionAppliedProgramUpdate, DolrusError> {
     let console_index = program_load_step.console_index();
+    let replaced_machine_media_snapshot = collect_machine_media_snapshot(linked_session_driver, console_index)?;
     let load_report = linked_session_driver
         .load_machine_program_with_provenance(
             console_index,
@@ -134,6 +135,7 @@ fn apply_program_load_step_to_driver(
     Ok(HeadlessGbaLinkedSessionAppliedProgramLoadUpdate::new(
         program_load_step.session_step_index(),
         console_index,
+        replaced_machine_media_snapshot,
         load_report,
         machine_cartridge_hardware_snapshot,
         program_load_step.load_request().provenance(),

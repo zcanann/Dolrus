@@ -943,7 +943,7 @@ mod tests {
                 assert!(formatted_output.contains("Applied program updates: 2."));
                 assert!(
                     formatted_output.contains(&format!(
-                        "\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
+                        "\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load replaced-boot=none replaced-firmware=none replaced-cartridge=none replaced-source=none replaced-cartridge-source-path=none boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
                         cartridge_rom_file_path.display().to_string(),
                     ))
                 );
@@ -999,7 +999,8 @@ mod tests {
                 );
                 assert!(
                     formatted_output.contains(&format!(
-                        "\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
+                        "\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load replaced-boot=SkipBios replaced-firmware=none replaced-cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) replaced-source=owner-provided replaced-cartridge-source-path={:?} boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
+                        initial_cartridge_rom_file_path.display().to_string(),
                         replacement_cartridge_rom_file_path.display().to_string(),
                     ))
                 );

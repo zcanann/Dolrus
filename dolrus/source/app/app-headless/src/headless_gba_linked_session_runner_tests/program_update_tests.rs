@@ -67,6 +67,14 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
                 HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(applied_program_load_update) => {
                     assert_eq!(applied_program_load_update.session_step_index(), 0);
                     assert_eq!(applied_program_load_update.console_index(), 0);
+                    assert!(
+                        applied_program_load_update
+                            .replaced_machine_load_report()
+                            .is_none()
+                    );
+                    assert_eq!(applied_program_load_update.replaced_machine_media_provenance(), None);
+                    assert_eq!(applied_program_load_update.replaced_cartridge_rom_source_path(), None);
+                    assert_eq!(applied_program_load_update.replaced_machine_cartridge_hardware_snapshot(), None);
                     assert_eq!(applied_program_load_update.machine_load_report().boot_path(), GbaMachineBootPath::Multiboot);
                     assert_eq!(
                         applied_program_load_update.machine_media_provenance(),
@@ -340,6 +348,21 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
             );
             match &run_outcome.applied_program_updates()[0] {
                 HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(applied_program_load_update) => {
+                    assert_eq!(
+                        applied_program_load_update
+                            .replaced_machine_load_report()
+                            .unwrap()
+                            .boot_path(),
+                        GbaMachineBootPath::SkipBios
+                    );
+                    assert_eq!(
+                        applied_program_load_update.replaced_machine_media_provenance(),
+                        Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
+                    );
+                    assert_eq!(
+                        applied_program_load_update.replaced_cartridge_rom_source_path(),
+                        Some(initial_cartridge_rom_source_path.as_str())
+                    );
                     assert_eq!(
                         applied_program_load_update.cartridge_rom_source_path(),
                         Some(replacement_cartridge_rom_source_path.as_str())

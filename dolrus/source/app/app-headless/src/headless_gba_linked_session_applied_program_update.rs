@@ -9,6 +9,7 @@ use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLink
 pub struct HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
     session_step_index: usize,
     console_index: usize,
+    replaced_machine_media_snapshot: HeadlessGbaLinkedSessionMachineMediaSnapshot,
     machine_load_report: GbaProgramLoadReport,
     machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
     machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
@@ -19,6 +20,7 @@ impl HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
     pub fn new(
         session_step_index: usize,
         console_index: usize,
+        replaced_machine_media_snapshot: HeadlessGbaLinkedSessionMachineMediaSnapshot,
         machine_load_report: GbaProgramLoadReport,
         machine_cartridge_hardware_snapshot: Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot>,
         machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
@@ -27,6 +29,7 @@ impl HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
         Self {
             session_step_index,
             console_index,
+            replaced_machine_media_snapshot,
             machine_load_report,
             machine_cartridge_hardware_snapshot,
             machine_media_provenance,
@@ -40,6 +43,23 @@ impl HeadlessGbaLinkedSessionAppliedProgramLoadUpdate {
 
     pub const fn console_index(&self) -> usize {
         self.console_index
+    }
+
+    pub fn replaced_machine_load_report(&self) -> Option<&GbaProgramLoadReport> {
+        self.replaced_machine_media_snapshot.machine_load_report()
+    }
+
+    pub const fn replaced_machine_media_provenance(&self) -> Option<HeadlessGbaLinkedSessionProgramMediaProvenance> {
+        self.replaced_machine_media_snapshot.machine_media_provenance()
+    }
+
+    pub fn replaced_cartridge_rom_source_path(&self) -> Option<&str> {
+        self.replaced_machine_media_snapshot.cartridge_rom_source_path()
+    }
+
+    pub const fn replaced_machine_cartridge_hardware_snapshot(&self) -> Option<HeadlessGbaLinkedSessionMachineCartridgeHardwareSnapshot> {
+        self.replaced_machine_media_snapshot
+            .machine_cartridge_hardware_snapshot()
     }
 
     pub const fn machine_load_report(&self) -> &GbaProgramLoadReport {

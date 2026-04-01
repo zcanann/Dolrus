@@ -1,0 +1,34 @@
+Session: 2026-04-01 14:51:01
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Pick the next coherent unit in the active GBA linked-session owner-reporting seam and stop after landing one verified unit.
+
+Why this task was chosen:
+- The recent sessions made `action=clear` report both the removed media state and the blank post-clear state, but step-scoped `action=load` updates still only reported the new machine state.
+- That left another owner-visible blind spot: replacing media at a step boundary did not say what program or hardware state had just been displaced.
+- The highest-leverage follow-up was to capture the pre-load machine media snapshot on the same live snapshot path already used for clear and final-media reporting, then surface that in detailed owner output.
+
+What changed this session:
+- Extended `HeadlessGbaLinkedSessionAppliedProgramLoadUpdate` in `dolrus/source/app/app-headless/src/headless_gba_linked_session_applied_program_update.rs` to retain the replaced pre-load machine media snapshot and expose accessors for replaced load report, provenance, source path, and cartridge hardware state.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_step_execution.rs` so load steps collect the current machine media snapshot before replacing program media, then record that snapshot alongside the post-load state.
+- Expanded `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs` so `action=load` lines now emit `replaced-*` fields before the normal post-load media fields, and added formatter coverage for both blank-to-loaded and loaded-to-loaded replacements.
+- Added regression checks in `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs` for the new replaced-media accessors on load updates.
+- Updated `dolrus/source/app/app-headless/src/main.rs` detailed-report expectations so CLI coverage now asserts the richer `action=load` output shape.
+
+Why this helps:
+- Owner-visible detailed reports now explain both sides of a step-scoped media replacement instead of only the resulting machine state.
+- This removes another reporting asymmetry in the current app-headless seam: `action=load` and `action=clear` now both carry mutation context and resulting state from the same live snapshot collection path.
+- The work stays inside `app/*`, reuses existing snapshot plumbing, and does not introduce new architecture beyond the current headless reporting boundary.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- Dependency direction remains inside `app/*` and continues to follow `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue tightening owner-visible reporting for other update or export lines that still describe only one side of a mutation, especially where step-scoped save/export flows replace or preserve machine state without reporting the displaced context.
