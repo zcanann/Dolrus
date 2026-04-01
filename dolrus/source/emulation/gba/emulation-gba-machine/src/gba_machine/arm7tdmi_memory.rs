@@ -4,7 +4,6 @@ use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
-use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET};
 use emulation_gba_memory::GbaMemoryMap;
 use emulation_gba_ppu::GbaPpuController;
@@ -13,7 +12,7 @@ use emulation_gba_timers::GbaTimerController;
 
 use super::{
     GbaMachine,
-    arm7tdmi_irq_delivery::{latch_pending_game_pak_irq_entry_delay_if_not_enabled, synchronize_arm7tdmi_irq_entry_delay_from_register_bank},
+    arm7tdmi_irq_delivery::{request_game_pak_interrupt_from_register_bank, synchronize_arm7tdmi_irq_entry_delay_from_register_bank},
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_timing::{
         GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionCycleCounter,
@@ -462,22 +461,17 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         &mut self,
         additional_irq_entry_delay_cycles: u32,
     ) -> Result<(), DolrusError> {
-        let irq_delay_was_inactive = self.arm7tdmi_irq_entry_delay_remaining_cycles.is_none();
         let irq_entry_delay_remaining_cycles = &mut *self.arm7tdmi_irq_entry_delay_remaining_cycles;
         let pending_game_pak_irq_entry_delay_cycles = &mut *self.pending_game_pak_irq_entry_delay_cycles;
         self.memory_map.with_io_register_bank_mut(|register_bank| {
-            request_interrupt(register_bank, GbaInterruptKind::GamePak);
-            synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles, pending_game_pak_irq_entry_delay_cycles);
-            latch_pending_game_pak_irq_entry_delay_if_not_enabled(register_bank, pending_game_pak_irq_entry_delay_cycles, additional_irq_entry_delay_cycles);
+            request_game_pak_interrupt_from_register_bank(
+                register_bank,
+                irq_entry_delay_remaining_cycles,
+                pending_game_pak_irq_entry_delay_cycles,
+                additional_irq_entry_delay_cycles,
+            );
             Ok(())
-        })?;
-        if irq_delay_was_inactive {
-            if let Some(remaining_irq_entry_delay_cycle_count) = self.arm7tdmi_irq_entry_delay_remaining_cycles.as_mut() {
-                *remaining_irq_entry_delay_cycle_count = remaining_irq_entry_delay_cycle_count.saturating_add(additional_irq_entry_delay_cycles);
-            }
-        }
-
-        Ok(())
+        })
     }
 
     fn record_load_timing(

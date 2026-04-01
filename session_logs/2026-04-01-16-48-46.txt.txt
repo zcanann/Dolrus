@@ -1,0 +1,40 @@
+Session: 2026-04-01 16:48:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA machine task that best unblocks future cartridge/e-Reader porting work from the current repo state.
+
+Why this task was chosen:
+- The workspace already contained a carried-forward refactor that collapsed duplicate Game Pak IRQ request/rearm logic into one machine-local helper, but the host `advance_cartridge_e_reader_scanline()` seam still only had a basic “IRQ requested” test.
+- That host scanline-advance path is the other active e-Reader/Game Pak interrupt entrypoint besides scan-enable and CPU-side register stores, so leaving its LED-scaled delay behavior unpinned would allow the new shared helper to drift without any regression signal.
+- Adding focused integration coverage here stays inside `emulation/gba/*`, matches the current cartridge-backed timing milestone, and unblocks later e-Reader work by making this interrupt seam safer to extend.
+
+What changed this session:
+- Kept the carried-forward refactor in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+  so host-side and CPU-side Game Pak interrupt requests continue to share `request_game_pak_interrupt_from_register_bank(...)` as the single request/rearm implementation.
+- Added integration coverage in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+  for:
+  - the host `advance_cartridge_e_reader_scanline()` path using the LED register to extend a newly armed Game Pak IRQ countdown,
+  - the same host scanline-advance path preserving a deferred LED-scaled Game Pak delay while a `Timer0` countdown is already active, and only rearming the full delay after `IF.Timer0` is cleared.
+
+Why this helps:
+- The shared Game Pak IRQ helper is now covered by both host e-Reader entrypoints: scan-enable and scanline-advance.
+- Future cartridge or e-Reader timing changes now have regression coverage for the host control1/scanline path, not just the host control0 path and CPU-side stores.
+- The work stays within `emulation/gba/*` and reinforces existing deterministic IRQ timing ownership instead of inventing a new abstraction.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine --lib machine_interrupt_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays within `emulation/gba/*` and follows `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Add the same host-vs-CPU parity coverage for the remaining e-Reader scanline/service-order edge, or move to the next cartridge-backed timing seam only if a more concrete GBA behavior gap appears from reference work.

@@ -1,5 +1,7 @@
 use common_errors::DolrusError;
-use emulation_gba_interrupts::{GbaInterruptKind, enabled_pending_interrupts, has_enabled_pending_interrupts, service_pending_interrupt_request};
+use emulation_gba_interrupts::{
+    GbaInterruptKind, enabled_pending_interrupts, has_enabled_pending_interrupts, request_interrupt, service_pending_interrupt_request,
+};
 use emulation_gba_io::GbaIoRegisterBank;
 
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
@@ -105,6 +107,27 @@ pub(super) fn latch_pending_game_pak_irq_entry_delay_if_not_enabled(
     *pending_game_pak_irq_entry_delay_cycles = Some(additional_delay_cycle_count);
 }
 
+pub(super) fn request_game_pak_interrupt_from_register_bank(
+    register_bank: &mut GbaIoRegisterBank,
+    irq_entry_delay_remaining_cycles: &mut Option<u32>,
+    pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
+    additional_irq_entry_delay_cycles: u32,
+) {
+    let irq_delay_was_inactive = irq_entry_delay_remaining_cycles.is_none();
+    request_interrupt(register_bank, GbaInterruptKind::GamePak);
+    synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles, pending_game_pak_irq_entry_delay_cycles);
+    latch_pending_game_pak_irq_entry_delay_if_not_enabled(register_bank, pending_game_pak_irq_entry_delay_cycles, additional_irq_entry_delay_cycles);
+
+    if !irq_delay_was_inactive || additional_irq_entry_delay_cycles == 0 {
+        return;
+    }
+
+    let Some(remaining_irq_entry_delay_cycle_count) = irq_entry_delay_remaining_cycles.as_mut() else {
+        return;
+    };
+    *remaining_irq_entry_delay_cycle_count = remaining_irq_entry_delay_cycle_count.saturating_add(additional_irq_entry_delay_cycles);
+}
+
 pub(super) fn consume_arm7tdmi_irq_entry_delay_cycles(
     machine: &mut GbaMachine,
     additional_active_cycle_count: u32,
@@ -114,21 +137,6 @@ pub(super) fn consume_arm7tdmi_irq_entry_delay_cycles(
     };
 
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(remaining_irq_entry_delay_cycle_count.saturating_sub(additional_active_cycle_count));
-}
-
-pub(super) fn extend_arm7tdmi_irq_entry_delay_cycles(
-    machine: &mut GbaMachine,
-    additional_delay_cycle_count: u32,
-) {
-    if additional_delay_cycle_count == 0 {
-        return;
-    }
-
-    let Some(remaining_irq_entry_delay_cycle_count) = machine.arm7tdmi_irq_entry_delay_remaining_cycles else {
-        return;
-    };
-
-    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(remaining_irq_entry_delay_cycle_count.saturating_add(additional_delay_cycle_count));
 }
 
 pub(super) fn resume_arm7tdmi_from_low_power_state_if_wake_condition_is_met(machine: &mut GbaMachine) -> Result<bool, DolrusError> {

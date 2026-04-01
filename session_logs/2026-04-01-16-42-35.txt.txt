@@ -1,0 +1,37 @@
+Session: 2026-04-01 16:42:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Remove duplicate Game Pak IRQ request logic from the active GBA machine interrupt seam so future fixes only need one implementation.
+
+Why this task was chosen:
+- The last two sessions repeatedly patched the same e-Reader/Game Pak IRQ delivery seam in `emulation-gba-machine`.
+- Repo state still had the same request/rearm flow implemented twice: once for host-side machine calls and once for ARM7TDMI memory-side effects.
+- That duplication sits directly in the seam that has been producing regressions, so deleting one copy is higher leverage than adding another narrow timing tweak.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`
+  - Added `request_game_pak_interrupt_from_register_bank(...)` as the single machine-local helper that requests the Game Pak interrupt, re-synchronizes IRQ entry delay state, preserves deferred delay metadata when needed, and extends a newly armed countdown with the e-Reader-specific extra delay.
+  - Deleted the now-unused `extend_arm7tdmi_irq_entry_delay_cycles(...)` helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+  - Replaced the host-side inline request/rearm path with the shared helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+  - Replaced the memory-side inline request/rearm path with the same shared helper.
+  - Removed the now-unneeded direct interrupt request imports from the memory view.
+
+Why this helps:
+- The active Game Pak IRQ seam now has one request/rearm implementation instead of two drift-prone copies.
+- Future timing fixes in this area only need to update one machine-local helper, which lowers regression risk for the e-Reader path and keeps the logic inside `emulation/gba/*`.
+- No new architecture was invented; this is a removal-oriented simplification inside the existing machine layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stays within `emulation/gba/*` and follows `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue controlled-burn cleanup in the same GBA area by removing the duplicated e-Reader test cartridge construction helpers that currently exist in both machine tests and linked-session test support, or delete other now-redundant IRQ seam scaffolding if new duplication appears.
