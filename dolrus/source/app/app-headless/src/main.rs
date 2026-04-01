@@ -214,53 +214,6 @@ mod tests {
     };
 
     #[test]
-    fn run_headless_app_with_arguments_loads_media_files_and_reports_boot_paths() {
-        std::thread::Builder::new()
-            .name("app-headless-main-load-media-test".to_owned())
-            .stack_size(8 * 1024 * 1024)
-            .spawn(|| {
-                let temporary_directory = create_temporary_media_directory("load-media");
-                let bios_file_path = temporary_directory.join("gba_bios.bin");
-                let multiboot_ewram_file_path = temporary_directory.join("payload.mb");
-
-                fs::write(&bios_file_path, build_branch_to_self_test_bios()).unwrap();
-                fs::write(&multiboot_ewram_file_path, build_branch_to_self_multiboot_payload()).unwrap();
-
-                let arguments = vec![
-                    "gba-linked-run".to_owned(),
-                    "--completed-frame-publications".to_owned(),
-                    "0".to_owned(),
-                    "--detailed-report".to_owned(),
-                    "--bios-file".to_owned(),
-                    format!("0={}", bios_file_path.display()),
-                    "--multiboot-ewram-file".to_owned(),
-                    format!("2={}", multiboot_ewram_file_path.display()),
-                ];
-
-                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
-
-                assert!(formatted_output.contains("GBA consoles: 3."));
-                assert!(formatted_output.contains("Program load reports: 2."));
-                assert!(formatted_output.contains("\nload-report session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("));
-                assert!(formatted_output.contains("source=owner-provided"));
-                assert!(formatted_output.contains("console=0 kind=GameBoyAdvance boot=Bios"));
-                assert!(formatted_output.contains("cartridge=none"));
-                assert!(!formatted_output.contains("\nload-report session=0 console=1 kind=GameBoyAdvance"));
-                assert!(formatted_output.contains("\nload-report session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"));
-                assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("));
-                assert!(formatted_output.contains(
-                    "\nfinal-media session=0 console=1 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none cartridge-source-path=none"
-                ));
-                assert!(formatted_output.contains("\nfinal-media session=0 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none"));
-
-                fs::remove_dir_all(&temporary_directory).unwrap();
-            })
-            .unwrap()
-            .join()
-            .unwrap();
-    }
-
-    #[test]
     fn run_headless_app_with_arguments_reports_frame_publication_batches_for_default_detailed_runs() {
         let formatted_output = run_headless_app_with_arguments(&["--detailed-report".to_owned()])
             .unwrap()
@@ -743,63 +696,6 @@ mod tests {
                     formatted_output.contains(
                         "\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none cartridge-source-path=none"
                     )
-                );
-
-                fs::remove_dir_all(&temporary_directory).unwrap();
-            })
-            .unwrap()
-            .join()
-            .unwrap();
-    }
-
-    #[test]
-    fn run_headless_app_with_arguments_keeps_initial_load_reports_distinct_from_final_media_after_program_replacement() {
-        std::thread::Builder::new()
-            .name("app-headless-main-program-update-initial-load-report-test".to_owned())
-            .stack_size(8 * 1024 * 1024)
-            .spawn(|| {
-                let temporary_directory = create_temporary_media_directory("program-update-initial-load-report");
-                let initial_cartridge_rom_file_path = temporary_directory.join("initial.gba");
-                let replacement_cartridge_rom_file_path = temporary_directory.join("replacement.gba");
-
-                fs::write(&initial_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
-                fs::write(&replacement_cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
-
-                let arguments = vec![
-                    "gba-linked-step-batch".to_owned(),
-                    "--cycles-per-step".to_owned(),
-                    "0".to_owned(),
-                    "--session-steps".to_owned(),
-                    "1".to_owned(),
-                    "--detailed-report".to_owned(),
-                    "--cartridge-rom-file".to_owned(),
-                    format!("0={}", initial_cartridge_rom_file_path.display()),
-                    "--cartridge-rom-file-step".to_owned(),
-                    format!("0=0={}", replacement_cartridge_rom_file_path.display()),
-                ];
-
-                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
-
-                assert!(formatted_output.contains("Program load reports: 1."));
-                assert!(formatted_output.contains("Applied program updates: 1."));
-                assert!(
-                    formatted_output.contains(&format!(
-                        "\nload-report session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
-                        initial_cartridge_rom_file_path.display().to_string(),
-                    ))
-                );
-                assert!(
-                    formatted_output.contains(&format!(
-                        "\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load replaced-boot=SkipBios replaced-firmware=none replaced-cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) replaced-source=owner-provided replaced-cartridge-source-path={:?} boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
-                        initial_cartridge_rom_file_path.display().to_string(),
-                        replacement_cartridge_rom_file_path.display().to_string(),
-                    ))
-                );
-                assert!(
-                    formatted_output.contains(&format!(
-                        "\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
-                        replacement_cartridge_rom_file_path.display().to_string(),
-                    ))
                 );
 
                 fs::remove_dir_all(&temporary_directory).unwrap();

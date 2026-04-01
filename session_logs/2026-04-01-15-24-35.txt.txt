@@ -1,0 +1,35 @@
+Session: 2026-04-01 15:24:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent unit from the active `app-headless` reporting seam and stop after landing it with verification.
+
+Why this task was chosen:
+- The two most recent logs were both removing formatter-owned output assertions from `app-headless/src/main.rs`.
+- `main.rs` still had two CLI tests that re-asserted detailed `load-report`, `program-update`, and `final-media` strings already owned by formatter code.
+- The highest-leverage next unit was to move the remaining output-contract coverage into `headless_gba_linked_session_output_formatter.rs` and keep CLI tests focused on command wiring and validation.
+
+What changed this session:
+- Added `detailed_output_omits_load_reports_for_blank_consoles_but_keeps_final_media_lines` to `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+- Added `detailed_output_keeps_initial_load_reports_distinct_from_final_media_after_program_replacement` to `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+- Removed these redundant CLI/reporting tests from `dolrus/source/app/app-headless/src/main.rs`:
+  - `run_headless_app_with_arguments_loads_media_files_and_reports_boot_paths`
+  - `run_headless_app_with_arguments_keeps_initial_load_reports_distinct_from_final_media_after_program_replacement`
+- Restored two adjacent `#[test]` attributes in `main.rs` after the deletions so the remaining CLI tests still compile as tests.
+
+Why this helps:
+- Partial-load reporting and replacement-report ordering now live in the dedicated output formatter seam instead of being duplicated through CLI integration tests.
+- `main.rs` loses more formatter-owned string assertions, which keeps the CLI layer thinner and more focused on command behavior.
+- The work stays entirely in `app/*` and does not change dependency direction or architecture placement.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer-boundary changes were introduced.
+
+Next likely task:
+- Continue trimming `app-headless/src/main.rs` by removing other detailed-report string assertions that now belong to formatter or runner seams, especially around JoyBus wait/report output where formatter coverage is already strong.

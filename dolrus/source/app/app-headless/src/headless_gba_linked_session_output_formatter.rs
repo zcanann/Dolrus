@@ -408,6 +408,115 @@ mod tests {
     }
 
     #[test]
+    fn detailed_output_omits_load_reports_for_blank_consoles_but_keeps_final_media_lines() {
+        std::thread::Builder::new()
+            .name("app-headless-gba-output-partial-load-report-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let session_id = SessionId(92);
+                let temporary_directory = create_temporary_media_directory("output-partial-load-report");
+                let bios_file_path = temporary_directory.join("console-0-bios.bin");
+                let multiboot_file_path = temporary_directory.join("console-2.mb");
+
+                fs::write(&bios_file_path, build_branch_to_self_test_bios()).unwrap();
+                fs::write(&multiboot_file_path, build_branch_to_self_multiboot_payload()).unwrap();
+                let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_machine_count(3)
+                    .with_target_completed_frame_publication_count(0);
+                let owned_program_load_requests = HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                    .with_bios_file_path(0, bios_file_path.display().to_string())
+                    .unwrap()
+                    .with_multiboot_ewram_payload_file_path(2, multiboot_file_path.display().to_string())
+                    .unwrap()
+                    .load_program_request_slots(3)
+                    .unwrap();
+                let run_outcome = run_gba_linked_session_program_load_requests_on_emulation_thread(configuration, owned_program_load_requests).unwrap();
+
+                let formatted_output = format_gba_linked_session_run_output(
+                    configuration.run_mode(),
+                    HeadlessAppOutputDetail::DetailedReport,
+                    &run_outcome,
+                    &[],
+                );
+
+                assert!(formatted_output.contains("Program load reports: 2."));
+                assert!(formatted_output.contains(
+                    "\nload-report session=92 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown("
+                ));
+                assert!(!formatted_output.contains("\nload-report session=92 console=1 kind=GameBoyAdvance"));
+                assert!(formatted_output.contains(
+                    "\nload-report session=92 console=2 kind=GameBoyAdvance boot=Multiboot firmware=none cartridge=none source=owner-provided cartridge-source-path=none"
+                ));
+                assert!(formatted_output.contains(
+                    "\nfinal-media session=92 console=1 kind=GameBoyAdvance boot=none firmware=none cartridge=none source=none cartridge-source-path=none"
+                ));
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn detailed_output_keeps_initial_load_reports_distinct_from_final_media_after_program_replacement() {
+        let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(SessionId(135))
+            .with_target_session_step_count(1)
+            .with_elapsed_cycles_per_step(0);
+        let run_outcome = run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates(
+            configuration,
+            vec![Some(
+                HeadlessOwnedGbaProgramLoadRequest::new()
+                    .with_cartridge_rom_bytes(build_test_cartridge_rom(0x0002_0000))
+                    .with_cartridge_rom_source_path("C:/media/initial.gba"),
+            )],
+            HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramLoadStep::new(
+                        0,
+                        0,
+                        HeadlessOwnedGbaProgramLoadRequest::new()
+                            .with_cartridge_rom_bytes(build_test_cartridge_rom(0x0002_0000))
+                            .with_cartridge_rom_source_path("C:/media/replacement.gba"),
+                    )
+                    .into(),
+                )
+                .unwrap(),
+            HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            HeadlessGbaLinkedSessionInputScript::default(),
+            HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        )
+        .unwrap();
+
+        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
+        let initial_load_report_line_index = formatted_output
+            .find(
+                "\nload-report session=135 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path=\"C:/media/initial.gba\"",
+            )
+            .unwrap();
+        let program_update_line_index = formatted_output
+            .find(
+                "\nprogram-update session=135 step=0 console=0 kind=GameBoyAdvance action=load replaced-boot=SkipBios replaced-firmware=none replaced-cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) replaced-source=owner-provided replaced-cartridge-source-path=\"C:/media/initial.gba\" boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path=\"C:/media/replacement.gba\"",
+            )
+            .unwrap();
+        let final_media_line_index = formatted_output
+            .find(
+                "\nfinal-media session=135 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path=\"C:/media/replacement.gba\"",
+            )
+            .unwrap();
+
+        assert!(formatted_output.contains("Program load reports: 1."));
+        assert!(formatted_output.contains("Applied program updates: 1."));
+        assert!(initial_load_report_line_index < program_update_line_index);
+        assert!(program_update_line_index < final_media_line_index);
+    }
+
+    #[test]
     fn detailed_output_places_step_writebacks_before_same_step_program_updates_and_final_writebacks_after_final_media() {
         let session_id = SessionId(134);
         let mut initial_cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
