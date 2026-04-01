@@ -1,0 +1,39 @@
+Session: 2026-03-31 21:43:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs kept the active seam inside `emulation-gba-cartridge`, specifically the e-Reader public serial/MMIO interruption path.
+- The obvious `0xFFB0` and `0xFFB1` partial-`ReadData` interruption gaps were already covered in the latest regressions, so the next smallest high-leverage edge was reset behavior during an in-flight public read session.
+- That seam still fits the current GBA cartridge milestone, stays entirely inside deterministic emulation code, and hardens behavior that later machine/session work will rely on without inventing new architecture.
+
+What changed this session:
+- Added `restarting_an_e_reader_serial_session_after_reset_interrupts_a_partial_read_discards_stale_state` to `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+- The new regression:
+  - writes two bytes into e-Reader serial register `0x10`,
+  - starts a public `ReadData` session,
+  - consumes the first byte and part of the second byte,
+  - triggers the public reset register,
+  - asserts the reset clears `0xFFB0`/`0xFFB1` back to their expected defaults,
+  - then verifies a fresh serial session can still overwrite and reread register `0x10` without stale read-state leaking forward.
+- No cartridge implementation change was required because the existing reset path already handled this case correctly.
+
+Why this helps:
+- The cartridge regression suite now locks in the reset boundary for mixed read-session interruptions, not just scan-control interruptions.
+- This keeps the e-Reader public-path hardening pass moving forward with concrete deterministic behavior coverage instead of more test-only or formatting-only work.
+- The work stays within `emulation/gba/emulation-gba-cartridge`, matching the dependency rules and current milestone focus.
+
+Verification:
+- `cargo test -p emulation-gba-cartridge restarting_an_e_reader_serial_session_after_reset_interrupts_a_partial_read_discards_stale_state -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue the same e-Reader cartridge hardening pass by checking whether any remaining malformed public serial restart edges still lack regression coverage, especially around reset/restart combinations that begin from a high-clock phase or incomplete write command rather than an in-flight `ReadData` session.
