@@ -152,10 +152,7 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackScript {
             writeback_reports.push(HeadlessGbaLinkedSessionCartridgeSaveWritebackReport::new(
                 captured_writeback.console_index(),
                 Some(captured_writeback.session_step_index()),
-                captured_writeback.machine_media_provenance(),
-                captured_writeback
-                    .cartridge_rom_source_path()
-                    .map(ToOwned::to_owned),
+                captured_writeback.machine_media_snapshot().clone(),
                 captured_writeback.output_file_path().to_owned(),
                 captured_writeback.save_bytes().len(),
             ));

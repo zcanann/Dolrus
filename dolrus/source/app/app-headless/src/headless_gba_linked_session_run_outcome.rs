@@ -124,6 +124,13 @@ impl HeadlessGbaLinkedSessionRunOutcome {
             .collect()
     }
 
+    pub(crate) fn final_machine_media_snapshot(
+        &self,
+        console_index: usize,
+    ) -> Option<&HeadlessGbaLinkedSessionMachineMediaSnapshot> {
+        self.final_machine_media(console_index)
+    }
+
     pub fn initial_machine_cartridge_rom_source_path(
         &self,
         console_index: usize,

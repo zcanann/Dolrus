@@ -21,20 +21,17 @@ pub(crate) fn capture_cartridge_save_writeback_for_step(
     let console_index = writeback_step.console_index();
     let session_step_index = writeback_step.session_step_index();
     let cartridge_save_bytes = step_writeback_cartridge_save_bytes(linked_session_driver, writeback_step)?;
-    let machine_media_provenance = linked_session_driver.machine_media_provenance(console_index)?.ok_or_else(|| {
+    let machine_media_snapshot = collect_machine_media_snapshot(linked_session_driver, console_index)?;
+    machine_media_snapshot.machine_media_provenance().ok_or_else(|| {
         DolrusError::new(format!(
             "app-headless expected current media provenance for GBA console {console_index} at session step {session_step_index} when --cartridge-save-output-file-step was configured"
         ))
     })?;
-    let cartridge_rom_source_path = linked_session_driver
-        .machine_cartridge_rom_source_path(console_index)?
-        .map(ToOwned::to_owned);
 
     Ok(HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback::new(
         console_index,
         session_step_index,
-        machine_media_provenance,
-        cartridge_rom_source_path,
+        machine_media_snapshot,
         writeback_step.output_file_path().to_owned(),
         cartridge_save_bytes,
     ))
@@ -353,9 +350,11 @@ mod tests {
                 assert_eq!(writeback.session_step_index(), 2);
                 assert_eq!(
                     writeback.machine_media_provenance(),
-                    HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided
+                    Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided)
                 );
+                assert!(writeback.machine_load_report().is_some());
                 assert_eq!(writeback.cartridge_rom_source_path(), Some("C:/roms/test.gba"));
+                assert!(writeback.machine_cartridge_hardware_snapshot().is_none());
                 assert_eq!(writeback.output_file_path(), "C:/captures/step-2.sav");
                 assert_eq!(writeback.save_bytes(), cartridge_save_bytes.as_slice());
             })

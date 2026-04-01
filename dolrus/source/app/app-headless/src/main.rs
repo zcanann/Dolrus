@@ -195,17 +195,13 @@ fn run_gba_linked_session_command(
     let mut writeback_reports = cartridge_save_writeback_script.write_reports_from_run_outcome(&run_outcome)?;
     writeback_reports.extend(cartridge_save_writeback_files.write_reports_from_run_outcome(&run_outcome)?);
     Ok(Some(append_writeback_reports_to_output(
-        format_gba_linked_session_run_output(run_mode, output_detail, &run_outcome),
-        output_detail,
-        run_outcome.session_id().0,
+        format_gba_linked_session_run_output(run_mode, output_detail, &run_outcome, &writeback_reports),
         &writeback_reports,
     )))
 }
 
 fn append_writeback_reports_to_output(
     mut formatted_output: String,
-    output_detail: HeadlessAppOutputDetail,
-    session_id: u64,
     writeback_reports: &[HeadlessGbaLinkedSessionCartridgeSaveWritebackReport],
 ) -> String {
     if writeback_reports.is_empty() {
@@ -219,34 +215,7 @@ fn append_writeback_reports_to_output(
         formatted_output.push_str(&summary_suffix);
     }
 
-    if output_detail == HeadlessAppOutputDetail::DetailedReport {
-        for writeback_report in writeback_reports {
-            formatted_output.push('\n');
-            let session_step_fragment = match writeback_report.session_step_index() {
-                Some(session_step_index) => format!(" step={session_step_index}"),
-                None => String::new(),
-            };
-            formatted_output.push_str(&format!(
-                "cartridge-save-writeback session={}{} console={} kind=GameBoyAdvance bytes={} path={:?} source={} cartridge-source-path={}",
-                session_id,
-                session_step_fragment,
-                writeback_report.console_index(),
-                writeback_report.written_byte_count(),
-                writeback_report.output_file_path(),
-                writeback_report.machine_media_provenance().output_label(),
-                format_optional_cartridge_rom_source_path(writeback_report.cartridge_rom_source_path()),
-            ));
-        }
-    }
-
     formatted_output
-}
-
-fn format_optional_cartridge_rom_source_path(cartridge_rom_source_path: Option<&str>) -> String {
-    match cartridge_rom_source_path {
-        Some(cartridge_rom_source_path) => format!("{cartridge_rom_source_path:?}"),
-        None => "none".to_owned(),
-    }
 }
 
 #[cfg(test)]
@@ -642,14 +611,24 @@ mod tests {
                 ];
 
                 let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let final_media_line_index = formatted_output
+                    .find("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios")
+                    .unwrap();
+                let writeback_line_index = formatted_output
+                    .find(&format!(
+                        "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} boot=SkipBios",
+                        cartridge_save_output_file_path.display().to_string(),
+                    ))
+                    .unwrap();
 
                 assert!(formatted_output.contains("Cartridge save write-backs: 1."));
                 assert!(formatted_output.contains("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios"));
                 assert!(formatted_output.contains(&format!(
-                    "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} source=owner-provided cartridge-source-path={:?}",
+                    "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,save=Sram,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
                     cartridge_save_output_file_path.display().to_string(),
                     cartridge_rom_file_path.display().to_string(),
                 )));
+                assert!(final_media_line_index < writeback_line_index);
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })
@@ -686,6 +665,18 @@ mod tests {
                 ];
 
                 let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let program_update_line_index = formatted_output
+                    .find("\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load")
+                    .unwrap();
+                let final_media_line_index = formatted_output
+                    .find("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios")
+                    .unwrap();
+                let writeback_line_index = formatted_output
+                    .find(&format!(
+                        "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} boot=SkipBios",
+                        cartridge_save_output_file_path.display().to_string(),
+                    ))
+                    .unwrap();
 
                 assert!(formatted_output.contains("Applied program updates: 1."));
                 assert!(formatted_output.contains("Cartridge save write-backs: 1."));
@@ -695,10 +686,12 @@ mod tests {
                     cartridge_rom_file_path.display().to_string(),
                 )));
                 assert!(formatted_output.contains(&format!(
-                    "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} source=owner-provided cartridge-source-path={:?}",
+                    "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,save=Sram,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
                     cartridge_save_output_file_path.display().to_string(),
                     cartridge_rom_file_path.display().to_string(),
                 )));
+                assert!(program_update_line_index < final_media_line_index);
+                assert!(final_media_line_index < writeback_line_index);
                 assert_eq!(fs::read(&cartridge_save_output_file_path).unwrap(), vec![0xFF; 0x0000_8000]);
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
@@ -753,19 +746,40 @@ mod tests {
                 ];
 
                 let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let step_writeback_line_index = formatted_output
+                    .find(&format!(
+                        "\ncartridge-save-writeback session=0 step=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} boot=SkipBios",
+                        pre_replace_cartridge_save_output_file_path.display().to_string(),
+                    ))
+                    .unwrap();
+                let program_update_line_index = formatted_output
+                    .find("\nprogram-update session=0 step=0 console=0 kind=GameBoyAdvance action=load")
+                    .unwrap();
+                let final_media_line_index = formatted_output
+                    .find("\nfinal-media session=0 console=0 kind=GameBoyAdvance boot=SkipBios")
+                    .unwrap();
+                let final_writeback_line_index = formatted_output
+                    .find(&format!(
+                        "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} boot=SkipBios",
+                        final_cartridge_save_output_file_path.display().to_string(),
+                    ))
+                    .unwrap();
 
                 assert!(formatted_output.contains("Applied program updates: 1."));
                 assert!(formatted_output.contains("Cartridge save write-backs: 2."));
                 assert!(formatted_output.contains(&format!(
-                    "\ncartridge-save-writeback session=0 step=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} source=owner-provided cartridge-source-path={:?}",
+                    "\ncartridge-save-writeback session=0 step=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,save=Sram,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
                     pre_replace_cartridge_save_output_file_path.display().to_string(),
                     initial_cartridge_rom_file_path.display().to_string(),
                 )));
                 assert!(formatted_output.contains(&format!(
-                    "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} source=owner-provided cartridge-source-path={:?}",
+                    "\ncartridge-save-writeback session=0 console=0 kind=GameBoyAdvance bytes=32768 path={:?} boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,save=Sram,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=owner-provided cartridge-source-path={:?}",
                     final_cartridge_save_output_file_path.display().to_string(),
                     replacement_cartridge_rom_file_path.display().to_string(),
                 )));
+                assert!(step_writeback_line_index < program_update_line_index);
+                assert!(program_update_line_index < final_media_line_index);
+                assert!(final_media_line_index < final_writeback_line_index);
                 assert_eq!(fs::read(&pre_replace_cartridge_save_output_file_path).unwrap(), initial_cartridge_save_bytes);
                 assert_eq!(fs::read(&final_cartridge_save_output_file_path).unwrap(), vec![0xFF; 0x0000_8000]);
 

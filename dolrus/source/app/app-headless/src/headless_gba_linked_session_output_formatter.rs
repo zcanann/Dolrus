@@ -1,4 +1,5 @@
 use crate::headless_app_command::HeadlessAppOutputDetail;
+use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
 use crate::headless_gba_linked_session_frame_output_formatter::format_completed_frame_publication_batch_lines;
 use crate::headless_gba_linked_session_input_output_formatter::format_applied_input_update_line;
 use crate::headless_gba_linked_session_joybus_output_formatter::{
@@ -6,7 +7,7 @@ use crate::headless_gba_linked_session_joybus_output_formatter::{
     format_blocked_joybus_host_work_batch_lines, format_serviced_joybus_command_batch_lines, format_waited_joybus_host_work_line,
 };
 use crate::headless_gba_linked_session_program_media_output_formatter::{
-    format_applied_program_update_line, format_final_machine_media_line, format_machine_load_report_line,
+    format_applied_program_update_line, format_cartridge_save_writeback_line, format_final_machine_media_line, format_machine_load_report_line,
 };
 use crate::headless_gba_linked_session_runner::{HeadlessGbaLinkedSessionRunMode, HeadlessGbaLinkedSessionRunOutcome};
 
@@ -14,6 +15,7 @@ pub fn format_gba_linked_session_run_output(
     run_mode: HeadlessGbaLinkedSessionRunMode,
     output_detail: HeadlessAppOutputDetail,
     run_outcome: &HeadlessGbaLinkedSessionRunOutcome,
+    writeback_reports: &[HeadlessGbaLinkedSessionCartridgeSaveWritebackReport],
 ) -> String {
     let summary_line = format_run_summary(run_mode, run_outcome);
 
@@ -21,7 +23,7 @@ pub fn format_gba_linked_session_run_output(
         return summary_line;
     }
 
-    let detail_lines = format_detailed_report(run_outcome);
+    let detail_lines = format_detailed_report(run_outcome, writeback_reports);
     if detail_lines.is_empty() {
         return format!("{summary_line}\nreport-detail none");
     }
@@ -60,8 +62,13 @@ fn format_run_summary(
     )
 }
 
-fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> Vec<String> {
+fn format_detailed_report(
+    run_outcome: &HeadlessGbaLinkedSessionRunOutcome,
+    writeback_reports: &[HeadlessGbaLinkedSessionCartridgeSaveWritebackReport],
+) -> Vec<String> {
     let mut detail_lines = Vec::new();
+    let step_writeback_count = writeback_reports.partition_point(|writeback_report| writeback_report.session_step_index().is_some());
+    let (mut remaining_step_writeback_reports, final_writeback_reports) = writeback_reports.split_at(step_writeback_count);
 
     for (console_index, machine_load_report) in run_outcome.initial_machine_load_reports() {
         detail_lines.push(format_machine_load_report_line(
@@ -77,7 +84,20 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
         detail_lines.extend(format_completed_frame_publication_batch_lines(completed_frame_publication_batch_report));
     }
 
-    for session_step_view in run_outcome.session_step_views() {
+    for (session_step_index, session_step_view) in run_outcome.session_step_views().enumerate() {
+        let (step_writeback_reports, still_remaining_step_writeback_reports) = split_session_step_prefix(
+            remaining_step_writeback_reports,
+            session_step_index,
+            |writeback_report| writeback_report.session_step_index().unwrap_or(usize::MAX),
+        );
+        remaining_step_writeback_reports = still_remaining_step_writeback_reports;
+
+        detail_lines.extend(
+            step_writeback_reports
+                .iter()
+                .map(|writeback_report| format_cartridge_save_writeback_line(run_outcome.session_id(), writeback_report)),
+        );
+
         for applied_program_update in session_step_view.applied_program_updates() {
             detail_lines.push(format_applied_program_update_line(run_outcome.session_id(), applied_program_update));
         }
@@ -121,6 +141,11 @@ fn format_detailed_report(run_outcome: &HeadlessGbaLinkedSessionRunOutcome) -> V
             .into_iter()
             .map(|final_machine_media_view| format_final_machine_media_line(run_outcome.session_id(), final_machine_media_view)),
     );
+    detail_lines.extend(
+        final_writeback_reports
+            .iter()
+            .map(|writeback_report| format_cartridge_save_writeback_line(run_outcome.session_id(), writeback_report)),
+    );
 
     detail_lines
 }
@@ -131,6 +156,15 @@ fn format_optional_u64(value: Option<u64>) -> String {
 
 fn format_optional_u16(value: Option<u16>) -> String {
     value.map_or_else(|| "none".to_owned(), |value| value.to_string())
+}
+
+fn split_session_step_prefix<Item>(
+    items: &[Item],
+    session_step_index: usize,
+    step_index_for_item: impl Fn(&Item) -> usize,
+) -> (&[Item], &[Item]) {
+    let matching_prefix_count = items.partition_point(|item| step_index_for_item(item) == session_step_index);
+    items.split_at(matching_prefix_count)
 }
 
 #[cfg(test)]
@@ -190,6 +224,7 @@ mod tests {
             HeadlessGbaLinkedSessionRunConfiguration::default().run_mode(),
             HeadlessAppOutputDetail::SummaryOnly,
             &run_outcome,
+            &[],
         );
 
         assert!(!formatted_output.contains('\n'));
@@ -213,6 +248,7 @@ mod tests {
                 .run_mode(),
             HeadlessAppOutputDetail::DetailedReport,
             &run_outcome,
+            &[],
         );
 
         assert!(
@@ -240,7 +276,8 @@ mod tests {
                     .with_target_completed_frame_publication_count(0);
                 let run_outcome = run_gba_linked_session_with_driver(configuration, linked_session_driver).unwrap();
 
-                let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+                let formatted_output =
+                    format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
 
                 assert!(formatted_output.contains("\nfinal-media session=99 console=0 kind=GameBoyAdvance"));
                 assert!(formatted_output.contains("provisioned_hardware=LightSensor"));
@@ -258,6 +295,7 @@ mod tests {
             HeadlessGbaLinkedSessionRunConfiguration::default().run_mode(),
             HeadlessAppOutputDetail::DetailedReport,
             &run_outcome,
+            &[],
         );
 
         assert!(formatted_output.contains("\nframe-publication-batch session=0 step=0 completed-frame-publications=1 consoles=1 digest=0x"));
@@ -301,6 +339,7 @@ mod tests {
                     configuration.run_mode(),
                     HeadlessAppOutputDetail::DetailedReport,
                     &run_outcome,
+                    &[],
                 );
 
                 assert!(formatted_output.contains("Program load reports: 3."));
@@ -356,7 +395,8 @@ mod tests {
             .with_elapsed_cycles_per_step(0);
         let run_outcome = run_gba_linked_session_driver_on_emulation_thread_with_input_script(configuration, driver, input_script).unwrap();
 
-        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+        let formatted_output =
+            format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
 
         assert!(formatted_output.contains("Applied input updates: 2."));
         assert!(formatted_output.contains("Applied JoyBus packet updates: 0."));
@@ -380,7 +420,7 @@ mod tests {
                 let run_outcome = run_gba_linked_session_driver_on_emulation_thread(configuration, linked_session_driver).unwrap();
 
                 let formatted_output =
-                    format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+                    format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
 
                 assert!(formatted_output.contains(
                     "\nfinal-media session=911 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=TEST GAME(code=ABCE,maker=01,pristine_rom_bytes=131072,visible_rom_bytes=131072,header_check=valid) source=driver-provided cartridge-source-path=none"
@@ -422,7 +462,8 @@ mod tests {
         )
         .unwrap();
 
-        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+        let formatted_output =
+            format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
 
         assert!(formatted_output.contains("Applied input updates: 0."));
         assert!(formatted_output.contains("Applied JoyBus mode updates: 1."));
@@ -461,7 +502,8 @@ mod tests {
         )
         .unwrap();
 
-        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+        let formatted_output =
+            format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
         let mode_batch_line_index = formatted_output
             .find("\njoybus-mode-batch session=931 step=0 mode-updates=1 consoles=1 digest=0x")
             .unwrap();
@@ -513,7 +555,8 @@ mod tests {
         )
         .unwrap();
 
-        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+        let formatted_output =
+            format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
 
         assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
         assert!(formatted_output.contains("\njoybus-wait session=94 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=0"));
@@ -547,7 +590,8 @@ mod tests {
         )
         .unwrap();
 
-        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+        let formatted_output =
+            format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
         let waited_line_index = formatted_output
             .find("\njoybus-wait session=95 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=1")
             .unwrap();
@@ -595,7 +639,8 @@ mod tests {
         )
         .unwrap();
 
-        let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+        let formatted_output =
+            format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
         let waited_line_index = formatted_output
             .find("\njoybus-wait session=96 step=0 pending-commands=2 serviced-commands=2 completed-frame-publications=0")
             .unwrap();
@@ -657,6 +702,7 @@ mod tests {
                     },
                 ],
             ),
+            &[],
         );
         let count_drift_output = format_gba_linked_session_run_output(
             HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count: 1 },
@@ -675,6 +721,7 @@ mod tests {
                     },
                 }],
             ),
+            &[],
         );
         let order_drift_output = format_gba_linked_session_run_output(
             HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count: 1 },
@@ -701,6 +748,7 @@ mod tests {
                     },
                 ],
             ),
+            &[],
         );
 
         let baseline_blocked_batch_line = extract_report_line(&baseline_output, "joybus-blocked-batch ");
@@ -751,6 +799,7 @@ mod tests {
                     },
                 ],
             ),
+            &[],
         );
         let order_drift_output = format_gba_linked_session_run_output(
             HeadlessGbaLinkedSessionRunMode::ForSessionStepCount { target_session_step_count: 1 },
@@ -777,6 +826,7 @@ mod tests {
                     },
                 ],
             ),
+            &[],
         );
 
         assert_eq!(
@@ -843,7 +893,8 @@ mod tests {
                     joybus_packet_script,
                 )
                 .unwrap();
-                let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+                let formatted_output =
+                    format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
                 let blocked_console_0_line_index = formatted_output
                     .find("\njoybus-blocked session=97 step=0 console=0 kind=GameBoyAdvance command=Transfer control=0x0000 status=0x0008 transmit=0x11223344")
                     .unwrap();
@@ -942,7 +993,8 @@ mod tests {
                     joybus_packet_script,
                 )
                 .unwrap();
-                let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome);
+                let formatted_output =
+                    format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
                 let load_console_0_line_index = formatted_output
                     .find("\nload-report session=98 console=0 kind=GameBoyAdvance boot=Bios firmware=Unknown(")
                     .unwrap();

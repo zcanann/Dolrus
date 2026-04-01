@@ -1,0 +1,36 @@
+Session: 2026-04-01 15:00:36
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Pick the next coherent owner-visible reporting unit in the active headless GBA linked-session seam and stop after landing one verified unit.
+
+Why this task was chosen:
+- The recent sessions made step-scoped load and clear updates report both the displaced and resulting machine media state, but cartridge save writeback lines still lagged behind.
+- Step and final writeback reports only emitted byte count, output path, provenance, and ROM source path, and step writebacks were appended after the whole detailed report instead of appearing at their real session step.
+- The highest-leverage follow-up was to move writeback reporting onto the same live machine snapshot path already used elsewhere and to preserve step ordering in detailed output.
+
+What changed this session:
+- Reworked `HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback` in `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_capture.rs` to retain a full `HeadlessGbaLinkedSessionMachineMediaSnapshot` instead of storing only provenance and ROM path fragments.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_media_step_execution.rs` so step writebacks capture the current machine media snapshot from the shared snapshot collector before exporting save bytes.
+- Extended `HeadlessGbaLinkedSessionCartridgeSaveWritebackReport` in `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs` to carry a full machine media snapshot for both step and final writebacks, and reused the final run outcome snapshot when constructing final writeback reports.
+- Added `format_cartridge_save_writeback_line` in `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs` so writeback lines now emit boot path, firmware/cartridge identity, source path, and any live cartridge hardware state from the same formatter family as load/final-media/program-update lines.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs` to accept writeback reports, emit step-scoped writebacks in step order before same-step program updates, and emit final writebacks after final-media lines.
+- Simplified `dolrus/source/app/app-headless/src/main.rs` so the formatter owns detailed writeback line placement while `main.rs` only appends the summary suffix for the writeback count.
+- Added and refreshed coverage in app-headless tests so runner/media-step tests validate the richer captured snapshot, and CLI tests now assert the richer writeback line content plus the new ordering guarantees.
+
+Why this helps:
+- Owner-visible writeback lines now describe the actual machine state being exported instead of leaving the owner to infer that state from nearby load/final-media lines.
+- Step writebacks now appear where they actually happened in the session timeline, which matters for same-step replacement flows where the exported save belongs to the outgoing cartridge state rather than the final one.
+- The work stays inside `app/*`, reuses the existing snapshot plumbing, and continues to follow `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo test -p app-headless` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- Dependency direction remains within `app/*` and continues to respect `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue tightening owner-visible reporting seams that still require special-case post-processing, especially if the current writeback summary/detail split in `main.rs` becomes a maintenance burden and should be promoted into the run outcome/reporting model directly.
