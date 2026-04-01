@@ -1,0 +1,34 @@
+Session: 2026-04-01 14:28:53
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Pick the next coherent unit in the active GBA linked-session/headless reporting seam and stop after landing one verified unit.
+
+Why this task was chosen:
+- The last two sessions hardened cached `GbaProgramLoadReport` refreshes inside `GbaLinkedSession::step`, but app-headless still read cached reports directly when building owner-visible snapshots and validating pre-step media state.
+- That left a concrete reporting seam risk: future or already-possible cache drift inside the session layer could still leak into headless run snapshots even when the underlying machine state was correct.
+- The highest-leverage follow-up was to add a live read path for current machine media and route headless snapshot/reporting logic through it, reducing future coupling to cache synchronization details.
+
+What changed this session:
+- Added `GbaLinkedSession::current_machine_load_report` in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/program_loading.rs` to rebuild a `GbaProgramLoadReport` directly from the current `GbaMachine` state without mutating the cached session vector.
+- Reused the same machine-state rebuild helper inside the existing cache refresh paths so the live read and cache refresh logic stay aligned.
+- Added `HeadlessGbaLinkedSessionDriver::current_machine_load_report` in `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver.rs`.
+- Updated app-headless media-step execution, media timeline validation, JoyBus bootstrap validation, and final machine-media snapshot collection to read current live load reports instead of assuming the cached session report is already synchronized.
+- Added a regression test in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs` proving the new live read path returns current e-Reader queue state even before the cached report is refreshed by a later session step.
+
+Why this helps:
+- Owner-visible headless reporting is now less fragile: final snapshots and validation logic can observe the correct current media state even if a cached session load report temporarily lags behind machine state.
+- This reduces future friction in the linked-session seam because new report-visible media changes no longer need every headless snapshot/validation path to rely on prior cache refresh side effects.
+- The change stays within `emulation/*` and `app/*`, respects the dependency direction in `docs/architecture/dependency-rules.md`, and does not introduce new architecture.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work remains within the existing GBA linked-session and headless reporting boundaries.
+
+Next likely task:
+- Continue reducing app-headless dependence on session-owned caches in owner-facing reporting paths, especially around any remaining places that summarize or count media state from cached snapshots rather than explicit current/final state.

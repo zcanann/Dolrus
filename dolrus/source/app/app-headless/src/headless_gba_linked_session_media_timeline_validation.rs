@@ -269,7 +269,8 @@ fn validate_existing_cartridge_scan_cards(
     let console_index = program_update_cartridge_state_step.console_index();
     let session_step_index = program_update_cartridge_state_step.session_step_index();
     let has_provisioned_e_reader = linked_session_driver
-        .machine_load_report(console_index)?
+        .current_machine_load_report(console_index)?
+        .as_ref()
         .and_then(|load_report| load_report.cartridge_metadata())
         .is_some_and(|cartridge_metadata| cartridge_metadata.provisioned_e_reader());
     if has_provisioned_e_reader {
@@ -291,8 +292,10 @@ fn validate_existing_cartridge_hardware(
 
     let console_index = program_update_cartridge_state_step.console_index();
     let session_step_index = program_update_cartridge_state_step.session_step_index();
-    let Some(cartridge_metadata) = linked_session_driver
-        .machine_load_report(console_index)?
+    let current_machine_load_report = linked_session_driver
+        .current_machine_load_report(console_index)?;
+    let Some(cartridge_metadata) = current_machine_load_report
+        .as_ref()
         .and_then(|load_report| load_report.cartridge_metadata())
     else {
         let required_hardware_kind = if program_update_cartridge_state_step.targets_e_reader_hardware() {

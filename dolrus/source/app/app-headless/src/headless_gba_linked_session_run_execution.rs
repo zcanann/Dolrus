@@ -318,7 +318,7 @@ fn validate_joybus_bootstrap_driver_media(
 ) -> Result<(), DolrusError> {
     for bootstrap_target in joybus_bootstrap.bootstrap_targets() {
         let console_index = bootstrap_target.console_index();
-        let Some(machine_load_report) = linked_session_driver.machine_load_report(console_index)? else {
+        let Some(machine_load_report) = linked_session_driver.current_machine_load_report(console_index)? else {
             return Err(DolrusError::new(format!(
                 "app-headless cannot apply --game-boy-player-joybus-bootstrap-console for GBA console {console_index} to a direct driver run because that console has no preloaded program media; direct driver bootstrap requires multiboot-backed media"
             )));
@@ -530,9 +530,7 @@ fn collect_machine_media_snapshots(
         .len())
         .map(|console_index| {
             Ok(HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
-                linked_session_driver
-                    .machine_load_report(console_index)?
-                    .cloned(),
+                linked_session_driver.current_machine_load_report(console_index)?,
                 linked_session_driver.machine_media_provenance(console_index)?,
                 linked_session_driver
                     .machine_cartridge_rom_source_path(console_index)?

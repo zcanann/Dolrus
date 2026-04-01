@@ -157,8 +157,7 @@ fn apply_program_update_cartridge_state_step_with_report(
             })?
     } else {
         linked_session_driver
-            .machine_load_report(console_index)?
-            .cloned()
+            .current_machine_load_report(console_index)?
             .ok_or_else(|| {
                 DolrusError::new(format!(
                     "app-headless expected GBA console {console_index} to already have loaded program media before session step {session_step_index} when a step-scoped cartridge hardware update was configured"
@@ -171,8 +170,7 @@ fn apply_program_update_cartridge_state_step_with_report(
 
     if program_update_cartridge_state_step.has_cartridge_hardware_updates() {
         machine_load_report = linked_session_driver
-            .machine_load_report(console_index)?
-            .cloned()
+            .current_machine_load_report(console_index)?
             .ok_or_else(|| {
                 DolrusError::new(format!(
                     "app-headless expected GBA console {console_index} to preserve its load report after applying a step-scoped cartridge hardware update"

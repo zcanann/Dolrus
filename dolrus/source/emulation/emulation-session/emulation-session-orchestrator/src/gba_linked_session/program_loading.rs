@@ -5,6 +5,13 @@ use emulation_gba_machine::GbaMachine;
 use super::GbaLinkedSession;
 
 impl GbaLinkedSession {
+    pub fn current_machine_load_report(
+        &self,
+        console_index: usize,
+    ) -> Result<Option<GbaProgramLoadReport>, DolrusError> {
+        Self::build_machine_load_report_for_current_media_state(self.machine(console_index)?)
+    }
+
     pub fn load_machine_program(
         &mut self,
         console_index: usize,
@@ -109,16 +116,13 @@ impl GbaLinkedSession {
         &mut self,
         console_index: usize,
     ) -> Result<GbaProgramLoadReport, DolrusError> {
-        let existing_load_report = self
-            .machine_load_report(console_index)?
-            .cloned()
+        let refreshed_load_report = self
+            .current_machine_load_report(console_index)?
             .ok_or_else(|| {
                 DolrusError::new(format!(
                     "gba linked session expected machine {console_index} to have a loaded program before refreshing cartridge metadata"
                 ))
             })?;
-
-        let refreshed_load_report = GbaProgramLoader::build_machine_load_report(self.machine(console_index)?, existing_load_report.boot_path())?;
         self.machine_load_reports[console_index] = Some(refreshed_load_report.clone());
         Ok(refreshed_load_report)
     }
@@ -127,13 +131,7 @@ impl GbaLinkedSession {
         let refreshed_machine_load_reports = self
             .machines
             .iter()
-            .map(|machine| {
-                let Some(boot_path) = machine.loaded_program_boot_path()? else {
-                    return Ok(None);
-                };
-
-                Ok(Some(GbaProgramLoader::build_machine_load_report(machine, boot_path)?))
-            })
+            .map(Self::build_machine_load_report_for_current_media_state)
             .collect::<Result<Vec<_>, _>>()?;
 
         if self.machine_load_reports != refreshed_machine_load_reports {
@@ -141,5 +139,13 @@ impl GbaLinkedSession {
         }
 
         Ok(())
+    }
+
+    fn build_machine_load_report_for_current_media_state(machine: &GbaMachine) -> Result<Option<GbaProgramLoadReport>, DolrusError> {
+        let Some(boot_path) = machine.loaded_program_boot_path()? else {
+            return Ok(None);
+        };
+
+        Ok(Some(GbaProgramLoader::build_machine_load_report(machine, boot_path)?))
     }
 }
