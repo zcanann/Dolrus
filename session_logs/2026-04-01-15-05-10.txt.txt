@@ -1,0 +1,33 @@
+Session: 2026-04-01 15:05:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two specified recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Pick the next coherent unit in the active headless GBA linked-session reporting seam and stop after landing one verified unit.
+
+Why this task was chosen:
+- The two most recent sessions tightened owner-visible cartridge mutation reporting, but the writeback count in the summary still lived in a `main.rs` string-splice helper instead of the formatter that already owned the rest of the output contract.
+- That special-case post-processing was the remaining reporting asymmetry in the current seam and made summary behavior harder to reason about or reuse.
+- The highest-leverage follow-up was to move the writeback count into the output formatter and add a formatter-level regression so the summary contract is owned in one place.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs` so `format_run_summary` accepts the writeback count from the formatter input and emits `Cartridge save write-backs: N.` directly in the summary line.
+- Added formatter coverage in `headless_gba_linked_session_output_formatter.rs` to assert both the zero-writeback and non-zero summary cases without relying on `main.rs` post-processing.
+- Simplified `dolrus/source/app/app-headless/src/main.rs` by removing `append_writeback_reports_to_output` and returning the formatter output directly.
+- Kept the `cargo fmt --all` reshaping in `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_files.rs` and `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs` because those edits were formatting-only fallout from the required Rust verification pass and do not change behavior.
+
+Why this helps:
+- The summary string is now defined in one reporting seam instead of being partially assembled in `main.rs`.
+- Formatter tests now directly protect the writeback-count contract, which reduces the chance of later summary/detail drift.
+- The work stays inside `app/*` and continues to respect `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- Dependency direction remains inside `app/*` and continues to follow `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue removing reporting-specific special cases that still live outside the formatter/reporting seam, or promote any remaining derived summary data into a dedicated reporting view if the current summary construction starts accumulating more cross-cutting counts.

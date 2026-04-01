@@ -193,11 +193,13 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles {
                         "app-headless expected final machine media for GBA console {console_index} when --cartridge-save-output-file was configured"
                     ))
                 })?;
-            machine_media_snapshot.machine_media_provenance().ok_or_else(|| {
-                DolrusError::new(format!(
-                    "app-headless expected final media provenance for GBA console {console_index} when --cartridge-save-output-file was configured"
-                ))
-            })?;
+            machine_media_snapshot
+                .machine_media_provenance()
+                .ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "app-headless expected final media provenance for GBA console {console_index} when --cartridge-save-output-file was configured"
+                    ))
+                })?;
 
             fs::write(output_file_path, cartridge_save_bytes).map_err(|error| {
                 DolrusError::new(format!(
@@ -318,7 +320,12 @@ mod tests {
                         0,
                         None,
                         HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
-                            Some(run_outcome.final_machine_media_views()[0].machine_load_report().unwrap().clone()),
+                            Some(
+                                run_outcome.final_machine_media_views()[0]
+                                    .machine_load_report()
+                                    .unwrap()
+                                    .clone()
+                            ),
                             Some(HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided),
                             Some(cartridge_rom_file_path.display().to_string()),
                         ),
@@ -371,7 +378,12 @@ mod tests {
                         0,
                         None,
                         HeadlessGbaLinkedSessionMachineMediaSnapshot::new(
-                            Some(run_outcome.final_machine_media_views()[0].machine_load_report().unwrap().clone()),
+                            Some(
+                                run_outcome.final_machine_media_views()[0]
+                                    .machine_load_report()
+                                    .unwrap()
+                                    .clone()
+                            ),
                             Some(HeadlessGbaLinkedSessionProgramMediaProvenance::DriverProvided),
                             None,
                         ),

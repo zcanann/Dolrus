@@ -45,9 +45,7 @@ use common_errors::DolrusError;
 use common_logging::initialize_logging;
 
 use crate::headless_app_command::{HeadlessAppCommand, HeadlessAppOutputDetail};
-use crate::headless_gba_linked_session_cartridge_save_writeback_files::{
-    HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles, HeadlessGbaLinkedSessionCartridgeSaveWritebackReport,
-};
+use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles;
 use crate::headless_gba_linked_session_cartridge_save_writeback_script::HeadlessGbaLinkedSessionCartridgeSaveWritebackScript;
 use crate::headless_gba_linked_session_input_script::HeadlessGbaLinkedSessionInputScript;
 use crate::headless_gba_linked_session_joybus_bootstrap::HeadlessGbaLinkedSessionJoybusBootstrap;
@@ -194,28 +192,12 @@ fn run_gba_linked_session_command(
 
     let mut writeback_reports = cartridge_save_writeback_script.write_reports_from_run_outcome(&run_outcome)?;
     writeback_reports.extend(cartridge_save_writeback_files.write_reports_from_run_outcome(&run_outcome)?);
-    Ok(Some(append_writeback_reports_to_output(
-        format_gba_linked_session_run_output(run_mode, output_detail, &run_outcome, &writeback_reports),
+    Ok(Some(format_gba_linked_session_run_output(
+        run_mode,
+        output_detail,
+        &run_outcome,
         &writeback_reports,
     )))
-}
-
-fn append_writeback_reports_to_output(
-    mut formatted_output: String,
-    writeback_reports: &[HeadlessGbaLinkedSessionCartridgeSaveWritebackReport],
-) -> String {
-    if writeback_reports.is_empty() {
-        return formatted_output;
-    }
-
-    let summary_suffix = format!(" Cartridge save write-backs: {}.", writeback_reports.len());
-    if let Some(first_detail_line_index) = formatted_output.find('\n') {
-        formatted_output.insert_str(first_detail_line_index, &summary_suffix);
-    } else {
-        formatted_output.push_str(&summary_suffix);
-    }
-
-    formatted_output
 }
 
 #[cfg(test)]
