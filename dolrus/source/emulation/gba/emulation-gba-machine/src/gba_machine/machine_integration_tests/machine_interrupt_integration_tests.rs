@@ -775,6 +775,65 @@ fn host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_activ
 }
 
 #[test]
+fn host_game_pak_irq_delay_survives_timer_irq_service_until_the_timer_request_is_cleared() {
+    let program_instruction_address = 0x0200_0500;
+
+    let mut machine = GbaMachine::new().unwrap();
+    provision_e_reader_test_cartridge(&mut machine);
+    write_word(&mut machine, program_instruction_address, 0xE3A0_1001);
+    write_word(&mut machine, program_instruction_address + 4, 0xE3A0_2002);
+    initialize_arm7tdmi_instruction_execution(&mut machine, program_instruction_address);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Timer0.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_memory(|memory| memory.store(GBA_GAME_PAK_EREADER_LED_LOW_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, 6))
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IE_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                u32::from(GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::GamePak.bit_mask()),
+            )
+        })
+        .unwrap();
+
+    step_until_irq_is_serviced(&mut machine);
+
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::Irq
+    );
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IF_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                u32::from(GbaInterruptKind::Timer0.bit_mask()),
+            )
+        })
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(19));
+}
+
+#[test]
 fn clearing_if_before_enabling_ie_discards_a_deferred_led_scaled_game_pak_irq_delay() {
     let mut machine = GbaMachine::new().unwrap();
     provision_e_reader_test_cartridge(&mut machine);
@@ -1010,6 +1069,66 @@ fn cpu_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active
 }
 
 #[test]
+fn cpu_game_pak_irq_delay_survives_timer_irq_service_until_the_timer_request_is_cleared() {
+    let program_instruction_address = 0x0200_0600;
+
+    let mut machine = GbaMachine::new().unwrap();
+    provision_e_reader_test_cartridge(&mut machine);
+    write_word(&mut machine, program_instruction_address, 0xE3A0_1001);
+    write_word(&mut machine, program_instruction_address + 4, 0xE3A0_2002);
+    initialize_arm7tdmi_instruction_execution(&mut machine, program_instruction_address);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Timer0.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_memory(|memory| memory.store(GBA_GAME_PAK_EREADER_LED_LOW_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, 6))
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(GBA_GAME_PAK_EREADER_CONTROL0_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, 0x18)?;
+            memory.store(GBA_GAME_PAK_EREADER_CONTROL0_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, 0x18)?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IE_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                u32::from(GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::GamePak.bit_mask()),
+            )
+        })
+        .unwrap();
+
+    step_until_irq_is_serviced(&mut machine);
+
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::Irq
+    );
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IF_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                u32::from(GbaInterruptKind::Timer0.bit_mask()),
+            )
+        })
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(19));
+}
+
+#[test]
 fn cpu_game_pak_stores_that_enable_e_reader_scan_use_the_led_register_to_extend_a_newly_armed_game_pak_irq_delay() {
     let mut machine = GbaMachine::new().unwrap();
     provision_e_reader_test_cartridge(&mut machine);
@@ -1160,6 +1279,23 @@ fn compute_test_cartridge_header_checksum(rom_bytes: &[u8]) -> u8 {
         .fold(0u8, |running_sum, byte_value| running_sum.wrapping_add(*byte_value));
 
     0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
+}
+
+fn step_until_irq_is_serviced(machine: &mut GbaMachine) {
+    for _step_index in 0..16 {
+        machine.step(1).unwrap();
+        if machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap()
+            == ArmPrivilegeMode::Irq
+        {
+            return;
+        }
+    }
+
+    panic!("expected the machine to service the pending IRQ within the bounded step budget");
 }
 
 #[test]

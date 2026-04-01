@@ -52,7 +52,7 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
         *irq_entry_delay_remaining_cycles = Some(GBA_ARM7TDMI_IRQ_ENTRY_DELAY_CYCLE_COUNT);
     }
 
-    if (!irq_delay_was_inactive && !should_rearm_deferred_game_pak_irq_delay) || enabled_pending_interrupt_mask & GBA_GAME_PAK_INTERRUPT_MASK == 0 {
+    if !should_apply_deferred_game_pak_irq_delay(irq_delay_was_inactive, should_rearm_deferred_game_pak_irq_delay, enabled_pending_interrupt_mask) {
         return;
     }
 
@@ -77,6 +77,14 @@ fn should_rearm_deferred_game_pak_irq_delay(
     irq_entry_delay_remaining_cycles.is_some()
         && pending_game_pak_irq_entry_delay_cycles.is_some()
         && enabled_pending_interrupt_mask == GBA_GAME_PAK_INTERRUPT_MASK
+}
+
+fn should_apply_deferred_game_pak_irq_delay(
+    irq_delay_was_inactive: bool,
+    should_rearm_deferred_game_pak_irq_delay: bool,
+    enabled_pending_interrupt_mask: u16,
+) -> bool {
+    enabled_pending_interrupt_mask == GBA_GAME_PAK_INTERRUPT_MASK && (irq_delay_was_inactive || should_rearm_deferred_game_pak_irq_delay)
 }
 
 pub(super) fn latch_pending_game_pak_irq_entry_delay_if_not_enabled(
