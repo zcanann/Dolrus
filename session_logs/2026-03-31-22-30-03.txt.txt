@@ -1,0 +1,53 @@
+Session: 2026-03-31 22:30:03
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent logs kept the active seam on e-Reader cartridge queue and reset behavior.
+- Cartridge-local tests already covered reset-safe restart semantics, and the last session added queued-card accumulation coverage through linked-session and runner update paths while the scan state was idle.
+- The next useful gap was the in-flight case: queued scan-card updates that arrive after a reset has preserved active scan progress.
+- That path matters to the current GBA milestone because later loader, session, and headless media-update work depends on cartridge metadata staying accurate without clobbering live hardware state.
+
+What changed this session:
+- Added a small e-Reader live-control seam through the existing GBA stack:
+  - `emulation-gba-cartridge` now exposes high-level methods to set scan enable, set scan height, advance a scanline, and trigger the reset register.
+  - `emulation-gba-memory`, `emulation-gba-machine`, and `emulation-session-orchestrator` now forward those controls through their existing cartridge-hardware boundaries.
+  - `app-headless` gained test-only driver helpers that forward those controls through the linked session.
+- Added `update_machine_cartridge_state_preserves_reset_scan_progress_and_restart_consumes_a_newly_queued_card` to `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs`.
+- That regression:
+  - loads an e-Reader-backed cartridge,
+  - queues an initial scan card through `update_machine_cartridge_state`,
+  - starts scanning and advances to the next scan column,
+  - triggers an e-Reader reset so `scan_x` remains preserved while scanning stops,
+  - queues a second scan card through another `update_machine_cartridge_state`,
+  - verifies the refreshed load report still reports only the newly queued card,
+  - and verifies restarting the scan consumes that newly queued card because the preserved `scan_x` is already past the initial column.
+- Added `run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_preserves_reset_scan_progress_while_queueing_a_new_card` to `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/program_update_tests.rs`.
+- That regression:
+  - preconditions a direct driver run with an e-Reader scan that has already advanced and then been reset,
+  - applies an owner queue-only cartridge-state update step,
+  - and verifies the applied update refreshes queued-card metadata without erasing the preserved reset scan state (`scan_x`, activated-card count, remaining-block state).
+
+Why this helps:
+- Linked-session and headless owner-update paths now have explicit regression coverage for the non-idle e-Reader queue case instead of only the idle queue accumulation case.
+- The new control seam is small and stays inside the existing emulation and session layers; it does not add a new architectural concept, only exposes already-ported cartridge behavior at higher layers.
+- This makes later runner and media-timeline work less brittle because tests can now precondition realistic e-Reader hardware states before applying cartridge updates.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator update_machine_cartridge_state_preserves_reset_scan_progress_and_restart_consumes_a_newly_queued_card -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_preserves_reset_scan_progress_while_queueing_a_new_card -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- Dependency direction stayed within `emulation/*` and `app/*` consumers of existing public emulation/session seams.
+
+Workspace notes:
+- The worktree contained only the intended Rust source changes for this unit plus this session log before commit.
+
+Next likely task:
+- If this seam stays active, add an owner-facing way to express e-Reader scan/reset control in the headless step scripts so the full reset-and-restart behavior can be proven through the runner itself, not only through preconditioned driver state plus session-level restart control.

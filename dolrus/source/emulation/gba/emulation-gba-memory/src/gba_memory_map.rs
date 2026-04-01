@@ -296,6 +296,29 @@ impl GbaMemoryMap {
         Ok(self.cartridge()?.e_reader_scan_status())
     }
 
+    pub fn set_cartridge_e_reader_scan_enabled(
+        &mut self,
+        scan_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        self.cartridge_mut()?.set_e_reader_scan_enabled(scan_enabled)
+    }
+
+    pub fn set_cartridge_e_reader_scan_height(
+        &mut self,
+        configured_scan_height: u16,
+    ) -> Result<(), DolrusError> {
+        self.cartridge_mut()?
+            .set_e_reader_scan_height(configured_scan_height)
+    }
+
+    pub fn advance_cartridge_e_reader_scanline(&mut self) -> Result<(), DolrusError> {
+        self.cartridge_mut()?.advance_e_reader_scanline()
+    }
+
+    pub fn reset_cartridge_e_reader(&mut self) -> Result<(), DolrusError> {
+        self.cartridge_mut()?.reset_e_reader()
+    }
+
     pub fn bios_loaded(&self) -> Result<bool, DolrusError> {
         Ok(self.firmware()?.bios_loaded())
     }

@@ -16,6 +16,9 @@ pub const GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT: usize = 0x0200_0000;
 const GBA_CLASSIC_NES_ROM_BYTE_COUNT: usize = 0x0010_0000;
 const GBA_CLASSIC_NES_VISIBLE_ROM_BYTE_COUNT: usize = 0x0040_0000;
 const GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS: u32 = GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32;
+const GBA_CARTRIDGE_E_READER_CONTROL0_LOCAL_ADDRESS: u32 = GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0;
+const GBA_CARTRIDGE_E_READER_CONTROL1_LOCAL_ADDRESS: u32 = GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB1;
+const GBA_CARTRIDGE_E_READER_RESET_LOCAL_ADDRESS: u32 = 0x00FA_0000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaCartridge {
@@ -336,6 +339,49 @@ impl GbaCartridge {
         self.e_reader.as_ref().map(GbaCartridgeEReader::scan_status)
     }
 
+    pub fn set_e_reader_scan_enabled(
+        &mut self,
+        scan_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        self.ensure_e_reader_is_provisioned()?;
+
+        let control_value = if scan_enabled { 0x18 } else { 0x08 };
+        self.write_u8(GBA_CARTRIDGE_E_READER_CONTROL0_LOCAL_ADDRESS, control_value)?;
+        if scan_enabled {
+            self.write_u8(GBA_CARTRIDGE_E_READER_CONTROL0_LOCAL_ADDRESS, control_value)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn set_e_reader_scan_height(
+        &mut self,
+        configured_scan_height: u16,
+    ) -> Result<(), DolrusError> {
+        self.ensure_e_reader_is_provisioned()?;
+
+        let [scan_height_low, scan_height_high] = configured_scan_height.to_le_bytes();
+        self.begin_e_reader_serial_session()?;
+        self.write_e_reader_serial_byte(0x22)?;
+        self.write_e_reader_serial_byte(0x14)?;
+        self.write_e_reader_serial_byte(scan_height_high)?;
+        self.write_e_reader_serial_byte(scan_height_low)?;
+
+        Ok(())
+    }
+
+    pub fn advance_e_reader_scanline(&mut self) -> Result<(), DolrusError> {
+        self.ensure_e_reader_is_provisioned()?;
+        self.write_u8(GBA_CARTRIDGE_E_READER_CONTROL1_LOCAL_ADDRESS, 0x00)?;
+        Ok(())
+    }
+
+    pub fn reset_e_reader(&mut self) -> Result<(), DolrusError> {
+        self.ensure_e_reader_is_provisioned()?;
+        self.write_u8(GBA_CARTRIDGE_E_READER_RESET_LOCAL_ADDRESS, 0x02)?;
+        Ok(())
+    }
+
     pub fn provision_tilt_sensor(
         &mut self,
         tilt_sensor_enabled: bool,
@@ -371,6 +417,36 @@ impl GbaCartridge {
         self.save_device
             .save_bytes()
             .map(|save_bytes| save_bytes.to_vec())
+    }
+
+    fn ensure_e_reader_is_provisioned(&self) -> Result<(), DolrusError> {
+        if self.provisioned_e_reader() {
+            return Ok(());
+        }
+
+        Err(DolrusError::new("gba cartridge e-reader control requires a provisioned e-reader"))
+    }
+
+    fn begin_e_reader_serial_session(&mut self) -> Result<(), DolrusError> {
+        self.write_u8(GBA_CARTRIDGE_E_READER_CONTROL0_LOCAL_ADDRESS, 0x03)?;
+        self.write_u8(GBA_CARTRIDGE_E_READER_CONTROL0_LOCAL_ADDRESS, 0x02)?;
+        self.write_u8(GBA_CARTRIDGE_E_READER_CONTROL0_LOCAL_ADDRESS, 0x00)?;
+        Ok(())
+    }
+
+    fn write_e_reader_serial_byte(
+        &mut self,
+        value: u8,
+    ) -> Result<(), DolrusError> {
+        for bit_index in (0..8).rev() {
+            let data_bit = (value >> bit_index) & 0x1;
+            let high_control = 0x06 | data_bit;
+            let low_control = 0x04 | data_bit;
+            self.write_u8(GBA_CARTRIDGE_E_READER_CONTROL0_LOCAL_ADDRESS, high_control)?;
+            self.write_u8(GBA_CARTRIDGE_E_READER_CONTROL0_LOCAL_ADDRESS, low_control)?;
+        }
+
+        Ok(())
     }
 
     fn initialize_e_reader_calibration_regions(&mut self) -> Result<(), DolrusError> {

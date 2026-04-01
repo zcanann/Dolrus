@@ -198,6 +198,95 @@ fn update_machine_cartridge_state_accumulates_queued_scan_cards_across_multiple_
 }
 
 #[test]
+fn update_machine_cartridge_state_preserves_reset_scan_progress_and_restart_consumes_a_newly_queued_card() {
+    std::thread::Builder::new()
+        .name("emulation-session-program-queue-e-reader-reset-restart-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(116);
+            let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+            let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"E-READER\0\0\0\0", b"PSAE", Some((0x0100, b"FLASH1M_V")));
+
+            session
+                .load_machine_program(1, GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes))
+                .unwrap();
+            session
+                .update_machine_cartridge_state(1, None, &[&[0x12, 0x34]])
+                .unwrap();
+            session
+                .set_machine_cartridge_e_reader_scan_height(1, 1)
+                .unwrap();
+            session
+                .set_machine_cartridge_e_reader_scan_enabled(1, true)
+                .unwrap();
+            session.advance_machine_cartridge_e_reader_scanline(1).unwrap();
+            session.reset_machine_cartridge_e_reader(1).unwrap();
+
+            let scan_status_after_reset = session
+                .machine(1)
+                .unwrap()
+                .cartridge_e_reader_scan_status()
+                .unwrap()
+                .unwrap();
+            assert!(!scan_status_after_reset.scan_enabled());
+            assert_eq!(scan_status_after_reset.scan_x(), 210);
+            assert_eq!(scan_status_after_reset.scan_y(), 0);
+            assert_eq!(scan_status_after_reset.activated_scan_card_count(), 1);
+            assert_eq!(scan_status_after_reset.queued_scan_card_count(), 0);
+            assert_eq!(scan_status_after_reset.active_scan_card_scanline_block_count(), 1);
+            assert_eq!(scan_status_after_reset.remaining_scanline_block_count(), 0);
+
+            let refreshed_load_report = session
+                .update_machine_cartridge_state(1, None, &[&[0x56, 0x78]])
+                .unwrap();
+
+            assert_eq!(
+                refreshed_load_report
+                    .cartridge_metadata()
+                    .unwrap()
+                    .queued_e_reader_scan_card_count(),
+                1
+            );
+
+            let scan_status_after_queue_update = session
+                .machine(1)
+                .unwrap()
+                .cartridge_e_reader_scan_status()
+                .unwrap()
+                .unwrap();
+            assert!(!scan_status_after_queue_update.scan_enabled());
+            assert_eq!(scan_status_after_queue_update.scan_x(), 210);
+            assert_eq!(scan_status_after_queue_update.scan_y(), 0);
+            assert_eq!(scan_status_after_queue_update.activated_scan_card_count(), 1);
+            assert_eq!(scan_status_after_queue_update.queued_scan_card_count(), 1);
+            assert_eq!(scan_status_after_queue_update.active_scan_card_scanline_block_count(), 1);
+            assert_eq!(scan_status_after_queue_update.remaining_scanline_block_count(), 0);
+
+            session
+                .set_machine_cartridge_e_reader_scan_enabled(1, true)
+                .unwrap();
+
+            let restarted_scan_status = session
+                .machine(1)
+                .unwrap()
+                .cartridge_e_reader_scan_status()
+                .unwrap()
+                .unwrap();
+            assert!(restarted_scan_status.scan_enabled());
+            assert_eq!(restarted_scan_status.scan_x(), 0);
+            assert_eq!(restarted_scan_status.scan_y(), 0);
+            assert!(restarted_scan_status.current_scanline_block_loaded());
+            assert_eq!(restarted_scan_status.activated_scan_card_count(), 2);
+            assert_eq!(restarted_scan_status.queued_scan_card_count(), 0);
+            assert_eq!(restarted_scan_status.active_scan_card_scanline_block_count(), 1);
+            assert_eq!(restarted_scan_status.remaining_scanline_block_count(), 0);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn update_machine_cartridge_state_refreshes_only_the_requested_console_load_report_for_save_bytes() {
     std::thread::Builder::new()
         .name("emulation-session-program-load-save-gba-test".to_owned())
