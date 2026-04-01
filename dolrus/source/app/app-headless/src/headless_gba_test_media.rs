@@ -85,6 +85,30 @@ pub(crate) fn build_e_reader_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8
     rom_bytes
 }
 
+pub(crate) fn build_boktai_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+    let mut rom_bytes = build_test_cartridge_rom(rom_byte_count);
+    rom_bytes[0x00A0..0x00AC].copy_from_slice(b"BOKTAI TEST\0");
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"U3IE");
+    rom_bytes[0x00BD] = compute_test_cartridge_complement_check(&rom_bytes);
+    rom_bytes
+}
+
+pub(crate) fn build_gyro_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+    let mut rom_bytes = build_test_cartridge_rom(rom_byte_count);
+    rom_bytes[0x00A0..0x00AC].copy_from_slice(b"GYRO TEST\0\0\0");
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"RZWE");
+    rom_bytes[0x00BD] = compute_test_cartridge_complement_check(&rom_bytes);
+    rom_bytes
+}
+
+pub(crate) fn build_tilt_test_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+    let mut rom_bytes = build_test_cartridge_rom(rom_byte_count);
+    rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TILT TEST\0\0\0");
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"KYGE");
+    rom_bytes[0x00BD] = compute_test_cartridge_complement_check(&rom_bytes);
+    rom_bytes
+}
+
 fn compute_test_cartridge_complement_check(rom_bytes: &[u8]) -> u8 {
     let header_sum = rom_bytes[0x00A0..=0x00BC]
         .iter()

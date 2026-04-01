@@ -77,7 +77,7 @@ fn clear_machine_program_discards_the_existing_load_report_and_rebuilds_a_blank_
 }
 
 #[test]
-fn queue_machine_e_reader_scan_card_bytes_refreshes_only_the_requested_console_load_report() {
+fn update_machine_cartridge_state_refreshes_only_the_requested_console_load_report_for_scan_cards() {
     std::thread::Builder::new()
         .name("emulation-session-program-queue-e-reader-gba-test".to_owned())
         .stack_size(8 * 1024 * 1024)
@@ -91,7 +91,7 @@ fn queue_machine_e_reader_scan_card_bytes_refreshes_only_the_requested_console_l
                 .unwrap();
 
             let refreshed_load_report = session
-                .queue_machine_e_reader_scan_card_bytes(1, &[0x12, 0x34, 0x56])
+                .update_machine_cartridge_state(1, None, &[&[0x12, 0x34, 0x56]])
                 .unwrap();
 
             assert!(session.machine_load_report(0).unwrap().is_none());
@@ -127,7 +127,7 @@ fn queue_machine_e_reader_scan_card_bytes_refreshes_only_the_requested_console_l
 }
 
 #[test]
-fn load_machine_cartridge_save_bytes_refreshes_only_the_requested_console_load_report() {
+fn update_machine_cartridge_state_refreshes_only_the_requested_console_load_report_for_save_bytes() {
     std::thread::Builder::new()
         .name("emulation-session-program-load-save-gba-test".to_owned())
         .stack_size(8 * 1024 * 1024)
@@ -142,7 +142,7 @@ fn load_machine_cartridge_save_bytes_refreshes_only_the_requested_console_load_r
                 .unwrap();
 
             let refreshed_load_report = session
-                .load_machine_cartridge_save_bytes(1, &replacement_cartridge_save_bytes)
+                .update_machine_cartridge_state(1, Some(&replacement_cartridge_save_bytes), &[])
                 .unwrap();
 
             assert!(session.machine_load_report(0).unwrap().is_none());
@@ -229,7 +229,7 @@ fn load_machine_program_rejects_replacement_while_pending_joybus_host_work_exist
 }
 
 #[test]
-fn queue_machine_e_reader_scan_card_bytes_rejects_updates_while_a_linked_serial_transfer_is_active() {
+fn update_machine_cartridge_state_rejects_scan_card_updates_while_a_linked_serial_transfer_is_active() {
     std::thread::Builder::new()
         .name("emulation-session-program-scan-card-busy-gba-test".to_owned())
         .stack_size(8 * 1024 * 1024)
@@ -243,7 +243,7 @@ fn queue_machine_e_reader_scan_card_bytes_rejects_updates_while_a_linked_serial_
             configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
 
             let queue_error = session
-                .queue_machine_e_reader_scan_card_bytes(1, &[0x12, 0x34, 0x56])
+                .update_machine_cartridge_state(1, None, &[&[0x12, 0x34, 0x56]])
                 .unwrap_err();
 
             assert_eq!(
@@ -265,7 +265,7 @@ fn queue_machine_e_reader_scan_card_bytes_rejects_updates_while_a_linked_serial_
 }
 
 #[test]
-fn queue_machine_e_reader_scan_card_bytes_rejects_updates_while_pending_joybus_host_work_exists() {
+fn update_machine_cartridge_state_rejects_scan_card_updates_while_pending_joybus_host_work_exists() {
     std::thread::Builder::new()
         .name("emulation-session-program-scan-card-pending-joybus-gba-test".to_owned())
         .stack_size(8 * 1024 * 1024)
@@ -280,7 +280,7 @@ fn queue_machine_e_reader_scan_card_bytes_rejects_updates_while_pending_joybus_h
             configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x1122_3344);
 
             let queue_error = session
-                .queue_machine_e_reader_scan_card_bytes(1, &[0x12, 0x34, 0x56])
+                .update_machine_cartridge_state(1, None, &[&[0x12, 0x34, 0x56]])
                 .unwrap_err();
 
             assert_eq!(
@@ -302,7 +302,7 @@ fn queue_machine_e_reader_scan_card_bytes_rejects_updates_while_pending_joybus_h
 }
 
 #[test]
-fn load_machine_cartridge_save_bytes_rejects_updates_while_a_linked_serial_transfer_is_active() {
+fn update_machine_cartridge_state_rejects_save_updates_while_a_linked_serial_transfer_is_active() {
     std::thread::Builder::new()
         .name("emulation-session-program-save-busy-gba-test".to_owned())
         .stack_size(8 * 1024 * 1024)
@@ -317,7 +317,7 @@ fn load_machine_cartridge_save_bytes_rejects_updates_while_a_linked_serial_trans
             configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
 
             let save_error = session
-                .load_machine_cartridge_save_bytes(1, &replacement_cartridge_save_bytes)
+                .update_machine_cartridge_state(1, Some(&replacement_cartridge_save_bytes), &[])
                 .unwrap_err();
 
             assert_eq!(
@@ -332,7 +332,7 @@ fn load_machine_cartridge_save_bytes_rejects_updates_while_a_linked_serial_trans
 }
 
 #[test]
-fn load_machine_cartridge_save_bytes_rejects_updates_while_pending_joybus_host_work_exists() {
+fn update_machine_cartridge_state_rejects_save_updates_while_pending_joybus_host_work_exists() {
     std::thread::Builder::new()
         .name("emulation-session-program-save-pending-joybus-gba-test".to_owned())
         .stack_size(8 * 1024 * 1024)
@@ -348,7 +348,7 @@ fn load_machine_cartridge_save_bytes_rejects_updates_while_pending_joybus_host_w
             configure_pending_game_boy_player_joybus_transfer(&mut session, 0, 0x5566_7788);
 
             let save_error = session
-                .load_machine_cartridge_save_bytes(1, &replacement_cartridge_save_bytes)
+                .update_machine_cartridge_state(1, Some(&replacement_cartridge_save_bytes), &[])
                 .unwrap_err();
 
             assert_eq!(

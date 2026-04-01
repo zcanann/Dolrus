@@ -1,0 +1,47 @@
+Session: 2026-03-31 18:58:09
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next implementation task from the current GBA milestone and complete one coherent unit.
+
+Why this task was chosen:
+- Recent sessions consolidated linked-session cartridge replacement into `update_machine_cartridge_state`, but higher layers still had no session-level seam for mutating already-loaded cartridge hardware state such as Boktai light sensor, gyro, or tilt samples.
+- `emulation-gba-machine` already supports these mutations, and the loader already provisions the relevant hardware from cartridge overrides, so the missing piece was session-orchestrator exposure rather than new architecture.
+- Adding this seam unblocks future owner/runtime work that needs to drive sensor-backed cartridges through the linked-session boundary without reaching around the orchestrator.
+
+Worktree note:
+- The worktree was not clean at session start.
+- Pre-existing edits were present in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/program_loading.rs` and `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs`, plus an untracked earlier session log.
+- Those files were left intact aside from `cargo fmt --all` normalizing formatting where applicable.
+
+What changed this session:
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/cartridge_hardware.rs`.
+- Exposed three new `GbaLinkedSession` forwarding methods:
+  - `set_machine_cartridge_light_sensor_luminance_level`.
+  - `set_machine_cartridge_gyro_sensor_sample`.
+  - `set_machine_cartridge_tilt_sensor_sample_levels`.
+- Registered the new module in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+- Added orchestrator regression coverage in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_cartridge_hardware_tests.rs`.
+- Registered the new test module in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+- Added success-path tests that load override-provisioned cartridges for:
+  - Boktai light sensor (`U3IE`).
+  - gyro sensor (`RZWE`).
+  - tilt sensor (`KYGE`).
+- Added validation tests that confirm the new session seam preserves lower-layer errors when the requested cartridge hardware is not provisioned.
+
+Why this helps:
+- The linked-session orchestrator now owns cartridge sensor mutation instead of forcing future callers to bypass the session boundary.
+- This fits the README milestone and the GBA porting order by extending already-supported cartridge hardware behavior upward rather than inventing new subsystems.
+- The change stays within dependency-rules guardrails: behavior remains in the emulation/session layer and simply forwards to the existing machine implementation.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Thread these new cartridge hardware controls into `app-headless` owner scripting so linked-session runs can schedule Boktai/gyro/tilt sensor updates through the same deterministic session-driver path as keypad and program updates.

@@ -41,6 +41,9 @@ pub struct HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep {
     session_step_index: usize,
     cartridge_save_bytes: Option<Vec<u8>>,
     queued_e_reader_scan_card_bytes: Vec<Vec<u8>>,
+    light_sensor_luminance_level: Option<u8>,
+    gyro_sensor_sample: Option<u16>,
+    tilt_sensor_sample_levels: Option<(u16, u16)>,
 }
 
 impl HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep {
@@ -55,7 +58,35 @@ impl HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep {
             session_step_index,
             cartridge_save_bytes,
             queued_e_reader_scan_card_bytes,
+            light_sensor_luminance_level: None,
+            gyro_sensor_sample: None,
+            tilt_sensor_sample_levels: None,
         }
+    }
+
+    pub fn with_light_sensor_luminance_level(
+        mut self,
+        light_sensor_luminance_level: u8,
+    ) -> Self {
+        self.light_sensor_luminance_level = Some(light_sensor_luminance_level);
+        self
+    }
+
+    pub fn with_gyro_sensor_sample(
+        mut self,
+        gyro_sensor_sample: u16,
+    ) -> Self {
+        self.gyro_sensor_sample = Some(gyro_sensor_sample);
+        self
+    }
+
+    pub fn with_tilt_sensor_sample_levels(
+        mut self,
+        x_sample: u16,
+        y_sample: u16,
+    ) -> Self {
+        self.tilt_sensor_sample_levels = Some((x_sample, y_sample));
+        self
     }
 
     pub const fn console_index(&self) -> usize {
@@ -72,6 +103,22 @@ impl HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep {
 
     pub fn queued_e_reader_scan_card_bytes(&self) -> &[Vec<u8>] {
         &self.queued_e_reader_scan_card_bytes
+    }
+
+    pub const fn light_sensor_luminance_level(&self) -> Option<u8> {
+        self.light_sensor_luminance_level
+    }
+
+    pub const fn gyro_sensor_sample(&self) -> Option<u16> {
+        self.gyro_sensor_sample
+    }
+
+    pub const fn tilt_sensor_sample_levels(&self) -> Option<(u16, u16)> {
+        self.tilt_sensor_sample_levels
+    }
+
+    pub const fn has_cartridge_hardware_updates(&self) -> bool {
+        self.light_sensor_luminance_level.is_some() || self.gyro_sensor_sample.is_some() || self.tilt_sensor_sample_levels.is_some()
     }
 }
 
@@ -265,5 +312,18 @@ mod tests {
             .unwrap();
 
         assert_eq!(program_update_script.program_update_steps(), &[program_queue_step(0, 1)]);
+    }
+
+    #[test]
+    fn cartridge_state_update_steps_can_carry_sensor_mutations() {
+        let program_update_step = HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(0, 1, None, Vec::new())
+            .with_light_sensor_luminance_level(3)
+            .with_gyro_sensor_sample(0x0ABC)
+            .with_tilt_sensor_sample_levels(0x0345, 0x0678);
+
+        assert_eq!(program_update_step.light_sensor_luminance_level(), Some(3));
+        assert_eq!(program_update_step.gyro_sensor_sample(), Some(0x0ABC));
+        assert_eq!(program_update_step.tilt_sensor_sample_levels(), Some((0x0345, 0x0678)));
+        assert!(program_update_step.has_cartridge_hardware_updates());
     }
 }

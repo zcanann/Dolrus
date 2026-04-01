@@ -1,0 +1,42 @@
+Session: 2026-03-31 18:48:33
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage removal/consolidation task from the recent linked-session work and complete one coherent unit.
+
+Why this task was chosen:
+- Recent sessions tightened linked-session cartridge-state mutation blocking, but `emulation-session-orchestrator` still exposed two extra public convenience entrypoints for that same mutation path: `queue_machine_e_reader_scan_card_bytes` and `load_machine_cartridge_save_bytes`.
+- Those wrappers were not used by `app-headless` or other production callers; the owner-facing path already uses the single `update_machine_cartridge_state` API.
+- Keeping all three entrypoints increased API surface and test churn around one behavior seam without adding architecture value.
+
+Worktree note:
+- The worktree was clean at session start.
+
+What changed this session:
+- Removed the redundant public `GbaLinkedSession` wrappers from `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/program_loading.rs`:
+  - `queue_machine_e_reader_scan_card_bytes`.
+  - `load_machine_cartridge_save_bytes`.
+- Rewrote the affected orchestrator regressions in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs` to exercise the single remaining `update_machine_cartridge_state` API directly for:
+  - scan-card refresh behavior.
+  - save-byte refresh behavior.
+  - scan-card rejection while linked transfer blockers are active.
+  - save-byte rejection while linked transfer blockers are active.
+- Renamed the updated tests so their names describe the unified API rather than the deleted convenience wrappers.
+
+Why this helps:
+- Cartridge-state mutation now has one deterministic orchestrator entrypoint instead of three partially overlapping ones.
+- Future blocker translation and regression work only needs to reason about one lower-layer API surface for existing-media mutation.
+- The change stays within the dependency rules: it trims emulation-layer API surface without moving behavior across layers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `rg -n "queue_machine_e_reader_scan_card_bytes|load_machine_cartridge_save_bytes" dolrus/source` from `C:\Projects\Dolrus`: no remaining matches.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Continue the controlled burn in the linked-session owner workflow by collapsing redundant blocker-translation regression scaffolding in `app-headless`, especially the copy-pasted direct-driver validation matrix added across the last few sessions.

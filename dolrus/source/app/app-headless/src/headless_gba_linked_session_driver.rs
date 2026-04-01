@@ -217,6 +217,34 @@ impl HeadlessGbaLinkedSessionDriver {
         Ok(refreshed_load_report)
     }
 
+    pub(crate) fn set_machine_cartridge_light_sensor_luminance_level(
+        &mut self,
+        console_index: usize,
+        luminance_level: u8,
+    ) -> Result<(), DolrusError> {
+        self.linked_session
+            .set_machine_cartridge_light_sensor_luminance_level(console_index, luminance_level)
+    }
+
+    pub(crate) fn set_machine_cartridge_gyro_sensor_sample(
+        &mut self,
+        console_index: usize,
+        sample: u16,
+    ) -> Result<(), DolrusError> {
+        self.linked_session
+            .set_machine_cartridge_gyro_sensor_sample(console_index, sample)
+    }
+
+    pub(crate) fn set_machine_cartridge_tilt_sensor_sample_levels(
+        &mut self,
+        console_index: usize,
+        x_sample: u16,
+        y_sample: u16,
+    ) -> Result<(), DolrusError> {
+        self.linked_session
+            .set_machine_cartridge_tilt_sensor_sample_levels(console_index, x_sample, y_sample)
+    }
+
     pub(crate) fn set_pressed_keys(
         &mut self,
         console_index: usize,

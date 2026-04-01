@@ -1,3 +1,4 @@
+mod gba_linked_session_cartridge_hardware_tests;
 mod gba_linked_session_construction_tests;
 mod gba_linked_session_frame_publication_tests;
 mod gba_linked_session_joybus_batch_tests;

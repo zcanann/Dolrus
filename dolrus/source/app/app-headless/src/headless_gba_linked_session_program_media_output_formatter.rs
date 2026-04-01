@@ -88,15 +88,17 @@ fn format_applied_program_update_cartridge_state_line(
 ) -> String {
     let action = format_cartridge_state_update_action(applied_program_update_cartridge_state);
     let replaced_cartridge_save_field = format!("replaced-cartridge-save={}", applied_program_update_cartridge_state.replaced_cartridge_save());
+    let cartridge_hardware_fields = format_cartridge_hardware_update_fields(applied_program_update_cartridge_state);
 
     format!(
-        "program-update session={} step={} console={} kind=GameBoyAdvance action={} {} queued-scan-cards={} {} {} {}",
+        "program-update session={} step={} console={} kind=GameBoyAdvance action={} {} queued-scan-cards={}{} {} {} {}",
         session_id.0,
         applied_program_update_cartridge_state.session_step_index(),
         applied_program_update_cartridge_state.console_index(),
         action,
         replaced_cartridge_save_field,
         applied_program_update_cartridge_state.queued_scan_card_count(),
+        cartridge_hardware_fields,
         format_program_load_report_fields(applied_program_update_cartridge_state.machine_load_report()),
         format_optional_program_media_provenance_field(Some(applied_program_update_cartridge_state.machine_media_provenance())),
         format_optional_cartridge_rom_source_path_field(applied_program_update_cartridge_state.cartridge_rom_source_path()),
@@ -109,11 +111,37 @@ fn format_cartridge_state_update_action(
     match (
         applied_program_update_cartridge_state.replaced_cartridge_save(),
         applied_program_update_cartridge_state.queued_scan_card_count(),
+        applied_program_update_cartridge_state.light_sensor_luminance_level(),
+        applied_program_update_cartridge_state.gyro_sensor_sample(),
+        applied_program_update_cartridge_state.tilt_sensor_sample_levels(),
     ) {
-        (true, 0) => "load-cartridge-save",
-        (false, _) => "queue-e-reader-scan-cards",
-        (true, _) => "update-cartridge-state",
+        (true, 0, None, None, None) => "load-cartridge-save",
+        (false, scan_card_count, None, None, None) if scan_card_count > 0 => "queue-e-reader-scan-cards",
+        (false, 0, Some(_), None, None) => "set-light-sensor-luminance",
+        (false, 0, None, Some(_), None) => "set-gyro-sensor-sample",
+        (false, 0, None, None, Some(_)) => "set-tilt-sensor-samples",
+        _ => "update-cartridge-state",
     }
+}
+
+fn format_cartridge_hardware_update_fields(
+    applied_program_update_cartridge_state: &HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate
+) -> String {
+    let mut fields = String::new();
+
+    if let Some(light_sensor_luminance_level) = applied_program_update_cartridge_state.light_sensor_luminance_level() {
+        fields.push_str(&format!(" light-sensor-luminance={light_sensor_luminance_level}"));
+    }
+    if let Some(gyro_sensor_sample) = applied_program_update_cartridge_state.gyro_sensor_sample() {
+        fields.push_str(&format!(" gyro-sensor-sample=0x{gyro_sensor_sample:04X}"));
+    }
+    if let Some((tilt_sensor_x_sample, tilt_sensor_y_sample)) = applied_program_update_cartridge_state.tilt_sensor_sample_levels() {
+        fields.push_str(&format!(
+            " tilt-sensor-x-sample=0x{tilt_sensor_x_sample:04X} tilt-sensor-y-sample=0x{tilt_sensor_y_sample:04X}"
+        ));
+    }
+
+    fields
 }
 
 fn format_program_load_report_fields(machine_load_report: &GbaProgramLoadReport) -> String {
@@ -208,7 +236,7 @@ mod tests {
         HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate,
     };
     use crate::headless_gba_linked_session_program_media_provenance::HeadlessGbaLinkedSessionProgramMediaProvenance;
-    use crate::headless_gba_test_media::build_test_cartridge_rom;
+    use crate::headless_gba_test_media::{build_boktai_test_cartridge_rom, build_test_cartridge_rom};
 
     #[test]
     fn machine_load_report_formatter_marks_provisioned_save_type_when_detection_is_missing() {
@@ -324,6 +352,29 @@ mod tests {
         assert!(formatted_line.contains("e_reader_scan_cards=2"));
     }
 
+    #[test]
+    fn applied_program_cartridge_state_formatter_reports_light_sensor_updates() {
+        let machine_load_report = load_report_for_boktai_cartridge();
+        let applied_program_update = HeadlessGbaLinkedSessionAppliedProgramUpdate::from(
+            HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate::new(
+                7,
+                0,
+                false,
+                0,
+                machine_load_report,
+                HeadlessGbaLinkedSessionProgramMediaProvenance::OwnerProvided,
+                Some("C:\\media\\boktai.gba".to_owned()),
+            )
+            .with_light_sensor_luminance_level(3),
+        );
+
+        let formatted_line = format_applied_program_update_line(SessionId(207), &applied_program_update);
+
+        assert!(formatted_line.contains("action=set-light-sensor-luminance"));
+        assert!(formatted_line.contains("light-sensor-luminance=3"));
+        assert!(formatted_line.ends_with("cartridge-source-path=\"C:\\\\media\\\\boktai.gba\""));
+    }
+
     fn load_report_for_signatureless_cartridge_seeded_with_save_bytes() -> GbaProgramLoadReport {
         let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
         let cartridge_save_bytes = vec![0xFF; 0x0000_0200];
@@ -360,6 +411,14 @@ mod tests {
                 .with_queued_e_reader_scan_card_bytes(&queued_scan_card_bytes),
         )
         .unwrap();
+
+        load_report
+    }
+
+    fn load_report_for_boktai_cartridge() -> GbaProgramLoadReport {
+        let cartridge_rom_bytes = build_boktai_test_cartridge_rom(0x0002_0000);
+
+        let (_machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes)).unwrap();
 
         load_report
     }

@@ -23,7 +23,7 @@ use crate::headless_gba_linked_session_program_update_script::{
     HeadlessGbaLinkedSessionProgramClearStep, HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep,
     HeadlessGbaLinkedSessionProgramUpdateScript,
 };
-use crate::headless_gba_test_media::build_test_cartridge_rom;
+use crate::headless_gba_test_media::{build_boktai_test_cartridge_rom, build_gyro_test_cartridge_rom, build_test_cartridge_rom, build_tilt_test_cartridge_rom};
 
 #[test]
 fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_loads_media_before_stepping() {
@@ -550,6 +550,201 @@ fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_update
                     .boot_path(),
                 GbaMachineBootPath::SkipBios
             );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_applies_light_sensor_steps_without_reloading_media() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-light-sensor-step-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(119);
+            let driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                1,
+                &[Some(
+                    HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_boktai_test_cartridge_rom(0x0002_0000)),
+                )],
+            )
+            .unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(0, 0, None, Vec::new())
+                        .with_light_sensor_luminance_level(3)
+                        .into(),
+                )
+                .unwrap();
+
+            let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_target_session_step_count(1)
+                    .with_elapsed_cycles_per_step(0),
+                driver,
+                program_update_script,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap();
+
+            match &run_outcome.applied_program_updates()[0] {
+                HeadlessGbaLinkedSessionAppliedProgramUpdate::UpdateCartridgeState(applied_program_update_cartridge_state) => {
+                    assert_eq!(applied_program_update_cartridge_state.light_sensor_luminance_level(), Some(3));
+                    assert_eq!(applied_program_update_cartridge_state.gyro_sensor_sample(), None);
+                    assert_eq!(applied_program_update_cartridge_state.tilt_sensor_sample_levels(), None);
+                    assert!(
+                        applied_program_update_cartridge_state
+                            .machine_load_report()
+                            .cartridge_metadata()
+                            .unwrap()
+                            .provisioned_light_sensor()
+                    );
+                }
+                HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(_) | HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(_) => {
+                    panic!("expected a cartridge state update")
+                }
+            }
+            assert_eq!(
+                run_outcome.final_machine_media_views()[0]
+                    .machine_load_report()
+                    .unwrap()
+                    .cartridge_metadata()
+                    .unwrap()
+                    .provisioned_light_sensor(),
+                true
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_applies_gyro_sensor_steps_without_reloading_media() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-gyro-sensor-step-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(120);
+            let driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                1,
+                &[Some(
+                    HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_gyro_test_cartridge_rom(0x0002_0000)),
+                )],
+            )
+            .unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(0, 0, None, Vec::new())
+                        .with_gyro_sensor_sample(0x0ABC)
+                        .into(),
+                )
+                .unwrap();
+
+            let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_target_session_step_count(1)
+                    .with_elapsed_cycles_per_step(0),
+                driver,
+                program_update_script,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap();
+
+            match &run_outcome.applied_program_updates()[0] {
+                HeadlessGbaLinkedSessionAppliedProgramUpdate::UpdateCartridgeState(applied_program_update_cartridge_state) => {
+                    assert_eq!(applied_program_update_cartridge_state.light_sensor_luminance_level(), None);
+                    assert_eq!(applied_program_update_cartridge_state.gyro_sensor_sample(), Some(0x0ABC));
+                    assert_eq!(applied_program_update_cartridge_state.tilt_sensor_sample_levels(), None);
+                    assert!(
+                        applied_program_update_cartridge_state
+                            .machine_load_report()
+                            .cartridge_metadata()
+                            .unwrap()
+                            .provisioned_gyro_sensor()
+                    );
+                }
+                HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(_) | HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(_) => {
+                    panic!("expected a cartridge state update")
+                }
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates_applies_tilt_sensor_steps_without_reloading_media() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-tilt-sensor-step-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(121);
+            let driver = HeadlessGbaLinkedSessionDriver::from_machine_count_and_owned_program_load_requests(
+                session_id,
+                1,
+                &[Some(
+                    HeadlessOwnedGbaProgramLoadRequest::new().with_cartridge_rom_bytes(build_tilt_test_cartridge_rom(0x0002_0000)),
+                )],
+            )
+            .unwrap();
+            let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+                .with_program_update_step(
+                    HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep::new(0, 0, None, Vec::new())
+                        .with_tilt_sensor_sample_levels(0x0345, 0x0678)
+                        .into(),
+                )
+                .unwrap();
+
+            let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+                HeadlessGbaLinkedSessionRunConfiguration::default()
+                    .with_session_id(session_id)
+                    .with_target_session_step_count(1)
+                    .with_elapsed_cycles_per_step(0),
+                driver,
+                program_update_script,
+                HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+                HeadlessGbaLinkedSessionInputScript::default(),
+                HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+                HeadlessGbaLinkedSessionJoybusModeScript::default(),
+                HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+                HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+            )
+            .unwrap();
+
+            match &run_outcome.applied_program_updates()[0] {
+                HeadlessGbaLinkedSessionAppliedProgramUpdate::UpdateCartridgeState(applied_program_update_cartridge_state) => {
+                    assert_eq!(applied_program_update_cartridge_state.light_sensor_luminance_level(), None);
+                    assert_eq!(applied_program_update_cartridge_state.gyro_sensor_sample(), None);
+                    assert_eq!(applied_program_update_cartridge_state.tilt_sensor_sample_levels(), Some((0x0345, 0x0678)));
+                    assert!(
+                        applied_program_update_cartridge_state
+                            .machine_load_report()
+                            .cartridge_metadata()
+                            .unwrap()
+                            .provisioned_tilt_sensor()
+                    );
+                }
+                HeadlessGbaLinkedSessionAppliedProgramUpdate::Load(_) | HeadlessGbaLinkedSessionAppliedProgramUpdate::Clear(_) => {
+                    panic!("expected a cartridge state update")
+                }
+            }
         })
         .unwrap()
         .join()

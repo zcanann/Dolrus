@@ -299,21 +299,56 @@ fn apply_program_update_cartridge_state_step(
         .iter()
         .map(Vec::as_slice)
         .collect::<Vec<_>>();
-
-    let machine_load_report = linked_session_driver
-        .update_machine_cartridge_state(
-            console_index,
-            program_update_cartridge_state_step.cartridge_save_bytes(),
-            &queued_scan_card_bytes,
-        )
-        .map_err(|error| {
-            map_program_replacement_step_error(
-                error,
-                owner_step_label_for_program_update_cartridge_state_step(program_update_cartridge_state_step),
+    let mut machine_load_report = if program_update_cartridge_state_step
+        .cartridge_save_bytes()
+        .is_some()
+        || !queued_scan_card_bytes.is_empty()
+    {
+        linked_session_driver
+            .update_machine_cartridge_state(
                 console_index,
-                session_step_index,
+                program_update_cartridge_state_step.cartridge_save_bytes(),
+                &queued_scan_card_bytes,
             )
-        })?;
+            .map_err(|error| {
+                map_program_replacement_step_error(
+                    error,
+                    owner_step_label_for_program_update_cartridge_state_step(program_update_cartridge_state_step),
+                    console_index,
+                    session_step_index,
+                )
+            })?
+    } else {
+        linked_session_driver
+            .machine_load_report(console_index)?
+            .cloned()
+            .ok_or_else(|| {
+                DolrusError::new(format!(
+                    "app-headless expected GBA console {console_index} to already have loaded program media before session step {session_step_index} when a step-scoped cartridge hardware update was configured"
+                ))
+            })?
+    };
+
+    if let Some(light_sensor_luminance_level) = program_update_cartridge_state_step.light_sensor_luminance_level() {
+        linked_session_driver.set_machine_cartridge_light_sensor_luminance_level(console_index, light_sensor_luminance_level)?;
+    }
+    if let Some(gyro_sensor_sample) = program_update_cartridge_state_step.gyro_sensor_sample() {
+        linked_session_driver.set_machine_cartridge_gyro_sensor_sample(console_index, gyro_sensor_sample)?;
+    }
+    if let Some((x_sample, y_sample)) = program_update_cartridge_state_step.tilt_sensor_sample_levels() {
+        linked_session_driver.set_machine_cartridge_tilt_sensor_sample_levels(console_index, x_sample, y_sample)?;
+    }
+
+    if program_update_cartridge_state_step.has_cartridge_hardware_updates() {
+        machine_load_report = linked_session_driver
+            .machine_load_report(console_index)?
+            .cloned()
+            .ok_or_else(|| {
+                DolrusError::new(format!(
+                    "app-headless expected GBA console {console_index} to preserve its load report after applying a step-scoped cartridge hardware update"
+                ))
+            })?;
+    }
 
     let machine_media_provenance = linked_session_driver
         .machine_media_provenance(console_index)?
@@ -323,7 +358,7 @@ fn apply_program_update_cartridge_state_step(
             ))
         })?;
 
-    Ok(HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate::new(
+    let mut applied_program_update = HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate::new(
         session_step_index,
         console_index,
         program_update_cartridge_state_step
@@ -337,8 +372,18 @@ fn apply_program_update_cartridge_state_step(
         linked_session_driver
             .machine_cartridge_rom_source_path(console_index)?
             .map(ToOwned::to_owned),
-    )
-    .into())
+    );
+    if let Some(light_sensor_luminance_level) = program_update_cartridge_state_step.light_sensor_luminance_level() {
+        applied_program_update = applied_program_update.with_light_sensor_luminance_level(light_sensor_luminance_level);
+    }
+    if let Some(gyro_sensor_sample) = program_update_cartridge_state_step.gyro_sensor_sample() {
+        applied_program_update = applied_program_update.with_gyro_sensor_sample(gyro_sensor_sample);
+    }
+    if let Some((x_sample, y_sample)) = program_update_cartridge_state_step.tilt_sensor_sample_levels() {
+        applied_program_update = applied_program_update.with_tilt_sensor_sample_levels(x_sample, y_sample);
+    }
+
+    Ok(applied_program_update.into())
 }
 
 fn owner_step_label_for_program_update_cartridge_state_step(

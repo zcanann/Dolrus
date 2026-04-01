@@ -1,0 +1,53 @@
+Session: 2026-03-31 19:09:07
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage implementation task for the current GBA bring-up work and complete one coherent unit.
+
+Why this task was chosen:
+- The most recent session added linked-session orchestrator methods for Boktai light sensor, gyro, and tilt cartridge hardware, but `app-headless` still had no owner-step path to drive those controls during linked-session runs.
+- The README and recent logs both point toward automation-first, deterministic session control; threading these sensor mutations into the existing owner script path unblocks later runtime or CLI work without inventing a new subsystem.
+- This stays within dependency-rules guardrails: the change remains in `app/*` and forwards through existing emulation/session seams instead of moving behavior across layers.
+
+Worktree note:
+- The worktree was not clean at session start.
+- Pre-existing uncommitted edits were present in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`, `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/program_loading.rs`, `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`, `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs`, plus new untracked files for the orchestrator cartridge-hardware seam and the two prior session logs.
+- Those orchestrator changes were kept intact and treated as the already-completed lower-layer prerequisite for this session's `app-headless` work.
+
+What changed this session:
+- Extended `HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep` to carry optional cartridge hardware mutations for:
+  - light sensor luminance.
+  - gyro sensor sample.
+  - tilt sensor sample levels.
+- Extended `HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate` to report those sensor mutations back in run outcomes.
+- Added `HeadlessGbaLinkedSessionDriver` forwarding methods for the new linked-session cartridge hardware controls.
+- Updated owner-step application in `app-headless` so cartridge-state steps can:
+  - reload save bytes.
+  - queue e-Reader scan cards.
+  - mutate light/gyro/tilt sensor state.
+  - combine those mutations on the same deterministic step.
+- Updated media timeline validation to preflight sensor-backed cartridge steps and emit app-layer errors when the targeted cartridge hardware is not provisioned.
+- Updated program-update output formatting so detailed reports include sensor-specific actions and value fields.
+- Added reusable test ROM builders for Boktai, gyro, and tilt override titles in `headless_gba_test_media.rs`.
+- Added regression coverage for:
+  - sensor-capable cartridge-state step construction.
+  - sensor-capable program-update formatting.
+  - media-timeline validation for missing and provisioned sensor hardware.
+  - linked-session runner application of light, gyro, and tilt sensor updates through owner steps.
+
+Why this helps:
+- `app-headless` can now drive cartridge sensor hardware through the same step-indexed owner script path already used for keypad, JoyBus, save-byte, and scan-card updates.
+- Future higher-layer work can schedule Boktai/gyro/tilt inputs deterministically without bypassing the headless owner pipeline or reaching directly into machine internals.
+- The work keeps GBA bring-up momentum in the existing cartridge/session area instead of branching into unrelated architecture work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Next likely task:
+- Decide whether the next owner-facing step should be CLI parsing for sensor update steps in `app-headless`, or runtime-facing orchestration that consumes the newly-expanded in-memory `HeadlessGbaLinkedSessionProgramUpdateScript` API directly.

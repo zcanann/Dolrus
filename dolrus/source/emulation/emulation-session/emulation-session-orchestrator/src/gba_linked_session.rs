@@ -1,4 +1,5 @@
 mod arm7tdmi_bootstrap;
+mod cartridge_hardware;
 mod construction;
 mod frame_publication;
 mod joybus_host_command_batch;

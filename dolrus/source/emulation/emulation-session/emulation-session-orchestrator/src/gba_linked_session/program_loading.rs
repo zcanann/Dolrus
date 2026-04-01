@@ -26,22 +26,6 @@ impl GbaLinkedSession {
         self.replace_machine_program(console_index, GbaMachine::new()?, None)
     }
 
-    pub fn queue_machine_e_reader_scan_card_bytes(
-        &mut self,
-        console_index: usize,
-        scan_card_bytes: &[u8],
-    ) -> Result<GbaProgramLoadReport, DolrusError> {
-        self.update_machine_cartridge_state(console_index, None, &[scan_card_bytes])
-    }
-
-    pub fn load_machine_cartridge_save_bytes(
-        &mut self,
-        console_index: usize,
-        cartridge_save_bytes: &[u8],
-    ) -> Result<GbaProgramLoadReport, DolrusError> {
-        self.update_machine_cartridge_state(console_index, Some(cartridge_save_bytes), &[])
-    }
-
     pub fn update_machine_cartridge_state(
         &mut self,
         console_index: usize,

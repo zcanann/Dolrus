@@ -55,6 +55,9 @@ pub struct HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
     console_index: usize,
     replaced_cartridge_save: bool,
     queued_scan_card_count: usize,
+    light_sensor_luminance_level: Option<u8>,
+    gyro_sensor_sample: Option<u16>,
+    tilt_sensor_sample_levels: Option<(u16, u16)>,
     machine_load_report: GbaProgramLoadReport,
     machine_media_provenance: HeadlessGbaLinkedSessionProgramMediaProvenance,
     cartridge_rom_source_path: Option<String>,
@@ -75,10 +78,38 @@ impl HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
             console_index,
             replaced_cartridge_save,
             queued_scan_card_count,
+            light_sensor_luminance_level: None,
+            gyro_sensor_sample: None,
+            tilt_sensor_sample_levels: None,
             machine_load_report,
             machine_media_provenance,
             cartridge_rom_source_path,
         }
+    }
+
+    pub fn with_light_sensor_luminance_level(
+        mut self,
+        light_sensor_luminance_level: u8,
+    ) -> Self {
+        self.light_sensor_luminance_level = Some(light_sensor_luminance_level);
+        self
+    }
+
+    pub fn with_gyro_sensor_sample(
+        mut self,
+        gyro_sensor_sample: u16,
+    ) -> Self {
+        self.gyro_sensor_sample = Some(gyro_sensor_sample);
+        self
+    }
+
+    pub fn with_tilt_sensor_sample_levels(
+        mut self,
+        x_sample: u16,
+        y_sample: u16,
+    ) -> Self {
+        self.tilt_sensor_sample_levels = Some((x_sample, y_sample));
+        self
     }
 
     pub const fn session_step_index(&self) -> usize {
@@ -95,6 +126,18 @@ impl HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate {
 
     pub const fn queued_scan_card_count(&self) -> usize {
         self.queued_scan_card_count
+    }
+
+    pub const fn light_sensor_luminance_level(&self) -> Option<u8> {
+        self.light_sensor_luminance_level
+    }
+
+    pub const fn gyro_sensor_sample(&self) -> Option<u16> {
+        self.gyro_sensor_sample
+    }
+
+    pub const fn tilt_sensor_sample_levels(&self) -> Option<(u16, u16)> {
+        self.tilt_sensor_sample_levels
     }
 
     pub const fn machine_load_report(&self) -> &GbaProgramLoadReport {
