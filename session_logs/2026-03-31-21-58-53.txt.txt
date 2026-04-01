@@ -1,0 +1,42 @@
+Session: 2026-03-31 21:58:53
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs kept the active seam inside `emulation-gba-cartridge`, specifically the e-Reader serial/MMIO path.
+- Recent regressions already covered scan-control, scanline-control, and reset interruptions for partial read/write bytes, plus one scan-control high-clock edge.
+- The remaining small but useful gap was reset interruption while the serial line was stuck in a high-clock phase, which is a realistic stale-state edge for later machine-level reset work.
+
+What changed this session:
+- Added `restarting_an_e_reader_serial_session_after_reset_interrupts_a_high_clock_partial_write_discards_stale_state` to `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests.rs`.
+- Added `restarting_an_e_reader_serial_session_after_reset_interrupts_a_high_clock_partial_read_discards_stale_state` to the same test module.
+- Both regressions:
+  - enter the public e-Reader serial path through cartridge MMIO,
+  - interrupt an in-flight serial transfer while the clock line is still high,
+  - trigger the public reset register,
+  - assert the exposed control registers return to reset defaults,
+  - then verify a fresh serial session can write and reread register `0x10` without stale state leaking across reset.
+- No Rust implementation change was required because the current reset path already cleared the serial state correctly.
+
+Why this helps:
+- The e-Reader reset suite now covers both low-phase and high-phase interruption cases for read and write traffic on the public cartridge surface.
+- That keeps the active cartridge seam moving with concrete deterministic behavior hardening instead of shifting to broader GBA machine work too early.
+- The work stays inside `emulation/gba/emulation-gba-cartridge`, matching the dependency rules and the current GBA-focused milestone.
+
+Verification:
+- `cargo test -p emulation-gba-cartridge high_clock_partial -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency boundary changed.
+
+Workspace notes:
+- The worktree already contained the prior e-Reader module split and the earlier session log from the previous session; both were kept intact.
+
+Next likely task:
+- Continue the same hardening seam by adding the analogous high-clock interruption regression for the scanline-control path, or move one layer up to loader/session coverage that proves reset-safe e-Reader behavior survives program update flows.
