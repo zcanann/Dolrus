@@ -12,6 +12,9 @@ use crate::headless_gba_linked_session_joybus_host_transfer_script::{
 };
 use crate::headless_gba_linked_session_joybus_mode_script::{HeadlessGbaLinkedSessionJoybusModeScript, HeadlessGbaLinkedSessionJoybusModeStep};
 use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
+use crate::headless_gba_linked_session_joybus_step_execution::{
+    apply_joybus_host_transfer_step_to_driver, apply_joybus_mode_step_to_driver, apply_joybus_packet_step_to_driver,
+};
 use crate::headless_gba_linked_session_program_load_files::HeadlessOwnedGbaProgramLoadRequest;
 use crate::headless_gba_linked_session_program_update_execution::apply_program_update_cartridge_state_step_to_driver;
 use crate::headless_gba_linked_session_program_update_script::{
@@ -134,11 +137,7 @@ pub(crate) fn validate_configured_media_timeline(
                 break;
             }
 
-            linked_session_driver.prime_game_boy_player_joybus_mode(
-                joybus_mode_step.console_index(),
-                joybus_mode_step.joybus_control(),
-                joybus_mode_step.joybus_status(),
-            )?;
+            apply_joybus_mode_step_to_driver(&mut linked_session_driver, *joybus_mode_step)?;
             next_joybus_mode_step_index = next_joybus_mode_step_index
                 .checked_add(1)
                 .ok_or_else(|| DolrusError::new("app-headless JoyBus mode validation step index overflowed"))?;
@@ -152,12 +151,7 @@ pub(crate) fn validate_configured_media_timeline(
                 break;
             }
 
-            linked_session_driver.prime_game_boy_player_joybus_host_transfer_request(
-                joybus_host_transfer_step.console_index(),
-                joybus_host_transfer_step.joybus_control(),
-                joybus_host_transfer_step.joybus_status(),
-                joybus_host_transfer_step.joybus_transmit_data(),
-            )?;
+            apply_joybus_host_transfer_step_to_driver(&mut linked_session_driver, *joybus_host_transfer_step)?;
             next_joybus_host_transfer_step_index = next_joybus_host_transfer_step_index
                 .checked_add(1)
                 .ok_or_else(|| DolrusError::new("app-headless JoyBus host-transfer validation step index overflowed"))?;
@@ -171,7 +165,7 @@ pub(crate) fn validate_configured_media_timeline(
                 break;
             }
 
-            validate_joybus_packet_step(&mut linked_session_driver, *joybus_packet_step)?;
+            apply_joybus_packet_step_to_driver(&mut linked_session_driver, *joybus_packet_step)?;
             next_joybus_packet_step_index = next_joybus_packet_step_index
                 .checked_add(1)
                 .ok_or_else(|| DolrusError::new("app-headless JoyBus packet validation step index overflowed"))?;
@@ -382,25 +376,6 @@ fn validate_existing_cartridge_hardware(
     Ok(())
 }
 
-fn validate_joybus_packet_step(
-    linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
-    joybus_packet_step: HeadlessGbaLinkedSessionJoybusPacketStep,
-) -> Result<(), DolrusError> {
-    let mut command_packet = [0u8; 5];
-    let (encoded_packet, command_length) = match joybus_packet_step {
-        HeadlessGbaLinkedSessionJoybusPacketStep::GameBoyPlayer(game_boy_player_packet_step) => {
-            let (encoded_packet, command_length) = game_boy_player_packet_step.command().encode();
-            command_packet[..command_length].copy_from_slice(&encoded_packet[..command_length]);
-            (command_packet, command_length)
-        }
-    };
-
-    linked_session_driver
-        .execute_joybus_command_packet(joybus_packet_step.console_index(), &encoded_packet[..command_length])
-        .map(|_| ())
-        .map_err(|error| map_joybus_packet_validation_error(error, joybus_packet_step))
-}
-
 fn map_scan_card_validation_error(
     error: DolrusError,
     app_layer_error: DolrusError,
@@ -411,35 +386,6 @@ fn map_scan_card_validation_error(
 
     error
 }
-
-fn map_joybus_packet_validation_error(
-    error: DolrusError,
-    joybus_packet_step: HeadlessGbaLinkedSessionJoybusPacketStep,
-) -> DolrusError {
-    let console_index = joybus_packet_step.console_index();
-    let session_step_index = joybus_packet_step.session_step_index();
-
-    if error
-        .message()
-        .starts_with("gba serial joybus commands require JoyBus mode")
-    {
-        return DolrusError::new(format!(
-            "app-headless expected GBA console {console_index} to already be in JoyBus mode before session step {session_step_index} when --joybus-packet-step was configured"
-        ));
-    }
-
-    if error
-        .message()
-        .starts_with("gba linked session cannot execute a direct Game Boy Player JoyBus command")
-    {
-        return DolrusError::new(format!(
-            "app-headless cannot apply --joybus-packet-step for GBA console {console_index} at session step {session_step_index} while a pending JoyBus host command remains blocked"
-        ));
-    }
-
-    error
-}
-
 fn apply_program_update_step(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     program_update_step: &HeadlessGbaLinkedSessionProgramUpdateStep,

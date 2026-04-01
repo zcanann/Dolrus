@@ -1,16 +1,7 @@
-use common_errors::DolrusError;
-use emulation_gba_link::GbaGameBoyPlayerJoybusResponse;
-
 use crate::headless_gba_linked_session_applied_input_update::HeadlessGbaLinkedSessionAppliedInputUpdate;
-use crate::headless_gba_linked_session_applied_joybus_host_transfer_update::{
-    HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate,
-};
-use crate::headless_gba_linked_session_applied_joybus_mode_update::{
-    HeadlessGbaLinkedSessionAppliedJoybusModeUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate,
-};
-use crate::headless_gba_linked_session_applied_joybus_packet_update::{
-    HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate,
-};
+use crate::headless_gba_linked_session_applied_joybus_host_transfer_update::HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate;
+use crate::headless_gba_linked_session_applied_joybus_mode_update::HeadlessGbaLinkedSessionAppliedJoybusModeUpdate;
+use crate::headless_gba_linked_session_applied_joybus_packet_update::HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate;
 use crate::headless_gba_linked_session_applied_program_update::{
     HeadlessGbaLinkedSessionAppliedProgramClearUpdate, HeadlessGbaLinkedSessionAppliedProgramLoadUpdate, HeadlessGbaLinkedSessionAppliedProgramUpdate,
     HeadlessGbaLinkedSessionAppliedProgramUpdateCartridgeStateUpdate,
@@ -26,11 +17,15 @@ use crate::headless_gba_linked_session_joybus_host_transfer_script::{
 };
 use crate::headless_gba_linked_session_joybus_mode_script::{HeadlessGbaLinkedSessionJoybusModeScript, HeadlessGbaLinkedSessionJoybusModeStep};
 use crate::headless_gba_linked_session_joybus_packet_script::{HeadlessGbaLinkedSessionJoybusPacketScript, HeadlessGbaLinkedSessionJoybusPacketStep};
+use crate::headless_gba_linked_session_joybus_step_execution::{
+    apply_joybus_host_transfer_step_to_driver, apply_joybus_mode_step_to_driver, apply_joybus_packet_step_to_driver,
+};
 use crate::headless_gba_linked_session_program_update_execution::apply_program_update_cartridge_state_step_to_driver;
 use crate::headless_gba_linked_session_program_update_script::{
     HeadlessGbaLinkedSessionProgramLoadStep, HeadlessGbaLinkedSessionProgramUpdateCartridgeStateStep, HeadlessGbaLinkedSessionProgramUpdateScript,
     HeadlessGbaLinkedSessionProgramUpdateStep,
 };
+use common_errors::DolrusError;
 
 pub(crate) struct HeadlessGbaLinkedSessionOwnerStepScripts<'a> {
     program_update_script: &'a HeadlessGbaLinkedSessionProgramUpdateScript,
@@ -462,20 +457,7 @@ fn apply_joybus_mode_step(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     joybus_mode_step: HeadlessGbaLinkedSessionJoybusModeStep,
 ) -> Result<HeadlessGbaLinkedSessionAppliedJoybusModeUpdate, DolrusError> {
-    let session_step_index = joybus_mode_step.session_step_index();
-    let console_index = joybus_mode_step.console_index();
-    let joybus_control = joybus_mode_step.joybus_control();
-    let joybus_status = joybus_mode_step.joybus_status();
-
-    match joybus_mode_step {
-        HeadlessGbaLinkedSessionJoybusModeStep::GameBoyPlayer(_) => {
-            linked_session_driver
-                .prime_game_boy_player_joybus_mode(console_index, joybus_control, joybus_status)
-                .map_err(|error| map_joybus_mode_step_error(error, console_index, session_step_index))?;
-
-            Ok(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusModeUpdate::new(session_step_index, console_index, joybus_control, joybus_status).into())
-        }
-    }
+    apply_joybus_mode_step_to_driver(linked_session_driver, joybus_mode_step)
 }
 
 fn apply_joybus_host_transfer_updates_for_session_step(
@@ -505,62 +487,7 @@ fn apply_joybus_host_transfer_step(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     joybus_host_transfer_step: HeadlessGbaLinkedSessionJoybusHostTransferStep,
 ) -> Result<HeadlessGbaLinkedSessionAppliedJoybusHostTransferUpdate, DolrusError> {
-    let session_step_index = joybus_host_transfer_step.session_step_index();
-    let console_index = joybus_host_transfer_step.console_index();
-    let joybus_control = joybus_host_transfer_step.joybus_control();
-    let joybus_status = joybus_host_transfer_step.joybus_status();
-    let joybus_transmit_data = joybus_host_transfer_step.joybus_transmit_data();
-
-    match joybus_host_transfer_step {
-        HeadlessGbaLinkedSessionJoybusHostTransferStep::GameBoyPlayer(_) => {
-            linked_session_driver
-                .prime_game_boy_player_joybus_host_transfer_request(console_index, joybus_control, joybus_status, joybus_transmit_data)
-                .map_err(|error| map_joybus_host_transfer_step_error(error, console_index, session_step_index))?;
-
-            Ok(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusHostTransferUpdate::new(
-                session_step_index,
-                console_index,
-                joybus_control,
-                joybus_status,
-                joybus_transmit_data,
-            )
-            .into())
-        }
-    }
-}
-
-fn map_joybus_mode_step_error(
-    error: DolrusError,
-    console_index: usize,
-    session_step_index: usize,
-) -> DolrusError {
-    if error
-        .message()
-        .starts_with("gba linked session cannot rewrite Game Boy Player JoyBus mode")
-    {
-        return DolrusError::new(format!(
-            "app-headless cannot apply --joybus-mode-step for GBA console {console_index} at session step {session_step_index} while a pending JoyBus host command remains blocked"
-        ));
-    }
-
-    error
-}
-
-fn map_joybus_host_transfer_step_error(
-    error: DolrusError,
-    console_index: usize,
-    session_step_index: usize,
-) -> DolrusError {
-    if error
-        .message()
-        .starts_with("gba linked session cannot replace Game Boy Player JoyBus host work")
-    {
-        return DolrusError::new(format!(
-            "app-headless cannot apply --joybus-host-transfer-step for GBA console {console_index} at session step {session_step_index} while a pending JoyBus host command remains blocked"
-        ));
-    }
-
-    error
+    apply_joybus_host_transfer_step_to_driver(linked_session_driver, joybus_host_transfer_step)
 }
 
 fn apply_joybus_packet_updates_for_session_step(
@@ -590,47 +517,5 @@ fn apply_joybus_packet_step(
     linked_session_driver: &mut HeadlessGbaLinkedSessionDriver,
     joybus_packet_step: HeadlessGbaLinkedSessionJoybusPacketStep,
 ) -> Result<HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate, DolrusError> {
-    match joybus_packet_step {
-        HeadlessGbaLinkedSessionJoybusPacketStep::GameBoyPlayer(joybus_packet_step) => {
-            let (command_packet, command_len) = joybus_packet_step.command().encode();
-            let (response_packet, response_len) = linked_session_driver
-                .execute_joybus_command_packet(joybus_packet_step.console_index(), &command_packet[..command_len])
-                .map_err(|error| map_joybus_packet_step_error(error, joybus_packet_step.console_index(), joybus_packet_step.session_step_index()))?;
-            let response = GbaGameBoyPlayerJoybusResponse::decode(joybus_packet_step.command(), &response_packet[..response_len])?;
-
-            Ok(HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate::new(
-                joybus_packet_step.session_step_index(),
-                joybus_packet_step.console_index(),
-                joybus_packet_step.command(),
-                response,
-            )
-            .into())
-        }
-    }
-}
-
-fn map_joybus_packet_step_error(
-    error: DolrusError,
-    console_index: usize,
-    session_step_index: usize,
-) -> DolrusError {
-    if error
-        .message()
-        .starts_with("gba serial joybus commands require JoyBus mode")
-    {
-        return DolrusError::new(format!(
-            "app-headless expected GBA console {console_index} to already be in JoyBus mode before session step {session_step_index} when --joybus-packet-step was configured"
-        ));
-    }
-
-    if error
-        .message()
-        .starts_with("gba linked session cannot execute a direct Game Boy Player JoyBus command")
-    {
-        return DolrusError::new(format!(
-            "app-headless cannot apply --joybus-packet-step for GBA console {console_index} at session step {session_step_index} while a pending JoyBus host command remains blocked"
-        ));
-    }
-
-    error
+    apply_joybus_packet_step_to_driver(linked_session_driver, joybus_packet_step)
 }
