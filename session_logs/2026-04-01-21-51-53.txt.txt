@@ -1,0 +1,45 @@
+Session: 2026-04-01 21:51:53
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that extends the active direct-machine Game Pak competing-IRQ seam without widening scope beyond deterministic machine test coverage.
+
+Why this task was chosen:
+- The README and dependency rules still point work toward deterministic GBA emulation seams that unblock future bring-up, and the most recent execution log identified the dedicated direct-machine Game Pak competing-IRQ matrix as still incomplete.
+- Repo state already had shared direct competing-IRQ harness support plus direct `VBlank + VCounter` and timer coverage, but no direct serial coverage even though host and CPU suites already exercised that source.
+- Adding the missing direct serial suite was the highest-leverage next step because it grows the reusable direct competing-IRQ matrix with minimal new surface area and keeps future direct extraction work moving through the dedicated Game Pak modules instead of back into broader interrupt tests.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_serial_irq_delay_integration_tests.rs`.
+- Added the new direct serial module declaration to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Implemented the four direct-machine serial competing-IRQ regressions using the existing shared harness:
+- rearm when Game Pak becomes enabled before the active serial request clears,
+- rearm when IME restores serviceability after the active serial request clears,
+- survive IRQ service when Game Pak is already enabled at request time,
+- survive IRQ service until the active serial request is cleared.
+
+Why this helps:
+- Direct-machine Game Pak competing-IRQ coverage now includes a non-timer, non-PPU request source using the shared direct request harness.
+- The dedicated Game Pak test tree stays aligned across host, CPU, and direct request paths, which reduces future extraction friction for the remaining direct sources such as keypad, DMA, or HBlank.
+- The work remains confined to `emulation-gba-machine` deterministic test code and respects the placement and dependency guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` after this session reported 2 tracked insertions in `machine_interrupt_game_pak_integration_tests.rs`.
+- `git status --short` after this session also showed the new tracked-adjacent file:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_serial_irq_delay_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue filling the direct-machine Game Pak competing-IRQ matrix with another remaining active source such as keypad, DMA, or HBlank using the same shared direct harness.
