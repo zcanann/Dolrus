@@ -1,0 +1,50 @@
+Session: 2026-04-01 22:36:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent Game Pak IRQ-delay task that extends the current `emulation-gba-machine` repeated-request seam with coverage for the active-to-pending delay transition.
+
+Why this task was chosen:
+- The recent logs showed the active seam remained shared Game Pak IRQ-delay delivery in `emulation-gba-machine`, specifically repeated-request parity across the direct, host, and CPU request paths.
+- Inspection of `arm7tdmi_irq_delivery.rs` showed a still-useful branch combination that was not explicitly covered: an already active Game Pak additional delay being converted into `pending_game_pak_irq_entry_delay_cycles` when `IE` or `IME` is disabled mid-countdown, followed by another Game Pak request before serviceability is restored.
+- Covering that transition was the highest-leverage next unit because it protects the shared active-to-pending latch behavior used by all three request seams and reduces refactor risk in the current interrupt-delivery code without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`.
+- Added six regressions across the three repeated-request suites:
+- direct repeated requests preserve the latched direct additional-delay when a second request arrives after `IE` disables serviceability mid-countdown,
+- direct repeated requests preserve the latched direct additional-delay when a second request arrives after `IME` disables serviceability mid-countdown,
+- host repeated requests preserve the first LED-scaled additional-delay when a second request with a different LED value arrives after `IE` disables serviceability mid-countdown,
+- host repeated requests preserve the first LED-scaled additional-delay when a second request with a different LED value arrives after `IME` disables serviceability mid-countdown,
+- CPU repeated requests preserve the first LED-scaled additional-delay when a second request with a different LED value arrives after `IE` disables serviceability mid-countdown,
+- CPU repeated requests preserve the first LED-scaled additional-delay when a second request with a different LED value arrives after `IME` disables serviceability mid-countdown.
+
+Why this helps:
+- The current Game Pak repeated-request parity pass now covers not only initially deferred requests, but also the branch where an already active additional delay is demoted into the pending latch because interrupt serviceability disappears mid-countdown.
+- The host and CPU suites now prove that later requests carrying different LED-derived delay values cannot overwrite the first latched additional delay after the active-to-pending transition.
+- The direct suite now covers the same transition using a follow-up direct request with no additional delay, ensuring the original direct extension is not discarded by the repeat.
+- The work stays fully inside deterministic single-console GBA machine integration tests and respects the existing placement and dependency guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 152 insertions across three tracked files.
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same seam by checking whether the scanline-advance entry paths need the same explicit mid-countdown disable/re-enable coverage as the scan-enable and direct request seams, or begin consolidating repeated-request assertion helpers now that the active-to-pending latch behavior has broader parity coverage.

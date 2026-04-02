@@ -108,3 +108,51 @@ fn direct_repeated_game_pak_requests_preserve_the_first_deferred_irq_delay_until
 
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES));
 }
+
+#[test]
+fn direct_repeated_game_pak_requests_preserve_the_latched_direct_extension_after_ie_is_disabled_mid_countdown() {
+    let mut machine = build_direct_game_pak_test_machine();
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+    write_master_interrupt_enable(&mut machine, 1);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    request_game_pak_interrupt_with_additional_delay(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES));
+
+    write_interrupt_enable_mask(&mut machine, 0);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    machine.request_game_pak_interrupt().unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES));
+}
+
+#[test]
+fn direct_repeated_game_pak_requests_preserve_the_latched_direct_extension_after_ime_is_disabled_mid_countdown() {
+    let mut machine = build_direct_game_pak_test_machine();
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+    write_master_interrupt_enable(&mut machine, 1);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    request_game_pak_interrupt_with_additional_delay(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES));
+
+    write_master_interrupt_enable(&mut machine, 0);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    machine.request_game_pak_interrupt().unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    write_master_interrupt_enable(&mut machine, 1);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES));
+}
