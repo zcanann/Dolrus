@@ -1,0 +1,42 @@
+Session: 2026-04-01 20:58:30
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent follow-up task in the active `emulation-gba-machine` Game Pak IRQ-delay seam without widening architecture scope.
+
+Why this task was chosen:
+- The two most recent logs had already finished the host-origin and CPU-origin file split for the active Game Pak IRQ-delay coverage.
+- Repo state did not expose a clearer small production behavior gap without guessing past the current seam, but the newly split timer, serial, keypad, and DMA files still repeated the same active-IRQ setup boilerplate across both host and CPU variants.
+- Extracting that repeated setup into one focused support module was the next smallest enabling cleanup: it keeps future competing-request additions localized and removes dead helper copies without changing behavior or architecture placement.
+
+Workspace state at session start:
+- The worktree was clean.
+- The active touched seam remained `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests`.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_active_irq_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` to wire the new active-IRQ support module.
+- Rewired the host and CPU timer, serial, keypad, and DMA split files to import the shared active-IRQ helpers instead of redefining identical local setup functions.
+- Rewired the host and CPU repeated-request and scan-enable timer scenarios to use the same shared timer helper.
+- Removed the now-dead `configure_active_timer0_irq` copies from both host and CPU request-support files.
+
+Why this helps:
+- The focused host/CPU split files now only describe the behavior under test instead of re-embedding the same IE/IME/request wiring in every file.
+- Future Game Pak competing-request additions for timer, serial, keypad, or DMA can reuse one explicit support surface instead of cloning another local helper.
+- The older scan-enable and repeated-request timer scenarios now share the same active timer setup path as the newer split files, which keeps the seam internally consistent.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` after this session reported 24 tracked insertions and 199 tracked deletions across 16 rewired files in `machine_integration_tests`.
+- In addition, one new tracked support file was present at log time: `machine_interrupt_game_pak_active_irq_test_support.rs`.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Return to the next concrete production behavior gap exposed by current GBA reference work, unless another Game Pak IRQ-delay support surface still carries materially duplicated behavior that can be extracted without broadening scope.

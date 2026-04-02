@@ -1,3 +1,5 @@
+#[path = "machine_interrupt_game_pak_active_irq_test_support.rs"]
+mod machine_interrupt_game_pak_active_irq_test_support;
 #[path = "machine_interrupt_game_pak_cpu_competing_irq_delay_test_support.rs"]
 mod machine_interrupt_game_pak_cpu_competing_irq_delay_test_support;
 #[path = "machine_interrupt_game_pak_cpu_dma_irq_delay_integration_tests.rs"]

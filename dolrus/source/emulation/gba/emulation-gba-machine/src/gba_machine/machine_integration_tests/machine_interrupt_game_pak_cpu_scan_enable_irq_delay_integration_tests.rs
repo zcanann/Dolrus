@@ -1,9 +1,10 @@
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET};
 
+use super::machine_interrupt_game_pak_active_irq_test_support::configure_active_timer0_irq;
 use super::machine_interrupt_game_pak_cpu_request_irq_delay_test_support::{
-    CPU_LED_LOW_VALUE, CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES, build_cpu_game_pak_test_machine, clear_interrupt_request, configure_active_timer0_irq,
-    configure_led_scaled_game_pak_delay, request_game_pak_irq_through_cpu_scan_enable, write_interrupt_enable_mask, write_master_interrupt_enable,
+    CPU_LED_LOW_VALUE, CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES, build_cpu_game_pak_test_machine, clear_interrupt_request, configure_led_scaled_game_pak_delay,
+    request_game_pak_irq_through_cpu_scan_enable, write_interrupt_enable_mask, write_master_interrupt_enable,
 };
 
 #[test]
