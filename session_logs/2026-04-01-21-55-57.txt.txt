@@ -1,0 +1,45 @@
+Session: 2026-04-01 21:55:57
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that extends the direct-machine Game Pak competing-IRQ extraction with another source-specific suite that unblocks future direct coverage.
+
+Why this task was chosen:
+- The README objectives and dependency rules still keep the work inside deterministic single-console GBA emulation, and the recent logs showed the active seam remains the direct-machine Game Pak competing-IRQ matrix in `emulation-gba-machine`.
+- Repo state already had reusable direct competing-IRQ harness support plus direct timer, serial, and `VBlank + VCounter` coverage, but direct keypad coverage was still missing even though host and CPU suites already exercised that source.
+- Adding the missing direct keypad suite was the highest-leverage next step because it grows the dedicated direct Game Pak matrix with minimal new surface area and keeps future extractions moving through the reusable harness instead of back into broader interrupt tests.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_keypad_irq_delay_integration_tests.rs`.
+- Added the new direct keypad module declaration to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Implemented the four direct-machine keypad competing-IRQ regressions using the existing shared direct request harness:
+- rearm when Game Pak becomes enabled before the active keypad request clears,
+- rearm when IME restores serviceability after the active keypad request clears,
+- survive IRQ service when Game Pak is already enabled at request time,
+- survive IRQ service until the active keypad request is cleared.
+
+Why this helps:
+- Direct-machine Game Pak competing-IRQ coverage now includes a keypad-driven request source alongside the existing timer, serial, and dual-PPU direct suites.
+- The dedicated Game Pak test tree stays aligned across host, CPU, and direct request paths for keypad behavior, which reduces future extraction friction for the remaining direct sources such as DMA or HBlank.
+- The work remains confined to `emulation-gba-machine` deterministic test code and respects the placement and dependency guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` after this session reported 2 tracked insertions in `machine_interrupt_game_pak_integration_tests.rs`.
+- `git status --short` after this session also showed the new tracked-adjacent file:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_keypad_irq_delay_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue filling the direct-machine Game Pak competing-IRQ matrix with another remaining active source such as DMA or HBlank using the same shared direct harness.
