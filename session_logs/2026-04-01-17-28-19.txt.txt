@@ -1,0 +1,35 @@
+Session: 2026-04-01 17:28:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that closes the most likely remaining interrupt-coverage gap without inventing new architecture.
+
+Why this task was chosen:
+- The repo was clean, and the active touched seam remained `emulation-gba-machine` Game Pak / e-Reader interrupt timing.
+- The previous session made the machine IRQ delay logic IME-aware, but the Game Pak integration module still had asymmetric coverage: host scan-enable had IME-gated deferred-delay tests while host scanline-advance and CPU-originated Game Pak side effects only had the IE-gated variants.
+- Adding the missing IME-parity coverage is the smallest high-leverage task because it locks down the active interrupt-delivery seam and reduces regression risk for future cartridge/e-Reader bring-up work.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added coverage proving `advance_cartridge_e_reader_scanline()` preserves a deferred LED-scaled Game Pak IRQ delay while `IME = 0` and rearms it immediately when `IME` is enabled.
+- Added coverage proving CPU-originated Game Pak side effects from repeated e-Reader scan-enable stores preserve deferred LED-scaled Game Pak IRQ delay while `IME = 0` and rearm it immediately when `IME` is enabled.
+- Added coverage proving CPU-originated Game Pak side effects from e-Reader scanline-advance stores preserve deferred LED-scaled Game Pak IRQ delay while `IME = 0` and rearm it immediately when `IME` is enabled.
+- `cargo fmt --all` reformatted one existing assertion in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs` without changing behavior.
+
+Why this helps:
+- The recent IME-aware IRQ gating change now has matching regression coverage across the remaining Game Pak request entry points instead of only one host path.
+- Future cartridge-backed IRQ changes can now rely on explicit tests for both host-driven and CPU-driven deferred-delay behavior when the master interrupt gate is closed.
+- The work stays fully inside `emulation/gba/*` machine integration tests and does not alter crate boundaries or ownership, which matches `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue filling parity gaps in the active interrupt seam only where behavior is already implemented, or move to the next concrete cartridge/serial timing edge that is currently relying on partial host-vs-CPU coverage.

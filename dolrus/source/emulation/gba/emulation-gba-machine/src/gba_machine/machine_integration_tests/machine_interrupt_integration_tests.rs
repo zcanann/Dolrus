@@ -388,7 +388,12 @@ fn cpu_if_writes_do_not_arm_a_pending_irq_delivery_delay_until_ime_is_enabled() 
 
     let step_outcome = machine.step(64 + POST_EVENT_EDGE_CYCLE_COUNT).unwrap();
 
-    assert_eq!(step_outcome.timer_step_outcome().overflow_count(GbaTimerId::Timer0), 1);
+    assert_eq!(
+        step_outcome
+            .timer_step_outcome()
+            .overflow_count(GbaTimerId::Timer0),
+        1
+    );
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
     machine
         .memory_map
