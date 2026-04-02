@@ -14,6 +14,8 @@ mod machine_interrupt_game_pak_hblank_irq_delay_integration_tests;
 mod machine_interrupt_game_pak_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_keypad_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_keypad_irq_delay_integration_tests;
+#[path = "machine_interrupt_game_pak_vblank_irq_delay_integration_tests.rs"]
+mod machine_interrupt_game_pak_vblank_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_vcounter_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_vcounter_irq_delay_integration_tests;
 
