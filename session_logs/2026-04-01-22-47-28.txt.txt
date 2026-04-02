@@ -1,0 +1,56 @@
+Session: 2026-04-01 22:47:28
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Choose one coherent cleanup task in the active `emulation-gba-machine` Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The two most recent logs showed the active GBA machine seam was still repeated-request Game Pak IRQ-delay behavior across the direct, host, and CPU entry paths.
+- The cleanup runbook emphasizes splitting repeated responsibilities and improving file boundaries. Those three repeated-request suites had drift-prone duplication around the same latch-state assertions and setup transitions.
+- Extracting a shared repeated-request harness was the highest-leverage cleanup unit because it reduces future support churn in the current milestone without moving code across crates or inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_repeated_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` to register the new support module.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs` with a no-additional-delay request helper for the direct mid-countdown path.
+- Replaced duplicated direct/host/cpu repeated-request countdown assertions with a shared harness that covers:
+- active repeated requests that must not restart the countdown,
+- deferred repeated requests that must preserve the first latched delay,
+- IE-disabled pending requests that must keep the first deferred delay,
+- IME-disabled pending requests that must keep the first deferred delay,
+- IE-disabled mid-countdown requests that must preserve the first latched delay after re-enable,
+- IME-disabled mid-countdown requests that must preserve the first latched delay after re-enable.
+
+Why this helps:
+- The repeated-request latch semantics now live in one test-support file instead of three near-copies, which lowers refactor risk in the current `arm7tdmi_irq_delivery` seam.
+- The direct, host, and CPU suites still keep their request-path-specific hooks explicit, so the cleanup reduces duplication without hiding which hardware seam each suite exercises.
+- Future additions in this branch can now extend one shared harness instead of triplicating assertion changes across the three suites.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 107 insertions and 430 deletions across 5 tracked files.
+- That tracked diff did not include the new untracked helper module.
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_repeated_irq_delay_test_support.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same cleanup seam by checking whether the direct/host/cpu scan-enable and scanline-advance Game Pak IRQ-delay suites can share the same style of dedicated test-support harness without obscuring their entry-path differences.

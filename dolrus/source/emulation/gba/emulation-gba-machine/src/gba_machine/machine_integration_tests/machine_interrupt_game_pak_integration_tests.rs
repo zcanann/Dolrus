@@ -72,6 +72,8 @@ mod machine_interrupt_game_pak_host_vblank_vcounter_irq_delay_integration_tests;
 mod machine_interrupt_game_pak_host_vcounter_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_ppu_irq_delay_test_support.rs"]
 mod machine_interrupt_game_pak_ppu_irq_delay_test_support;
+#[path = "machine_interrupt_game_pak_repeated_irq_delay_test_support.rs"]
+mod machine_interrupt_game_pak_repeated_irq_delay_test_support;
 #[path = "machine_interrupt_game_pak_request_irq_delay_test_support.rs"]
 mod machine_interrupt_game_pak_request_irq_delay_test_support;
 #[path = "machine_interrupt_game_pak_test_support.rs"]

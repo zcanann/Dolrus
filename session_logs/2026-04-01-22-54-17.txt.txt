@@ -1,0 +1,57 @@
+Session: 2026-04-01 22:54:17
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA machine Game Pak IRQ-delay task from current repo state and recent handoff notes.
+
+Why this task was chosen:
+- The requested logs showed the active seam was still `emulation-gba-machine` Game Pak IRQ-delay behavior.
+- The latest cleanup log suggested either consolidating scan-enable / scanline-advance suites or checking for remaining explicit scanline-advance parity gaps.
+- Repo inspection showed the host and CPU scanline-advance suites still lacked the explicit mid-countdown `IE` / `IME` disable-and-restore coverage already present in the direct-request and scan-enable seams.
+- Adding those regressions was the highest-leverage unit because it closes a real behavior-coverage gap in the current interrupt-delivery seam instead of doing only meta cleanup.
+
+Workspace state at session start:
+- The worktree was not clean.
+- It already contained the uncommitted repeated-request cleanup described by `session_logs/2026-04-01-22-47-28.txt.txt`, plus that session log itself was still untracked.
+- I kept that carried work because it stayed in the same GBA machine Game Pak IRQ-delay seam and verified successfully together with this session's additions.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`.
+- Added four new regressions that prove scanline-advance requests preserve their first LED-scaled Game Pak IRQ-entry delay across a mid-countdown serviceability loss:
+- host scanline-advance preserves the original LED-scaled delay when `IE` is disabled mid-countdown and later restored,
+- host scanline-advance preserves the original LED-scaled delay when `IME` is disabled mid-countdown and later restored,
+- CPU scanline-advance preserves the original LED-scaled delay when `IE` is disabled mid-countdown and later restored,
+- CPU scanline-advance preserves the original LED-scaled delay when `IME` is disabled mid-countdown and later restored.
+- The host scanline-advance tests explicitly clear the scan-enable-originated Game Pak request before advancing the scanline so the new regressions exercise the scanline edge itself rather than the earlier enable edge.
+
+Why this helps:
+- The scanline-advance entry path now has the same explicit mid-countdown disable / restore coverage as the already-hardened direct-request and scan-enable seams.
+- This reduces refactor risk around `arm7tdmi_irq_delivery` because all three Game Pak request paths now prove that a latched additional delay survives temporary loss of interrupt serviceability.
+- The work stays fully inside deterministic GBA machine integration tests and does not invent new architecture or cross layer boundaries.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 255 insertions and 432 deletions across 7 tracked files.
+- That tracked diff still excluded the untracked `machine_interrupt_game_pak_repeated_irq_delay_test_support.rs` helper and the untracked prior session log.
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_repeated_irq_delay_test_support.rs`
+- `?? session_logs/2026-04-01-22-47-28.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Check whether the CPU scanline-advance seam still needs the same explicit competing-active-IRQ coverage already present in the host scanline-advance and CPU scan-enable suites, or consolidate the now-parity-covered request-delay suites behind a shared support harness.
