@@ -1,0 +1,50 @@
+Session: 2026-04-01 20:47:26
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that keeps the active `emulation-gba-machine` Game Pak IRQ-delay seam moving without widening architecture scope.
+
+Why this task was chosen:
+- The two most recent logs had already split repeated-request and single-source PPU Game Pak IRQ-delay coverage by request origin, but four competing-request files still mixed host-origin and CPU-origin behavior in one file each: timer, serial, keypad, and DMA.
+- Those files were the last obvious mixed-origin outliers in the active seam and already depended on the focused host/CPU competing-request support helpers, so splitting them was a clean continuation instead of new architecture work.
+- No clearer production-side gap was exposed from repo state without widening scope, so finishing this origin split was the highest-leverage next unit consistent with `docs/architecture/dependency-rules.md`.
+
+Workspace state at session start:
+- The worktree was clean.
+- The active touched seam remained `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests`.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_timer_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_timer_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_serial_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_serial_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_keypad_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_keypad_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_dma_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_dma_irq_delay_integration_tests.rs`.
+- Removed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_timer_irq_delay_integration_tests.rs`.
+- Removed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_serial_irq_delay_integration_tests.rs`.
+- Removed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_keypad_irq_delay_integration_tests.rs`.
+- Removed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_dma_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` so it now wires the focused host/CPU timer, serial, keypad, and DMA modules instead of the mixed files.
+
+Why this helps:
+- The remaining Game Pak IRQ-delay competing-request coverage now matches the host-origin/CPU-origin split already used across the rest of the active seam.
+- Future additions for only host-origin or only CPU-origin timer, serial, keypad, or DMA behavior can stay confined to one focused file.
+- The parent integration module now reflects the actual test organization instead of hiding mixed-origin behavior behind generic filenames.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat -- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests` after this session reported 14 tracked insertions and 380 tracked deletions across the rewired parent module and the four removed mixed files.
+- In addition, eight new focused files were present at log time: host/CPU timer, serial, keypad, and DMA modules.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Return to the next concrete production behavior gap exposed by reference work, unless another Game Pak IRQ-delay support surface still hides materially different behaviors behind one shared helper and can be split without widening scope.

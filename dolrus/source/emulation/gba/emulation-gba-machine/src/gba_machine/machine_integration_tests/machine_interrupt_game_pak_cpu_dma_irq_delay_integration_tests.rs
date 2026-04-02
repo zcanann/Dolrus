@@ -9,12 +9,6 @@ use super::machine_interrupt_game_pak_cpu_competing_irq_delay_test_support::{
     assert_cpu_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared,
     assert_cpu_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time,
 };
-use super::machine_interrupt_game_pak_host_competing_irq_delay_test_support::{
-    assert_host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared,
-    assert_host_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared,
-    assert_host_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared,
-    assert_host_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time,
-};
 
 fn configure_active_dma0_irq(
     machine: &mut GbaMachine,
@@ -29,29 +23,6 @@ fn configure_active_dma0_irq(
             Ok(())
         })
         .unwrap();
-}
-
-#[test]
-fn host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_dma0_request_is_cleared() {
-    assert_host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared(GbaInterruptKind::Dma0, configure_active_dma0_irq);
-}
-
-#[test]
-fn host_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_dma0_request_is_cleared() {
-    assert_host_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared(
-        GbaInterruptKind::Dma0,
-        configure_active_dma0_irq,
-    );
-}
-
-#[test]
-fn host_game_pak_irq_delay_survives_dma0_irq_service_when_game_pak_is_already_enabled_at_request_time() {
-    assert_host_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time(GbaInterruptKind::Dma0, configure_active_dma0_irq);
-}
-
-#[test]
-fn host_game_pak_irq_delay_survives_dma0_irq_service_until_the_dma0_request_is_cleared() {
-    assert_host_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared(GbaInterruptKind::Dma0, configure_active_dma0_irq);
 }
 
 #[test]

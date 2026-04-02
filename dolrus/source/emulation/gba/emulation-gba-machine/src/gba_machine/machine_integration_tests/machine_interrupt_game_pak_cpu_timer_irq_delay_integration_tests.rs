@@ -9,12 +9,6 @@ use super::machine_interrupt_game_pak_cpu_competing_irq_delay_test_support::{
     assert_cpu_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared_with_led_scaled_delay,
     assert_cpu_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time_with_led_scaled_delay,
 };
-use super::machine_interrupt_game_pak_host_competing_irq_delay_test_support::{
-    assert_host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared,
-    assert_host_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared,
-    assert_host_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared,
-    assert_host_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time,
-};
 
 const CPU_LED_LOW_VALUE: u8 = 5;
 const CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES: u32 = 17;
@@ -32,32 +26,6 @@ fn configure_active_timer0_irq(
             Ok(())
         })
         .unwrap();
-}
-
-#[test]
-fn host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_timer_countdown_source_is_cleared() {
-    assert_host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared(
-        GbaInterruptKind::Timer0,
-        configure_active_timer0_irq,
-    );
-}
-
-#[test]
-fn host_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_timer_countdown_source_is_cleared() {
-    assert_host_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared(
-        GbaInterruptKind::Timer0,
-        configure_active_timer0_irq,
-    );
-}
-
-#[test]
-fn host_game_pak_irq_delay_survives_timer_irq_service_when_game_pak_is_already_enabled_at_request_time() {
-    assert_host_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time(GbaInterruptKind::Timer0, configure_active_timer0_irq);
-}
-
-#[test]
-fn host_game_pak_irq_delay_survives_timer_irq_service_until_the_timer_request_is_cleared() {
-    assert_host_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared(GbaInterruptKind::Timer0, configure_active_timer0_irq);
 }
 
 #[test]
