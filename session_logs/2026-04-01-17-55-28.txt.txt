@@ -1,0 +1,33 @@
+Session: 2026-04-01 17:55:28
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that closes the next concrete host / CPU parity gap on the active Game Pak IRQ timing seam.
+
+Why this task was chosen:
+- The recent sessions kept the active seam in `emulation-gba-machine` Game Pak / e-Reader IRQ delivery timing.
+- The latest log explicitly pointed at remaining host / CPU parity gaps where source-specific Game Pak delay should survive alongside IRQ gating changes.
+- The smallest next task was to cover the missing CPU-originated MMIO-store path for the same mid-countdown `IE` / `IME` disable-then-reenable behavior already locked down on the host path.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added a CPU-path regression proving a Game Pak IRQ delay requested through cartridge MMIO stores restarts with the LED-scaled extension after `IE` is disabled and then re-enabled mid-countdown.
+- Added a CPU-path regression proving the same restart behavior after `IME` is disabled and then re-enabled mid-countdown.
+
+Why this helps:
+- The active Game Pak IRQ seam now has explicit host / CPU parity for mid-countdown `IE` and `IME` gating, instead of relying on host-only coverage.
+- Future changes to MMIO-store synchronization can now regress against the same cartridge-specific delay contract that the host request path already enforces.
+- The work stays inside `emulation/gba/*` machine integration tests and does not change crate placement or dependency direction, which matches `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed, including the two new CPU-path regressions.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue closing the remaining Game Pak IRQ parity surface in `emulation-gba-machine`, especially any still-unpaired host / CPU cases where deferred Game Pak delay should survive mixed pending-interrupt sets or interrupt-control writes.
