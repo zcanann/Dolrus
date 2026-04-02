@@ -32,19 +32,19 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
     pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
 ) {
     let irq_delay_was_inactive = irq_entry_delay_remaining_cycles.is_none();
-    let enabled_pending_interrupt_mask = enabled_pending_interrupts(register_bank);
+    let serviceable_pending_interrupt_mask = irq_delay_serviceable_pending_interrupts(register_bank);
     if register_bank.interrupt_request() & GBA_GAME_PAK_INTERRUPT_MASK == 0 {
         *pending_game_pak_irq_entry_delay_cycles = None;
     }
 
-    let has_enabled_pending_interrupts = enabled_pending_interrupt_mask != 0;
+    let has_serviceable_pending_interrupts = serviceable_pending_interrupt_mask != 0;
     let should_rearm_deferred_game_pak_irq_delay = should_rearm_deferred_game_pak_irq_delay(
-        enabled_pending_interrupt_mask,
+        serviceable_pending_interrupt_mask,
         *irq_entry_delay_remaining_cycles,
         *pending_game_pak_irq_entry_delay_cycles,
     );
 
-    *irq_entry_delay_remaining_cycles = match (*irq_entry_delay_remaining_cycles, has_enabled_pending_interrupts) {
+    *irq_entry_delay_remaining_cycles = match (*irq_entry_delay_remaining_cycles, has_serviceable_pending_interrupts) {
         (Some(remaining_cycle_count), true) => Some(remaining_cycle_count),
         (None, true) => Some(GBA_ARM7TDMI_IRQ_ENTRY_DELAY_CYCLE_COUNT),
         (_, false) => None,
@@ -54,7 +54,11 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
         *irq_entry_delay_remaining_cycles = Some(GBA_ARM7TDMI_IRQ_ENTRY_DELAY_CYCLE_COUNT);
     }
 
-    if !should_apply_deferred_game_pak_irq_delay(irq_delay_was_inactive, should_rearm_deferred_game_pak_irq_delay, enabled_pending_interrupt_mask) {
+    if !should_apply_deferred_game_pak_irq_delay(
+        irq_delay_was_inactive,
+        should_rearm_deferred_game_pak_irq_delay,
+        serviceable_pending_interrupt_mask,
+    ) {
         return;
     }
 
@@ -72,21 +76,29 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
 }
 
 fn should_rearm_deferred_game_pak_irq_delay(
-    enabled_pending_interrupt_mask: u16,
+    serviceable_pending_interrupt_mask: u16,
     irq_entry_delay_remaining_cycles: Option<u32>,
     pending_game_pak_irq_entry_delay_cycles: Option<u32>,
 ) -> bool {
     irq_entry_delay_remaining_cycles.is_some()
         && pending_game_pak_irq_entry_delay_cycles.is_some()
-        && enabled_pending_interrupt_mask == GBA_GAME_PAK_INTERRUPT_MASK
+        && serviceable_pending_interrupt_mask == GBA_GAME_PAK_INTERRUPT_MASK
 }
 
 fn should_apply_deferred_game_pak_irq_delay(
     irq_delay_was_inactive: bool,
     should_rearm_deferred_game_pak_irq_delay: bool,
-    enabled_pending_interrupt_mask: u16,
+    serviceable_pending_interrupt_mask: u16,
 ) -> bool {
-    enabled_pending_interrupt_mask == GBA_GAME_PAK_INTERRUPT_MASK && (irq_delay_was_inactive || should_rearm_deferred_game_pak_irq_delay)
+    serviceable_pending_interrupt_mask == GBA_GAME_PAK_INTERRUPT_MASK && (irq_delay_was_inactive || should_rearm_deferred_game_pak_irq_delay)
+}
+
+fn irq_delay_serviceable_pending_interrupts(register_bank: &GbaIoRegisterBank) -> u16 {
+    if register_bank.master_interrupt_enable() == 0 {
+        return 0;
+    }
+
+    enabled_pending_interrupts(register_bank)
 }
 
 pub(super) fn latch_pending_game_pak_irq_entry_delay_if_not_enabled(
@@ -100,7 +112,7 @@ pub(super) fn latch_pending_game_pak_irq_entry_delay_if_not_enabled(
     if register_bank.interrupt_request() & GBA_GAME_PAK_INTERRUPT_MASK == 0 {
         return;
     }
-    if enabled_pending_interrupts(register_bank) & GBA_GAME_PAK_INTERRUPT_MASK != 0 {
+    if irq_delay_serviceable_pending_interrupts(register_bank) & GBA_GAME_PAK_INTERRUPT_MASK != 0 {
         return;
     }
 

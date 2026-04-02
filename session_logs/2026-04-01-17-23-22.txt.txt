@@ -1,0 +1,36 @@
+Session: 2026-04-01 17:23:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that improves the active interrupt-delivery seam without inventing new architecture.
+
+Why this task was chosen:
+- The current milestone work is still deep in GBA bring-up, and the active touched area remained `emulation-gba-machine` interrupt timing, especially Game Pak / e-Reader IRQ behavior.
+- The shared ARM7TDMI IRQ entry-delay synchronizer was still keying off `IE & IF` and ignoring `IME`, which meant pending interrupts could start consuming the 7-cycle delivery delay before they were serviceable.
+- That behavior gap was higher leverage than more cleanup because it affects both generic IRQ timing and the active deferred Game Pak IRQ delay seam.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`.
+- Made IRQ entry-delay synchronization IME-aware for the machine delivery path by introducing a serviceable-pending-interrupt mask for countdown arming and deferred Game Pak delay application.
+- Updated deferred Game Pak delay latching so additional e-Reader / Game Pak delay remains pending while `IME` is clear and is only applied once the interrupt becomes serviceable.
+- Added machine-level regression coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs` proving a timer IRQ raised with `IME = 0` does not begin consuming the delivery delay until `IME` is enabled.
+- Added machine-level regression coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` proving a deferred LED-scaled Game Pak IRQ delay survives while `IME = 0` and rearms correctly when `IME` is enabled.
+- Kept the already-present uncommitted interrupt test split from the previous session (`machine_interrupt_game_pak_integration_tests.rs` plus the reduced parent file) because it was directly aligned with this same interrupt seam and passed full verification.
+
+Why this helps:
+- Pending IRQs no longer burn down the machine delivery delay before the master interrupt gate actually allows service, which closes a timing hole in the common interrupt path.
+- Deferred Game Pak IRQ timing now behaves consistently whether the pending interrupt is waiting on `IE` or `IME`, reducing regression risk in the active e-Reader / cartridge-backed IRQ area.
+- The work stays fully inside `emulation/gba/*` and the existing machine-layer interrupt ownership, matching `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate placement or layer changes were introduced.
+
+Next likely task:
+- Add the matching CPU-side deferred Game Pak `IME` parity coverage if reference work exposes another concrete edge, or continue deeper IRQ timing work around serviceability gating only if it can be grounded in current machine behavior rather than new architecture.

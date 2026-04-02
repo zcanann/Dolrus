@@ -1,0 +1,33 @@
+Session: 2026-04-01 17:17:32
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Choose one coherent cleanup task in the active GBA porting area that improves maintainability without changing crate placement or inventing new architecture.
+
+Why this task was chosen:
+- The recent session history showed repeated additions to `emulation-gba-machine` IRQ integration coverage, especially around cartridge-backed Game Pak IRQ timing.
+- `machine_interrupt_integration_tests.rs` had become the active append-only surface at roughly 70 KB, mixing generic IRQ timing, Game Pak/e-Reader seams, and completion-path tests in one file.
+- Splitting the cartridge-backed interrupt cases into their own module is the highest-leverage cleanup because it reduces friction for the next GBA timing ports while staying fully inside `emulation/gba/*` and the existing machine test structure.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+- Added a dedicated sibling test module at `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Moved the e-Reader / Game Pak IRQ host-path and CPU-path integration coverage, plus the shared cartridge test support helpers, into the new module.
+- Left the generic IRQ delivery and serial/audio DMA completion coverage in `machine_interrupt_integration_tests.rs`, with an explicit `#[path = ...]` module declaration for the new split file.
+
+Why this helps:
+- Future cartridge-backed IRQ timing work now lands in a seam-specific module instead of inflating the generic interrupt integration file further.
+- The machine interrupt test surface now follows the existing split-test pattern already used elsewhere under `machine_integration_tests/`.
+- The change preserves current crate boundaries and ownership: the work remains machine-local test cleanup inside `emulation-gba-machine`, aligned with `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue splitting other oversized machine integration test surfaces only where they are actively blocking porting velocity, or resume the next concrete cartridge/timing behavior task now that the Game Pak IRQ coverage has a cleaner home.
