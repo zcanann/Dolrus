@@ -1,7 +1,7 @@
 use emulation_gba_interrupts::GbaInterruptKind;
 
 use super::machine_interrupt_game_pak_active_irq_test_support::configure_active_dma0_irq;
-use super::machine_interrupt_game_pak_host_competing_irq_delay_test_support::{
+use super::machine_interrupt_game_pak_competing_irq_delay_test_support::{
     assert_host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared,
     assert_host_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared,
     assert_host_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared,

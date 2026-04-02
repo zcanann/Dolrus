@@ -707,6 +707,121 @@ fn game_pak_interrupt_requests_with_additional_delay_preserve_the_extension_unti
 }
 
 #[test]
+fn game_pak_interrupt_requests_with_additional_delay_preserve_the_extension_while_a_competing_timer_irq_countdown_is_active() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Timer0.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+
+    machine
+        .request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(GAME_PAK_ADDITIONAL_IRQ_DELAY_CYCLES)
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(3));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(
+                register_bank.interrupt_request(),
+                GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::GamePak.bit_mask()
+            );
+            assert_eq!(register_bank.interrupt_enable(), GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IF_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                u32::from(GbaInterruptKind::Timer0.bit_mask()),
+            )
+        })
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IE_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                u32::from(GbaInterruptKind::GamePak.bit_mask()),
+            )
+        })
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(GAME_PAK_TOTAL_IRQ_DELAY_CYCLES));
+}
+
+#[test]
+fn game_pak_interrupt_requests_with_additional_delay_rearm_when_ime_restores_serviceability_after_a_competing_timer_request_is_cleared() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(
+                u32::from(GBA_IO_REGISTER_IE_OFFSET),
+                GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::GamePak.bit_mask(),
+            )?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+
+    machine
+        .request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(GAME_PAK_ADDITIONAL_IRQ_DELAY_CYCLES)
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(3));
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IME_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IF_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                u32::from(GbaInterruptKind::Timer0.bit_mask()),
+            )
+        })
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IME_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                1,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(GAME_PAK_TOTAL_IRQ_DELAY_CYCLES));
+}
+
+#[test]
 fn serial_completion_irqs_can_consume_cycles_that_remain_after_a_local_transfer_reaches_ready_state() {
     let mut machine = GbaMachine::new().unwrap();
     machine

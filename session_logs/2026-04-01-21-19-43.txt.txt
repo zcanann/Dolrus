@@ -1,0 +1,42 @@
+Session: 2026-04-01 21:19:43
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Remove redundant Game Pak competing-IRQ test support in the active `emulation-gba-machine` GBA seam without changing behavior or widening architecture scope.
+
+Why this task was chosen:
+- The active touched area from the recent sessions was still `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests`.
+- Repo state showed `machine_interrupt_game_pak_host_competing_irq_delay_test_support.rs` and `machine_interrupt_game_pak_cpu_competing_irq_delay_test_support.rs` carrying the same assertion logic twice, with only request-source plumbing differing.
+- Removing that duplicate support was the highest-leverage controlled-burn step because it cuts a large amount of dead test maintenance surface from the current seam without inventing new runtime or machine architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+- The active seam remained the Game Pak IRQ-delay integration tests under `emulation-gba-machine`.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`.
+- Moved the shared competing-IRQ assertion logic into that single support module and parameterized the host-vs-CPU request path through small harness constants.
+- Rewired the host and CPU HBlank, VBlank, VCounter, timer, serial, keypad, and DMA integration tests to import the shared support module.
+- Updated `machine_interrupt_game_pak_integration_tests.rs` to register the new shared support module.
+- Deleted the redundant `machine_interrupt_game_pak_host_competing_irq_delay_test_support.rs` and `machine_interrupt_game_pak_cpu_competing_irq_delay_test_support.rs` files.
+
+Why this helps:
+- The active Game Pak IRQ-delay seam now has one implementation of the competing-request behavior instead of two mirrored copies.
+- Future changes to competing IRQ-delay semantics only need to be made once, which lowers the chance of host/CPU test drift in the same machine-facing seam.
+- This stays fully inside the existing `emulation-gba-machine` test boundary and follows the placement guardrails from `dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` after this session reported 16 insertions and 404 deletions across 17 tracked files.
+- The main reduction came from deleting the two duplicated competing-IRQ support files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue the controlled burn inside `machine_integration_tests` by collapsing any remaining origin-split Game Pak test support that is only differing by request-plumbing, or move to the next clearly duplicated machine-side helper in the active GBA seam.

@@ -1,7 +1,7 @@
 #[path = "machine_interrupt_game_pak_active_irq_test_support.rs"]
 mod machine_interrupt_game_pak_active_irq_test_support;
-#[path = "machine_interrupt_game_pak_cpu_competing_irq_delay_test_support.rs"]
-mod machine_interrupt_game_pak_cpu_competing_irq_delay_test_support;
+#[path = "machine_interrupt_game_pak_competing_irq_delay_test_support.rs"]
+mod machine_interrupt_game_pak_competing_irq_delay_test_support;
 #[path = "machine_interrupt_game_pak_cpu_dma_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_cpu_dma_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_cpu_hblank_irq_delay_integration_tests.rs"]
@@ -26,8 +26,6 @@ mod machine_interrupt_game_pak_cpu_vblank_irq_delay_integration_tests;
 mod machine_interrupt_game_pak_cpu_vblank_vcounter_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_cpu_vcounter_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_cpu_vcounter_irq_delay_integration_tests;
-#[path = "machine_interrupt_game_pak_host_competing_irq_delay_test_support.rs"]
-mod machine_interrupt_game_pak_host_competing_irq_delay_test_support;
 #[path = "machine_interrupt_game_pak_host_hblank_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_host_hblank_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_host_keypad_irq_delay_integration_tests.rs"]
