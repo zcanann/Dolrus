@@ -1,0 +1,48 @@
+Session: 2026-04-01 22:31:41
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent Game Pak IRQ-delay task that strengthens the current `emulation-gba-machine` seam with behavior-first coverage instead of more support churn.
+
+Why this task was chosen:
+- The active seam in the recent logs and commits remained the shared Game Pak IRQ-delay delivery logic inside `emulation-gba-machine`, especially the direct/host/cpu repeated-request parity pass.
+- Inspection of `arm7tdmi_irq_delivery.rs` showed one shared branch still lacked explicit integration coverage: repeated Game Pak requests that arrive while the request is deferred because `IE` or `IME` still blocks serviceability and `pending_game_pak_irq_entry_delay_cycles` is already latched.
+- Covering that branch was the highest-leverage next unit because it protects the shared latch logic used by all three request paths, reduces refactor risk in the current seam, and stays within deterministic single-console GBA machine behavior under the existing placement rules.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`.
+- Added six regressions across the three repeated-request suites:
+- direct repeated requests preserve the first deferred direct additional-delay while `IE` remains disabled,
+- direct repeated requests preserve the first deferred direct additional-delay while `IME` remains disabled,
+- host repeated requests preserve the first deferred LED-scaled delay while `IE` remains disabled,
+- host repeated requests preserve the first deferred LED-scaled delay while `IME` remains disabled,
+- CPU repeated requests preserve the first deferred LED-scaled delay while `IE` remains disabled,
+- CPU repeated requests preserve the first deferred LED-scaled delay while `IME` remains disabled.
+
+Why this helps:
+- The shared `latch_pending_game_pak_irq_entry_delay_if_not_immediately_serviceable` first-latched-delay behavior is now covered when serviceability is blocked by `IE` or `IME`, not only when another IRQ countdown is already active.
+- This closes the most obvious remaining repeated-request coverage gap in the current direct/host/cpu parity pass.
+- The work stays entirely inside `emulation-gba-machine` integration tests and respects the current layer and console boundaries.
+
+Verification:
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 172 insertions and 2 deletions across three tracked files.
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same seam by extracting or sharing repeated-request Game Pak delay assertions now that the deferred `IE`/`IME` branch is covered, or check whether the same first-latched-delay behavior needs explicit coverage for any remaining non-repeated Game Pak request entry points.
