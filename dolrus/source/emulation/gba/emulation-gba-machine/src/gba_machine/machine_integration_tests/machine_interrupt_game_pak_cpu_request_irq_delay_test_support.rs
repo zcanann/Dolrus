@@ -91,3 +91,18 @@ pub(super) fn write_master_interrupt_enable(
         })
         .unwrap();
 }
+
+pub(super) fn configure_active_timer0_irq(
+    machine: &mut GbaMachine,
+    enabled_interrupt_mask: u16,
+) {
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), enabled_interrupt_mask)?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}

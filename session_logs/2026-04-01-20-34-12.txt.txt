@@ -1,0 +1,44 @@
+Session: 2026-04-01 20:34:12
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that keeps the active `emulation-gba-machine` Game Pak IRQ-delay seam moving without widening architecture scope.
+
+Why this task was chosen:
+- The recent logs had already split competing-IRQ and simultaneous VBlank+VCounter Game Pak IRQ-delay coverage by request origin, but `machine_interrupt_game_pak_repeated_irq_delay_integration_tests.rs` still mixed host-origin and CPU-origin repeated-request behavior in one file.
+- That mixed file was the remaining structural outlier in the active seam and still carried deferred-delay setup inline instead of through the focused host/CPU request-support modules.
+- No clearer production-side gap was exposed from repo state without changing scope, so finishing this extraction was the highest-leverage next unit consistent with `docs/architecture/dependency-rules.md`.
+
+Workspace state at session start:
+- The worktree was clean.
+- The active touched seam remained `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests`.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`.
+- Removed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` so it now wires the focused host/CPU repeated-request modules instead of the mixed file.
+- Added `configure_active_timer0_irq` to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_request_irq_delay_test_support.rs` so CPU-origin tests can reuse the same timer-pending setup shape instead of carrying a local helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scan_enable_irq_delay_integration_tests.rs` to use the shared CPU request-support timer helper.
+- Preserved the old deferred-delay behavior by explicitly restoring `arm7tdmi_irq_entry_delay_remaining_cycles = Some(3)` inside the new focused repeated-request tests after the split.
+
+Why this helps:
+- Repeated-request Game Pak IRQ-delay coverage now matches the request-origin split already used across the rest of the active seam.
+- Future additions for only host-origin or only CPU-origin repeated-request behavior can stay confined to one focused file.
+- The CPU-origin timer-pending setup now lives in the request-support surface instead of one caller-local helper, which reduces duplication without changing crate or layer boundaries.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` after this session reported 21 tracked insertions and 210 tracked deletions across the rewired parent module, the updated CPU support/caller modules, and the removed mixed repeated-request file.
+- In addition, two new focused files were present at log time: `machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs` and `machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue the same cleanup track only if another Game Pak IRQ-delay module still mixes unrelated request origins or inline setup that now belongs in the focused request-support files; otherwise return to the next concrete production behavior gap exposed by reference work.

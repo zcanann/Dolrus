@@ -1,11 +1,9 @@
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET};
 
-use crate::GbaMachine;
-
 use super::machine_interrupt_game_pak_cpu_request_irq_delay_test_support::{
-    CPU_LED_LOW_VALUE, CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES, build_cpu_game_pak_test_machine, clear_interrupt_request, configure_led_scaled_game_pak_delay,
-    request_game_pak_irq_through_cpu_scan_enable, write_interrupt_enable_mask, write_master_interrupt_enable,
+    CPU_LED_LOW_VALUE, CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES, build_cpu_game_pak_test_machine, clear_interrupt_request, configure_active_timer0_irq,
+    configure_led_scaled_game_pak_delay, request_game_pak_irq_through_cpu_scan_enable, write_interrupt_enable_mask, write_master_interrupt_enable,
 };
 
 #[test]
@@ -281,19 +279,4 @@ fn cpu_game_pak_irq_delay_restarts_with_the_led_extension_after_ime_is_disabled_
         machine.arm7tdmi_irq_entry_delay_remaining_cycles,
         Some(CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES)
     );
-}
-
-fn configure_active_timer0_irq(
-    machine: &mut GbaMachine,
-    enabled_interrupt_mask: u16,
-) {
-    machine
-        .memory_map
-        .with_io_register_bank_mut(|register_bank| {
-            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), enabled_interrupt_mask)?;
-            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
-            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
-            Ok(())
-        })
-        .unwrap();
 }
