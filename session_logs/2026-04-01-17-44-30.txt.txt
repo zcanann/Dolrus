@@ -1,0 +1,34 @@
+Session: 2026-04-01 17:44:30
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that closes the next concrete interrupt-coverage gap without inventing new architecture.
+
+Why this task was chosen:
+- The active touched seam remained `emulation-gba-machine` Game Pak / e-Reader IRQ delivery timing.
+- Recent sessions covered IME-aware deferred-delay preservation and mid-countdown restart behavior, but the discard coverage was still asymmetric: deferred Game Pak delay discard after clearing `IF` existed only for `IE`-gated paths.
+- Adding the missing `IME`-gated discard regressions is the smallest high-leverage task because it locks down the remaining serviceability gate parity on the current cartridge interrupt seam without expanding scope beyond the current milestone work.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added coverage proving host e-Reader scanline-advance discards a deferred LED-scaled Game Pak IRQ delay when `IF` is cleared before `IME` is enabled.
+- Added coverage proving host scan-enable discards a deferred LED-scaled Game Pak IRQ delay when `IF` is cleared before `IME` is enabled.
+- Added coverage proving CPU-originated e-Reader scanline-advance stores discard a deferred LED-scaled Game Pak IRQ delay when `IF` is cleared before `IME` is enabled.
+
+Why this helps:
+- The active Game Pak interrupt seam now has explicit discard coverage for both serviceability gates instead of relying on `IE`-only regressions.
+- Future cartridge and e-Reader timing changes can now rely on tests that prove deferred source-specific delay state is discarded correctly when the pending interrupt bit itself is cleared before `IME` reopens serviceability.
+- The work stays entirely inside `emulation/gba/*` machine integration tests and does not change crate placement or layer boundaries, which matches `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue filling only the remaining real parity gaps in the active GBA machine interrupt seam, especially any Game Pak deferred-delay cases where `IE`, `IME`, and pending `IF` interaction are covered for one request path but not its matching host or CPU entry path.
