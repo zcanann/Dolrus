@@ -6,7 +6,9 @@ use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA
 use crate::GbaMachine;
 
 use super::super::super::machine_test_support::{GBA_IO_START_ADDRESS, GBA_PPU_SCANLINE_CYCLE_COUNT, initialize_arm7tdmi_instruction_execution, write_word};
-use super::{GBA_GAME_PAK_EREADER_CONTROL0_ADDRESS, GBA_GAME_PAK_EREADER_LED_LOW_ADDRESS, provision_e_reader_test_cartridge, step_until_irq_is_serviced};
+use super::machine_interrupt_game_pak_test_support::{
+    GBA_GAME_PAK_EREADER_CONTROL0_ADDRESS, GBA_GAME_PAK_EREADER_LED_LOW_ADDRESS, provision_e_reader_test_cartridge, step_until_irq_is_serviced,
+};
 
 const VBLANK_VCOUNTER_INTERRUPT_MASK: u16 = GbaInterruptKind::VBlank.bit_mask() | GbaInterruptKind::VCounter.bit_mask();
 const VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK: u16 =

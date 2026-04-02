@@ -1,0 +1,44 @@
+Session: 2026-04-01 20:20:37
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that unblocks future Game Pak IRQ-delay work without widening architecture scope beyond the active `emulation-gba-machine` test seam.
+
+Why this task was chosen:
+- The recent logs left the parent Game Pak integration module thin, but repo inspection still showed one large mixed-responsibility support file: `machine_interrupt_game_pak_competing_irq_delay_test_support.rs`.
+- That file still combined host-origin and CPU-origin competing-IRQ helpers for several active interrupt families, which kept callers coupled to a broader support surface than they needed.
+- No clearer production-side behavior gap was exposed in the active seam without inventing new architecture, so finishing this support split was the next smallest enabling task consistent with the dependency rules.
+
+Workspace state at session start:
+- The worktree was not clean.
+- The uncommitted changes were all in the active `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests` Game Pak IRQ-delay cleanup seam, including the untracked files added by the prior 2026-04-01 20:10:46 session.
+- I kept those prior changes because they were part of the same coherent cleanup track and did not conflict with this session's task.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_competing_irq_delay_test_support.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_competing_irq_delay_test_support.rs`.
+- Removed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` so it now wires the dedicated host/CPU competing support modules instead of the mixed one.
+- Updated the competing IRQ-delay caller modules (`dma`, `hblank`, `keypad`, `serial`, `timer`, `vblank`, and `vcounter`) to import only the host or CPU support surface they actually use.
+- Reused the existing host-request and CPU-request helper modules from the earlier cleanup work so the new competing helpers do not duplicate cartridge setup, interrupt clearing, or IE/IME write helpers.
+
+Why this helps:
+- Host-origin and CPU-origin competing IRQ-delay behavior now have explicit homes, matching the focused module shape already used for the scan-enable and scanline-advance request families.
+- Future Game Pak IRQ-delay additions for a single request origin no longer need to touch an unrelated mixed helper file.
+- The parent integration wiring stays small, and the deterministic test support remains inside `emulation/gba/*`, which stays within the placement guardrails from `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` after this session reported 55 tracked insertions and 880 tracked deletions across the active Game Pak IRQ-delay cleanup seam.
+- In addition, the worktree still included four untracked focused files at log time: `machine_interrupt_game_pak_cpu_competing_irq_delay_test_support.rs`, `machine_interrupt_game_pak_host_competing_irq_delay_test_support.rs`, `machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`, and `machine_interrupt_game_pak_test_support.rs`.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or dependency rule changes were introduced.
+
+Next likely task:
+- Continue the same cleanup track only if another Game Pak IRQ-delay support/helper file still mixes unrelated request origins, or return to the next concrete production behavior gap once reference work exposes one.

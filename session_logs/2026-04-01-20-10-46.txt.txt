@@ -1,0 +1,42 @@
+Session: 2026-04-01 20:10:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Choose one coherent cleanup task in the active GBA Game Pak IRQ-delay seam that reduces future maintenance friction without inventing new architecture.
+
+Why this task was chosen:
+- The two most recent logs left `emulation-gba-machine` focused on the remaining mixed-responsibility `machine_interrupt_game_pak_integration_tests.rs`.
+- Repo inspection showed that file still carried both the shared e-Reader/Game Pak test fixture and the last host scanline-advance IRQ-delay cases, while sibling modules were already split by request family.
+- Extracting the shared fixture and the remaining host scanline-advance coverage was the highest-leverage next unit because future Game Pak and e-Reader IRQ work will keep touching those helpers, and the dependency rules favor keeping deterministic hardware validation inside `emulation/gba/*`.
+
+Workspace state at session start:
+- The worktree was clean.
+- The active touched seam from the recent logs was still `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests`.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_test_support.rs` to hold the shared e-Reader cartridge fixture, Game Pak register constants, and bounded IRQ-service stepping helper.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs` to isolate the remaining host scanline-advance Game Pak IRQ-delay cases.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` so it is now module wiring only.
+- Updated the sibling Game Pak test-support and integration files that previously imported shared fixture items from the parent module to import them from the new support module instead.
+- Moved the reusable host-side active-timer helper into `machine_interrupt_game_pak_host_request_irq_delay_test_support.rs` so both host scan-enable and host scanline-advance modules share the same setup surface.
+
+Why this helps:
+- The parent Game Pak integration file no longer mixes fixture code, request-family tests, and module wiring in one place.
+- Shared e-Reader/Game Pak test setup now has one explicit home, which reduces import churn for future extractions in the same seam.
+- Host scanline-advance coverage now matches the focused module shape already used for host scan-enable and CPU-side request families, making future Game Pak IRQ-delay changes easier to review and extend.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` reported 33 tracked insertions and 431 tracked deletions across the rewired Game Pak test-support files and the now-thin parent module.
+- In addition, this session added two new untracked focused files: `machine_interrupt_game_pak_test_support.rs` and `machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue the same cleanup pattern only where a remaining Game Pak IRQ-delay helper or test family is still structurally mixed, or return to the next concrete production behavior gap once reference work exposes one.

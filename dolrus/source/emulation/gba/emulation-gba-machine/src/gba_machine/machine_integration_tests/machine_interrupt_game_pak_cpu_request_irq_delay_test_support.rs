@@ -5,7 +5,7 @@ use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA
 use crate::GbaMachine;
 
 use super::super::super::machine_test_support::GBA_IO_START_ADDRESS;
-use super::{
+use super::machine_interrupt_game_pak_test_support::{
     GBA_GAME_PAK_EREADER_CONTROL0_ADDRESS, GBA_GAME_PAK_EREADER_CONTROL1_ADDRESS, GBA_GAME_PAK_EREADER_LED_LOW_ADDRESS, provision_e_reader_test_cartridge,
 };
 

@@ -1,0 +1,205 @@
+use emulation_gba_interrupts::GbaInterruptKind;
+use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET};
+
+use super::machine_interrupt_game_pak_host_request_irq_delay_test_support::{
+    build_host_game_pak_test_machine, clear_interrupt_request, configure_active_timer0_irq, configure_led_scaled_game_pak_delay,
+    request_game_pak_irq_through_host_scanline_advance, write_interrupt_enable_mask, write_master_interrupt_enable,
+};
+
+#[test]
+fn advancing_an_e_reader_scanline_requests_a_game_pak_irq_through_the_cartridge_seam_without_waiting_for_a_machine_step() {
+    let mut machine = build_host_game_pak_test_machine();
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IF_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    request_game_pak_irq_through_host_scanline_advance(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::GamePak.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn host_e_reader_scanline_advance_uses_the_led_register_to_extend_a_newly_armed_game_pak_irq_delay() {
+    let mut machine = build_host_game_pak_test_machine();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+    configure_led_scaled_game_pak_delay(&mut machine, 4);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    request_game_pak_irq_through_host_scanline_advance(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(15));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::GamePak.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn host_e_reader_scanline_advance_preserves_a_led_scaled_game_pak_irq_delay_until_ie_enables_the_pending_interrupt() {
+    let mut machine = build_host_game_pak_test_machine();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1))
+        .unwrap();
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+    configure_led_scaled_game_pak_delay(&mut machine, 5);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    request_game_pak_irq_through_host_scanline_advance(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::GamePak.bit_mask());
+            assert_eq!(register_bank.interrupt_enable(), 0);
+            Ok(())
+        })
+        .unwrap();
+
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(17));
+}
+
+#[test]
+fn host_e_reader_scanline_advance_preserves_a_led_scaled_game_pak_irq_delay_until_ime_enables_the_pending_interrupt() {
+    let mut machine = build_host_game_pak_test_machine();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            Ok(())
+        })
+        .unwrap();
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+    configure_led_scaled_game_pak_delay(&mut machine, 5);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    request_game_pak_irq_through_host_scanline_advance(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::GamePak.bit_mask());
+            assert_eq!(register_bank.master_interrupt_enable(), 0);
+            Ok(())
+        })
+        .unwrap();
+
+    write_master_interrupt_enable(&mut machine, 1);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(17));
+}
+
+#[test]
+fn host_e_reader_scanline_advance_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_enabled() {
+    let mut machine = build_host_game_pak_test_machine();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1))
+        .unwrap();
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+    configure_led_scaled_game_pak_delay(&mut machine, 5);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    request_game_pak_irq_through_host_scanline_advance(&mut machine);
+    clear_interrupt_request(&mut machine, GbaInterruptKind::GamePak);
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), 0);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn host_e_reader_scanline_advance_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_enabled() {
+    let mut machine = build_host_game_pak_test_machine();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            Ok(())
+        })
+        .unwrap();
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+    configure_led_scaled_game_pak_delay(&mut machine, 5);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    request_game_pak_irq_through_host_scanline_advance(&mut machine);
+    clear_interrupt_request(&mut machine, GbaInterruptKind::GamePak);
+    write_master_interrupt_enable(&mut machine, 1);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), 0);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn host_e_reader_scanline_advance_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active() {
+    let mut machine = build_host_game_pak_test_machine();
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+    configure_active_timer0_irq(&mut machine, GbaInterruptKind::Timer0.bit_mask());
+    configure_led_scaled_game_pak_delay(&mut machine, 6);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+
+    request_game_pak_irq_through_host_scanline_advance(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(3));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(
+                register_bank.interrupt_request(),
+                GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::GamePak.bit_mask()
+            );
+            assert_eq!(register_bank.interrupt_enable(), GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+
+    clear_interrupt_request(&mut machine, GbaInterruptKind::Timer0);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(19));
+}
