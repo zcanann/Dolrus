@@ -1,0 +1,35 @@
+Session: 2026-04-01 18:19:05
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that extends the active Game Pak IRQ timing seam without inventing new architecture.
+
+Why this task was chosen:
+- The most recent sessions covered deferred Game Pak delay rearming for mixed pending interrupt sets when the competing active countdown source was `Timer0` and then `Serial`, but only for `IE`/`IME` restore sequences.
+- The remaining unproven branch in the same seam was post-service behavior: whether a deferred Game Pak delay survives servicing a competing non-timer interrupt source and rearms only after that source's pending bit is cleared.
+- `Serial` was the highest-leverage next source because it keeps the work inside the same machine-level interrupt seam while proving the logic does not accidentally depend on timer-specific service flow.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added a host-path regression proving a deferred LED-scaled Game Pak IRQ delay survives servicing a pending `Serial` IRQ when Game Pak was already enabled at request time.
+- Added a host-path regression proving the same behavior when Game Pak only becomes enabled before the pending `Serial` request is later cleared.
+- Added a CPU-path regression proving a deferred LED-scaled Game Pak IRQ delay survives servicing a pending `Serial` IRQ when Game Pak was already enabled at request time.
+- Added a CPU-path regression proving the same behavior when Game Pak only becomes enabled before the pending `Serial` request is later cleared.
+
+Why this helps:
+- The mixed-source Game Pak IRQ seam now has post-service coverage for both timer and serial competing sources instead of only proving service survival for timers.
+- Future changes to shared IRQ-delay synchronization can now regress against a non-timer serviced source, which reduces the risk of timer-specific assumptions leaking into generic Game Pak handling.
+- The work remains in `emulation/gba/*` integration tests, consistent with `docs/architecture/dependency-rules.md` by keeping deterministic hardware behavior and validation in the emulation layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed, including the four new serial service regressions.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue the same Game Pak IRQ seam by validating another competing interrupt family with distinct service/clear characteristics, or by covering additional interrupt-control transitions that interact with already-latched deferred Game Pak delay state after an IRQ has been serviced.
