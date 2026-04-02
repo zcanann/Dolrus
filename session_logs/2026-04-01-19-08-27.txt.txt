@@ -1,0 +1,42 @@
+Session: 2026-04-01 19:08:27
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that extends the active Game Pak IRQ-delay seam without inventing new architecture.
+
+Why this task was chosen:
+- The recent sessions built strong single-source coverage for deferred Game Pak IRQ delay behavior across timer, serial, DMA0, keypad, `VCounter`, `HBlank`, and `VBlank`.
+- The next highest-leverage gap in the same seam was combined competing interrupt masks, because the production logic rearms only when `GamePak` becomes the sole serviceable pending interrupt.
+- A simultaneous `VBlank | VCounter` case is materially different from the prior one-source regressions: both bits are raised together by real PPU timing on the same frame edge, so it directly exercises the mask-handling branch that would be easy to get wrong during future refactors.
+
+Workspace state at session start:
+- The tracked worktree was clean before this unit of work.
+- No prior uncommitted Rust changes needed to be preserved or reconciled.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Added a dedicated combined-source Game Pak IRQ-delay integration module that drives simultaneous `VBlank` and `VCounter` requests through real PPU `VBlank` entry timing.
+- Added host-path regressions proving that a deferred LED-scaled Game Pak IRQ delay:
+  - does not rearm after only the `VBlank` request is cleared while `VCounter` still competes,
+  - rearms only after the final competing `VCounter` request is cleared,
+  - survives servicing the first simultaneous PPU IRQ until both competing PPU request bits are cleared.
+- Added the same paired regressions for the CPU-path Game Pak request seam driven by e-Reader control-register stores.
+
+Why this helps:
+- The Game Pak IRQ-delay seam now covers both single-source and multi-source competing interrupt masks instead of assuming one non-Game Pak requester at a time.
+- This lowers the risk that future IRQ delivery or PPU interrupt refactors accidentally rearm a deferred Game Pak delay too early when multiple request bits remain pending.
+- The work stays fully inside `emulation/gba/*` deterministic integration tests, which matches `docs/architecture/dependency-rules.md` by keeping hardware behavior and validation in the emulation layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed, including the new combined `VBlank | VCounter` cases.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue the same seam with another materially different multi-source case if one appears worth pinning down, or shift to a nearby production-side cleanup that reduces repeated Game Pak IRQ-delay test scaffolding without changing architecture.
