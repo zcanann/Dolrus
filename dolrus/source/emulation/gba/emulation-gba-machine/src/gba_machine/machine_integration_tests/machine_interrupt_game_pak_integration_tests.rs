@@ -10,6 +10,8 @@ use super::super::machine_test_support::GBA_IO_START_ADDRESS;
 mod machine_interrupt_game_pak_dma_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_irq_delay_integration_tests;
+#[path = "machine_interrupt_game_pak_keypad_irq_delay_integration_tests.rs"]
+mod machine_interrupt_game_pak_keypad_irq_delay_integration_tests;
 
 const GBA_GAME_PAK_EREADER_CONTROL0_ADDRESS: u32 = 0x0E00_FFB0;
 const GBA_GAME_PAK_EREADER_CONTROL1_ADDRESS: u32 = 0x0E00_FFB1;
