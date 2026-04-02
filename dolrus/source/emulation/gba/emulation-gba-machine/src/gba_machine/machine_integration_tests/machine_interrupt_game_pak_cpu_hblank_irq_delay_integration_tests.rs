@@ -1,0 +1,35 @@
+use emulation_gba_interrupts::GbaInterruptKind;
+
+use super::machine_interrupt_game_pak_cpu_competing_irq_delay_test_support::{
+    assert_cpu_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared,
+    assert_cpu_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared,
+    assert_cpu_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared,
+    assert_cpu_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time,
+};
+use super::machine_interrupt_game_pak_ppu_irq_delay_test_support::configure_active_hblank_irq;
+
+#[test]
+fn cpu_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_hblank_request_is_cleared() {
+    assert_cpu_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared(
+        GbaInterruptKind::HBlank,
+        configure_active_hblank_irq,
+    );
+}
+
+#[test]
+fn cpu_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_hblank_request_is_cleared() {
+    assert_cpu_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared(
+        GbaInterruptKind::HBlank,
+        configure_active_hblank_irq,
+    );
+}
+
+#[test]
+fn cpu_game_pak_irq_delay_survives_hblank_irq_service_when_game_pak_is_already_enabled_at_request_time() {
+    assert_cpu_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time(GbaInterruptKind::HBlank, configure_active_hblank_irq);
+}
+
+#[test]
+fn cpu_game_pak_irq_delay_survives_hblank_irq_service_until_the_hblank_request_is_cleared() {
+    assert_cpu_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared(GbaInterruptKind::HBlank, configure_active_hblank_irq);
+}

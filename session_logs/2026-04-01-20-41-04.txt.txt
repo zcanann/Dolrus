@@ -1,0 +1,48 @@
+Session: 2026-04-01 20:41:04
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that keeps the active `emulation-gba-machine` Game Pak IRQ-delay seam moving without widening architecture scope.
+
+Why this task was chosen:
+- The recent logs had already split the simultaneous VBlank+VCounter and repeated-request Game Pak IRQ-delay coverage by request origin, but the single-source PPU files for VBlank, HBlank, and VCounter still mixed host-origin and CPU-origin behavior in one file each.
+- Those files were the next obvious structural outliers in the active seam, and they duplicated PPU-active interrupt setup inline instead of through a focused shared support surface.
+- No clearer production-side gap was exposed from repo state without changing scope, so finishing this extraction was the highest-leverage next unit consistent with `docs/architecture/dependency-rules.md`.
+
+Workspace state at session start:
+- The worktree was clean.
+- The active touched seam remained `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests`.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_ppu_irq_delay_test_support.rs` to hold the shared active VBlank, HBlank, and VCounter IRQ setup used by the single-source PPU Game Pak IRQ-delay tests.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vblank_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_hblank_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_hblank_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vcounter_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vcounter_irq_delay_integration_tests.rs`.
+- Removed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_vblank_irq_delay_integration_tests.rs`.
+- Removed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_hblank_irq_delay_integration_tests.rs`.
+- Removed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` so it now wires the shared PPU support module and the focused host/CPU single-source PPU modules instead of the mixed files.
+
+Why this helps:
+- The remaining single-source PPU Game Pak IRQ-delay coverage now matches the request-origin split already used by the other active Game Pak IRQ-delay families.
+- Future additions for only host-origin or only CPU-origin VBlank, HBlank, or VCounter behavior can stay confined to one focused file.
+- The PPU-active IRQ setup now has one explicit support surface, which keeps the parent integration wiring thin and avoids reintroducing duplicated PPU register and stepping setup.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` after this session reported 14 tracked insertions and 318 tracked deletions across the rewired parent module and the three removed mixed single-source PPU files.
+- In addition, seven new focused files were present at log time: one shared PPU support module plus six host/CPU split VBlank, HBlank, and VCounter test modules.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue the same cleanup track only if another Game Pak IRQ-delay module still mixes host-origin and CPU-origin behavior, with the timer, serial, keypad, and DMA files as the next obvious candidates; otherwise return to the next concrete production behavior gap exposed by reference work.
