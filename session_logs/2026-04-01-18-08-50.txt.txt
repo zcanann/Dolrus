@@ -1,0 +1,37 @@
+Session: 2026-04-01 18:08:50
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that closes the next mixed-source Game Pak IRQ timing parity gap without inventing new architecture.
+
+Why this task was chosen:
+- The recent execution log left the active seam in `emulation-gba-machine` around Game Pak IRQ delivery timing, specifically mixed pending interrupt sets and deferred Game Pak delay rearming.
+- Existing coverage already proved the `IE`-write path when a timer-owned countdown was active, but the equivalent `IME` control-write path was not covered for either the host-triggered or CPU-triggered Game Pak request seams.
+- The smallest high-leverage task was to lock down that `IME` parity gap in the same integration-test seam before moving on to broader interrupt interactions.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added a host-path regression proving that a deferred LED-scaled Game Pak IRQ delay rearms through an `IME` write after a timer-owned active countdown is cancelled, the timer request is cleared, and Game Pak becomes the only serviceable pending interrupt.
+- Added a CPU-path regression proving the same `IME`-driven rearm behavior for CPU-originated e-Reader MMIO stores.
+
+Why this helps:
+- Mixed-source deferred Game Pak delay handling now has explicit `IE` and `IME` coverage for both host-triggered and CPU-triggered request seams instead of relying on the generic interrupt code path to imply the `IME` case.
+- Future changes to interrupt-control synchronization can regress directly against the scenario where a competing timer source temporarily owns the active countdown and Game Pak serviceability is later restored by `IME`.
+- The work stays inside `emulation/gba/*` integration tests, matching `docs/architecture/dependency-rules.md` by keeping deterministic hardware behavior in the emulation layer.
+
+Workspace state decisions:
+- Kept the pre-existing uncommitted visibility narrowing in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs` because it is consistent with the active Game Pak seam, already had a corresponding prior session log, and the full workspace still verified cleanly with it present.
+- Kept the pre-existing untracked session log `session_logs/2026-04-01-18-04-47.txt.txt` for the same reason.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed, including the two new `IME` mixed-source regressions.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue tightening the same mixed-source interrupt seam by covering or validating deferred Game Pak delay behavior when the competing active countdown source is something other than `Timer0`, or when additional interrupt-control write sequences interact with already-latched Game Pak delay state.

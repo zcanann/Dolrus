@@ -1,0 +1,32 @@
+Session: 2026-04-01 18:04:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Choose one coherent removal-oriented change that trims unnecessary GBA machine surface without inventing new architecture.
+
+Why this task was chosen:
+- The recent touched area stayed on the GBA machine Game Pak IRQ seam.
+- In that seam, `emulation-gba-machine` exposed direct Game Pak IRQ injection methods on `GbaMachine` even though the calls only came from the same crate and its unit tests.
+- That public surface was unnecessary for the current milestone and too broad for the machine layer, so the highest-leverage controlled-burn task was to narrow it instead of carrying a wider external API forward.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`.
+- Changed `GbaMachine::request_game_pak_interrupt_with_additional_irq_entry_delay_cycles` from `pub` to `pub(crate)`.
+- Changed the zero-delay convenience wrapper `GbaMachine::request_game_pak_interrupt` to `#[cfg(test)] pub(crate)` because it is only used by in-crate tests.
+
+Why this helps:
+- The Game Pak IRQ injection hook is no longer exported as part of the release machine API even though no external crate uses it.
+- The machine crate keeps the internal seam it needs for cartridge-triggered IRQ delivery and unit coverage, but stops advertising an unnecessary host-facing control surface.
+- This matches the dependency and placement guidance in `docs/architecture/dependency-rules.md`: deterministic machine behavior remains in `emulation/gba/*`, while the exposed API surface stays tighter and more intentional.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue controlled-burn work around the GBA machine seam by trimming other internal-only machine hooks or redundant test-only entry points that leaked into release-visible API surface.

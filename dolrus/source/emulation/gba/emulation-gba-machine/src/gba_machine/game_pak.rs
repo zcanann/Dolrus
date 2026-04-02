@@ -3,11 +3,12 @@ use common_errors::DolrusError;
 use super::{GbaMachine, arm7tdmi_irq_delivery::request_game_pak_interrupt_from_register_bank};
 
 impl GbaMachine {
-    pub fn request_game_pak_interrupt(&mut self) -> Result<(), DolrusError> {
+    #[cfg(test)]
+    pub(crate) fn request_game_pak_interrupt(&mut self) -> Result<(), DolrusError> {
         self.request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(0)
     }
 
-    pub fn request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(
+    pub(crate) fn request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(
         &mut self,
         additional_irq_entry_delay_cycles: u32,
     ) -> Result<(), DolrusError> {
