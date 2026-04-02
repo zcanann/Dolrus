@@ -32,6 +32,8 @@ mod machine_interrupt_game_pak_direct_dma_irq_delay_integration_tests;
 mod machine_interrupt_game_pak_direct_hblank_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_direct_keypad_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_direct_keypad_irq_delay_integration_tests;
+#[path = "machine_interrupt_game_pak_direct_request_irq_delay_integration_tests.rs"]
+mod machine_interrupt_game_pak_direct_request_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs"]
 mod machine_interrupt_game_pak_direct_request_irq_delay_test_support;
 #[path = "machine_interrupt_game_pak_direct_serial_irq_delay_integration_tests.rs"]

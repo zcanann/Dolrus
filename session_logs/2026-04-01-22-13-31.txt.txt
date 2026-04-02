@@ -1,0 +1,52 @@
+Session: 2026-04-01 22:13:31
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that keeps the Game Pak IRQ-delay seam moving after the direct competing-IRQ matrix reached parity with the extracted host and CPU source suites.
+
+Why this task was chosen:
+- The README objectives and dependency rules still keep work inside deterministic single-console GBA emulation, and the recent session logs showed the active seam remained `emulation-gba-machine` Game Pak IRQ-delay coverage.
+- Repo state showed the direct competing-IRQ matrix was now extracted and symmetric for the active single-source cases, but the baseline direct request-path delay tests still lived in the generic `machine_interrupt_integration_tests.rs` monolith.
+- The direct request path also lacked the deferred-clear and IE/IME disable-reenable regressions that the CPU and host Game Pak seams already covered, so extracting and expanding that direct baseline seam was the next smallest high-leverage unit that improves future porting and refactoring without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` to register the new direct baseline request module.
+- Removed the extracted direct baseline Game Pak request-delay tests from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+- Moved the four remaining direct baseline request-delay regressions into the dedicated Game Pak tree:
+- rearm a pending IRQ delay without waiting for a machine step,
+- extend a newly armed delay with the direct additional-delay path,
+- preserve the additional delay until `IE` makes the pending request serviceable,
+- preserve the additional delay until `IME` makes the pending request serviceable.
+- Added four new direct baseline request-delay regressions in the same dedicated module:
+- discard the deferred additional delay if `IF` is cleared before `IE` is enabled,
+- discard the deferred additional delay if `IF` is cleared before `IME` is enabled,
+- restart the direct additional delay after `IE` is disabled and reenabled mid-countdown,
+- restart the direct additional delay after `IME` is disabled and reenabled mid-countdown.
+
+Why this helps:
+- Direct-machine Game Pak IRQ-delay coverage is now localized under the dedicated Game Pak test tree instead of split between the specialized modules and the generic interrupt monolith.
+- The direct request seam now covers the same deferred-clear and reenable behaviors that already matter for the host and CPU request paths, which reduces future friction when refactoring or tightening `arm7tdmi_irq_delivery` behavior.
+- The work stays inside deterministic `emulation-gba-machine` tests and respects the placement and dependency guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 2 tracked insertions in `machine_interrupt_game_pak_integration_tests.rs` and 131 tracked deletions from `machine_interrupt_integration_tests.rs`.
+- `git status --short` also showed the new dedicated direct baseline request-delay file:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue reducing Game Pak IRQ-delay monolith pressure by checking whether any other direct baseline or repeated-delay coverage still belongs in `machine_interrupt_integration_tests.rs`, or move to the next smallest extracted direct seam that meaningfully improves parity with the CPU and host request paths.
