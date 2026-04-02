@@ -1,0 +1,59 @@
+Session: 2026-04-01 22:25:30
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that fits the active Game Pak IRQ-delay seam and improves future porting leverage more than additional meta-work.
+
+Why this task was chosen:
+- The README and dependency rules still keep this work inside deterministic single-console GBA emulation, and the recent logs showed the active seam remained `emulation-gba-machine` Game Pak IRQ-delay coverage.
+- Repo state was already dirty with the immediately previous cleanup session in the same seam, so the next task needed to build on that exact in-progress area instead of branching elsewhere.
+- Inspection of the dedicated Game Pak test tree showed the direct request path already had baseline request-delay and competing-IRQ coverage, while CPU and host paths also had repeated-request coverage that the direct path lacked.
+- Adding direct repeated-request parity was the highest-leverage execution-runbook unit: it exercises real behavior in the active seam, improves symmetry across the three request paths, and unblocks future refactors in `arm7tdmi_irq_delivery` with less risk than continuing support-only churn first.
+
+Workspace state at session start:
+- The worktree was dirty.
+- Uncommitted changes from the previous session were already present in the active seam:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_request_irq_delay_test_support.rs`
+- `?? session_logs/2026-04-01-22-20-47.txt.txt`
+- I kept those changes and continued on top of them because they were in the same active seam and verified cleanly after this session's work.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` to register the new direct repeated-delay module.
+- Added two direct-path repeated-request regressions:
+- direct repeated Game Pak requests do not restart an already active direct additional-delay countdown,
+- direct repeated Game Pak requests do not replace a deferred direct additional-delay countdown while another IRQ remains active.
+
+Why this helps:
+- The direct request path now matches the host and CPU Game Pak seams on repeated-request coverage instead of relying on inference from the shared delay logic.
+- This tightens the safety net around `request_game_pak_interrupt_from_register_bank` and the active/pending Game Pak delay bookkeeping in `arm7tdmi_irq_delivery`.
+- The work stays fully inside `emulation-gba-machine` integration tests and respects the current dependency and placement guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 54 tracked insertions and 185 tracked deletions across five tracked files.
+- `git status --short` also showed the new direct repeated-delay file alongside the carried-forward cleanup file and prior session log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_repeated_irq_delay_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_request_irq_delay_test_support.rs`
+- `?? session_logs/2026-04-01-22-20-47.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the Game Pak IRQ-delay parity pass by checking whether any remaining host/CPU-only repeated or request subcases should be shared or mirrored for the direct path, or resume the support cleanup once the direct seam has enough behavioral coverage to refactor with confidence.

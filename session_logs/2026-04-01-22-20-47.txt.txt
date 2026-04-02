@@ -1,0 +1,50 @@
+Session: 2026-04-01 22:20:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Choose one coherent cleanup task in the active `emulation-gba-machine` Game Pak IRQ-delay seam that removes test-only code getting in the way of further direct/host/cpu parity work.
+
+Why this task was chosen:
+- The recent logs showed the active seam is still Game Pak IRQ-delay coverage inside `emulation-gba-machine`, and the architecture docs still keep this work inside deterministic single-console GBA emulation.
+- Repo inspection showed the host, CPU, and direct request-delay support files each duplicated the same MMIO helper writes for `IF`, `IE`, and `IME`.
+- The direct competing-IRQ harness also still required a fake LED-delay configurator and placeholder value even though the direct request path does not use LED scaling at all.
+- Removing that duplication and the misleading direct noop was the highest-leverage controlled-burn unit: it deletes unnecessary support code without changing production behavior and makes the next Game Pak IRQ-delay additions less brittle.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_request_irq_delay_test_support.rs`.
+- Moved the shared `clear_interrupt_request`, `write_interrupt_enable_mask`, and `write_master_interrupt_enable` helpers into that new support file.
+- Updated the host, CPU, and direct request-delay support modules to re-export those shared helpers instead of each keeping local copies.
+- Updated `machine_interrupt_game_pak_integration_tests.rs` to register the new shared request-delay support module.
+- Refactored `machine_interrupt_game_pak_competing_irq_delay_test_support.rs` so the harness now treats Game Pak delay configuration as optional.
+- Removed the direct-path noop `configure_direct_game_pak_irq_delay` helper and the placeholder LED-low constant from the competing-IRQ support path.
+- Kept the existing host/cpu test surface intact by continuing to pass explicit LED configuration only for the LED-scaled request paths.
+
+Why this helps:
+- The active Game Pak IRQ-delay seam now has one source of truth for the shared MMIO helper writes instead of three copy-pasted variants.
+- Direct competing-IRQ coverage no longer pretends to be LED-configurable just to satisfy the shared harness, which makes the direct request path easier to reason about during future cleanup or parity additions.
+- The work stays entirely inside test support under `emulation-gba-machine` and respects the current dependency and placement guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 52 insertions and 185 deletions across five tracked files.
+- `git status --short` also showed the new shared support file:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_request_irq_delay_test_support.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the controlled-burn cleanup in this seam by removing the next misleading or duplicated Game Pak IRQ-delay support abstraction, or by extracting another tightly related interrupt-delay subarea out of the remaining generic interrupt monolith if that becomes the bigger source of friction.
