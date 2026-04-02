@@ -1,0 +1,39 @@
+Session: 2026-04-01 21:13:52
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent production-adjacent GBA task that stays inside the active Game Pak IRQ-delay seam without widening architecture scope.
+
+Why this task was chosen:
+- The recent sessions had finished reorganizing the host-origin and CPU-origin Game Pak IRQ-delay coverage, but the shared machine-facing `request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(...)` seam still only had a zero-extra-delay regression.
+- Future cartridge-backed IRQ producers will call that shared machine seam directly rather than the current test-only host/CPU helpers, so locking down its nonzero additional-delay behavior was the highest-leverage next step.
+- This stays inside `emulation-gba-machine`, matches the active milestone seam, and avoids inventing new architecture beyond the documented placement rules.
+
+Workspace state at session start:
+- The worktree was clean.
+- The active touched area remained `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests`.
+
+What changed this session:
+- Added direct integration coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs` for machine-side Game Pak requests that include an additional IRQ-entry delay.
+- Added a regression that verifies a nonzero additional delay extends a newly armed Game Pak IRQ delivery delay immediately, without waiting for a machine step.
+- Added regressions that verify the same additional delay is preserved while the interrupt is pending and then rearmed when `IE` or `IME` is enabled through the ARM7TDMI MMIO write path.
+
+Why this helps:
+- The shared machine API now has direct coverage for the same deferred-delay behavior that was previously only exercised through the e-Reader host/CPU request helpers.
+- Future cartridge or peripheral porting work can rely on the machine-facing Game Pak interrupt seam with less risk of regressing deferred-delay behavior when callers are added outside the current test helpers.
+- The new tests also document that rearming depends on the MMIO write path, which is the real machine integration path that synchronizes IRQ-delay state.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` after this session reported 106 tracked insertions across `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue closing direct shared-seam coverage gaps around Game Pak IRQ-delay behavior, or move to the next concrete production-side GBA machine behavior gap exposed by reference work rather than returning to more helper-only refactors.
