@@ -17,6 +17,7 @@ pub(super) fn store_machine_mmio_halfword(
     serial_controller: &mut GbaSerialController,
     timer_controller: &mut GbaTimerController,
     irq_entry_delay_remaining_cycles: &mut Option<u32>,
+    active_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
     pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
     register_bank: &mut GbaIoRegisterBank,
     aligned_address: u32,
@@ -46,7 +47,12 @@ pub(super) fn store_machine_mmio_halfword(
     }
 
     if register_kind.is_some() || touches_interrupt_control_halfword(register_offset) {
-        synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles, pending_game_pak_irq_entry_delay_cycles);
+        synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
+            register_bank,
+            irq_entry_delay_remaining_cycles,
+            active_game_pak_irq_entry_delay_cycles,
+            pending_game_pak_irq_entry_delay_cycles,
+        );
     }
 
     Ok(())
@@ -59,6 +65,7 @@ pub(super) fn store_machine_mmio_word(
     serial_controller: &mut GbaSerialController,
     timer_controller: &mut GbaTimerController,
     irq_entry_delay_remaining_cycles: &mut Option<u32>,
+    active_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
     pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
     register_bank: &mut GbaIoRegisterBank,
     aligned_address: u32,
@@ -77,6 +84,7 @@ pub(super) fn store_machine_mmio_word(
         serial_controller,
         timer_controller,
         irq_entry_delay_remaining_cycles,
+        active_game_pak_irq_entry_delay_cycles,
         pending_game_pak_irq_entry_delay_cycles,
         register_bank,
         aligned_address,
@@ -89,6 +97,7 @@ pub(super) fn store_machine_mmio_word(
         serial_controller,
         timer_controller,
         irq_entry_delay_remaining_cycles,
+        active_game_pak_irq_entry_delay_cycles,
         pending_game_pak_irq_entry_delay_cycles,
         register_bank,
         next_halfword_address(aligned_address)?,

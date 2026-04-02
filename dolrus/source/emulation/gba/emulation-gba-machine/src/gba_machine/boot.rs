@@ -70,6 +70,7 @@ impl GbaMachine {
         self.arm7tdmi_execution_enabled = true;
         self.arm7tdmi_irq_entry_delay_remaining_cycles = None;
         self.arm7tdmi_low_power_state = None;
+        self.active_game_pak_irq_entry_delay_cycles = None;
         self.pending_game_pak_irq_entry_delay_cycles = None;
         self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
@@ -130,6 +131,7 @@ impl GbaMachine {
         self.arm7tdmi_execution_enabled = true;
         self.arm7tdmi_irq_entry_delay_remaining_cycles = None;
         self.arm7tdmi_low_power_state = None;
+        self.active_game_pak_irq_entry_delay_cycles = None;
         self.pending_game_pak_irq_entry_delay_cycles = None;
         self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
@@ -148,6 +150,7 @@ impl GbaMachine {
         self.arm7tdmi_execution_enabled = false;
         self.arm7tdmi_irq_entry_delay_remaining_cycles = None;
         self.arm7tdmi_low_power_state = None;
+        self.active_game_pak_irq_entry_delay_cycles = None;
         self.pending_game_pak_irq_entry_delay_cycles = None;
         self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;

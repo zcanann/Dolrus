@@ -1,0 +1,41 @@
+Session: 2026-04-01 17:37:58
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that closes the next interrupt-timing regression risk without inventing new architecture.
+
+Why this task was chosen:
+- The active touched seam remained `emulation-gba-machine` Game Pak / e-Reader IRQ delivery timing.
+- Recent sessions made deferred Game Pak timing IME-aware and filled host-vs-CPU parity when the interrupt had not become serviceable yet, but there was still an uncovered and behaviorally important gap once the LED-scaled Game Pak countdown was already active.
+- If `IE` or `IME` became disabled mid-countdown, the machine was canceling the countdown and later restarting only the base 7-cycle IRQ delay, which risked dropping the Game Pak-specific extension that future cartridge and e-Reader work depends on.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs` to retain machine-local state for an active Game Pak-specific IRQ delay extension.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs` so an already-applied Game Pak IRQ extension is moved back into deferred state when `IE` or `IME` cancels serviceability, then restored when the pending interrupt becomes serviceable again.
+- Threaded that extra machine-local Game Pak IRQ state through the existing machine MMIO, DMA, and Game Pak request plumbing in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_service.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/mmio_store.rs`
+- Added machine-level regressions in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` proving a host-originated LED-scaled Game Pak IRQ countdown restarts with the full extension after `IE` is disabled and re-enabled mid-countdown.
+- Added matching machine-level regression coverage proving the same full LED-scaled Game Pak IRQ countdown restart after `IME` is disabled and re-enabled mid-countdown.
+
+Why this helps:
+- The Game Pak / e-Reader seam now preserves its cartridge-specific delivery timing even when interrupt serviceability is toggled after the countdown has already started, instead of silently collapsing back to the generic 7-cycle path.
+- The fix stays entirely inside `emulation/gba/*` machine timing ownership and does not change crate placement or layer boundaries, which matches `docs/architecture/dependency-rules.md`.
+- Future cartridge-backed interrupt work can rely on the full Game Pak timing extension surviving both pre-service gating and mid-countdown gating changes.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue tightening the active GBA machine interrupt seam where Game Pak timing and generic IRQ serviceability meet, especially any remaining cases where toggling serviceability mid-flight could still collapse source-specific timing back to the generic countdown.

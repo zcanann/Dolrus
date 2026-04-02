@@ -39,6 +39,7 @@ pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
     arm7tdmi_irq_entry_delay_remaining_cycles: &'machine mut Option<u32>,
     arm7tdmi_low_power_state: &'machine mut Option<GbaMachineArm7tdmiLowPowerState>,
+    active_game_pak_irq_entry_delay_cycles: &'machine mut Option<u32>,
     current_instruction_address: Option<u32>,
     current_instruction_execution_mode: Option<ArmExecutionMode>,
     dma_controller: &'machine mut GbaDmaController,
@@ -71,6 +72,7 @@ impl GbaMachine {
             audio_dma_bindings: &mut self.audio_dma_bindings,
             arm7tdmi_irq_entry_delay_remaining_cycles: &mut self.arm7tdmi_irq_entry_delay_remaining_cycles,
             arm7tdmi_low_power_state: &mut self.arm7tdmi_low_power_state,
+            active_game_pak_irq_entry_delay_cycles: &mut self.active_game_pak_irq_entry_delay_cycles,
             current_instruction_address: None,
             current_instruction_execution_mode: None,
             dma_controller: &mut self.dma_controller,
@@ -291,6 +293,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         let serial_controller = &mut self.serial_controller;
         let timer_controller = &mut self.timer_controller;
         let irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
+        let active_game_pak_irq_entry_delay_cycles = &mut self.active_game_pak_irq_entry_delay_cycles;
         let pending_game_pak_irq_entry_delay_cycles = &mut self.pending_game_pak_irq_entry_delay_cycles;
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             store_machine_mmio_halfword(
@@ -300,6 +303,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                 serial_controller,
                 timer_controller,
                 irq_entry_delay_remaining_cycles,
+                active_game_pak_irq_entry_delay_cycles,
                 pending_game_pak_irq_entry_delay_cycles,
                 register_bank,
                 aligned_halfword_address,
@@ -342,6 +346,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             let serial_controller = &mut self.serial_controller;
             let timer_controller = &mut self.timer_controller;
             let irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
+            let active_game_pak_irq_entry_delay_cycles = &mut self.active_game_pak_irq_entry_delay_cycles;
             let pending_game_pak_irq_entry_delay_cycles = &mut self.pending_game_pak_irq_entry_delay_cycles;
             return self.memory_map.with_io_register_bank_mut(|register_bank| {
                 store_machine_mmio_halfword(
@@ -351,6 +356,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                     serial_controller,
                     timer_controller,
                     irq_entry_delay_remaining_cycles,
+                    active_game_pak_irq_entry_delay_cycles,
                     pending_game_pak_irq_entry_delay_cycles,
                     register_bank,
                     aligned_address,
@@ -421,10 +427,16 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
     fn refresh_arm7tdmi_irq_entry_delay_from_register_bank(&mut self) -> Result<(), DolrusError> {
         let irq_entry_delay_remaining_cycles = &mut *self.arm7tdmi_irq_entry_delay_remaining_cycles;
+        let active_game_pak_irq_entry_delay_cycles = &mut *self.active_game_pak_irq_entry_delay_cycles;
         let pending_game_pak_irq_entry_delay_cycles = &mut *self.pending_game_pak_irq_entry_delay_cycles;
         let memory_map = &self.memory_map;
         memory_map.with_io_register_bank(|register_bank| {
-            synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles, pending_game_pak_irq_entry_delay_cycles);
+            synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
+                register_bank,
+                irq_entry_delay_remaining_cycles,
+                active_game_pak_irq_entry_delay_cycles,
+                pending_game_pak_irq_entry_delay_cycles,
+            );
             Ok(())
         })
     }
@@ -462,11 +474,13 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         additional_irq_entry_delay_cycles: u32,
     ) -> Result<(), DolrusError> {
         let irq_entry_delay_remaining_cycles = &mut *self.arm7tdmi_irq_entry_delay_remaining_cycles;
+        let active_game_pak_irq_entry_delay_cycles = &mut *self.active_game_pak_irq_entry_delay_cycles;
         let pending_game_pak_irq_entry_delay_cycles = &mut *self.pending_game_pak_irq_entry_delay_cycles;
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             request_game_pak_interrupt_from_register_bank(
                 register_bank,
                 irq_entry_delay_remaining_cycles,
+                active_game_pak_irq_entry_delay_cycles,
                 pending_game_pak_irq_entry_delay_cycles,
                 additional_irq_entry_delay_cycles,
             );

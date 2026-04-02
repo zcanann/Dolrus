@@ -16,10 +16,16 @@ pub(super) fn arm7tdmi_irq_entry_delay_remaining_cycles(machine: &GbaMachine) ->
 
 pub(super) fn synchronize_arm7tdmi_irq_entry_delay(machine: &mut GbaMachine) -> Result<(), DolrusError> {
     let irq_entry_delay_remaining_cycles = &mut machine.arm7tdmi_irq_entry_delay_remaining_cycles;
+    let active_game_pak_irq_entry_delay_cycles = &mut machine.active_game_pak_irq_entry_delay_cycles;
     let pending_game_pak_irq_entry_delay_cycles = &mut machine.pending_game_pak_irq_entry_delay_cycles;
     let memory_map = &machine.memory_map;
     memory_map.with_io_register_bank(|register_bank| {
-        synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles, pending_game_pak_irq_entry_delay_cycles);
+        synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
+            register_bank,
+            irq_entry_delay_remaining_cycles,
+            active_game_pak_irq_entry_delay_cycles,
+            pending_game_pak_irq_entry_delay_cycles,
+        );
         Ok(())
     })?;
 
@@ -29,12 +35,16 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay(machine: &mut GbaMachine) -> 
 pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
     register_bank: &GbaIoRegisterBank,
     irq_entry_delay_remaining_cycles: &mut Option<u32>,
+    active_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
     pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
 ) {
     let irq_delay_was_inactive = irq_entry_delay_remaining_cycles.is_none();
     let serviceable_pending_interrupt_mask = irq_delay_serviceable_pending_interrupts(register_bank);
     if register_bank.interrupt_request() & GBA_GAME_PAK_INTERRUPT_MASK == 0 {
+        *active_game_pak_irq_entry_delay_cycles = None;
         *pending_game_pak_irq_entry_delay_cycles = None;
+    } else if serviceable_pending_interrupt_mask == 0 && pending_game_pak_irq_entry_delay_cycles.is_none() && irq_entry_delay_remaining_cycles.is_some() {
+        *pending_game_pak_irq_entry_delay_cycles = active_game_pak_irq_entry_delay_cycles.take();
     }
 
     let has_serviceable_pending_interrupts = serviceable_pending_interrupt_mask != 0;
@@ -73,6 +83,7 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
         return;
     };
     *remaining_irq_entry_delay_cycle_count = remaining_irq_entry_delay_cycle_count.saturating_add(additional_delay_cycle_count);
+    *active_game_pak_irq_entry_delay_cycles = Some(additional_delay_cycle_count);
 }
 
 fn should_rearm_deferred_game_pak_irq_delay(
@@ -122,12 +133,18 @@ pub(super) fn latch_pending_game_pak_irq_entry_delay_if_not_enabled(
 pub(super) fn request_game_pak_interrupt_from_register_bank(
     register_bank: &mut GbaIoRegisterBank,
     irq_entry_delay_remaining_cycles: &mut Option<u32>,
+    active_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
     pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
     additional_irq_entry_delay_cycles: u32,
 ) {
     let irq_delay_was_inactive = irq_entry_delay_remaining_cycles.is_none();
     request_interrupt(register_bank, GbaInterruptKind::GamePak);
-    synchronize_arm7tdmi_irq_entry_delay_from_register_bank(register_bank, irq_entry_delay_remaining_cycles, pending_game_pak_irq_entry_delay_cycles);
+    synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
+        register_bank,
+        irq_entry_delay_remaining_cycles,
+        active_game_pak_irq_entry_delay_cycles,
+        pending_game_pak_irq_entry_delay_cycles,
+    );
     latch_pending_game_pak_irq_entry_delay_if_not_enabled(register_bank, pending_game_pak_irq_entry_delay_cycles, additional_irq_entry_delay_cycles);
 
     if !irq_delay_was_inactive || additional_irq_entry_delay_cycles == 0 {
@@ -138,6 +155,7 @@ pub(super) fn request_game_pak_interrupt_from_register_bank(
         return;
     };
     *remaining_irq_entry_delay_cycle_count = remaining_irq_entry_delay_cycle_count.saturating_add(additional_irq_entry_delay_cycles);
+    *active_game_pak_irq_entry_delay_cycles = Some(additional_irq_entry_delay_cycles);
 }
 
 pub(super) fn consume_arm7tdmi_irq_entry_delay_cycles(
