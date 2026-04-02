@@ -1,0 +1,45 @@
+Session: 2026-04-01 22:02:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that extends the direct-machine Game Pak competing-IRQ matrix with the remaining uncovered direct `HBlank` source.
+
+Why this task was chosen:
+- The README objectives and dependency rules still keep the work inside deterministic single-console GBA emulation, and the recent logs showed the active seam remains the direct-machine Game Pak competing-IRQ extraction in `emulation-gba-machine`.
+- Repo state already had the reusable direct competing-IRQ harness plus direct suites for DMA, keypad, serial, timer, and the dual-PPU `VBlank + VCounter` case, while direct `HBlank` coverage was still missing even though host and CPU suites already exercised it.
+- Adding direct `HBlank` was the smallest high-leverage unit that keeps the current extraction moving without inventing new architecture or widening production code.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_hblank_irq_delay_integration_tests.rs`.
+- Added the new direct `HBlank` module declaration to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Implemented the four direct-machine `HBlank` competing-IRQ regressions using the existing shared direct request harness:
+- rearm when Game Pak becomes enabled before the active `HBlank` request clears,
+- rearm when IME restores serviceability after the active `HBlank` request clears,
+- survive IRQ service when Game Pak is already enabled at request time,
+- survive IRQ service until the active `HBlank` request is cleared.
+
+Why this helps:
+- The direct-machine Game Pak competing-IRQ tree now covers the remaining single-source direct gap called out by recent sessions.
+- The dedicated direct matrix now matches the existing host and CPU `HBlank` coverage, which reduces friction for future extraction and refactoring work around this interrupt-delay seam.
+- The work remains confined to deterministic `emulation-gba-machine` tests and respects the placement and dependency guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 2 tracked insertions in `machine_interrupt_game_pak_integration_tests.rs`.
+- `git status --short` also showed the new direct `HBlank` test file:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_hblank_irq_delay_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Reassess the now-complete direct source matrix and either extract standalone direct `VBlank` / `VCounter` suites for symmetry with host and CPU coverage or move to the next smallest interrupt-delay seam that is still missing dedicated direct tests.
