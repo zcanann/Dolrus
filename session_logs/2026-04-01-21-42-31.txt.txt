@@ -1,0 +1,46 @@
+Session: 2026-04-01 21:42:31
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Choose one coherent cleanup task in the active GBA machine interrupt seam that improves test/module boundaries without widening architecture scope.
+
+Why this task was chosen:
+- The README objectives and dependency rules still keep the work inside deterministic single-console GBA emulation, and the recent session logs showed the active seam remained direct-machine Game Pak IRQ-delay coverage.
+- The latest uncommitted work had appended the new direct-machine `VBlank` + `VCounter` Game Pak regressions into `machine_interrupt_integration_tests.rs`, even though adjacent Game Pak IRQ-delay coverage already lived under dedicated `machine_interrupt_game_pak_*` modules.
+- Under the CODE CLEANUP RUNBOOK, extracting that seam into the existing Game Pak test tree was the highest-leverage next step because it reduces monolithic growth and makes future direct-machine IRQ-delay additions cheaper.
+
+Workspace state at session start:
+- The worktree was not clean.
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs` contained uncommitted direct-machine `VBlank` + `VCounter` Game Pak IRQ-delay coverage from the immediately prior session.
+- `session_logs/2026-04-01-21-35-47.txt.txt` existed on disk but was still untracked.
+
+What changed this session:
+- Added direct-machine Game Pak module wiring to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added `machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs` with direct request, `IE`, and `IF` helper routines for direct-machine Game Pak IRQ-delay tests.
+- Added `machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs` and moved the two direct-machine simultaneous `VBlank` + `VCounter` regressions there, reusing the existing shared PPU and IRQ-service test support.
+- Removed the extracted helper/constants/tests from `machine_interrupt_integration_tests.rs`, returning that file to the generic interrupt-integration surface instead of leaving the new Game Pak PPU seam embedded in the monolith.
+
+Why this helps:
+- The direct-machine Game Pak PPU-delay seam now follows the same dedicated-module pattern already used by the host and CPU Game Pak IRQ-delay suites.
+- Future cleanup or additional direct-machine IRQ-delay coverage can build inside the Game Pak test tree instead of further growing `machine_interrupt_integration_tests.rs`.
+- The change stays entirely inside `emulation-gba-machine` test code and respects the dependency and placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git status --short` after this session showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs`
+- `?? session_logs/2026-04-01-21-35-47.txt.txt`
+- `machine_interrupt_integration_tests.rs` returned to a clean tracked state after the extraction.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue extracting the remaining direct-machine Game Pak IRQ-delay cases from `machine_interrupt_integration_tests.rs` into the dedicated Game Pak test tree, or generalize the new direct-machine helper layer if another direct competing-IRQ seam is added soon.

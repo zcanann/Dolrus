@@ -1,0 +1,56 @@
+Session: 2026-04-01 21:48:09
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that advances the active Game Pak IRQ-delay seam with implementation/test work that reduces future direct-machine porting friction.
+
+Why this task was chosen:
+- The README objectives and dependency rules still keep the work inside deterministic single-console GBA emulation, and the recent logs showed the active seam remained direct-machine Game Pak IRQ-delay behavior in `emulation-gba-machine`.
+- Repo state already contained an extracted direct-machine `VBlank` + `VCounter` Game Pak test seam, but the remaining direct-machine timer competition cases still lived in the large `machine_interrupt_integration_tests.rs` monolith.
+- The highest-leverage next step was to generalize the shared competing-IRQ test harness to the direct-machine request path, then move those remaining direct timer cases into the dedicated Game Pak test tree so future direct competing-IRQ additions can reuse the same helper surface.
+
+Workspace state at session start:
+- The worktree was not clean.
+- Inherited uncommitted changes from the immediately prior session were present in:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs`
+- `session_logs/2026-04-01-21-35-47.txt.txt`
+- `session_logs/2026-04-01-21-42-31.txt.txt`
+- Those inherited changes were kept because they were on the same active seam and aligned with the current extraction work.
+
+What changed this session:
+- Extended `machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs` with direct-machine builder and IME-write helpers, plus a no-op delay configurator so the direct request path can plug into the shared competing-IRQ harness without inventing a cartridge-only dependency.
+- Generalized `machine_interrupt_game_pak_competing_irq_delay_test_support.rs` with a direct-machine harness and direct assertion entry points for the four single-active competing-IRQ scenarios.
+- Added `machine_interrupt_game_pak_direct_timer_irq_delay_integration_tests.rs` and moved the four remaining direct-machine timer competition regressions there.
+- Wired the new direct timer module into `machine_interrupt_game_pak_integration_tests.rs`.
+- Removed the extracted direct timer Game Pak IRQ-delay tests from `machine_interrupt_integration_tests.rs`, returning that monolithic file to broader interrupt coverage instead of direct Game Pak competing-IRQ detail.
+
+Why this helps:
+- Direct-machine Game Pak competing-IRQ coverage now follows the same dedicated-module pattern already used for host and CPU request paths.
+- Future direct-machine competing-IRQ cases can reuse the shared harness instead of duplicating setup and IRQ-service scaffolding in `machine_interrupt_integration_tests.rs`.
+- The work stays inside `emulation-gba-machine` test/support code and respects the dependency and placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` after this session reported 69 insertions and 238 deletions across 3 tracked files.
+- `git status --short` after this session also showed the inherited and newly added untracked files that belong to this same seam:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_timer_irq_delay_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs`
+- `?? session_logs/2026-04-01-21-35-47.txt.txt`
+- `?? session_logs/2026-04-01-21-42-31.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue filling the direct-machine Game Pak competing-IRQ matrix for another single-active source such as serial, keypad, DMA, or HBlank using the new shared harness, or extend the harness further if multi-source direct competition beyond `VBlank` + `VCounter` starts to repeat.

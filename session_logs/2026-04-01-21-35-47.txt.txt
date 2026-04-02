@@ -1,0 +1,40 @@
+Session: 2026-04-01 21:35:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that advances the active direct machine-facing Game Pak IRQ-delay seam beyond timer-only competition.
+
+Why this task was chosen:
+- The README, dependency rules, and GBA porting order still keep the current work inside deterministic single-console GBA machine behavior.
+- The two most recent session logs showed that the active seam was direct coverage for `GbaMachine::request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(...)`, but the direct-machine regressions still only covered timer-based competing IRQ transitions.
+- Extending that same shared machine API to simultaneous PPU competition (`VBlank` + `VCounter`) was the highest-leverage next test seam because it adds a genuinely different pending-mask shape without widening architecture scope.
+
+Workspace state at session start:
+- The worktree was clean.
+- The active file remained `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+
+What changed this session:
+- Added local direct-machine PPU setup support in `machine_interrupt_integration_tests.rs` to raise simultaneous `VBlank` and `VCounter` requests without routing through the host/CPU Game Pak helpers.
+- Added a regression that requests a delayed Game Pak IRQ through the direct machine API, enables `GamePak` in `IE`, and asserts that the delay remains deferred until both competing PPU request bits are cleared.
+- Added a regression that enables `GamePak` at request time, services the competing PPU IRQ path, and asserts that the deferred Game Pak delay survives IRQ entry until both `VBlank` and `VCounter` are cleared.
+
+Why this helps:
+- The direct machine-facing Game Pak request seam now has coverage for simultaneous non-timer competition, not just a single timer request.
+- This reduces regression risk for future cartridge-backed interrupt producers that call the shared machine API directly while scan-related IRQ sources are already pending.
+- The work stays inside `emulation-gba-machine` and respects the placement and dependency guardrails from `dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` after this session reported 193 insertions and 1 deletion in 1 tracked file.
+- The change was confined to `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue closing direct machine-side Game Pak IRQ-delay gaps for another non-timer competing producer such as serial, keypad, DMA, or HBlank, or factor the new direct-machine competing-IRQ setup into a local helper if this coverage pattern continues to expand in `machine_interrupt_integration_tests.rs`.
