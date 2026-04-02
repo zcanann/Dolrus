@@ -112,7 +112,7 @@ fn irq_delay_serviceable_pending_interrupts(register_bank: &GbaIoRegisterBank) -
     enabled_pending_interrupts(register_bank)
 }
 
-pub(super) fn latch_pending_game_pak_irq_entry_delay_if_not_enabled(
+pub(super) fn latch_pending_game_pak_irq_entry_delay_if_not_immediately_serviceable(
     register_bank: &GbaIoRegisterBank,
     pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
     additional_delay_cycle_count: u32,
@@ -123,7 +123,9 @@ pub(super) fn latch_pending_game_pak_irq_entry_delay_if_not_enabled(
     if register_bank.interrupt_request() & GBA_GAME_PAK_INTERRUPT_MASK == 0 {
         return;
     }
-    if irq_delay_serviceable_pending_interrupts(register_bank) & GBA_GAME_PAK_INTERRUPT_MASK != 0 {
+    let serviceable_pending_interrupt_mask = irq_delay_serviceable_pending_interrupts(register_bank);
+    let game_pak_is_the_only_serviceable_interrupt = serviceable_pending_interrupt_mask == GBA_GAME_PAK_INTERRUPT_MASK;
+    if game_pak_is_the_only_serviceable_interrupt {
         return;
     }
 
@@ -145,7 +147,11 @@ pub(super) fn request_game_pak_interrupt_from_register_bank(
         active_game_pak_irq_entry_delay_cycles,
         pending_game_pak_irq_entry_delay_cycles,
     );
-    latch_pending_game_pak_irq_entry_delay_if_not_enabled(register_bank, pending_game_pak_irq_entry_delay_cycles, additional_irq_entry_delay_cycles);
+    latch_pending_game_pak_irq_entry_delay_if_not_immediately_serviceable(
+        register_bank,
+        pending_game_pak_irq_entry_delay_cycles,
+        additional_irq_entry_delay_cycles,
+    );
 
     if !irq_delay_was_inactive || additional_irq_entry_delay_cycles == 0 {
         return;

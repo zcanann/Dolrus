@@ -643,6 +643,61 @@ fn host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_activ
 }
 
 #[test]
+fn host_game_pak_irq_delay_survives_timer_irq_service_when_game_pak_is_already_enabled_at_request_time() {
+    let program_instruction_address = 0x0200_0508;
+
+    let mut machine = GbaMachine::new().unwrap();
+    provision_e_reader_test_cartridge(&mut machine);
+    write_word(&mut machine, program_instruction_address, 0xE3A0_1001);
+    write_word(&mut machine, program_instruction_address + 4, 0xE3A0_2002);
+    initialize_arm7tdmi_instruction_execution(&mut machine, program_instruction_address);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(
+                u32::from(GBA_IO_REGISTER_IE_OFFSET),
+                GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::GamePak.bit_mask(),
+            )?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_memory(|memory| memory.store(GBA_GAME_PAK_EREADER_LED_LOW_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, 6))
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(3));
+
+    step_until_irq_is_serviced(&mut machine);
+
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::Irq
+    );
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IF_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                u32::from(GbaInterruptKind::Timer0.bit_mask()),
+            )
+        })
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(19));
+}
+
+#[test]
 fn host_game_pak_irq_delay_survives_timer_irq_service_until_the_timer_request_is_cleared() {
     let program_instruction_address = 0x0200_0500;
 
@@ -1249,6 +1304,66 @@ fn cpu_game_pak_stores_that_advance_an_e_reader_scanline_discard_a_deferred_led_
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn cpu_game_pak_irq_delay_survives_timer_irq_service_when_game_pak_is_already_enabled_at_request_time() {
+    let program_instruction_address = 0x0200_0608;
+
+    let mut machine = GbaMachine::new().unwrap();
+    provision_e_reader_test_cartridge(&mut machine);
+    write_word(&mut machine, program_instruction_address, 0xE3A0_1001);
+    write_word(&mut machine, program_instruction_address + 4, 0xE3A0_2002);
+    initialize_arm7tdmi_instruction_execution(&mut machine, program_instruction_address);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(
+                u32::from(GBA_IO_REGISTER_IE_OFFSET),
+                GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::GamePak.bit_mask(),
+            )?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_memory(|memory| memory.store(GBA_GAME_PAK_EREADER_LED_LOW_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, 6))
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(GBA_GAME_PAK_EREADER_CONTROL0_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, 0x18)?;
+            memory.store(GBA_GAME_PAK_EREADER_CONTROL0_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, 0x18)
+        })
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(3));
+
+    step_until_irq_is_serviced(&mut machine);
+
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::Irq
+    );
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IF_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                u32::from(GbaInterruptKind::Timer0.bit_mask()),
+            )
+        })
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(19));
 }
 
 #[test]

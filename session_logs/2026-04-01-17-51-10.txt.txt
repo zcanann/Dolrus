@@ -1,0 +1,36 @@
+Session: 2026-04-01 17:51:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that closes the next concrete Game Pak IRQ timing risk without inventing new architecture.
+
+Why this task was chosen:
+- The active seam remained `emulation-gba-machine` Game Pak / e-Reader IRQ delivery timing.
+- Recent sessions covered deferred-delay discard parity and mid-countdown restart after `IE` / `IME` gating changes, but they still assumed the Game Pak interrupt was not already serviceable when another IRQ source owned the active countdown.
+- That left a real risk: if `Timer0` already had an active countdown and `GamePak` was already enabled when an e-Reader request arrived, the machine could silently lose the LED-scaled Game Pak extension and fall back to the generic 7-cycle delay after `Timer0` was cleared.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`.
+- Changed the pending Game Pak IRQ-delay latching rule so the additional Game Pak delay is preserved whenever Game Pak is not the only immediately serviceable interrupt, instead of only when Game Pak is completely non-serviceable.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added a host-path regression proving an already-enabled Game Pak IRQ keeps its LED-scaled extension across `Timer0` IRQ service until the `Timer0` request bit is cleared.
+- Added a CPU-originated regression proving the same behavior through the Game Pak MMIO store path.
+
+Why this helps:
+- The Game Pak / e-Reader seam now preserves cartridge-specific IRQ timing even when another already-serviceable interrupt is the reason the CPU first enters IRQ mode.
+- Future cartridge and e-Reader work can rely on the LED-scaled Game Pak extension surviving both delayed-enable scenarios and already-enabled competing-IRQ scenarios.
+- The fix stays inside `emulation/gba/*` machine timing ownership and does not change crate placement or layer boundaries, which matches `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: initially failed in the two new regressions, confirming the dropped-delay bug.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus` after the fix: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue tightening the same Game Pak interrupt seam where source-specific delay interacts with mixed pending IRQ sets, especially any remaining host / CPU parity gaps where Game Pak timing should survive alongside other already-enabled interrupt sources.
