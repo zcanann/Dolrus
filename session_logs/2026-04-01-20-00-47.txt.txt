@@ -1,0 +1,42 @@
+Session: 2026-04-01 20:00:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that reduces future friction in the active Game Pak IRQ-delay seam without widening architecture scope.
+
+Why this task was chosen:
+- The two most recent logs left one remaining mixed-purpose Game Pak IRQ-delay module inside `emulation-gba-machine`.
+- Repo inspection showed no small production-side TODO or missing cartridge/IRQ behavior in the active seam that could be addressed cleanly without inventing new architecture.
+- Consolidating the remaining host scan-enable register-transition coverage and finishing the CPU scan-enable split was the highest-leverage next unit because future e-Reader and Game Pak IRQ work will keep touching those exact request families.
+
+Workspace state at session start:
+- The worktree was clean.
+- The active touched area remained `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests`.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_request_irq_delay_test_support.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scan_enable_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scan_enable_irq_delay_integration_tests.rs` to absorb the remaining CPU scan-enable `IE` / `IME` mid-countdown restart cases.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` to register the new host scan-enable support/module and remove the moved host scan-enable cases.
+- Removed `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_irq_delay_integration_tests.rs`, which no longer had a distinct responsibility after the extraction.
+
+Why this helps:
+- Host scan-enable Game Pak IRQ-delay coverage now lives in one focused module instead of being split between the parent integration file and a leftover mixed-purpose file.
+- CPU scan-enable timing coverage now owns all of its register-transition cases, matching the existing focused layout already used for CPU scanline advance and competing IRQ sources.
+- The active Game Pak IRQ-delay seam is now easier to extend without reopening a monolithic test file, while still keeping deterministic hardware validation inside `emulation/gba/*` per `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` reported 86 tracked insertions and 517 tracked deletions after removing the last mixed Game Pak IRQ-delay module.
+- In addition, this session added two new focused host scan-enable files that were untracked at the time the diff stat was captured.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue shrinking `machine_interrupt_game_pak_integration_tests.rs` only where a remaining request family still has a clear single responsibility, most likely by giving host scanline advance the same focused module shape as host scan-enable, or switch back to the next concrete production behavior gap once reference work exposes one.

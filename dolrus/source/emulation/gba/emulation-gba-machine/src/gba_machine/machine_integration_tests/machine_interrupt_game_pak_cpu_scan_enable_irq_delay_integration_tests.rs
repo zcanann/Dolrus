@@ -201,6 +201,88 @@ fn cpu_game_pak_stores_that_enable_e_reader_scan_discard_a_deferred_led_scaled_g
         .unwrap();
 }
 
+#[test]
+fn cpu_game_pak_irq_delay_restarts_with_the_led_extension_after_ie_is_disabled_and_reenabled_mid_countdown() {
+    let mut machine = build_cpu_game_pak_test_machine();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    configure_led_scaled_game_pak_delay(&mut machine, CPU_LED_LOW_VALUE);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    request_game_pak_irq_through_cpu_scan_enable(&mut machine);
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES)
+    );
+
+    write_interrupt_enable_mask(&mut machine, 0);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::GamePak.bit_mask());
+            assert_eq!(register_bank.interrupt_enable(), 0);
+            Ok(())
+        })
+        .unwrap();
+
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES)
+    );
+}
+
+#[test]
+fn cpu_game_pak_irq_delay_restarts_with_the_led_extension_after_ime_is_disabled_and_reenabled_mid_countdown() {
+    let mut machine = build_cpu_game_pak_test_machine();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    configure_led_scaled_game_pak_delay(&mut machine, CPU_LED_LOW_VALUE);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    request_game_pak_irq_through_cpu_scan_enable(&mut machine);
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES)
+    );
+
+    write_master_interrupt_enable(&mut machine, 0);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::GamePak.bit_mask());
+            assert_eq!(register_bank.master_interrupt_enable(), 0);
+            Ok(())
+        })
+        .unwrap();
+
+    write_master_interrupt_enable(&mut machine, 1);
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES)
+    );
+}
+
 fn configure_active_timer0_irq(
     machine: &mut GbaMachine,
     enabled_interrupt_mask: u16,
