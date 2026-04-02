@@ -1,0 +1,43 @@
+Session: 2026-04-01 18:51:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that extends the active Game Pak IRQ-delay seam without introducing new architecture.
+
+Why this task was chosen:
+- The recent handoff seam in `emulation-gba-machine` was Game Pak IRQ-delay synchronization across competing interrupt families.
+- Timer, Serial, DMA0, and Keypad coverage already existed, but no PPU-generated interrupt family had yet validated that the deferred Game Pak delay logic remains source-agnostic when the competing request comes from real scanline timing instead of direct request bits or device-local latch paths.
+- `VCounter` was the highest-leverage next unit because it exercises the PPU timing path and DISPSTAT match configuration while staying contained to the deterministic emulation layer and existing machine integration harness.
+
+Workspace state at session start:
+- The worktree was clean in the active area before this unit of work.
+- No carried-forward uncommitted Rust changes needed to be reconciled.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_vcounter_irq_delay_integration_tests.rs`.
+- Added a dedicated `VCounter`-focused Game Pak IRQ-delay integration module that drives the competing interrupt through real PPU scanline stepping and DISPSTAT compare matching.
+- Added host-path regressions proving that a deferred LED-scaled Game Pak IRQ delay:
+  - rearms when `IE` enables Game Pak before a pending `VCounter` request is cleared,
+  - rearms when `IME` is restored after the pending `VCounter` request is cleared,
+  - survives servicing a `VCounter` IRQ when Game Pak was already enabled at request time,
+  - survives servicing a `VCounter` IRQ until the `VCounter` request bit is explicitly cleared.
+- Added the same four regressions for the CPU-path Game Pak request seam driven by e-Reader control-register stores.
+
+Why this helps:
+- The Game Pak IRQ-delay seam now has mixed-source coverage across timer, serial, DMA0, keypad, and a real PPU interrupt family instead of only CPU-adjacent or peripheral-latched sources.
+- This reduces the risk that future PPU timing or DISPSTAT refactors accidentally assume the competing request came from raw `IF` manipulation rather than scanline-driven hardware timing.
+- The work remains inside `emulation/gba/*` integration tests, matching `docs/architecture/dependency-rules.md` by keeping deterministic hardware behavior and validation in the emulation layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed, including the new `VCounter` cases.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue the same Game Pak IRQ-delay seam with the remaining materially different interrupt families, most likely `HBlank` or `VBlank`, or shift to the first nearby implementation refactor only if it directly preserves this verified source-agnostic behavior.
