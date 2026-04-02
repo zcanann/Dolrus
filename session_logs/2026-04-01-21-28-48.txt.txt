@@ -1,0 +1,40 @@
+Session: 2026-04-01 21:28:48
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that advances the active `emulation-gba-machine` Game Pak IRQ-delay seam and unblocks future cartridge-backed interrupt producers that will call the shared machine API directly.
+
+Why this task was chosen:
+- The README and GBA porting order still keep the current work inside deterministic single-console GBA emulation, and the recent session logs showed active effort focused on the direct machine-facing `request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(...)` seam.
+- The prior EXECUTION session added direct coverage for deferred rearming while a competing timer IRQ countdown was active, but it still left the post-service-before-clear transitions covered only through the host/CPU request helper seams.
+- Closing those direct machine-side regressions was the highest-leverage next step because future cartridge and peripheral ports are expected to call the shared machine API directly rather than today’s request-path shims.
+
+Workspace state at session start:
+- The worktree was clean.
+- The active seam remained `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+
+What changed this session:
+- Added a direct machine-side regression that requests a Game Pak IRQ with additional delay while a timer IRQ is already pending and both `Timer0` and `GamePak` are enabled at request time.
+- Added a direct machine-side regression that requests the same deferred Game Pak IRQ while only `Timer0` is enabled, then enables `GamePak` through `IE` before the competing timer request is cleared.
+- In both tests, stepped the machine until the competing timer IRQ was actually serviced, asserted that only the base IRQ countdown remained active while the timer request bit still blocked serviceability, then asserted that clearing the timer request rearmed the full extended Game Pak delay.
+
+Why this helps:
+- The direct machine API now has regression coverage for the same “service first, clear later” timer-competing transitions that were already protected in the host/CPU helper suites.
+- That reduces the risk of regressions when future Game Pak-backed devices request interrupts through the shared machine seam instead of indirect helper paths.
+- The work stayed inside `emulation-gba-machine` and did not widen architecture scope or violate the layer/dependency guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` after this session reported 123 insertions in 1 tracked file.
+- The entire code change was confined to `machine_interrupt_integration_tests.rs`.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue closing the remaining direct machine-side Game Pak IRQ-delay gaps for non-timer competing interrupt producers, or factor out a local direct-machine helper in `machine_interrupt_integration_tests.rs` if this coverage pattern keeps expanding there.
