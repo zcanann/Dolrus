@@ -1,0 +1,41 @@
+Session: 2026-04-01 19:14:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that extends the active Game Pak IRQ-delay seam without inventing new architecture.
+
+Why this task was chosen:
+- The recent sessions expanded the Game Pak IRQ-delay seam across competing interrupt families and combined PPU request masks, but they still assumed a single Game Pak request for each active or deferred delay window.
+- Repeated e-Reader-driven Game Pak requests are a realistic path: scan enable and scanline advances can request the same interrupt again while the original Game Pak request is still pending.
+- The production logic already encodes an important rule here by preserving the first active or deferred Game Pak delay rather than restarting or overwriting it. Pinning that down with integration tests is high leverage because future IRQ-delivery refactors could otherwise accidentally double-apply LED-scaled delay.
+
+Workspace state at session start:
+- The tracked worktree was clean before this unit of work.
+- No prior uncommitted Rust changes needed to be preserved or reconciled.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_repeated_irq_delay_integration_tests.rs`.
+- Added a dedicated repeated-request Game Pak IRQ-delay integration module covering both host-path and CPU-path e-Reader request seams.
+- Added host-path regressions proving that repeated Game Pak requests:
+  - do not restart an already-active LED-scaled Game Pak IRQ delay,
+  - do not replace the first deferred LED-scaled Game Pak IRQ delay while Timer0 still owns the active IRQ countdown.
+- Added the same two regressions for the CPU-path Game Pak request seam driven by e-Reader control-register stores.
+
+Why this helps:
+- The Game Pak IRQ-delay seam now covers repeated-request behavior in addition to single-request and multi-source competing-interrupt behavior.
+- This lowers the risk that future interrupt or cartridge refactors accidentally treat repeated Game Pak requests as fresh edges that restart or overwrite the existing delay budget.
+- The work stays entirely inside `emulation/gba/*` deterministic integration tests, which matches `docs/architecture/dependency-rules.md` by keeping hardware behavior and validation in the emulation layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed, including the new repeated-request cases.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue the same seam with another materially different Game Pak request-shape only if one clearly exists, otherwise shift to the next nearby production-side simplification that reduces repeated Game Pak IRQ-delay test scaffolding without changing behavior.
