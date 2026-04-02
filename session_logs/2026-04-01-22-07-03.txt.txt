@@ -1,0 +1,48 @@
+Session: 2026-04-01 22:07:03
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that keeps the direct-machine Game Pak competing-IRQ extraction moving after the recent `DMA0` and `HBlank` additions.
+
+Why this task was chosen:
+- The README objectives and dependency rules still point toward deterministic single-console GBA bring-up work, and the recent session logs showed the active seam remains the direct-machine Game Pak competing-IRQ matrix in `emulation-gba-machine`.
+- Repo state showed CPU and host coverage already had dedicated single-source `VBlank` and `VCounter` suites, while direct coverage still collapsed those sources into the combined `VBlank + VCounter` file.
+- Extracting the missing direct single-source suites was the smallest high-leverage unit that improves symmetry and reduces future friction without changing production behavior or inventing architecture beyond the current docs.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` to register both new direct suites.
+- Implemented four direct-machine `VBlank` competing-IRQ regressions using the existing shared direct harness:
+- rearm when Game Pak becomes enabled before the active `VBlank` request clears,
+- rearm when IME restores serviceability after the active `VBlank` request clears,
+- survive IRQ service when Game Pak is already enabled at request time,
+- survive IRQ service until the active `VBlank` request is cleared.
+- Implemented the same four direct-machine competing-IRQ regressions for `VCounter`.
+
+Why this helps:
+- Direct-machine Game Pak competing-IRQ coverage now has dedicated single-source suites for every already-extracted interrupt source that CPU and host cover.
+- The direct test surface now matches the host and CPU layout for `VBlank` and `VCounter`, which makes future extraction, comparison, and refactoring in this seam more mechanical.
+- The work stays inside deterministic `emulation-gba-machine` tests and respects the placement and dependency guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 4 tracked insertions in `machine_interrupt_game_pak_integration_tests.rs`.
+- `git status --short` also showed the two new direct single-source files:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_irq_delay_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vcounter_irq_delay_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Reassess whether the remaining combined direct `VBlank + VCounter` coverage should stay as the dedicated simultaneous-PPU case while the now-symmetric single-source suites stand alongside it, or move to the next missing interrupt-delay extraction seam outside the direct source matrix.
