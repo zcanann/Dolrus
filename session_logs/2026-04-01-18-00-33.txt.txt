@@ -1,0 +1,33 @@
+Session: 2026-04-01 18:00:33
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that closes the next concrete Game Pak IRQ timing parity gap without inventing new architecture.
+
+Why this task was chosen:
+- The recent sessions kept the active seam in `emulation-gba-machine` Game Pak / e-Reader IRQ delivery timing.
+- Host coverage already locked down deferred-delay discard behavior for the scan-enable path, but the CPU-originated MMIO-store path still lacked the equivalent `IF`-clear-before-`IE` and `IF`-clear-before-`IME` regressions.
+- The smallest high-leverage task was to close that host / CPU parity gap in the same integration-test seam before moving on to more complex interrupt interactions.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added a CPU-path regression proving that Game Pak MMIO stores which enable e-Reader scanning discard a deferred LED-scaled Game Pak IRQ delay when `IF` is cleared before `IE` enables the interrupt.
+- Added a CPU-path regression proving the same discard behavior when `IF` is cleared before `IME` enables the interrupt.
+
+Why this helps:
+- The scan-enable Game Pak IRQ seam now has explicit host / CPU parity for deferred-delay discard, instead of relying on the host path and the separate scanline-advance CPU path to imply the same behavior.
+- Future changes to cartridge MMIO synchronization can regress directly against the enable-scan path that actually raises the request from CPU-originated stores.
+- The work stays inside `emulation/gba/*` machine integration tests and does not change crate placement or dependency direction, which matches `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed, including the two new CPU-path regressions.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue tightening the same Game Pak interrupt seam where mixed pending IRQ sets interact with interrupt-control writes, especially any remaining host / CPU parity gaps around competing interrupt sources and deferred Game Pak delay rearming.
