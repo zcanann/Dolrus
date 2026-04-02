@@ -6,6 +6,8 @@ use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA
 use super::super::super::GbaMachine;
 use super::super::machine_test_support::GBA_IO_START_ADDRESS;
 
+#[path = "machine_interrupt_game_pak_competing_irq_delay_test_support.rs"]
+mod machine_interrupt_game_pak_competing_irq_delay_test_support;
 #[path = "machine_interrupt_game_pak_dma_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_dma_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_hblank_irq_delay_integration_tests.rs"]
@@ -16,6 +18,10 @@ mod machine_interrupt_game_pak_irq_delay_integration_tests;
 mod machine_interrupt_game_pak_keypad_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_repeated_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_repeated_irq_delay_integration_tests;
+#[path = "machine_interrupt_game_pak_serial_irq_delay_integration_tests.rs"]
+mod machine_interrupt_game_pak_serial_irq_delay_integration_tests;
+#[path = "machine_interrupt_game_pak_timer_irq_delay_integration_tests.rs"]
+mod machine_interrupt_game_pak_timer_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_vblank_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_vblank_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_vblank_vcounter_irq_delay_integration_tests.rs"]

@@ -1,0 +1,50 @@
+Session: 2026-04-01 19:23:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Remove duplicated Game Pak competing-IRQ integration scaffolding that was rapidly expanding inside `emulation-gba-machine`.
+
+Why this task was chosen:
+- The recent sessions added five near-identical Game Pak IRQ-delay modules for DMA0, keypad, HBlank, VBlank, and `VCounter`.
+- Those files were validating useful behavior, but their repeated host-path and CPU-path setup logic had already grown to more than 1,800 duplicate lines.
+- That duplication was the highest-leverage friction point in the recently touched area because each new competing-interrupt case would have required copying the same test choreography again.
+
+Workspace state at session start:
+- The tracked worktree was clean before this unit of work.
+- No prior uncommitted Rust changes needed to be preserved or reconciled.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` to register the new support module.
+- Rewrote these source-specific modules as thin wrappers over the shared harness:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_dma_irq_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_keypad_irq_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_hblank_irq_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_vblank_irq_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_vcounter_irq_delay_integration_tests.rs`
+- The shared support now owns the repeated host-path and CPU-path assertions for:
+  - rearming after `IE` enables `GamePak`,
+  - rearming after `IME` restores serviceability,
+  - surviving IRQ service when `GamePak` was already enabled,
+  - surviving IRQ service until the competing request is cleared.
+- The source-specific files now only describe how each interrupt source is activated, which keeps source differences explicit while deleting the duplicated choreography.
+
+Why this helps:
+- The Game Pak IRQ-delay regression surface stays intact, but adding another single competing interrupt source no longer requires copying the same eight test bodies again.
+- This removes unnecessary test bulk without weakening the deterministic emulation checks that were added in recent sessions.
+- The work stays entirely inside `emulation/gba/*` integration tests, which matches `docs/architecture/dependency-rules.md` by keeping deterministic hardware validation in the emulation layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- `git diff --stat` reported 167 insertions and 1,813 deletions across the refactor, for a net reduction of duplicated test code.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Apply the same controlled-burn treatment to the remaining large Game Pak IRQ-delay surface only where duplication is clearly structural, especially the older timer/serial-heavy module, without collapsing materially different behavior seams like repeated requests or combined `VBlank | VCounter`.

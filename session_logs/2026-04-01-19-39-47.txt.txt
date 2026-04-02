@@ -1,0 +1,42 @@
+Session: 2026-04-01 19:39:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA task that reduces friction in the active Game Pak IRQ-delay seam without inventing new architecture.
+
+Why this task was chosen:
+- The active GBA bring-up seam in recent sessions is Game Pak IRQ-delay behavior inside `emulation-gba-machine`.
+- The prior session already extracted DMA, keypad, HBlank, VBlank, and VCounter competing-IRQ cases into a shared harness, but the older timer/serial competing cases were still embedded in the monolithic `machine_interrupt_game_pak_irq_delay_integration_tests.rs`.
+- Finishing that extraction was the highest-leverage next step because it removes the last large structural duplication in the touched area while preserving the deterministic interrupt coverage that future cartridge and IRQ work depends on.
+
+Workspace state at session start:
+- The worktree was already dirty with the uncommitted refactor described in `session_logs/2026-04-01-19-23-10.txt.txt`.
+- I kept that prior work, treated it as repo state, and extended it rather than reverting or reworking it.
+
+What changed this session:
+- Generalized `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs` so the shared harness can parameterize LED-low values and expected Game Pak IRQ-delay cycles while preserving the existing default helpers used by DMA/keypad/PPU competing sources.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_timer_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_serial_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs` to register the new timer and serial modules.
+- Removed the extracted timer/serial competing-IRQ cases from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_irq_delay_integration_tests.rs`, leaving the remaining file focused on the non-competing scan-enable and scanline-delay seams.
+
+Why this helps:
+- Timer and serial now use the same focused competing-IRQ layout as the newer DMA, keypad, and PPU source modules.
+- The shared support can express both the default LED-scaled delay and the older CPU-path timer/serial variants that intentionally assert a shorter LED-derived countdown, so the coverage was preserved rather than normalized away.
+- This keeps deterministic interrupt validation inside `emulation/gba/*`, which matches `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint:
+- The tracked diff after this session reported 212 insertions and 2,760 deletions across the refactored tracked files.
+- In addition, this session added two new focused integration modules and continued using the new shared competing-IRQ support file introduced by the prior uncommitted session.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue shrinking the remaining Game Pak IRQ-delay monolith only where duplication is still clearly structural, especially shared scan-enable versus scanline-delay choreography, or otherwise switch back to the next missing production behavior in the same cartridge/IRQ seam rather than expanding more test scaffolding.
