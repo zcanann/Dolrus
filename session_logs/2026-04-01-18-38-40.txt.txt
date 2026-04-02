@@ -1,0 +1,45 @@
+Session: 2026-04-01 18:38:40
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that extends the active Game Pak IRQ-delay seam without introducing new architecture.
+
+Why this task was chosen:
+- The active handoff seam in recent sessions was Game Pak IRQ-delay synchronization inside `emulation-gba-machine`.
+- Timer0 and Serial mixed-source cases were already covered, but no DMA-family interrupt had yet proven that the deferred Game Pak delay logic remains source-agnostic for another major GBA subsystem.
+- `DMA0` was the highest-leverage next interrupt family because future DMA bring-up and refactors will rely on the same delay rearm and post-service behavior, and the work stays entirely inside the deterministic emulation layer.
+
+Workspace state at session start:
+- The prior session's cleanup split was still uncommitted in the worktree:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_irq_delay_integration_tests.rs`
+  - `session_logs/2026-04-01-18-33-11.txt.txt`
+- I kept that carried-forward work, built on top of it, and reverified it along with the new DMA0 coverage.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_dma_irq_delay_integration_tests.rs`.
+- Added dedicated host-path `DMA0` regressions proving that a deferred LED-scaled Game Pak IRQ delay:
+  - rearms when `IE` enables Game Pak before a pending `DMA0` request is cleared,
+  - rearms when `IME` is restored after the pending `DMA0` request is cleared,
+  - survives servicing a `DMA0` IRQ when Game Pak was already enabled at request time,
+  - survives servicing a `DMA0` IRQ until the `DMA0` request bit is explicitly cleared.
+- Added the same four regressions for the CPU-path Game Pak request seam driven by e-Reader control-register stores.
+
+Why this helps:
+- The Game Pak IRQ-delay synchronization seam now has mixed-source coverage across timer, serial, and DMA families instead of only timer/serial cases.
+- This reduces the risk that future DMA integration changes accidentally depend on timer- or serial-specific assumptions when deferred Game Pak delays rearm or survive an IRQ service window.
+- The change remains inside `emulation/gba/*` integration tests, consistent with `docs/architecture/dependency-rules.md` by keeping deterministic hardware behavior and validation in the emulation layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed, including the new `DMA0` cases.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue the same Game Pak IRQ-delay seam with a competing interrupt family that has a meaningfully different lifecycle, such as `Keypad`, or shift to a runtime-origin DMA completion path if follow-on DMA porting starts touching real request generation instead of raw `IF` setup.

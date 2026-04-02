@@ -1,0 +1,39 @@
+Session: 2026-04-01 18:33:11
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Choose one coherent cleanup task in the recently touched GBA interrupt integration area that improves future porting velocity without changing architecture.
+
+Why this task was chosen:
+- The last two sessions kept extending `emulation-gba-machine` Game Pak IRQ timing coverage in one large integration-test file.
+- That file had become the active handoff surface for the seam, but it mixed immediate request assertions with the deeper IRQ-delay transition and serviceability cases.
+- Splitting the active delay seam into its own module was the highest-leverage cleanup because it keeps future mixed-source IRQ additions localized while staying entirely inside `emulation/gba/*` test code.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_irq_delay_integration_tests.rs`.
+- Moved the Game Pak IRQ-delay transition coverage into the new module, including host and CPU paths for:
+  - deferred rearm after timer and serial countdown ownership,
+  - delayed survival across serviced competing IRQs,
+  - IF-clearing discard behavior before re-enablement,
+  - mid-countdown IE/IME disable and re-enable restart behavior,
+  - CPU-driven enable/scanline delay-transition cases.
+- Left the original module focused on the simpler immediate request and host-side setup/scanline request assertions.
+
+Why this helps:
+- The recently active IRQ-delay seam now has a dedicated file instead of continuing to grow inside the broader Game Pak request test file.
+- Future porting or cleanup work in this seam can add timer/serial/Game Pak countdown-transition coverage without digging through unrelated setup tests.
+- The change follows `docs/architecture/dependency-rules.md` by staying inside deterministic emulation-layer tests and avoids introducing any new crate or layer relationships.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue the same cleanup seam by splitting the remaining `machine_interrupt_game_pak_integration_tests.rs` request/setup cases into smaller scan-enable and scanline-focused modules, or apply the same treatment to the next oversized interrupt integration seam in `emulation-gba-machine`.
