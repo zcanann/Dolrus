@@ -1,0 +1,43 @@
+Session: 2026-04-01 18:55:59
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent GBA behavior task that extends the active Game Pak IRQ-delay seam without introducing new architecture.
+
+Why this task was chosen:
+- The recent handoff seam in `emulation-gba-machine` was Game Pak IRQ-delay behavior across competing interrupt families.
+- `VCounter` coverage had just landed, and the most direct remaining PPU-generated interrupt family with meaningfully different cadence was `HBlank`.
+- `HBlank` is high leverage because it validates the same deferred Game Pak delay logic against a real per-scanline phase edge instead of a compare match, while staying fully inside deterministic emulation-layer integration tests.
+
+Workspace state at session start:
+- The tracked worktree was clean in the active area before this unit of work.
+- No carried-forward uncommitted Rust changes needed to be preserved or reconciled.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_hblank_irq_delay_integration_tests.rs`.
+- Added a dedicated `HBlank`-focused Game Pak IRQ-delay integration module that drives the competing interrupt through real PPU HBlank phase transitions and DISPSTAT configuration.
+- Added host-path regressions proving that a deferred LED-scaled Game Pak IRQ delay:
+  - rearms when `IE` enables Game Pak before a pending `HBlank` request is cleared,
+  - rearms when `IME` is restored after the pending `HBlank` request is cleared,
+  - survives servicing an `HBlank` IRQ when Game Pak was already enabled at request time,
+  - survives servicing an `HBlank` IRQ until the `HBlank` request bit is explicitly cleared.
+- Added the same four regressions for the CPU-path Game Pak request seam driven by e-Reader control-register stores.
+
+Why this helps:
+- The Game Pak IRQ-delay seam now has mixed-source coverage across timer, serial, DMA0, keypad, `VCounter`, and `HBlank` families instead of concentrating only on direct request bits or one PPU path.
+- This lowers the risk that future PPU timing or scanline-edge refactors accidentally bake in assumptions about the competing interrupt source or request lifecycle.
+- The work stays inside `emulation/gba/*` integration tests, which matches `docs/architecture/dependency-rules.md` by keeping deterministic hardware behavior and validation in the emulation layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed, including the new `HBlank` cases.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency or layer changes were introduced.
+
+Next likely task:
+- Continue the same Game Pak IRQ-delay seam with the remaining materially different PPU family, most likely `VBlank`, unless a nearby implementation change starts threatening the now-expanded source-agnostic interrupt-delay behavior.

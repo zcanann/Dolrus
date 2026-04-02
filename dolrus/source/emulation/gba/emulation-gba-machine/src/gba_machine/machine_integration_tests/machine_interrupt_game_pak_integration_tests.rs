@@ -8,6 +8,8 @@ use super::super::machine_test_support::GBA_IO_START_ADDRESS;
 
 #[path = "machine_interrupt_game_pak_dma_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_dma_irq_delay_integration_tests;
+#[path = "machine_interrupt_game_pak_hblank_irq_delay_integration_tests.rs"]
+mod machine_interrupt_game_pak_hblank_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_keypad_irq_delay_integration_tests.rs"]
