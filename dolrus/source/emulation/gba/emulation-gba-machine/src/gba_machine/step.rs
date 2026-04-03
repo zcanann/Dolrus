@@ -218,8 +218,7 @@ fn execute_arm7tdmi_instruction_budget(
     }
 
     while available_cycles != 0 {
-        let previous_low_power_state = machine.arm7tdmi_low_power_state;
-        if let Some(low_power_state) = previous_low_power_state {
+        if machine.arm7tdmi_low_power_state.is_some() {
             if !arm7tdmi_low_power_state_wake_condition_is_met(machine)? {
                 record_low_power_or_idle_machine_cycles(&mut step_outcome, machine, available_cycles)?;
                 let active_cycle_count = active_cycle_count_for_low_power_or_idle_machine(machine, available_cycles);
@@ -227,14 +226,14 @@ fn execute_arm7tdmi_instruction_budget(
                 break;
             }
 
-            if low_power_state == GbaMachineArm7tdmiLowPowerState::Halt && machine.arm7tdmi_irq_entry_delay_remaining_cycles.is_some() {
-                let halt_irq_delay_cycle_count = machine
+            if machine.arm7tdmi_irq_entry_delay_remaining_cycles.is_some() {
+                let low_power_irq_delay_cycle_count = machine
                     .arm7tdmi_irq_entry_delay_remaining_cycles
                     .unwrap()
                     .min(available_cycles);
-                consume_machine_active_cycles(machine, &mut step_outcome, halt_irq_delay_cycle_count)?;
-                record_timer_audio_step_chunk(machine, &mut timer_audio_step_chunks, halt_irq_delay_cycle_count)?;
-                available_cycles -= halt_irq_delay_cycle_count;
+                consume_machine_active_cycles(machine, &mut step_outcome, low_power_irq_delay_cycle_count)?;
+                record_timer_audio_step_chunk(machine, &mut timer_audio_step_chunks, low_power_irq_delay_cycle_count)?;
+                available_cycles -= low_power_irq_delay_cycle_count;
 
                 if service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine)? {
                     machine.arm7tdmi_low_power_state = None;

@@ -429,11 +429,25 @@ fn stopped_machine_enters_the_irq_vector_when_a_keypad_wake_interrupt_is_service
     assert_eq!(machine.write_key_control(0x4001).unwrap(), 0x4001);
     assert!(machine.press_key(GbaKey::A).unwrap());
 
-    let (executed_instruction_count, _serviced_dma_transfer_count) = step_machine_until_executed_arm7tdmi_instruction_count(&mut machine, 1);
+    let delayed_stop_step_outcome = machine.step(1).unwrap();
 
-    assert_eq!(executed_instruction_count, 1);
+    assert_eq!(delayed_stop_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(6));
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x00);
+
+    let irq_entry_step_outcome = machine.step(6).unwrap();
+
+    assert_eq!(irq_entry_step_outcome.executed_arm7tdmi_instruction_count(), 0);
     assert_eq!(machine.arm7tdmi_low_power_state, None);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x33);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0000_0020
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x00);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
@@ -442,6 +456,11 @@ fn stopped_machine_enters_the_irq_vector_when_a_keypad_wake_interrupt_is_service
             .unwrap(),
         ArmPrivilegeMode::Irq
     );
+
+    let irq_vector_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(irq_vector_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x33);
 }
 
 #[test]
@@ -560,6 +579,60 @@ fn stopped_machine_enters_the_irq_vector_when_a_game_pak_wake_interrupt_is_servi
             .unwrap(),
         ArmPrivilegeMode::Irq
     );
+}
+
+#[test]
+fn stopped_machine_preserves_the_configured_game_pak_irq_delay_before_entering_the_irq_vector() {
+    let mut machine = build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, Some(ARM_OPCODE_MOV_R2_IMMEDIATE_0X33));
+
+    enter_stop_state(&mut machine);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(CONFIGURED_GAME_PAK_ADDITIONAL_IRQ_DELAY_CYCLES)
+        .unwrap();
+
+    let delayed_stop_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(delayed_stop_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(CONFIGURED_GAME_PAK_IRQ_DELAY_CYCLE_COUNT - 1)
+    );
+
+    let irq_entry_step_outcome = machine
+        .step(CONFIGURED_GAME_PAK_IRQ_DELAY_CYCLE_COUNT - 1)
+        .unwrap();
+
+    assert_eq!(irq_entry_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0000_0020
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::Irq
+    );
+
+    let irq_vector_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(irq_vector_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x33);
 }
 
 #[test]

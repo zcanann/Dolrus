@@ -1,0 +1,40 @@
+Session: 2026-04-02 22:46:42
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Make `STOP` wake respect the existing ARM7TDMI IRQ-entry delay countdown before servicing a serviceable wake IRQ, and lock the behavior with machine integration tests.
+
+Why this task was chosen:
+- The two most recent sessions had already narrowed the active seam to IRQ-delay behavior around low-power wake.
+- `HALT` had just been corrected to preserve countdown-first IRQ entry, while `STOP` still used the older immediate-service wake path.
+- Local mGBA reference code in `mgba/src/gba/gba.c` schedules the IRQ event before clearing the halted state, which made `STOP` countdown preservation a concrete follow-up instead of speculative cleanup.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Reworked the shared low-power wake branch so any low-power state with an armed IRQ-entry countdown consumes that countdown before the machine clears the low-power flag and services the pending IRQ.
+- Tightened the `STOP` keypad wake integration test to assert the intermediate delayed-wake state, the countdown reaching zero, and the IRQ vector entry on the following step.
+- Added a `STOP` Game Pak integration test that verifies configured additional IRQ-entry delay cycles are preserved through wake before the IRQ vector runs.
+
+Why this helps:
+- `STOP` now follows the same countdown-first IRQ delivery contract as `HALT` instead of bypassing the machine’s existing IRQ-delay machinery.
+- The low-power wake seam now has explicit coverage for both the baseline 7-cycle IRQ delay and the configured Game Pak extension while stopped.
+- This remains inside the existing `emulation-gba-machine` boundary and does not introduce a new architecture direction.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 82 insertions and 10 deletions across 2 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Extend the same countdown-first low-power assertions to any remaining `STOP` wake sources that still only check eventual IRQ entry, or move to the next machine-level timing seam if further low-power coverage becomes redundant.
