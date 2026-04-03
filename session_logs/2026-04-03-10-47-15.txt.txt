@@ -1,0 +1,44 @@
+Session: 2026-04-03 10:47:15
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add the next highest-leverage GBA machine low-power regression in the active HALT IRQ-delivery seam: cover the same-step handoff from a configured-delay Game Pak IRQ to a direct timer IRQ.
+
+Why this task was chosen:
+- The most recent execution log had already closed the one-step HALT inverse handoff between configured-delay Game Pak and timer IRQs.
+- The remaining representative gap in `machine_system_control_integration_tests.rs` was the same-step variant, where a deferred Game Pak countdown loses IF and a direct IRQ becomes pending before the step ends.
+- That path is the most likely place for stale deferred Game Pak delay bookkeeping to leak, because `arm7tdmi_irq_delivery.rs` has to discard the old configured delay and rearm with a normal direct countdown inside the same synchronization window.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `halted_machine_rearms_with_a_timer1_irq_when_a_pending_game_pak_irq_with_configured_delay_is_cleared_before_a_timer1_overflow_arrives_in_the_same_step`.
+
+Behavior locked in:
+- During HALT, if a configured-delay Game Pak IRQ starts the IRQ-entry countdown, loses IF, and a Timer1 overflow becomes pending before the same step completes, the machine stays halted and rearms with the timer IRQ.
+- The replacement timer path uses the normal direct IRQ countdown budget instead of inheriting the stale configured Game Pak delay.
+- The timer replacement still reaches the IRQ vector correctly after the direct countdown elapses.
+
+Why this helps:
+- It extends the active HALT low-power seam from one-step replacement coverage into the same-step scheduling path, which is closer to the synchronization logic in `arm7tdmi_irq_delivery.rs`.
+- It gives representative coverage for the exact case where deferred Game Pak delay state could bleed into an unrelated direct IRQ while low power remains active.
+- It stays inside `emulation-gba-machine`, matching the current milestone focus and the dependency placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine halted_machine_rearms_with_a_timer1_irq_when_a_pending_game_pak_irq_with_configured_delay_is_cleared_before_a_timer1_overflow_arrives_in_the_same_step` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported one changed Rust test file with 79 insertions.
+- The diff only adds the new HALT same-step configured Game Pak -> Timer1 regression.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power seam by adding the next non-mirrored same-step replacement case where configured-delay Game Pak state hands off to a different direct IRQ source such as HBlank or VBlank without leaking deferred delay state.
