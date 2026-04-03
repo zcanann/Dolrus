@@ -4,6 +4,8 @@ use super::machine_interrupt_game_pak_host_request_irq_delay_test_support::{
 };
 use super::machine_interrupt_game_pak_vblank_vcounter_irq_delay_test_support::{
     VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK, VBLANK_VCOUNTER_INTERRUPT_MASK,
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_simultaneous_ppu_irq_service_but_before_either_request_is_cleared,
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_either_competing_ppu_request_is_cleared,
     assert_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared,
     assert_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming, no_request_preparation,
 };
@@ -41,6 +43,37 @@ fn host_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requ
         Some(VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK),
         Some(DEFAULT_LED_LOW_VALUE),
         DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
+        TEST_PROGRAM_ADDRESS,
+    );
+}
+
+#[test]
+fn host_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_either_competing_ppu_request_is_cleared() {
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_either_competing_ppu_request_is_cleared(
+        build_host_game_pak_test_machine,
+        no_request_preparation,
+        Some(configure_led_scaled_game_pak_delay),
+        request_game_pak_irq_through_host_scan_enable,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        VBLANK_VCOUNTER_INTERRUPT_MASK,
+        Some(VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK),
+        Some(DEFAULT_LED_LOW_VALUE),
+    );
+}
+
+#[test]
+fn host_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_simultaneous_ppu_irq_service_but_before_either_request_is_cleared() {
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_simultaneous_ppu_irq_service_but_before_either_request_is_cleared(
+        build_host_game_pak_test_machine,
+        no_request_preparation,
+        Some(configure_led_scaled_game_pak_delay),
+        request_game_pak_irq_through_host_scan_enable,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        VBLANK_VCOUNTER_INTERRUPT_MASK,
+        Some(VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK),
+        Some(DEFAULT_LED_LOW_VALUE),
         TEST_PROGRAM_ADDRESS,
     );
 }
