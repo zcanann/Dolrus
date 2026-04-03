@@ -393,3 +393,91 @@ fn run_gba_linked_session_with_driver_and_scripts_does_not_reapply_joybus_packet
     );
     assert_eq!(run_outcome.session_step_count(), 1);
 }
+
+#[test]
+fn run_gba_linked_session_with_driver_and_scripts_allows_non_transfer_joybus_packets_while_transfer_host_work_remains_blocked() {
+    for command in [
+        GbaGameBoyPlayerJoybusCommand::Reset,
+        GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x5566_7788 },
+    ] {
+        let session_id = SessionId(112);
+        let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+        let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+            .with_joybus_packet_step(0, 0, command)
+            .unwrap();
+
+        driver
+            .prime_game_boy_player_joybus_host_transfer_request(0, 0x0000, 0x0000, 0x1122_3344)
+            .unwrap();
+
+        let run_outcome = run_gba_linked_session_with_driver_and_scripts(
+            HeadlessGbaLinkedSessionRunConfiguration::default()
+                .with_session_id(session_id)
+                .with_target_session_step_count(1)
+                .with_elapsed_cycles_per_step(0),
+            driver,
+            HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_packet_script,
+        )
+        .unwrap();
+
+        let (expected_packet_response, expected_pending_status, expected_serviced_response) = match command {
+            GbaGameBoyPlayerJoybusCommand::Reset => (
+                GbaGameBoyPlayerJoybusResponse::Status { status: 0x08 },
+                0x0008,
+                GbaGameBoyPlayerJoybusResponse::TransferData {
+                    transmit_data: 0x1122_3344,
+                    status: 0x08,
+                },
+            ),
+            GbaGameBoyPlayerJoybusCommand::Receive { .. } => (
+                GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status: 0x0A },
+                0x000A,
+                GbaGameBoyPlayerJoybusResponse::TransferData {
+                    transmit_data: 0x1122_3344,
+                    status: 0x0A,
+                },
+            ),
+            GbaGameBoyPlayerJoybusCommand::Poll | GbaGameBoyPlayerJoybusCommand::Transfer => {
+                panic!("expected a non-transfer direct JoyBus command")
+            }
+        };
+
+        assert_eq!(run_outcome.applied_input_update_count(), 0);
+        assert_eq!(run_outcome.applied_joybus_packet_update_count(), 1);
+        assert_eq!(
+            run_outcome.applied_joybus_packet_updates(),
+            &[game_boy_player_applied_joybus_packet_update(
+                0,
+                0,
+                command,
+                expected_packet_response
+            )]
+        );
+        assert_eq!(run_outcome.blocked_joybus_host_work_reports().len(), 1);
+        assert_eq!(run_outcome.blocked_joybus_host_work_reports()[0].session_step_index(), 0);
+        assert_eq!(
+            expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
+                .pending_command()
+                .command(),
+            GbaGameBoyPlayerJoybusCommand::Transfer
+        );
+        assert_eq!(
+            expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
+                .pending_command()
+                .joybus_status(),
+            expected_pending_status
+        );
+        assert_eq!(
+            expect_game_boy_player_blocked_request(run_outcome.blocked_joybus_host_work_reports()[0].pending_joybus_host_command_requests()[0])
+                .pending_command()
+                .joybus_transmit_data(),
+            0x1122_3344
+        );
+        assert_eq!(
+            expect_game_boy_player_serviced_command(run_outcome.blocked_joybus_host_work_reports()[0].serviced_joybus_commands()[0]).response(),
+            expected_serviced_response
+        );
+        assert_eq!(run_outcome.session_step_count(), 1);
+    }
+}

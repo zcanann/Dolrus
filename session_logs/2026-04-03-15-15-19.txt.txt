@@ -1,0 +1,64 @@
+Session: 2026-04-03 15:15:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Close the remaining linked-session / owner-facing JoyBus direct-packet command-shape gap by proving non-`Transfer` direct packets remain usable even while `Transfer` host work is still blocked.
+
+Why this task was chosen:
+- The previous execution log explicitly called out remaining linked-session and owner-facing JoyBus command-shape gaps, especially places that still relied on `Transfer`-only blocked-host-work coverage.
+- Repo state showed that direct packet regressions covered `Receive` and blocked `Transfer`, but there was no explicit regression proving `Reset` and `Receive` remain legal direct packet surfaces while pending `Transfer` host work is still present.
+- This is a small enabling test seam in the current GBA/link milestone because owner-facing JoyBus scripting depends on the rule that only `Transfer` must be serviced through the pending-host-work path, while other Game Boy Player packets can still mutate JoyBus state directly.
+
+Workspace state at session start:
+- The worktree was not clean.
+- Existing uncommitted changes matched the prior 2026-04-03 15:09:33 cleanup session: the `emulation-gba-machine` interrupt test split plus its session log were present and internally coherent.
+- I kept those prior changes because they were non-conflicting, already documented, and passed verification together with this session's work.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_direct_command_tests.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/owner_script_application_tests.rs`.
+
+Behavior locked in:
+- Linked-session direct JoyBus packet handling now has explicit regression coverage proving that `Reset` and `Receive` packets remain executable even while pending Game Boy Player `Transfer` host work is blocked.
+- Those direct packet regressions now verify that:
+- the direct packet returns the expected typed response,
+- the blocked host-work state remains `Transfer`,
+- the pending host-work snapshot preserves the original transmit payload,
+- JoyBus control/status mutations from `Reset` or `Receive` are reflected in the still-pending host-work snapshot instead of silently clearing it.
+- Owner-facing `app-headless` packet-script coverage now mirrors the same rule at the runner layer:
+- `--joybus-packet-step` can still apply `Reset` and `Receive` in the same step as blocked `Transfer` host work,
+- the run outcome still reports the blocked `Transfer` host-work batch,
+- the serviced host-work response reflects any JoyBus status mutation introduced by the non-`Transfer` direct packet before the blocked batch is serviced.
+
+Implementation notes:
+- Kept the work entirely in test code under existing crates, with no new public API or dependency-boundary changes.
+- Reused the existing pending-transfer test setup so the new assertions exercise the real session-owned blocked-host-work path rather than introducing new test-only plumbing.
+- Used both linked-session and app-headless seams so the regression is protected at the lower-level packet API and the owner-facing runner layer.
+
+Why this helps:
+- It codifies the intended rule that blocked JoyBus host work is specific to `Transfer`, not a blanket ban on all direct Game Boy Player packets.
+- That reduces the risk of future refactors accidentally over-blocking owner-facing JoyBus packet scripts once more packet types are used during Game Boy Player bring-up.
+- It keeps the current GBA/link milestone moving by hardening a real host-control seam instead of inventing new architecture.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator session_allows_non_transfer_direct_joybus_command_packets_while_transfer_host_work_remains_blocked -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_gba_linked_session_with_driver_and_scripts_allows_non_transfer_joybus_packets_while_transfer_host_work_remains_blocked -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/owner_script_application_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_joybus_direct_command_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_audio_dma_irq_delay_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_serial_irq_delay_integration_tests.rs`
+- `?? session_logs/2026-04-03-15-09-33.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same JoyBus command-shape audit in the remaining owner and driver seams, especially any direct typed-command or packet-step path that still has blocked-host-work coverage only for `Transfer` and not for the allowed non-`Transfer` command variants.

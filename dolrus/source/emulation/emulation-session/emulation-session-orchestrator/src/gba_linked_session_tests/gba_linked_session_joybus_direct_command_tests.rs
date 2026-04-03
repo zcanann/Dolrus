@@ -54,6 +54,50 @@ fn session_rejects_direct_joybus_command_packets_while_target_console_has_pendin
 }
 
 #[test]
+fn session_allows_non_transfer_direct_joybus_command_packets_while_transfer_host_work_remains_blocked() {
+    let session_id = SessionId(112);
+
+    for command in [
+        GbaGameBoyPlayerJoybusCommand::Reset,
+        GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x5566_7788 },
+    ] {
+        let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+
+        configure_pending_game_boy_player_joybus_transfer(&mut session, 1, 0x1122_3344);
+
+        let (encoded_command, command_len) = command.encode();
+        let (encoded_response, response_len) = session
+            .execute_joybus_command_packet(1, &encoded_command[..command_len])
+            .unwrap();
+        let joybus_state = session.machine(1).unwrap().serial_port_state().unwrap();
+        let step_outcome = session.step(0).unwrap();
+
+        let (expected_response, expected_joybus_control, expected_joybus_status, expected_joybus_receive_data) = match command {
+            GbaGameBoyPlayerJoybusCommand::Reset => (GbaGameBoyPlayerJoybusResponse::Status { status: 0x08 }, 0x0001, 0x0008, 0),
+            GbaGameBoyPlayerJoybusCommand::Receive { received_data } => {
+                (GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status: 0x0A }, 0x0002, 0x000A, received_data)
+            }
+            GbaGameBoyPlayerJoybusCommand::Poll | GbaGameBoyPlayerJoybusCommand::Transfer => {
+                panic!("expected a non-transfer direct JoyBus command")
+            }
+        };
+
+        assert_eq!(
+            GbaGameBoyPlayerJoybusResponse::decode(command, &encoded_response[..response_len]).unwrap(),
+            expected_response
+        );
+        assert!(step_outcome.blocked_on_joybus_host_work());
+        assert_eq!(step_outcome.pending_joybus_host_command_requests().len(), 1);
+        assert_eq!(joybus_state.pending_joybus_host_command(), Some(GbaSerialJoybusCommand::Transfer));
+        assert_eq!(joybus_state.joybus_control(), expected_joybus_control);
+        assert_eq!(joybus_state.joybus_status(), expected_joybus_status);
+        assert_eq!(joybus_state.joybus_receive_data(), expected_joybus_receive_data);
+        assert_eq!(joybus_state.joybus_transmit_data(), 0x1122_3344);
+        assert!(joybus_state.joybus_activity_pending());
+    }
+}
+
+#[test]
 fn session_rejects_game_boy_player_joybus_mode_updates_while_target_console_has_pending_host_work() {
     let session_id = SessionId(110);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
