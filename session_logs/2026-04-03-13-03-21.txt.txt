@@ -1,0 +1,46 @@
+Session: 2026-04-03 13:03:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add machine-level coverage for the `IME=0` fresh-request replacement path after stale post-wake pending state is cleared before `IME` is re-enabled.
+
+Why this task was chosen:
+- The two most recent session logs stayed on the same `emulation-gba-machine` low-power IRQ seam and had just covered the CPU-mask discard path plus the matching CPU-mask fresh-request replacement path.
+- The adjacent uncovered transition on the same seam was the `IME=0` counterpart: once stale post-wake pending state is cleared before `IME` is re-enabled, a later fresh IRQ should become the request that rearms and enters IRQ mode.
+- This was the next smallest enabling task because it closes the mirrored gating path without introducing new architecture or leaving stale-versus-fresh `IME`-gated wake behavior implicit.
+
+Workspace state at session start:
+- The worktree was clean before this change.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_fresh_request_ime_reenable_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit machine-level regressions proving that if a stale timer IRQ is cleared after waking with `IME=0`, a later fresh serial IRQ becomes the pending request that rearms and enters IRQ mode when `IME` is re-enabled.
+- HALT now also has explicit regressions proving that clearing a stale configured-delay Game Pak request while `IME=0` allows a fresh configured-delay Game Pak request to replace it and carry its own deferred delay budget into later `IME` re-enable delivery.
+- STOP now has explicit machine-level regressions proving that after a stale keypad wake request is cleared while `IME=0`, a fresh ordinary timer IRQ can replace it and later deliver once `IME` is re-enabled.
+- STOP also has explicit regressions proving that a stale configured-delay Game Pak wake request can be cleared and then replaced by a fresh configured-delay Game Pak request that later rearms and delivers with the fresh delay budget after `IME` is re-enabled.
+
+Why this helps:
+- It closes the mirrored replacement transition for the `IME` gate, so both post-wake gating paths now explicitly cover stale-request discard and fresh-request replacement behavior.
+- It gives future ARM7TDMI interrupt-mask and machine IRQ work direct regressions that stale preserved state is discardable and that later fresh requests are not conflated with the discarded request.
+- The change stays fully inside `emulation-gba-machine`, which matches the dependency rules and the current GBA bring-up milestone.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_if_clear_fresh_request_ime_reenable_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_fresh_request_ime_reenable_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power IRQ seam with the next adjacent uncovered transition after the `IME` and CPU-mask fresh-request replacement cases, likely by tightening any remaining same-step or mixed-source post-wake replacement edge that still relies on inference rather than an explicit machine-level regression.
