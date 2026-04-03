@@ -202,6 +202,10 @@ pub(super) fn build_serial_multiplayer_send_data_write_test_bios(send_data: u16)
     build_serial_halfword_write_test_bios(0x2A, send_data)
 }
 
+pub(super) fn build_serial_register_write_sequence_test_bios(serial_writes: &[(u16, u16)]) -> Vec<u8> {
+    build_serial_halfword_write_sequence_test_bios(serial_writes)
+}
+
 pub(super) fn build_serial_normal_8_data_write_test_bios(send_data: u8) -> Vec<u8> {
     build_serial_halfword_write_test_bios(0x2A, u16::from(send_data))
 }
@@ -250,27 +254,35 @@ fn build_serial_halfword_write_test_bios(
     serial_register_offset: u16,
     register_value: u16,
 ) -> Vec<u8> {
+    build_serial_halfword_write_sequence_test_bios(&[(serial_register_offset, register_value)])
+}
+
+fn build_serial_halfword_write_sequence_test_bios(serial_writes: &[(u16, u16)]) -> Vec<u8> {
     const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
     const GBA_SERIAL_CONTROL_WRITE_BASE_ADDRESS: u32 = 0x0400_0100;
-    const ARM_OPCODE_LDR_R0_PC_PLUS_0X08: u32 = 0xE59F_0008;
-    const ARM_OPCODE_LDR_R1_PC_PLUS_0X08: u32 = 0xE59F_1008;
     const ARM_OPCODE_BRANCH_TO_SELF: u32 = 0xEAFF_FFFE;
-    const ARM_OPCODE_STRH_R1_TO_R0_BASE: u32 = 0xE1C0_10B0;
+    let instruction_word_count = 1 + serial_writes.len() * 2 + 1;
+    let literal_word_count = 1 + serial_writes.len();
+    let mut bios_words = Vec::with_capacity(instruction_word_count + literal_word_count);
 
-    let arm_opcode_strh_r1_to_r0_plus_offset =
-        ARM_OPCODE_STRH_R1_TO_R0_BASE | ((u32::from(serial_register_offset) & 0x00F0) << 4) | (u32::from(serial_register_offset) & 0x000F);
+    bios_words.push(arm_opcode_ldr_pc_relative(0, instruction_word_count as u32 * 4 - 8));
+    for (write_index, (serial_register_offset, _)) in serial_writes.iter().enumerate() {
+        let literal_word_index = instruction_word_count + 1 + write_index;
+        let ldr_instruction_index = 1 + write_index * 2;
+        let literal_address = literal_word_index as u32 * 4;
+        let pc_address = ldr_instruction_index as u32 * 4 + 8;
+
+        bios_words.push(arm_opcode_ldr_pc_relative(1, literal_address - pc_address));
+        bios_words.push(arm_opcode_strh_r1_to_r0_plus_offset(*serial_register_offset));
+    }
+    bios_words.push(ARM_OPCODE_BRANCH_TO_SELF);
+    bios_words.push(GBA_SERIAL_CONTROL_WRITE_BASE_ADDRESS);
+    for (_, register_value) in serial_writes {
+        bios_words.push(u32::from(*register_value));
+    }
 
     let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
-    let instruction_words = [
-        ARM_OPCODE_LDR_R0_PC_PLUS_0X08,
-        ARM_OPCODE_LDR_R1_PC_PLUS_0X08,
-        arm_opcode_strh_r1_to_r0_plus_offset,
-        ARM_OPCODE_BRANCH_TO_SELF,
-        GBA_SERIAL_CONTROL_WRITE_BASE_ADDRESS,
-        u32::from(register_value),
-    ];
-
-    for (instruction_index, instruction_word) in instruction_words.into_iter().enumerate() {
+    for (instruction_index, instruction_word) in bios_words.into_iter().enumerate() {
         let instruction_address = instruction_index * std::mem::size_of::<u32>();
         bios_bytes[instruction_address..instruction_address + std::mem::size_of::<u32>()].copy_from_slice(&instruction_word.to_le_bytes());
     }

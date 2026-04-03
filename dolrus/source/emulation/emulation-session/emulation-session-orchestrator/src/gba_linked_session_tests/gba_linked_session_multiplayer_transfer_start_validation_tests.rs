@@ -415,6 +415,61 @@ fn step_rejects_third_machine_prepared_multiplayer_send_data_mutated_by_guest_ex
 }
 
 #[test]
+fn step_rejects_third_machine_prepared_multiplayer_transfer_cleared_by_guest_execution_before_coordination() {
+    std::thread::Builder::new()
+        .name("emulation-session-multiplayer-third-machine-clear-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(159);
+            let cleared_transfer_bios = build_serial_register_write_sequence_test_bios(&[(0x34, 0xC000), (0x34, 0x0000)]);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&cleared_transfer_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+            configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+            configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
+            session.activate_secondary_multiplayer_transfer(1).unwrap();
+            session.activate_secondary_multiplayer_transfer(2).unwrap();
+
+            let machine_1_expected_request = session
+                .machine(1)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .unwrap();
+
+            let step_error = session.step(64).unwrap_err();
+
+            assert_eq!(
+                step_error.message(),
+                "gba linked session observed machine 2 clear its prepared Multiplayer transfer before the session owner coordinated it"
+            );
+            assert!(
+                session
+                    .machine(0)
+                    .unwrap()
+                    .active_serial_transfer()
+                    .unwrap()
+                    .is_some()
+            );
+            assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), Some(machine_1_expected_request));
+            assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
+            assert_eq!(session.machine(2).unwrap().serial_port_state().unwrap().mode(), GbaSerialMode::Multiplayer);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn step_rejects_third_machine_prepared_multiplayer_transfer_timing_reconfigured_by_guest_execution_before_coordination() {
     std::thread::Builder::new()
         .name("emulation-session-multiplayer-third-machine-cycle-mutation-test".to_owned())
@@ -475,6 +530,65 @@ fn step_rejects_third_machine_prepared_multiplayer_transfer_timing_reconfigured_
                     .unwrap()
                     .configured_transfer_cycle_count(),
                 Some(mutated_transfer_cycle_count)
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn step_rejects_third_machine_locally_restarted_prepared_multiplayer_transfer_before_coordination() {
+    std::thread::Builder::new()
+        .name("emulation-session-multiplayer-third-machine-restart-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(160);
+            let restarted_transfer_bios = build_serial_register_write_sequence_test_bios(&[(0x34, 0xC000), (0x34, 0x0000), (0x28, 0x2082)]);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&restarted_transfer_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+            configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+            configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
+            session.activate_secondary_multiplayer_transfer(1).unwrap();
+            session.activate_secondary_multiplayer_transfer(2).unwrap();
+
+            let expected_request = session
+                .machine(2)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .unwrap();
+            let expected_transfer_generation = session
+                .machine(2)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .active_transfer_generation()
+                .unwrap();
+
+            let step_error = session.step(64).unwrap_err();
+            let restarted_serial_port_state = session.machine(2).unwrap().serial_port_state().unwrap();
+
+            assert_eq!(
+                step_error.message(),
+                "gba linked session observed machine 2 locally restart its prepared Multiplayer transfer before the session owner coordinated it"
+            );
+            assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), Some(expected_request));
+            assert!(
+                restarted_serial_port_state
+                    .active_transfer_generation()
+                    .unwrap()
+                    > expected_transfer_generation
             );
         })
         .unwrap()
