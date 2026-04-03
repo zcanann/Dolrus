@@ -1,0 +1,42 @@
+Session: 2026-04-02 19:33:15
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Choose one coherent cleanup/removal task in the active `emulation-gba-machine` Game Pak IRQ-delay test seam.
+
+Why this task was chosen:
+- The recent logs showed the active work was still the `arm7tdmi_irq_delivery` Game Pak delay seam inside `emulation-gba-machine`.
+- Inspecting the nearby test support showed `machine_interrupt_game_pak_scan_enable_irq_delay_test_support.rs` and `machine_interrupt_game_pak_scanline_advance_irq_delay_test_support.rs` were nearly the same helper suite with only minor harness differences.
+- That duplication was actively getting in the way of continued cleanup and coverage work because every new single-request LED-scaled Game Pak delay case had to be edited twice.
+- Consolidating that seam removed redundant test support without changing crate boundaries or inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_single_request_irq_delay_test_support.rs`.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_scan_enable_irq_delay_test_support.rs`.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_scanline_advance_irq_delay_test_support.rs`.
+- Updated the CPU and host scan-enable integration tests to use the shared single-request harness and helpers.
+- Updated the CPU and host scanline-advance integration tests to use the shared single-request harness, including the optional pre-request setup hook for scanline preparation.
+- Updated `machine_interrupt_game_pak_integration_tests.rs` to register the new shared support module and remove the deleted ones.
+
+Why this helps:
+- Single-request LED-scaled Game Pak IRQ-delay behavior now lives in one neutral helper module instead of two copy-pasted support files.
+- Future discard/preserve/rearm coverage in this seam only needs to be added once, which lowers review noise and reduces the chance that scan-enable and scanline-advance coverage drift apart.
+- The work stayed entirely in deterministic emulation-layer test support under `emulation-gba-machine`, which matches the dependency placement guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 98 insertions and 699 deletions across 7 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Fold the remaining repeated-request or competing-request helper duplication if a similarly redundant seam still exists, or return to adding the next uncovered `arm7tdmi_irq_delivery` ownership transition tests now that the single-request helpers are centralized.

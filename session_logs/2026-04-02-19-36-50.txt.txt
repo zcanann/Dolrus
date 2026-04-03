@@ -1,0 +1,45 @@
+Session: 2026-04-02 19:36:50
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The README objectives and dependency rules still point to deterministic emulation-layer work as the highest-leverage, milestone-safe path.
+- The two recent session logs showed the active seam remained `arm7tdmi_irq_delivery` Game Pak delay behavior in `emulation-gba-machine`, with the latest work centralizing single-request helper coverage.
+- Inspecting the carried-forward state showed the new shared `machine_interrupt_game_pak_single_request_irq_delay_test_support.rs` already covered latched stale-delay discard behavior, but the CPU and host `scanline_advance` suites had only been wired to the restart assertions and were still missing the matching discard cases.
+- Adding those missing `scanline_advance` stale-delay discard tests was the smallest concrete unit that directly closed the remaining gap without inventing new architecture or leaving the current seam.
+
+Workspace state at session start:
+- The worktree was not clean.
+- It already contained the prior single-request helper consolidation changes from the earlier 2026-04-02 19:33:15 session, plus that session log file remained untracked.
+- I kept that carried-forward state and built the next coherent test addition on top of it.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`.
+- Added the missing shared single-request assertions to the CPU `scanline_advance` suite for:
+  - discarding a latched LED-scaled Game Pak delay when `IF.GamePak` is cleared before `IE` is re-enabled.
+  - discarding a latched LED-scaled Game Pak delay when `IF.GamePak` is cleared before `IME` is re-enabled.
+- Added the same two stale-delay discard cases to the host `scanline_advance` suite.
+
+Why this helps:
+- The `scanline_advance` path now matches the stale-delay discard coverage already present in the `scan_enable` path and in the shared single-request harness itself.
+- That reduces the chance that future `arm7tdmi_irq_delivery` changes accidentally preserve a cleared latched Game Pak delay across `IE` or `IME` disable and re-enable transitions in the scanline-advance request path.
+- The work stayed entirely inside deterministic GBA emulation-layer integration tests under `emulation-gba-machine`, which matches the dependency placement guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 130 insertions and 699 deletions across 7 tracked files.
+- That diff footprint includes the carried-forward single-request helper consolidation from the earlier uncommitted session as well as this session's added `scanline_advance` discard coverage.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Return to the remaining Game Pak IRQ-delay seam and either consolidate similar duplication in the repeated-request or competing-request helpers, or add the next uncovered ownership-transition coverage that still is not exercised by the shared helpers.

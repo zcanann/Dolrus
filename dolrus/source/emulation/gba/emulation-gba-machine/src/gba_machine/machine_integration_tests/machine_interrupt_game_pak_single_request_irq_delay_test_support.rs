@@ -7,21 +7,23 @@ use super::machine_interrupt_game_pak_request_irq_delay_test_support::{clear_int
 
 type BuildGamePakTestMachine = fn() -> GbaMachine;
 type ConfigureGamePakIrqDelay = fn(&mut GbaMachine, u8);
+type PrepareGamePakIrqRequest = fn(&mut GbaMachine);
 type RequestGamePakIrq = fn(&mut GbaMachine);
 
 const BASE_GAME_PAK_IRQ_DELAY_CYCLES: u32 = 7;
 const ACTIVE_TIMER0_IRQ_DELAY_REMAINING_CYCLES: u32 = 3;
 
 #[derive(Clone, Copy)]
-pub(super) struct ScanEnableGamePakIrqDelayTestHarness {
+pub(super) struct SingleRequestGamePakIrqDelayTestHarness {
     pub(super) build_game_pak_test_machine: BuildGamePakTestMachine,
     pub(super) configure_game_pak_irq_delay: ConfigureGamePakIrqDelay,
+    pub(super) prepare_game_pak_request: Option<PrepareGamePakIrqRequest>,
     pub(super) request_game_pak_irq: RequestGamePakIrq,
     pub(super) default_led_low_value: u8,
     pub(super) default_expected_led_scaled_irq_delay_cycles: u32,
 }
 
-pub(super) fn assert_scan_enable_request_rearms_pending_irq_delivery_without_waiting_for_a_machine_step(test_harness: ScanEnableGamePakIrqDelayTestHarness) {
+pub(super) fn assert_single_request_rearms_pending_irq_delivery_without_waiting_for_a_machine_step(test_harness: SingleRequestGamePakIrqDelayTestHarness) {
     let mut machine = build_game_pak_test_machine_with_interrupt_configuration(test_harness, GbaInterruptKind::GamePak.bit_mask(), 1);
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
 
@@ -31,8 +33,8 @@ pub(super) fn assert_scan_enable_request_rearms_pending_irq_delivery_without_wai
     assert_game_pak_interrupt_state(&machine, None, None);
 }
 
-pub(super) fn assert_scan_enable_request_uses_led_register_to_extend_a_newly_armed_game_pak_irq_delay(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness,
+pub(super) fn assert_single_request_uses_led_register_to_extend_a_newly_armed_game_pak_irq_delay(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness,
     led_low_value: u8,
     expected_led_scaled_irq_delay_cycles: u32,
 ) {
@@ -46,8 +48,8 @@ pub(super) fn assert_scan_enable_request_uses_led_register_to_extend_a_newly_arm
     assert_game_pak_interrupt_state(&machine, None, None);
 }
 
-pub(super) fn assert_scan_enable_request_preserves_a_led_scaled_game_pak_irq_delay_until_ie_enables_the_pending_interrupt(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness
+pub(super) fn assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_until_ie_enables_the_pending_interrupt(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
     let mut machine = build_game_pak_test_machine_with_interrupt_configuration(test_harness, 0, 1);
     configure_default_led_scaled_game_pak_delay(test_harness, &mut machine);
@@ -66,8 +68,8 @@ pub(super) fn assert_scan_enable_request_preserves_a_led_scaled_game_pak_irq_del
     );
 }
 
-pub(super) fn assert_scan_enable_request_preserves_a_led_scaled_game_pak_irq_delay_until_ime_enables_the_pending_interrupt(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness
+pub(super) fn assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_until_ime_enables_the_pending_interrupt(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
     let mut machine = build_game_pak_test_machine_with_interrupt_configuration(test_harness, GbaInterruptKind::GamePak.bit_mask(), 0);
     configure_default_led_scaled_game_pak_delay(test_harness, &mut machine);
@@ -86,8 +88,8 @@ pub(super) fn assert_scan_enable_request_preserves_a_led_scaled_game_pak_irq_del
     );
 }
 
-pub(super) fn assert_scan_enable_request_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_enabled(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness
+pub(super) fn assert_single_request_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_enabled(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
     let mut machine = build_game_pak_test_machine_with_interrupt_configuration(test_harness, 0, 1);
     configure_default_led_scaled_game_pak_delay(test_harness, &mut machine);
@@ -101,8 +103,8 @@ pub(super) fn assert_scan_enable_request_discards_a_deferred_led_scaled_game_pak
     assert_no_interrupt_requests(&machine);
 }
 
-pub(super) fn assert_scan_enable_request_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_enabled(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness
+pub(super) fn assert_single_request_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_enabled(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
     let mut machine = build_game_pak_test_machine_with_interrupt_configuration(test_harness, GbaInterruptKind::GamePak.bit_mask(), 0);
     configure_default_led_scaled_game_pak_delay(test_harness, &mut machine);
@@ -116,8 +118,8 @@ pub(super) fn assert_scan_enable_request_discards_a_deferred_led_scaled_game_pak
     assert_no_interrupt_requests(&machine);
 }
 
-pub(super) fn assert_scan_enable_request_restarts_with_the_led_extension_after_ie_is_disabled_and_reenabled_mid_countdown(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness
+pub(super) fn assert_single_request_restarts_with_the_led_extension_after_ie_is_disabled_and_reenabled_mid_countdown(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
     let mut machine = build_game_pak_test_machine_with_interrupt_configuration(test_harness, GbaInterruptKind::GamePak.bit_mask(), 1);
     configure_default_led_scaled_game_pak_delay(test_harness, &mut machine);
@@ -143,8 +145,8 @@ pub(super) fn assert_scan_enable_request_restarts_with_the_led_extension_after_i
     );
 }
 
-pub(super) fn assert_scan_enable_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_reenabled(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness
+pub(super) fn assert_single_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_reenabled(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
     let mut machine = build_game_pak_test_machine_with_interrupt_configuration(test_harness, GbaInterruptKind::GamePak.bit_mask(), 1);
     configure_default_led_scaled_game_pak_delay(test_harness, &mut machine);
@@ -169,8 +171,8 @@ pub(super) fn assert_scan_enable_request_discards_a_latched_led_scaled_game_pak_
     assert_no_interrupt_requests(&machine);
 }
 
-pub(super) fn assert_scan_enable_request_restarts_with_the_led_extension_after_ime_is_disabled_and_reenabled_mid_countdown(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness
+pub(super) fn assert_single_request_restarts_with_the_led_extension_after_ime_is_disabled_and_reenabled_mid_countdown(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
     let mut machine = build_game_pak_test_machine_with_interrupt_configuration(test_harness, GbaInterruptKind::GamePak.bit_mask(), 1);
     configure_default_led_scaled_game_pak_delay(test_harness, &mut machine);
@@ -196,8 +198,8 @@ pub(super) fn assert_scan_enable_request_restarts_with_the_led_extension_after_i
     );
 }
 
-pub(super) fn assert_scan_enable_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_reenabled(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness
+pub(super) fn assert_single_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_reenabled(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
     let mut machine = build_game_pak_test_machine_with_interrupt_configuration(test_harness, GbaInterruptKind::GamePak.bit_mask(), 1);
     configure_default_led_scaled_game_pak_delay(test_harness, &mut machine);
@@ -222,12 +224,17 @@ pub(super) fn assert_scan_enable_request_discards_a_latched_led_scaled_game_pak_
     assert_no_interrupt_requests(&machine);
 }
 
-pub(super) fn assert_scan_enable_request_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness
+pub(super) fn assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness,
+    led_low_value: u8,
+    expected_led_scaled_irq_delay_cycles: u32,
 ) {
     let mut machine = (test_harness.build_game_pak_test_machine)();
+    if let Some(prepare_game_pak_request) = test_harness.prepare_game_pak_request {
+        prepare_game_pak_request(&mut machine);
+    }
     configure_active_timer0_irq(&mut machine, GbaInterruptKind::Timer0.bit_mask());
-    configure_default_led_scaled_game_pak_delay(test_harness, &mut machine);
+    configure_led_scaled_game_pak_delay(test_harness, &mut machine, led_low_value);
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(ACTIVE_TIMER0_IRQ_DELAY_REMAINING_CYCLES);
 
     (test_harness.request_game_pak_irq)(&mut machine);
@@ -254,32 +261,32 @@ pub(super) fn assert_scan_enable_request_preserves_a_led_scaled_game_pak_irq_del
 
     write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
 
-    assert_eq!(
-        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
-        Some(test_harness.default_expected_led_scaled_irq_delay_cycles)
-    );
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_led_scaled_irq_delay_cycles));
 }
 
 fn build_game_pak_test_machine_with_interrupt_configuration(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness,
+    test_harness: SingleRequestGamePakIrqDelayTestHarness,
     enabled_interrupt_mask: u16,
     master_interrupt_enable: u16,
 ) -> GbaMachine {
     let mut machine = (test_harness.build_game_pak_test_machine)();
     write_interrupt_enable_mask(&mut machine, enabled_interrupt_mask);
     write_master_interrupt_enable(&mut machine, master_interrupt_enable);
+    if let Some(prepare_game_pak_request) = test_harness.prepare_game_pak_request {
+        prepare_game_pak_request(&mut machine);
+    }
     machine
 }
 
 fn configure_default_led_scaled_game_pak_delay(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness,
+    test_harness: SingleRequestGamePakIrqDelayTestHarness,
     machine: &mut GbaMachine,
 ) {
     configure_led_scaled_game_pak_delay(test_harness, machine, test_harness.default_led_low_value);
 }
 
 fn configure_led_scaled_game_pak_delay(
-    test_harness: ScanEnableGamePakIrqDelayTestHarness,
+    test_harness: SingleRequestGamePakIrqDelayTestHarness,
     machine: &mut GbaMachine,
     led_low_value: u8,
 ) {
