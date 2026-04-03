@@ -1,0 +1,45 @@
+Session: 2026-04-03 09:09:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Lock in low-power `IE`-loss behavior for `HALT` and `STOP` once a serviceable wake IRQ has already armed the ARM7TDMI delivery countdown.
+
+Why this task was chosen:
+- The two most recent sessions finished the analogous `IME`-loss coverage for `STOP` and `HALT`.
+- Recent logs explicitly pointed at the remaining `IE`-loss seam as the next nearby machine-level timing gap.
+- Plain interrupt delivery already had non-low-power `IE`-loss coverage, so the highest-leverage missing protection was the low-power path in `emulation-gba-machine`.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Generalized the existing mid-countdown serviceability-loss helpers so the low-power tests can express both `IME`-loss and other serviceability transitions without duplicating setup.
+- Added `HALT` regression tests for timer IRQ and configured-delay Game Pak IRQ when `IE` is cleared after the IRQ delivery countdown has already armed.
+- Added `STOP` regression tests for keypad, serial, and Game Pak wake IRQs when `IE` is cleared after the wake countdown has already armed.
+- Added helper utilities to clear and restore `IE`, plus register-bank assertions for the post-transition pending-interrupt state.
+
+Behavior locked in:
+- Unlike the previously covered `IME`-loss path, clearing `IE` mid-countdown does not resume mainline execution from `HALT` or `STOP`.
+- The machine stays in low power, clears the active IRQ entry delay, keeps the interrupt request latched, and rearms the delivery countdown once `IE` is restored.
+- The configured Game Pak extended IRQ-delay path keeps its deferred-delay behavior after rearming, so the special Game Pak countdown remains under regression coverage.
+
+Why this helps:
+- This closes the remaining low-power serviceability-loss seam adjacent to the recent `IME`-loss work without inventing new architecture or leaving the GBA machine layer.
+- The tests now make the asymmetry between `IME` and `IE` explicit, which reduces regression risk around low-power wake conditions, IRQ-delay synchronization, and deferred Game Pak delay handling.
+- The work stays inside `emulation-gba-machine` and follows the documented placement and dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 207 insertions and 26 deletions across 1 tracked file.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Extend the same low-power countdown coverage to other remaining serviceability-loss transitions only if any are still implicit, otherwise move to the next adjacent GBA machine timing gap that directly unblocks future machine/device integration work.
