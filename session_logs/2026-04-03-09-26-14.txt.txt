@@ -1,0 +1,45 @@
+Session: 2026-04-03 09:26:14
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Remove the redundant Game Pak competing-IRQ source matrix from `emulation-gba-machine` while preserving the distinct request-shape seams that still matter for GBA bring-up.
+
+Why this task was chosen:
+- The most recent sessions kept adding coverage inside `emulation-gba-machine`, specifically around Game Pak IRQ countdown behavior.
+- Repo state showed that this area had grown into a large source-by-source integration matrix split across CPU, direct, and host request origins, with many files differing only by `GbaInterruptKind` and setup helper.
+- That redundancy is actively getting in the way: it inflates the machine test surface, increases maintenance cost for nearby timing changes, and pushes the crate further into overfit machine-level permutations while the milestone is still early bring-up.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Removed the redundant competing-source module declarations for DMA, keypad, serial, HBlank, VBlank, and VCounter variants across the CPU, direct, and host Game Pak request harnesses.
+- Deleted 19 per-source integration test files that only duplicated the same competing-delay assertion matrix with a different active IRQ source wired in.
+- Deleted the now-unused `machine_interrupt_game_pak_ppu_irq_delay_test_support.rs` helper module.
+- Reduced `machine_interrupt_game_pak_active_irq_test_support.rs` to the single remaining timer-based competitor setup that is still used by the retained representative tests.
+
+Behavior kept intentionally:
+- The direct, CPU, and host request origins are still covered.
+- The representative timer-based competing IRQ path is still covered for each origin.
+- The distinct repeated-request, scan-enable, scanline-advance, and simultaneous VBlank+VCounter seams remain in place.
+
+Why this helps:
+- It removes a large amount of duplicate test code without changing crate boundaries or introducing new architecture.
+- The retained tests still cover the meaningful state-machine shapes: single request, repeated request, request-origin differences, and simultaneous competing PPU requests.
+- Future work in `emulation-gba-machine` can now evolve the countdown logic without paying a source-by-source duplication tax for every change.
+- This is aligned with the architecture docs and the recent session direction to move away from adding more equivalent per-source variants.
+
+Verification:
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 2335 deletions across 21 files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue controlled burn in the same machine test area by looking for the next largest set of equivalent request-origin permutations that can be collapsed without losing distinct timing seams, or move to the next blocking overfit area if another crate now has a clearer redundancy hotspot.

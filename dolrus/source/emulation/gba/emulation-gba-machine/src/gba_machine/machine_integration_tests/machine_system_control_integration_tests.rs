@@ -309,6 +309,7 @@ fn halted_machine_stays_in_low_power_and_rearms_when_a_pending_timer_irq_loses_i
     assert_halted_machine_stays_in_low_power_and_rearms_when_pending_irq_loses_if_mid_countdown(
         &mut build_bios_halt_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
         GbaInterruptKind::Timer0.bit_mask(),
+        GbaInterruptKind::Timer0.bit_mask(),
         6,
         arm_timer0_interrupt,
         arm_timer0_interrupt,
@@ -320,8 +321,21 @@ fn halted_machine_stays_in_low_power_and_rearms_when_a_pending_game_pak_irq_with
     assert_halted_machine_stays_in_low_power_and_rearms_when_pending_irq_loses_if_mid_countdown(
         &mut build_bios_halt_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
         GbaInterruptKind::GamePak.bit_mask(),
+        GbaInterruptKind::GamePak.bit_mask(),
         CONFIGURED_GAME_PAK_IRQ_DELAY_CYCLE_COUNT - 1,
         arm_configured_game_pak_interrupt,
+        arm_configured_game_pak_interrupt,
+    );
+}
+
+#[test]
+fn halted_machine_stays_in_low_power_and_rearms_with_a_configured_game_pak_irq_when_a_pending_timer_irq_loses_if_during_the_delivery_countdown() {
+    assert_halted_machine_stays_in_low_power_and_rearms_when_pending_irq_loses_if_mid_countdown(
+        &mut build_bios_halt_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
+        GbaInterruptKind::Timer0.bit_mask(),
+        GbaInterruptKind::GamePak.bit_mask(),
+        CONFIGURED_GAME_PAK_IRQ_DELAY_CYCLE_COUNT - 1,
+        arm_timer0_interrupt,
         arm_configured_game_pak_interrupt,
     );
 }
@@ -780,6 +794,7 @@ fn stopped_machine_stays_in_low_power_and_rearms_when_a_game_pak_wake_irq_loses_
     assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_mid_countdown(
         &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
         GbaInterruptKind::GamePak.bit_mask(),
+        GbaInterruptKind::GamePak.bit_mask(),
         6,
         arm_game_pak_wake_interrupt,
         arm_game_pak_wake_interrupt,
@@ -791,9 +806,22 @@ fn stopped_machine_stays_in_low_power_and_rearms_when_a_configured_delay_game_pa
     assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_mid_countdown(
         &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
         GbaInterruptKind::GamePak.bit_mask(),
+        GbaInterruptKind::GamePak.bit_mask(),
         CONFIGURED_GAME_PAK_IRQ_DELAY_CYCLE_COUNT - 1,
         arm_configured_game_pak_interrupt,
         arm_configured_game_pak_interrupt,
+    );
+}
+
+#[test]
+fn stopped_machine_stays_in_low_power_and_rearms_with_a_serial_wake_irq_when_a_configured_delay_game_pak_wake_irq_loses_if_during_the_delivery_countdown() {
+    assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_mid_countdown(
+        &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
+        GbaInterruptKind::GamePak.bit_mask(),
+        GbaInterruptKind::Serial.bit_mask(),
+        6,
+        arm_configured_game_pak_interrupt,
+        arm_serial_wake_interrupt,
     );
 }
 
@@ -1206,7 +1234,8 @@ fn assert_halted_machine_stays_in_low_power_when_serviceable_irq_loses_ie_mid_co
 
 fn assert_halted_machine_stays_in_low_power_and_rearms_when_pending_irq_loses_if_mid_countdown(
     machine: &mut GbaMachine,
-    pending_interrupt_mask: u16,
+    cleared_interrupt_mask: u16,
+    rearmed_interrupt_mask: u16,
     expected_irq_delay_remaining_cycles_after_rearming_step: u32,
     arm_pending_interrupt: impl FnOnce(&mut GbaMachine),
     rearm_pending_interrupt: impl FnOnce(&mut GbaMachine),
@@ -1224,7 +1253,7 @@ fn assert_halted_machine_stays_in_low_power_and_rearms_when_pending_irq_loses_if
     assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Halt));
     assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0);
 
-    clear_interrupt_request(machine, pending_interrupt_mask);
+    clear_interrupt_request(machine, cleared_interrupt_mask);
 
     let waiting_step_outcome = machine.step(1).unwrap();
 
@@ -1232,7 +1261,7 @@ fn assert_halted_machine_stays_in_low_power_and_rearms_when_pending_irq_loses_if
     assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Halt));
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
     assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0);
-    assert_pending_interrupt_state_when_request_is_clear(machine, pending_interrupt_mask);
+    assert_pending_interrupt_state_when_request_is_clear(machine, cleared_interrupt_mask);
 
     rearm_pending_interrupt(machine);
 
@@ -1245,7 +1274,7 @@ fn assert_halted_machine_stays_in_low_power_and_rearms_when_pending_irq_loses_if
         Some(expected_irq_delay_remaining_cycles_after_rearming_step)
     );
     assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0);
-    assert_pending_interrupt_state_when_requested(machine, pending_interrupt_mask);
+    assert_pending_interrupt_state_when_requested(machine, rearmed_interrupt_mask);
 }
 
 fn assert_stopped_machine_stays_in_low_power_when_serviceable_wake_irq_loses_ie_mid_countdown(
@@ -1292,7 +1321,8 @@ fn assert_stopped_machine_stays_in_low_power_when_serviceable_wake_irq_loses_ie_
 
 fn assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_mid_countdown(
     machine: &mut GbaMachine,
-    wake_interrupt_mask: u16,
+    cleared_wake_interrupt_mask: u16,
+    rearmed_wake_interrupt_mask: u16,
     expected_irq_delay_remaining_cycles_after_rearming_step: u32,
     arm_wake_interrupt: impl FnOnce(&mut GbaMachine),
     rearm_wake_interrupt: impl FnOnce(&mut GbaMachine),
@@ -1306,7 +1336,7 @@ fn assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_m
     assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
     assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0);
 
-    clear_interrupt_request(machine, wake_interrupt_mask);
+    clear_interrupt_request(machine, cleared_wake_interrupt_mask);
 
     let waiting_step_outcome = machine.step(1).unwrap();
 
@@ -1314,7 +1344,7 @@ fn assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_m
     assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
     assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0);
-    assert_pending_interrupt_state_when_request_is_clear(machine, wake_interrupt_mask);
+    assert_pending_interrupt_state_when_request_is_clear(machine, cleared_wake_interrupt_mask);
 
     rearm_wake_interrupt(machine);
 
@@ -1327,7 +1357,7 @@ fn assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_m
         Some(expected_irq_delay_remaining_cycles_after_rearming_step)
     );
     assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0);
-    assert_pending_interrupt_state_when_requested(machine, wake_interrupt_mask);
+    assert_pending_interrupt_state_when_requested(machine, rearmed_wake_interrupt_mask);
 }
 
 fn arm_keypad_wake_interrupt(machine: &mut GbaMachine) {

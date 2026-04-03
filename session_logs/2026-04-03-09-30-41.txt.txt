@@ -1,0 +1,46 @@
+Session: 2026-04-03 09:30:41
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend low-power IRQ countdown coverage to the source-swap rearm seam, with emphasis on making sure configured Game Pak delay state does not leak when `IF` is cleared and a different interrupt source rearms the countdown.
+
+Why this task was chosen:
+- The most recent execution log explicitly pointed to the next adjacent seam where a wake-capable interrupt source mutates after countdown arming.
+- The current low-power tests already covered `IME`-loss, `IE`-loss, and representative `IF`-loss behavior, but the `IF`-loss path mostly rearmed with the same source.
+- `arm7tdmi_irq_delivery.rs` carries extra state only for Game Pak delays, so source swaps involving configured Game Pak requests are a concrete risk area for future device integration.
+
+Workspace state at session start:
+- The worktree was already dirty with carried changes from the immediately prior session in `emulation-gba-machine`'s Game Pak IRQ-delay test area.
+- I kept those changes, built on top of them, and verified the combined state.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added a HALT regression where a pending timer IRQ loses `IF` mid-countdown and the machine rearms with a configured-delay Game Pak request instead of the original source.
+- Added a STOP regression where a configured-delay Game Pak wake IRQ loses `IF` mid-countdown and the machine rearms with a serial wake IRQ.
+- Generalized the shared low-power `IF`-loss rearm helpers so they can assert a different pending interrupt mask after rearming, which keeps the existing same-source cases covered while allowing source-swap coverage.
+
+Behavior locked in:
+- Clearing `IF` mid-countdown fully drops the old pending source for low-power resume purposes.
+- A different interrupt source can immediately become the new pending wake source and rearm the countdown from that source's own rules.
+- Configured Game Pak additional delay does not leak into a later serial wake countdown after the original Game Pak request is cleared.
+- A non-Game Pak countdown can be replaced by a freshly requested configured Game Pak countdown and picks up the full configured delay.
+
+Why this helps:
+- It closes the next adjacent low-power seam without inventing new architecture or moving code across crate boundaries.
+- The new coverage specifically protects the Game Pak delay bookkeeping, which is the only low-power countdown path with extra per-source timing state today.
+- This lowers regression risk as more devices begin asserting and clearing interrupt requests through shared machine plumbing.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 38 insertions and 2343 deletions across 22 files, including the carried prior-session controlled-burn deletions plus this session's low-power test updates.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue in `emulation-gba-machine` with the next nearby IRQ-delay mutation seam where a low-power countdown switches between different non-Game Pak wake sources or transitions through an in-step device event, rather than adding more same-shape variants.
