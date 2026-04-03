@@ -3,6 +3,8 @@ use emulation_gba_interrupts::GbaInterruptKind;
 use super::machine_interrupt_game_pak_active_irq_test_support::configure_active_dma0_irq;
 use super::machine_interrupt_game_pak_competing_irq_delay_test_support::{
     HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_irq_service_but_before_the_active_request_is_cleared,
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_the_active_request_is_cleared,
     assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared,
     assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared,
     assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared,
@@ -39,6 +41,24 @@ fn host_game_pak_irq_delay_survives_dma0_irq_service_when_game_pak_is_already_en
 #[test]
 fn host_game_pak_irq_delay_survives_dma0_irq_service_until_the_dma0_request_is_cleared() {
     assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared(
+        HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
+        GbaInterruptKind::Dma0,
+        configure_active_dma0_irq,
+    );
+}
+
+#[test]
+fn host_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_the_active_dma0_request_is_cleared() {
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_the_active_request_is_cleared(
+        HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
+        GbaInterruptKind::Dma0,
+        configure_active_dma0_irq,
+    );
+}
+
+#[test]
+fn host_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_dma0_irq_service_but_before_the_dma0_request_is_cleared() {
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_irq_service_but_before_the_active_request_is_cleared(
         HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
         GbaInterruptKind::Dma0,
         configure_active_dma0_irq,
