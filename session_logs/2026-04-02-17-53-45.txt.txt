@@ -1,0 +1,61 @@
+Session: 2026-04-02 17:53:45
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The README and dependency rules still support deterministic GBA machine behavior work inside the current emulation layer.
+- The two most recent session logs showed the active seam was still Game Pak IRQ-delay parity around `arm7tdmi_irq_delivery`, and the latest handoff explicitly called out either further parity work or consolidation of the new simultaneous-competing-PPU coverage.
+- Repo inspection showed that the simultaneous `VBlank` + `VCounter` Game Pak IRQ-delay assertions were now duplicated across the direct, host scan-enable, CPU scan-enable, host scanline-advance, and CPU scanline-advance request paths.
+- Consolidating that coverage was the highest-leverage next step because it reduces refactor risk around the current interrupt-delay seam without inventing new architecture or moving behavior outside the existing deterministic GBA machine test layer.
+
+Workspace state at session start:
+- The worktree was not clean.
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`
+- `?? session_logs/2026-04-02-17-43-12.txt.txt`
+- I kept the existing scanline-advance test edits and built on them instead of reverting them.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_vblank_vcounter_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`.
+- Expanded the existing VBlank/VCounter support file into a shared harness for the two simultaneous-competing-PPU Game Pak IRQ-delay assertion shapes:
+- `assert_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming`
+- `assert_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared`
+- Added request-preparation hooks and optional LED-delay configuration to that harness so it can cover plain direct requests, scan-enable requests, and scanline-advance requests without duplicating the state machine assertions.
+- Replaced the hand-written simultaneous `VBlank` + `VCounter` test bodies in the direct, host scan-enable, CPU scan-enable, host scanline-advance, and CPU scanline-advance suites with calls into the shared support harness.
+- Preserved the scanline-advance-specific setup by adding a dedicated request-preparation helper that enables e-Reader scan mode and clears the earlier Game Pak request before the scanline-edge request is exercised.
+
+Why this helps:
+- The simultaneous-competing-PPU coverage is now expressed once instead of being repeated across five request-path suites.
+- This lowers the chance that future `arm7tdmi_irq_delivery` changes will silently drift one request path away from the others because the shared assertion logic now encodes the intended behavior centrally.
+- The change stays entirely inside deterministic GBA machine integration tests under the existing architecture guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 323 insertions and 276 deletions across 6 tracked files.
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vblank_vcounter_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_vcounter_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_vblank_vcounter_irq_delay_test_support.rs`
+- `?? session_logs/2026-04-02-17-43-12.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue shrinking duplicated Game Pak IRQ-delay coverage by checking whether the older repeated-IRQ or single-competing-IRQ suites can adopt the same style of shared support without obscuring request-path-specific setup.

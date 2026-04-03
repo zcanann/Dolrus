@@ -1,0 +1,48 @@
+Session: 2026-04-02 17:43:12
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The README and dependency rules still support deterministic GBA machine behavior work inside the current emulation layer.
+- The two most recent logs showed the active seam was still Game Pak IRQ-delay parity around `arm7tdmi_irq_delivery`, with the latest note explicitly leaving open either support-harness consolidation or remaining request-path parity gaps.
+- Repo inspection showed the scanline-advance entry path now had timer-competition coverage, but it still lacked the simultaneous `VBlank` + `VCounter` competing-IRQ regressions already covered in the direct-request and scan-enable paths.
+- Adding those regressions was the highest-leverage next unit because it closes a real behavior-coverage gap in the current seam without inventing new architecture or shifting layers.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`.
+- Added four regressions:
+- `host_scanline_advance_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming`
+- `host_scanline_advance_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared`
+- `cpu_scanline_advance_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming`
+- `cpu_scanline_advance_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared`
+- The new tests explicitly clear the scan-enable-originated Game Pak request before the host scanline edge so the regressions exercise the scanline-advance path itself.
+- The new coverage proves that a scanline-advance-originated LED-scaled Game Pak IRQ delay stays deferred while both simultaneous PPU requests remain pending, and only rearms after the second competing request is cleared, including after the first IRQ has already been serviced.
+
+Why this helps:
+- The host and CPU scanline-advance entry paths now have the same explicit simultaneous-competing-PPU coverage shape as the adjacent direct-request and scan-enable seams.
+- This reduces refactor risk around `arm7tdmi_irq_delivery` by making multi-request rearm behavior explicit for another entry path instead of inferred from neighboring suites.
+- The change stays fully inside deterministic GBA machine integration tests under the existing architecture guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 200 insertions across 2 tracked files.
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Check whether the scanline-advance and scan-enable Game Pak IRQ-delay suites now justify extracting a shared simultaneous-competing-PPU support harness, or continue looking for any remaining entry-path-specific parity gaps in this same interrupt-delay seam.

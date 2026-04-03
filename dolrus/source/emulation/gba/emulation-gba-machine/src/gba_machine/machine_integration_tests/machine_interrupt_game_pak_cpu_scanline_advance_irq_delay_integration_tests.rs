@@ -6,6 +6,13 @@ use super::machine_interrupt_game_pak_cpu_request_irq_delay_test_support::{
     CPU_LED_LOW_VALUE, CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES, build_cpu_game_pak_test_machine, clear_interrupt_request, configure_led_scaled_game_pak_delay,
     prepare_cpu_scanline_advance_request, request_game_pak_irq_through_cpu_scanline_advance, write_interrupt_enable_mask, write_master_interrupt_enable,
 };
+use super::machine_interrupt_game_pak_vblank_vcounter_irq_delay_test_support::{
+    VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK, VBLANK_VCOUNTER_INTERRUPT_MASK,
+    assert_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared,
+    assert_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming,
+};
+
+const TEST_PROGRAM_ADDRESS: u32 = 0x0200_06A0;
 
 #[test]
 fn cpu_game_pak_stores_that_advance_an_e_reader_scanline_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step() {
@@ -285,5 +292,38 @@ fn cpu_e_reader_scanline_advance_preserves_a_led_scaled_game_pak_irq_delay_while
     assert_eq!(
         machine.arm7tdmi_irq_entry_delay_remaining_cycles,
         Some(CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES)
+    );
+}
+
+#[test]
+fn cpu_scanline_advance_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming() {
+    assert_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming(
+        build_cpu_game_pak_test_machine,
+        prepare_cpu_scanline_advance_request,
+        Some(configure_led_scaled_game_pak_delay),
+        request_game_pak_irq_through_cpu_scanline_advance,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        VBLANK_VCOUNTER_INTERRUPT_MASK,
+        Some(VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK),
+        Some(CPU_LED_LOW_VALUE),
+        CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
+    );
+}
+
+#[test]
+fn cpu_scanline_advance_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared() {
+    assert_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared(
+        build_cpu_game_pak_test_machine,
+        prepare_cpu_scanline_advance_request,
+        Some(configure_led_scaled_game_pak_delay),
+        request_game_pak_irq_through_cpu_scanline_advance,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        VBLANK_VCOUNTER_INTERRUPT_MASK,
+        Some(VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK),
+        Some(CPU_LED_LOW_VALUE),
+        CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
+        TEST_PROGRAM_ADDRESS,
     );
 }
