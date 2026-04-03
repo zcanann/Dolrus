@@ -740,6 +740,20 @@ pub(super) fn request_keypad_interrupt_via_key_control_preserving_current_ime(ma
     assert_eq!(machine.write_key_control(0x4001).unwrap(), 0x4001);
 }
 
+pub(super) fn request_keypad_interrupt_via_pressed_keys_mask_preserving_current_ime(machine: &mut GbaMachine) {
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Keypad.bit_mask()))
+        .unwrap();
+    assert_eq!(machine.write_key_control(0x4001).unwrap(), 0x4001);
+    assert!(machine.set_pressed_keys(GbaKey::A.bit_mask()).unwrap());
+}
+
+pub(super) fn rearm_keypad_interrupt_via_pressed_keys_mask_preserving_current_ime(machine: &mut GbaMachine) {
+    assert!(!machine.set_pressed_keys(0).unwrap());
+    assert!(machine.set_pressed_keys(GbaKey::A.bit_mask()).unwrap());
+}
+
 pub(super) fn arm_timer0_interrupt(machine: &mut GbaMachine) {
     machine
         .memory_map
