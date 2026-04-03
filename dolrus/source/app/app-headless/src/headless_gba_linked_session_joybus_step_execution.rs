@@ -154,10 +154,15 @@ fn map_joybus_packet_step_error(
 
 #[cfg(test)]
 mod tests {
-    use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
+    use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
+    use emulation_session_orchestrator::{
+        GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand,
+        GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
+    };
     use emulation_session_types::SessionId;
 
     use super::{apply_joybus_host_transfer_step_to_driver, apply_joybus_mode_step_to_driver, apply_joybus_packet_step_to_driver};
+    use crate::headless_gba_linked_session_applied_joybus_packet_update::HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate;
     use crate::headless_gba_linked_session_driver::HeadlessGbaLinkedSessionDriver;
     use crate::headless_gba_linked_session_joybus_host_transfer_script::HeadlessGbaLinkedSessionGameBoyPlayerJoybusHostTransferStep;
     use crate::headless_gba_linked_session_joybus_mode_script::HeadlessGbaLinkedSessionGameBoyPlayerJoybusModeStep;
@@ -234,5 +239,107 @@ mod tests {
             error.message(),
             "app-headless cannot apply --joybus-packet-step for GBA console 0 at session step 0 while a pending JoyBus host command remains blocked"
         );
+    }
+
+    #[test]
+    fn apply_joybus_packet_step_to_driver_allows_non_transfer_commands_while_transfer_host_work_remains_blocked() {
+        let session_id = SessionId(1);
+
+        for command in [
+            GbaGameBoyPlayerJoybusCommand::Reset,
+            GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x5566_7788 },
+        ] {
+            let mut linked_session_driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+            linked_session_driver
+                .prime_game_boy_player_joybus_host_transfer_request(0, 0x0000, 0x0000, 0x1122_3344)
+                .unwrap();
+
+            let applied_update = apply_joybus_packet_step_to_driver(
+                &mut linked_session_driver,
+                HeadlessGbaLinkedSessionGameBoyPlayerJoybusPacketStep::new(0, 0, command).into(),
+            )
+            .unwrap();
+            let step_report = linked_session_driver.step(0).unwrap();
+            let blocked_batch = linked_session_driver
+                .service_blocked_joybus_host_work(&step_report)
+                .unwrap();
+            let follow_up_step_report = linked_session_driver.step(0).unwrap();
+
+            let (expected_response, expected_pending_status, expected_serviced_response) = match command {
+                GbaGameBoyPlayerJoybusCommand::Reset => (
+                    GbaGameBoyPlayerJoybusResponse::Status { status: 0x08 },
+                    0x0008,
+                    GbaGameBoyPlayerJoybusResponse::TransferData {
+                        transmit_data: 0x1122_3344,
+                        status: 0x08,
+                    },
+                ),
+                GbaGameBoyPlayerJoybusCommand::Receive { .. } => (
+                    GbaGameBoyPlayerJoybusResponse::ReceiveStatus { status: 0x0A },
+                    0x000A,
+                    GbaGameBoyPlayerJoybusResponse::TransferData {
+                        transmit_data: 0x1122_3344,
+                        status: 0x0A,
+                    },
+                ),
+                GbaGameBoyPlayerJoybusCommand::Poll | GbaGameBoyPlayerJoybusCommand::Transfer => {
+                    panic!("expected a non-transfer direct JoyBus command")
+                }
+            };
+
+            assert_eq!(
+                applied_update,
+                HeadlessGbaLinkedSessionGameBoyPlayerAppliedJoybusPacketUpdate::new(0, 0, command, expected_response).into()
+            );
+            assert!(step_report.blocked_on_joybus_host_work());
+            assert_eq!(step_report.pending_joybus_host_command_request_count(), 1);
+            assert_eq!(
+                expect_game_boy_player_blocked_request(step_report.pending_joybus_host_command_requests()[0])
+                    .pending_command()
+                    .command(),
+                GbaGameBoyPlayerJoybusCommand::Transfer
+            );
+            assert_eq!(
+                expect_game_boy_player_blocked_request(step_report.pending_joybus_host_command_requests()[0])
+                    .pending_command()
+                    .joybus_status(),
+                expected_pending_status
+            );
+            assert_eq!(
+                expect_game_boy_player_blocked_request(step_report.pending_joybus_host_command_requests()[0])
+                    .pending_command()
+                    .joybus_transmit_data(),
+                0x1122_3344
+            );
+            assert_eq!(blocked_batch.pending_joybus_host_command_requests().len(), 1);
+            assert_eq!(
+                expect_game_boy_player_blocked_request(blocked_batch.pending_joybus_host_command_requests()[0])
+                    .pending_command()
+                    .joybus_status(),
+                expected_pending_status
+            );
+            assert_eq!(blocked_batch.serviced_joybus_commands().len(), 1);
+            assert_eq!(
+                expect_game_boy_player_serviced_command(blocked_batch.serviced_joybus_commands()[0]).response(),
+                expected_serviced_response
+            );
+            assert!(!follow_up_step_report.blocked_on_joybus_host_work());
+        }
+    }
+
+    fn expect_game_boy_player_blocked_request(
+        blocked_request: GbaLinkedSessionJoybusHostCommandRequest
+    ) -> GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest {
+        match blocked_request {
+            GbaLinkedSessionJoybusHostCommandRequest::GameBoyPlayer(blocked_request) => blocked_request,
+        }
+    }
+
+    fn expect_game_boy_player_serviced_command(
+        serviced_command: GbaLinkedSessionServicedJoybusHostCommand
+    ) -> GbaLinkedSessionGameBoyPlayerServicedJoybusHostCommand {
+        match serviced_command {
+            GbaLinkedSessionServicedJoybusHostCommand::GameBoyPlayer(serviced_command) => serviced_command,
+        }
     }
 }

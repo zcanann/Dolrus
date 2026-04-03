@@ -1,0 +1,56 @@
+Session: 2026-04-03 15:21:02
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Close the remaining app-headless JoyBus command-shape gap by proving the direct driver packet API and the packet-step execution helper both allow non-`Transfer` direct packets to coexist with blocked `Transfer` host work.
+
+Why this task was chosen:
+- The previous execution session explicitly called out remaining owner and driver JoyBus command-shape seams that still had blocked-host-work coverage centered on `Transfer`.
+- Repo state showed the orchestrator seam and the runner/owner seam already locked in the intended rule, but the direct `app-headless` driver packet API and the `apply_joybus_packet_step_to_driver` helper still only had blocked-host-work coverage for the rejected `Transfer` case.
+- This was the smallest high-leverage follow-up because it strengthens a real GBA/Game Boy Player control seam without adding architecture, new APIs, or cross-layer dependencies.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_step_execution.rs`.
+
+Behavior locked in:
+- The direct `HeadlessGbaLinkedSessionDriver::execute_joybus_command_packet` seam now has explicit regression coverage proving `Reset` and `Receive` packets remain legal while a pending Game Boy Player `Transfer` host request is still blocked.
+- The app-headless packet-step helper (`apply_joybus_packet_step_to_driver`) now has matching regression coverage for the same rule.
+- Both new regressions verify that:
+- the non-`Transfer` packet/update succeeds instead of being over-blocked,
+- the still-pending blocked host-work snapshot remains `Transfer`,
+- the pending request preserves the original transmit payload,
+- the pending request status reflects the direct packet's JoyBus mutation,
+- servicing the blocked batch returns a `TransferData` response with the mutated status rather than the stale pre-packet status.
+
+Implementation notes:
+- Kept the work entirely in test code inside `app-headless`.
+- Reused existing driver helper methods and blocked-batch servicing paths rather than adding any test-only production hooks.
+- Mirrored the assertion shape already used in the orchestrator and runner coverage so the app-headless seams now enforce the same contract consistently.
+
+Why this helps:
+- It reduces the risk that a future refactor in app-headless accidentally treats blocked JoyBus host work as a blanket ban on all direct packets.
+- It keeps the current GBA/link milestone moving by hardening the owner/driver control surface that will be used for Game Boy Player bring-up and scripted host coordination.
+- It stays within the dependency rules because the work remains deterministic-emulation-adjacent test coverage inside the existing `app/*` consumer seam, with no new crate boundaries or architectural decisions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless execute_joybus_command_packet_allows_non_transfer_packets_while_transfer_host_work_remains_blocked -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless apply_joybus_packet_step_to_driver_allows_non_transfer_commands_while_transfer_host_work_remains_blocked -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_joybus_step_execution.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same JoyBus command-shape audit in the highest-level CLI-facing seam if it gains any packet-shape-specific behavior, especially any `main.rs` or formatting/reporting path that currently assumes blocked host work is synonymous with rejected direct packet execution.
