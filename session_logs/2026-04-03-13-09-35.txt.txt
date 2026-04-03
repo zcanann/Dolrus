@@ -1,0 +1,57 @@
+Session: 2026-04-03 13:09:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Remove duplicated low-power IRQ regression helper code that recent sessions had copied across the `emulation-gba-machine` machine-system-control integration tests.
+
+Why this task was chosen:
+- The two most recent session logs stayed on the same `emulation-gba-machine` low-power IRQ seam and added more regression modules around post-wake `IME` and CPU-mask behavior.
+- Those additions left the same rearm and discard helper bodies duplicated across the recent test modules, which was already increasing change surface and making the seam harder to continue safely.
+- This was the highest-leverage controlled-burn unit because it deletes unnecessary repeated test code without changing behavior, keeps the seam easier to extend, and stays entirely inside the active milestone crate.
+
+Workspace state at session start:
+- The worktree was clean before this change.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_cpu_irq_unmask_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_cpu_irq_unmask_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_fresh_request_cpu_irq_unmask_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_fresh_request_ime_reenable_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_ime_reenable_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_ime_reenable_integration_tests.rs`.
+
+Behavior locked in:
+- No machine behavior changed.
+- The post-wake low-power regression seam now uses one shared set of helpers for:
+- CPU IRQ unmask rearm-and-enter-IRQ assertions.
+- CPU IRQ unmask discard-without-rearm assertions.
+- `IME` re-enable rearm-and-enter-IRQ assertions.
+- `IME` re-enable discard-without-rearm assertions.
+
+Why this helps:
+- It removes unnecessary repeated helper bodies that had started to spread across recent low-power regression modules.
+- It reduces future churn for the next adjacent low-power IRQ test additions because the seam now has one place to update for the common rearm and discard transitions.
+- It keeps the work inside `emulation-gba-machine`, which matches the dependency rules and avoids inventing new architecture.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_cpu_irq_unmask_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_cpu_irq_unmask_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_fresh_request_cpu_irq_unmask_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_fresh_request_ime_reenable_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_ime_reenable_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_ime_reenable_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power IRQ seam with the next uncovered transition, but build it on the shared support helpers instead of adding more duplicated local assertion scaffolding.

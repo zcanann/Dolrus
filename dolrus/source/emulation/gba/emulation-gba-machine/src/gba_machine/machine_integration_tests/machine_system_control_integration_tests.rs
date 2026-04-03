@@ -16,6 +16,8 @@ mod machine_low_power_if_clear_fresh_request_ime_reenable_integration_tests;
 mod machine_low_power_if_clear_ime_reenable_integration_tests;
 #[path = "machine_system_control_integration_tests/machine_low_power_ime_reenable_integration_tests.rs"]
 mod machine_low_power_ime_reenable_integration_tests;
+#[path = "machine_system_control_integration_tests/machine_low_power_same_step_fresh_request_replacement_integration_tests.rs"]
+mod machine_low_power_same_step_fresh_request_replacement_integration_tests;
 #[path = "machine_system_control_integration_tests/machine_stop_basic_integration_tests.rs"]
 mod machine_stop_basic_integration_tests;
 #[path = "machine_system_control_integration_tests/machine_stop_same_step_wake_gate_integration_tests.rs"]

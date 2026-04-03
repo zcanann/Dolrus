@@ -388,6 +388,144 @@ pub(super) fn assert_pending_interrupt_state_when_ie_is_clear(
         .unwrap();
 }
 
+pub(super) fn assert_irq_entry_after_cpu_irq_is_unmasked(
+    machine: &mut GbaMachine,
+    pending_interrupt_mask: u16,
+    expected_rearmed_irq_delay_remaining_cycles: u32,
+) {
+    unmask_cpu_interrupts(machine);
+
+    let rearmed_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(rearmed_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(expected_rearmed_irq_delay_remaining_cycles)
+    );
+    assert_pending_interrupt_state_when_requested(machine, pending_interrupt_mask);
+
+    let irq_entry_step_outcome = machine
+        .step(expected_rearmed_irq_delay_remaining_cycles)
+        .unwrap();
+
+    assert_eq!(irq_entry_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0000_0020
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::Irq
+    );
+
+    let irq_vector_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(irq_vector_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x33);
+}
+
+pub(super) fn assert_irq_delivery_does_not_rearm_after_cpu_irq_is_unmasked(machine: &mut GbaMachine) {
+    unmask_cpu_interrupts(machine);
+
+    let post_unmask_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(post_unmask_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::System
+    );
+    assert_ne!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0000_0020
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x11);
+}
+
+pub(super) fn assert_irq_entry_after_ime_is_reenabled_via_cpu_store(
+    machine: &mut GbaMachine,
+    pending_interrupt_mask: u16,
+    expected_rearmed_irq_delay_remaining_cycles: u32,
+) {
+    enable_master_interrupt_enable_via_cpu_store(machine);
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(expected_rearmed_irq_delay_remaining_cycles)
+    );
+    assert_pending_interrupt_state_when_requested(machine, pending_interrupt_mask);
+
+    let irq_entry_step_outcome = machine
+        .step(expected_rearmed_irq_delay_remaining_cycles)
+        .unwrap();
+
+    assert_eq!(irq_entry_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0000_0020
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::Irq
+    );
+
+    let irq_vector_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(irq_vector_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x33);
+}
+
+pub(super) fn assert_irq_delivery_does_not_rearm_after_ime_is_reenabled_via_cpu_store(
+    machine: &mut GbaMachine,
+    enabled_interrupt_mask: u16,
+) {
+    enable_master_interrupt_enable_via_cpu_store(machine);
+
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_pending_interrupt_state_when_request_is_clear(machine, enabled_interrupt_mask);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::System
+    );
+    assert_ne!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0000_0020
+    );
+}
+
 pub(super) fn assert_halted_machine_stays_in_low_power_when_serviceable_irq_loses_ie_mid_countdown(
     machine: &mut GbaMachine,
     pending_interrupt_mask: u16,

@@ -1,0 +1,56 @@
+Session: 2026-04-03 13:16:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add machine-level coverage for same-step fresh IRQ replacement after a stale post-wake request is cleared while delivery is still gated by CPU IRQ masking or `IME=0`.
+
+Why this task was chosen:
+- The two recent session logs stayed on the `emulation-gba-machine` low-power IRQ seam and had already covered the explicit "clear stale IF, then later request a fresh IRQ" paths for both CPU-mask and `IME` gating.
+- The next adjacent gap was the hardware-driven same-step variant: a stale post-wake request is cleared, then a later timer overflow in the same coarse `step()` becomes the fresh pending request while delivery is still blocked.
+- This was the highest-leverage next unit because it exercises the subtle post-event cycle handling in `step.rs` without inventing new architecture and keeps all work inside the active GBA machine crate.
+
+Workspace state at session start:
+- The worktree was not clean.
+- I kept the carried-forward low-power helper refactor from the prior session and treated it as the baseline continuation state.
+- `session_logs/2026-04-03-13-09-35.txt.txt` was also still untracked and was kept for this run.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_fresh_request_replacement_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit regressions proving that after waking into a pending Timer0 request, clearing that stale request while CPU IRQs remain masked allows a later Timer1 overflow in the same coarse `step()` to become the pending request that rearms and enters IRQ mode only after CPU IRQs are unmasked.
+- HALT now also has the mirrored `IME=0` regression proving the same Timer1 same-step replacement path carries through to later `IME` re-enable without consuming any gated delivery budget early.
+- STOP now has explicit regressions proving that after a stale keypad wake request is cleared, a later Timer1 overflow in the same coarse `step()` can replace it while CPU IRQs remain masked and then deliver only after unmasking.
+- STOP also has the mirrored `IME=0` regression proving the same-step Timer1 replacement path is preserved across `IME` re-enable.
+
+Why this helps:
+- It removes an inference gap in the active low-power seam by proving that hardware-generated same-step replacement requests survive the post-wake gated state exactly like the already-covered explicit later re-request paths.
+- It specifically protects the subtle `step.rs` logic that decides whether post-event cycles should debit a newly armed IRQ delay; these regressions prove gated fresh hardware events do not lose delivery budget before CPU unmask or `IME` re-enable.
+- The change stays entirely inside `emulation-gba-machine`, which matches the dependency rules and the current GBA bring-up milestone.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_fresh_request_replacement_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_cpu_irq_unmask_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_cpu_irq_unmask_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_fresh_request_cpu_irq_unmask_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_fresh_request_ime_reenable_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_ime_reenable_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_ime_reenable_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_fresh_request_replacement_integration_tests.rs`
+- `?? session_logs/2026-04-03-13-09-35.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power IRQ seam with the next uncovered hardware-driven replacement edge after wake, likely using PPU or DMA sourced fresh IRQs under the same CPU-mask / `IME` gates if those paths still rely on inference rather than explicit machine-level regressions.
