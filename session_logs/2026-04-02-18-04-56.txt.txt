@@ -1,0 +1,53 @@
+Session: 2026-04-02 18:04:56
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The README and dependency rules still support deterministic GBA machine behavior work inside the current emulation layer.
+- The two most recent session logs showed the active seam remained Game Pak IRQ-delay parity around `arm7tdmi_irq_delivery`, and the latest handoff specifically suggested checking older repeated-IRQ or other duplicated suites for the same style of consolidation.
+- Repo inspection showed the host and CPU scan-enable Game Pak IRQ-delay suites still duplicated the same state-machine assertions across nine tests each, with only request callbacks and LED-scaling values differing.
+- Consolidating those scan-enable assertions was the highest-leverage next unit because it reduces refactor drift in the current seam without inventing new architecture or moving behavior outside deterministic GBA machine tests.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_scan_enable_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scan_enable_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scan_enable_irq_delay_integration_tests.rs`.
+- Added a shared `ScanEnableGamePakIrqDelayTestHarness` that centralizes the scan-enable request-path assertions for:
+- immediate request arming without a machine step
+- LED-scaled delay extension
+- deferred delay rearming when `IE` or `IME` becomes serviceable
+- deferred delay discard when `IF` is cleared before re-enable
+- mid-countdown restart after `IE` or `IME` is toggled off and back on
+- preservation while a timer IRQ countdown is already active
+- Replaced the large hand-written host and CPU scan-enable test bodies with thin wrappers that keep the existing test names but delegate to the shared harness with request-path-specific callbacks and expected LED-delay values.
+
+Why this helps:
+- The host and CPU scan-enable entry paths now encode their shared IRQ-delay state machine in one place instead of drifting across two 280-line suites.
+- This lowers the risk that future `arm7tdmi_irq_delivery` changes update one scan-enable path but miss the other.
+- The change stays entirely inside deterministic GBA machine integration tests under the existing architecture guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 87 insertions and 486 deletions across 3 tracked files.
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scan_enable_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scan_enable_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_scan_enable_irq_delay_test_support.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue shrinking duplicated Game Pak IRQ-delay coverage by checking whether the host and CPU repeated-request wrapper files can be collapsed further, or move to the next remaining request-path parity gap in this same interrupt-delay seam.
