@@ -1,0 +1,45 @@
+Session: 2026-04-02 18:46:59
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak competing-IRQ delay seam.
+
+Why this task was chosen:
+- The README and dependency rules still point to deterministic GBA emulation work inside the emulation layer as the current milestone-safe path.
+- The two most recent session logs showed the active seam remained `arm7tdmi_irq_delivery` coverage for deferred Game Pak IRQ delays when another IRQ already owns the countdown.
+- The latest handoff explicitly called out the next missing behavior: proving a stale Game Pak delay cannot survive after a competing IRQ has already been serviced and `IF.GamePak` is then cleared before the remaining active request clears.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_timer_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_timer_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_timer_irq_delay_integration_tests.rs`.
+- Added a shared assertion for the post-service discard path where a competing IRQ has already been serviced, `IF.GamePak` is cleared while the serviced request still owns the countdown, and the later active-request clear must not rearm the stale Game Pak delay.
+- Added representative timer-backed CPU, direct, and host integration tests that exercise that shared post-service discard helper.
+
+Notable verification detail:
+- The first `cargo test --workspace` run failed in the three new tests because the initial assertion incorrectly expected the active post-service countdown to disappear immediately when `IF.GamePak` was cleared.
+- The helper was corrected to keep the active request's existing 7-cycle post-service countdown while still verifying that clearing the remaining active request does not rearm the discarded Game Pak delay.
+
+Why this helps:
+- The Game Pak competing-IRQ suite now covers both discard timings: clearing `IF.GamePak` before the competing request is cleared, and clearing it after the competing request has already been serviced but before that request bit is acknowledged.
+- That directly hardens the stale-delay cleanup behavior in the `arm7tdmi_irq_delivery` synchronization path without introducing new architecture or crossing crate boundaries.
+- The added coverage stays in deterministic emulation tests and continues the current GBA machine seam instead of switching to meta-work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 85 insertions across 4 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Extend the same post-service discard-path coverage to another already-serviced competing IRQ family such as keypad or serial, or collapse the now-repeated timer/keypad/serial wrappers if that can be done without hiding the request-path-specific delay expectations.
