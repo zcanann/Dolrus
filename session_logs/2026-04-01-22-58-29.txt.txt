@@ -1,0 +1,42 @@
+Session: 2026-04-01 22:58:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent unit of work in the active `emulation-gba-machine` Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The README and dependency rules still point to deterministic emulation behavior inside the GBA machine layer as valid current-milestone work.
+- The two most recent session logs showed the active seam was still Game Pak IRQ-delay behavior, with the latest handoff explicitly calling out a likely remaining gap in the CPU scanline-advance path.
+- Repo inspection confirmed that `machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs` lacked the explicit competing-active-IRQ regression already present in the host scanline-advance and CPU scan-enable suites.
+- Adding that missing regression was the highest-leverage next task because it closes a real coverage asymmetry in the current interrupt-delivery seam without inventing new architecture or crossing crate boundaries.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`.
+- Added one regression:
+- `cpu_e_reader_scanline_advance_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active`.
+- The new test proves the CPU scanline-advance request path does not overwrite an already-active Timer0 IRQ countdown, keeps both requests latched, and rearms the original LED-scaled Game Pak delay only after the competing timer request is cleared and `IE` enables Game Pak delivery.
+
+Why this helps:
+- The CPU scanline-advance seam now has the same explicit competing-active-IRQ coverage shape as the adjacent host scanline-advance and CPU scan-enable seams.
+- This reduces refactor risk around the current `arm7tdmi_irq_delivery` behavior by making the request-path parity explicit instead of inferred.
+- The change stays entirely inside deterministic GBA machine integration tests under the existing architecture guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 36 insertions across 1 tracked file.
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Check whether the direct/host/cpu scan-enable and scanline-advance Game Pak IRQ-delay suites now justify consolidation behind a shared support harness, or continue filling any remaining entry-path-specific parity gaps in this same interrupt-delay seam.
