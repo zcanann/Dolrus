@@ -1,0 +1,48 @@
+Session: 2026-04-03 15:48:33
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Close the remaining GBA serial machine-seam asymmetry around secondary `Normal32` activation so `emulation-gba-machine` exposes the same normal-mode start behavior already covered in `emulation-gba-serial`.
+
+Why this task was chosen:
+- The two most recent session logs had already focused the work back onto GBA serial machine seams and explicitly suggested checking whether secondary `Normal32` activation was still missing.
+- Repo state confirmed that the controller seam already had direct `activate_secondary_normal_transfer(..., 256)` coverage for `Normal32`, while the machine integration surface only covered the corresponding `Normal8` path.
+- This is a small, high-leverage test seam inside the current GBA milestone that strengthens machine-owned serial behavior relied on by linked-session coordination without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+
+Behavior locked in:
+- The GBA machine serial seam now proves that secondary `Normal32` activation starts a transfer with the primary-provided cycle count.
+- The machine seam now proves that secondary `Normal32` activation exposes the expected typed `active_serial_transfer()` payload.
+- The machine seam now proves that the visible `SIOCNT` register state reflects the in-progress secondary `Normal32` transfer and that machine-owned port state reports the expected mode, countdown, and payload.
+
+Implementation notes:
+- Kept the work in Rust test code only; no runtime behavior changes were required.
+- Added the new coverage immediately beside the existing secondary `Normal8` machine test so the normal-mode secondary activation cases stay paired and discoverable.
+- Asserted through `active_serial_transfer()`, `serial_port_state()`, and the visible `SIOCNT` register surface so the test exercises the machine-owned seam rather than controller internals.
+
+Why this helps:
+- It closes the last obvious controller-vs-machine symmetry gap in the normal-mode serial secondary-start path.
+- It reduces the risk that future machine-layer serial refactors preserve `Normal8` secondary activation while regressing `Normal32`.
+- It stays aligned with the dependency rules because the change remains entirely inside GBA emulation test code.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine secondary_normal_32 -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Shift from machine/controller serial seam symmetry to the next highest-leverage GBA hardware seam only if you find a similarly small asymmetry; otherwise linked-session `Normal32` start validation remains the next place to verify this machine-owned guarantee is preserved one layer up.
