@@ -1,0 +1,52 @@
+Session: 2026-04-03 11:06:09
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Clean up the active GBA machine system-control test area by splitting the recent HALT same-step IRQ-rearm regressions out of the monolithic `machine_system_control_integration_tests.rs` file.
+
+Why this task was chosen:
+- The two most recent sessions both added more HALT same-step IRQ-rearm regressions into `machine_system_control_integration_tests.rs`.
+- That file had grown into a 65 KB mixed-responsibility test module covering HALT, STOP, and non-BIOS system-control behavior, which directly conflicted with the cleanup runbook guidance to split monolithic files/modules.
+- Extracting the actively changing HALT same-step seam is the smallest cleanup that improves responsibility boundaries without inventing new architecture or changing behavior.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_same_step_irq_rearm_integration_tests.rs`.
+- Moved the HALT same-step IRQ-rearm regression cluster into the new file:
+  - configured-delay Game Pak -> Timer1
+  - serial -> Timer1
+  - configured-delay Game Pak -> HBlank
+  - serial -> HBlank
+  - serial -> HBlank DMA completion
+  - serial -> VBlank
+  - serial -> VBlank DMA completion
+- Kept the parent file focused on the remaining HALT baseline behavior, general BIOS system-control behavior, STOP wake behavior, and non-BIOS protection checks.
+
+Behavior locked in:
+- No emulator behavior changed.
+- The cleanup only moved existing regressions into a dedicated module for the HALT same-step IRQ-rearm seam.
+- The parent test module now acts as an index plus the broader system-control cases, while the new child file owns the recently active low-power rearm seam.
+
+Why this helps:
+- Future HALT same-step IRQ-rearm coverage can now land in a focused file instead of expanding the mixed-responsibility parent further.
+- STOP wake behavior and generic system-control tests are no longer interleaved with the HALT rearm seam, which makes future cleanup and review work easier.
+- The change stays entirely inside `emulation-gba-machine`, matching the current milestone and the dependency placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- One existing Rust test file was reduced by removing the extracted HALT same-step rearm tests and adding a module declaration.
+- One new Rust test file was added for the extracted HALT same-step IRQ-rearm cases.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the cleanup runbook in the same area by splitting the STOP wake regression cluster or the remaining generic BIOS/system-control tests into similarly focused files.

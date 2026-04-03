@@ -1,0 +1,49 @@
+Session: 2026-04-03 11:09:44
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add the next highest-leverage GBA machine low-power regression in the active HALT same-step IRQ-rearm seam: cover the same-step handoff from a configured-delay Game Pak IRQ to a direct VBlank IRQ.
+
+Why this task was chosen:
+- The requested recent execution log `session_logs/2026-04-03-10-51-13.txt.txt` explicitly identified the matching configured-delay Game Pak -> VBlank HALT regression as the next likely representative gap after the configured-delay Game Pak -> HBlank case.
+- The extracted `machine_halt_same_step_irq_rearm_integration_tests.rs` module already covered configured-delay Game Pak -> Timer1 and -> HBlank same-step rearm, plus the serial-origin HBlank/VBlank and DMA-completion variants.
+- Adding the configured-delay Game Pak -> VBlank case is the smallest remaining test that proves deferred Game Pak delay bookkeeping is discarded correctly when HALT rearms onto a PPU-timed direct IRQ source in the same machine step.
+
+Workspace state at session start:
+- The worktree was not clean.
+- I kept the prior uncommitted cleanup from the immediately previous session:
+  - modified `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+  - new extracted directory `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/`
+  - untracked log `session_logs/2026-04-03-11-06-09.txt.txt`
+- I kept those changes because they were already documented, aligned with the architecture and cleanup rules, and the new regression belongs in the extracted HALT same-step module they introduced.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_same_step_irq_rearm_integration_tests.rs`.
+- Added `halted_machine_rearms_with_a_vblank_irq_when_a_pending_game_pak_irq_with_configured_delay_is_cleared_before_vblank_begins_in_the_same_step`.
+
+Behavior locked in:
+- During HALT, if a configured-delay Game Pak IRQ starts the IRQ-entry countdown, loses IF, and VBlank becomes pending before the same step completes, the machine stays halted and rearms with VBlank.
+- The replacement VBlank path uses the normal direct IRQ countdown budget instead of inheriting stale configured Game Pak delay state.
+- The rearmed VBlank path still reaches the IRQ vector correctly after the direct countdown elapses.
+
+Why this helps:
+- It extends the active HALT same-step replacement seam from timer and HBlank delivery into VBlank delivery, which is the other primary PPU-timed IRQ edge.
+- It reduces regression risk around stale configured-delay Game Pak countdown state leaking across same-step rearm onto a different direct IRQ source.
+- The change stays entirely inside `emulation-gba-machine`, which matches the current milestone focus and the dependency placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine halted_machine_rearms_with_a_vblank_irq_when_a_pending_game_pak_irq_with_configured_delay_is_cleared_before_vblank_begins_in_the_same_step` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` showed the carried-forward parent test-file extraction still in progress in `machine_system_control_integration_tests.rs`.
+- This session's new code change was limited to the extracted HALT same-step test module, where one new configured-delay Game Pak -> VBlank regression was added.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same HALT same-step seam with the remaining configured-delay Game Pak origin DMA-completion variants, starting with configured-delay Game Pak -> HBlank DMA completion if that path is still uncovered.
