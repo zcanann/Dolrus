@@ -8,6 +8,8 @@ use super::machine_interrupt_game_pak_vblank_vcounter_irq_delay_test_support::{
     VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK, VBLANK_VCOUNTER_INTERRUPT_MASK,
     assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_simultaneous_ppu_irq_service_but_before_either_request_is_cleared,
     assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_either_competing_ppu_request_is_cleared,
+    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared,
+    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_once_both_competing_ppu_requests_are_cleared,
     assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_either_competing_ppu_request_is_cleared,
     assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_ime_is_restored_once_both_competing_ppu_requests_are_cleared,
     assert_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared,
@@ -96,6 +98,37 @@ fn direct_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_game_pa
         write_interrupt_enable_mask,
         VBLANK_VCOUNTER_INTERRUPT_MASK,
         Some(VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK),
+        None,
+        DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES,
+    );
+}
+
+#[test]
+fn direct_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared() {
+    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared(
+        build_direct_game_pak_test_machine,
+        no_request_preparation,
+        None,
+        request_game_pak_interrupt_with_additional_delay,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        VBLANK_VCOUNTER_INTERRUPT_MASK,
+        VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK,
+        None,
+        DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES,
+    );
+}
+
+#[test]
+fn direct_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_once_both_competing_ppu_requests_are_cleared() {
+    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_once_both_competing_ppu_requests_are_cleared(
+        build_direct_game_pak_test_machine,
+        no_request_preparation,
+        None,
+        request_game_pak_interrupt_with_additional_delay,
+        clear_interrupt_request,
+        write_master_interrupt_enable,
+        VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK,
         None,
         DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES,
     );
