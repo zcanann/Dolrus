@@ -1,0 +1,50 @@
+Session: 2026-04-03 14:04:54
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add low-power same-step replacement coverage for audio-DMA completion IRQs in `emulation-gba-machine`.
+
+Why this task was chosen:
+- The recent execution logs had already locked in same-step low-power replacement for timer overflow, shared PPU edge plus DMA paths, and the configured Game Pak delayed path.
+- Repo state still had one obvious untested post-trigger IRQ seam in `gba_machine/step.rs`: audio FIFO DMA refills use their own `first_audio_dma_post_trigger_cycle_count` path, but low-power same-step replacement coverage had not been added for that source.
+- This stays inside the active `emulation-gba-machine` system-control seam, adds behavior-locking regression coverage instead of meta-work, and does not require any architecture or crate-boundary changes.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_audio_dma_replacement_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit regression coverage proving that after a stale Timer0 wake request is cleared while CPU IRQ delivery is still gated, a later same-step audio-DMA completion IRQ from a timer-driven FIFO refill stays pending instead of being lost.
+- HALT also has the mirrored `IME=0` regression for that same-step audio-DMA replacement path.
+- STOP now has explicit regressions proving that after a stale keypad wake request is cleared, a later same-step audio-DMA completion IRQ is latched correctly while delivery remains gated by CPU IRQ masking or `IME=0`.
+
+Implementation notes:
+- The new module reuses the existing machine/system-control support and local DMA register helper instead of widening any visibility.
+- The audio-DMA setup mirrors the existing interrupt timing tests: DMA1 is bound to Direct Sound A, Timer0 is configured to trigger the refill on the first active cycle, and the coarse `machine.step(4)` budget leaves the same three post-trigger cycles that the IRQ-delay code must debit correctly.
+- The assertions check both the replacement interrupt state and the audio special-DMA activation counts so the tests prove the replacement source actually fired inside the same coarse step.
+
+Why this helps:
+- It closes the remaining obvious low-power same-step replacement gap for a non-CPU IRQ source that uses dedicated post-trigger timing logic instead of the generic timer or PPU edge path.
+- It protects against regressions where low-power wake handling would incorrectly drop or mis-time an audio-DMA completion IRQ after a stale wake request is cleared under CPU delivery gating.
+- The work remains in `emulation-gba-machine`, matching the dependency rules and the current GBA bring-up focus on deterministic machine behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_audio_dma_replacement_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_audio_dma_replacement_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power replacement seam with the next non-CPU post-trigger source that is still only indirectly covered, or factor shared setup between the growing replacement modules if the family expands further.
