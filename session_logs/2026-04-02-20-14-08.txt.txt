@@ -1,0 +1,53 @@
+Session: 2026-04-02 20:14:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The README objectives and dependency rules still point to deterministic emulation-layer work as the highest-leverage milestone-safe path.
+- The recent logs showed the active seam remained the `arm7tdmi_irq_delivery` Game Pak IRQ-delay ownership behavior in `emulation-gba-machine`.
+- The most immediate untested edge after the previous stale-delay discard work was the competing-request case where a fresh Game Pak request arrives after a stale one is cleared but before the competing IRQ is released or `IME` is restored.
+- That was the smallest concrete addition that could further lock down the current porting seam without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_dma_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_hblank_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_keypad_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_serial_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_timer_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vcounter_irq_delay_integration_tests.rs`.
+- Extended the shared competing-request harness with fresh-request helpers and two new assertions:
+  - a fresh Game Pak request rearms the delay after the stale request is cleared but before the active competing IRQ is cleared.
+  - a fresh Game Pak request rearms the delay after the stale request is cleared while `IME` remains disabled, then takes ownership once `IME` is restored.
+- Added those fresh-request rearm assertions to all direct competing IRQ suites: DMA0, HBlank, Keypad, Serial, Timer0, VBlank, and VCounter.
+
+What was intentionally not kept:
+- I initially explored the analogous CPU and host fresh-request competing cases.
+- Those variants do not reassert `IF.GamePak` in this ownership state through the existing e-Reader source model once the stale request is cleared, so keeping those tests would have asserted behavior that the current seam does not actually model.
+- I restored all CPU and host competing integration suites to `HEAD` and narrowed the coherent unit of work to the direct path only.
+
+Why this helps:
+- The competing-request seam now covers stale-delay discard plus direct fresh-request ownership takeover before the competing IRQ fully releases serviceability.
+- That gives tighter regression coverage around `active_game_pak_irq_entry_delay_cycles`, `pending_game_pak_irq_entry_delay_cycles`, and the `IF.GamePak` handoff behavior in `arm7tdmi_irq_delivery`.
+- The work stayed entirely in `emulation-gba-machine` integration tests, which matches the dependency placement guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 302 insertions and 2 deletions across 8 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- If this seam remains the priority, the next enabling step is to model or expose the CPU/host fresh-request source transition more explicitly so those competing-request cases can be tested without inventing unsupported behavior.
