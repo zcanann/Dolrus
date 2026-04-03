@@ -1,0 +1,41 @@
+Session: 2026-04-02 21:33:56
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the remaining mixed `VBlank + VCounter` Game Pak IRQ-delay coverage seam under `emulation-gba-machine`.
+
+Why this task was chosen:
+- The most recent session log explicitly identified the mixed `VBlank + VCounter` helper as the remaining place that still appeared to lack the delayed-`IE` fresh-request rearm path.
+- The single-competitor helper already covered the matching delayed-`IE` and delayed-`IME` fresh-request cases, so mirroring the delayed-`IE` path into the mixed PPU helper was the smallest high-leverage follow-up.
+- The work stayed inside deterministic emulation-layer integration tests under `emulation-gba-machine`, which matches the dependency and placement rules.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_vblank_vcounter_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Added a shared mixed-PPU assertion for the case where a stale pending `GamePak` request is cleared, both competing PPU requests clear while `GamePak` remains disabled in `IE`, a later fresh `GamePak` request arrives, and only the later `IE` rewrite rearms the IRQ delay.
+- Added matching direct, CPU, and host regression tests that consume the new shared mixed-PPU assertion.
+
+Why this helps:
+- The mixed `VBlank + VCounter` helper now covers the same delayed-serviceability fresh-request matrix as the single-competitor helper.
+- This closes the remaining named gap in the current Game Pak IRQ-delay ownership seam, reducing the chance that later GBA machine work regresses deferred `IE` rearm behavior only when both competing PPU requests were active.
+- The additions tighten machine-level IRQ-delay semantics without widening scope beyond the active milestone.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 149 insertions across 4 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- Audit the remaining Game Pak IRQ-delay helpers for the next uncovered behavior seam outside the now-complete mixed competing-request matrix, likely in repeated-request or post-service rearm coverage if any matrix cell is still missing.
