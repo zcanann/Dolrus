@@ -588,6 +588,17 @@ pub(super) fn arm_timer0_interrupt(machine: &mut GbaMachine) {
         .unwrap();
 }
 
+pub(super) fn request_timer0_interrupt_preserving_current_ime(machine: &mut GbaMachine) {
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Timer0.bit_mask())?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
 pub(super) fn arm_serial_wake_interrupt(machine: &mut GbaMachine) {
     machine
         .memory_map
@@ -600,6 +611,14 @@ pub(super) fn arm_serial_wake_interrupt(machine: &mut GbaMachine) {
     arm_serial_joybus_receive_interrupt(machine);
 }
 
+pub(super) fn request_serial_interrupt_preserving_current_ime(machine: &mut GbaMachine) {
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Serial.bit_mask()))
+        .unwrap();
+    arm_serial_joybus_receive_interrupt(machine);
+}
+
 pub(super) fn arm_configured_game_pak_interrupt(machine: &mut GbaMachine) {
     machine
         .memory_map
@@ -608,6 +627,16 @@ pub(super) fn arm_configured_game_pak_interrupt(machine: &mut GbaMachine) {
             register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
             Ok(())
         })
+        .unwrap();
+    machine
+        .request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(CONFIGURED_GAME_PAK_ADDITIONAL_IRQ_DELAY_CYCLES)
+        .unwrap();
+}
+
+pub(super) fn request_configured_game_pak_interrupt_preserving_current_ime(machine: &mut GbaMachine) {
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask()))
         .unwrap();
     machine
         .request_game_pak_interrupt_with_additional_irq_entry_delay_cycles(CONFIGURED_GAME_PAK_ADDITIONAL_IRQ_DELAY_CYCLES)

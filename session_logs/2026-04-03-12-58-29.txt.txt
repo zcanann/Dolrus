@@ -1,0 +1,48 @@
+Session: 2026-04-03 12:58:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add machine-level coverage for the CPU-mask fresh-request replacement path after a low-power wake preserved a pending IRQ, `IF` was cleared, and a new IRQ arrived before CPU IRQs were unmasked again.
+
+Why this task was chosen:
+- The two most recent session logs stayed on the same `emulation-gba-machine` low-power IRQ seam and had just covered the discard path when stale post-wake pending state is cleared before later delivery on the `IME` and CPU-mask paths.
+- The remaining adjacent gap on the path called out by the latest log was the replacement transition: once stale post-wake pending state is discarded under CPSR IRQ masking, a fresh IRQ should become the one that later rearms and enters IRQ mode after CPU IRQs are unmasked.
+- This was the next smallest enabling task in the active seam because it keeps locking down the same GBA machine interrupt state machine without introducing new architecture or leaving stale-versus-fresh post-wake behavior implicit.
+
+Workspace state at session start:
+- The worktree was clean before this change.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_fresh_request_cpu_irq_unmask_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit machine-level regressions proving that if a stale timer IRQ is cleared after waking under CPSR IRQ masking, a later fresh serial IRQ becomes the pending request that rearms and enters IRQ mode after CPU IRQs are unmasked.
+- HALT now also has explicit regressions proving that clearing a stale configured-delay Game Pak request after wake allows a fresh configured-delay Game Pak request to replace it and carry its own delay into later CPU unmask delivery.
+- STOP now has explicit machine-level regressions proving that after a stale keypad wake request is cleared post-wake, a fresh ordinary timer IRQ can replace it and later deliver once CPU IRQs are unmasked, showing the machine is back on the normal post-wake IRQ path.
+- STOP also has explicit regressions proving that a stale configured-delay Game Pak wake request can be cleared and then replaced by a fresh configured-delay Game Pak request that later rearms and delivers with the fresh delay budget after CPU unmasking.
+
+Why this helps:
+- It closes the next transition in the active low-power IRQ seam rather than leaving replacement behavior to inference from the discard and delivery tests.
+- It gives future ARM7TDMI interrupt masking work direct regressions that stale post-wake pending state is discardable and that later fresh requests are not blocked or conflated with the discarded work.
+- The change stays fully inside `emulation-gba-machine`, which matches the dependency rules and the current GBA bring-up milestone.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_if_clear_fresh_request_cpu_irq_unmask_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_fresh_request_cpu_irq_unmask_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same seam with the matching fresh-request replacement case on the `IME=0` path after stale post-wake pending state is cleared before `IME` is re-enabled.
