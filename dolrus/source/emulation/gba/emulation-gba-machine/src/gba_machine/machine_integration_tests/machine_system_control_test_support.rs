@@ -714,6 +714,20 @@ pub(super) fn rearm_keypad_wake_interrupt(machine: &mut GbaMachine) {
     assert!(machine.press_key(GbaKey::A).unwrap());
 }
 
+pub(super) fn request_keypad_interrupt_preserving_current_ime(machine: &mut GbaMachine) {
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Keypad.bit_mask()))
+        .unwrap();
+    assert_eq!(machine.write_key_control(0x4001).unwrap(), 0x4001);
+    assert!(machine.press_key(GbaKey::A).unwrap());
+}
+
+pub(super) fn rearm_keypad_interrupt_preserving_current_ime(machine: &mut GbaMachine) {
+    assert!(!machine.release_key(GbaKey::A).unwrap());
+    assert!(machine.press_key(GbaKey::A).unwrap());
+}
+
 pub(super) fn arm_timer0_interrupt(machine: &mut GbaMachine) {
     machine
         .memory_map
