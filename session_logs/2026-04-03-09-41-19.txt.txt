@@ -1,0 +1,50 @@
+Session: 2026-04-03 09:41:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend `emulation-gba-machine` low-power IRQ coverage to the PPU in-step wake seam where a cleared HALT wake source is replaced later in the same `step()` by an HBlank interrupt.
+
+Why this task was chosen:
+- The two most recent session logs already covered low-power IRQ countdown mutation through same-step timer hardware and source swaps involving Game Pak timing.
+- `step.rs` has a distinct PPU-specific late-IRQ path (`consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed_by_ppu`) that had direct machine-level coverage in normal execution, but not while the CPU remained halted.
+- Covering the PPU seam next is higher leverage than adding another timer-shaped case because it exercises different plumbing without introducing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added a HALT regression where:
+  - a serial IRQ starts the low-power delivery countdown,
+  - `IF` for that serial request is cleared before the next machine step,
+  - HBlank begins later within the same halted `step()` budget,
+  - the machine rearms the countdown from the HBlank IRQ instead of resuming mainline execution,
+  - the post-HBlank cycles already spent inside that step are debited from the newly armed delay,
+  - and the machine eventually enters the BIOS IRQ vector from the replacement HBlank source.
+
+Behavior locked in:
+- HALT mode can transition from "no wake source at step start" to "pending PPU wake source later in the same step" through HBlank.
+- Clearing the original pending serial request before the step prevents that old source from surviving into resume logic.
+- A later HBlank edge in that same step becomes the new pending wake source and rearms the IRQ entry countdown.
+- The newly armed countdown consumes the cycles that elapsed after the HBlank edge, matching the existing late-IRQ timing rules for PPU events.
+
+Why this helps:
+- It closes the next adjacent low-power seam identified by the recent logs without crossing layer boundaries or inventing new machine behavior.
+- It validates that HALT wake handling cooperates with the PPU-specific late-IRQ path, which is a distinct path from the already covered timer and serial cases.
+- This reduces regression risk as more machine-local devices wake HALT through shared late-event countdown logic.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine halted_machine_rearms_with_an_hblank_irq_when_a_pending_serial_irq_is_cleared_before_hblank_begins_in_the_same_step` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 81 insertions across 1 file.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue in `emulation-gba-machine` with the next distinct low-power in-step wake seam, likely a HALT regression where a cleared pending source is replaced later in the same step by a DMA-completion IRQ triggered from HBlank or VBlank rather than a direct PPU IRQ.
