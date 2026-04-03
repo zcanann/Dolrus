@@ -3,8 +3,11 @@ use super::machine_interrupt_game_pak_direct_request_irq_delay_test_support::{
     request_game_pak_interrupt_without_additional_delay,
 };
 use super::machine_interrupt_game_pak_repeated_irq_delay_test_support::{
-    RepeatedGamePakIrqDelayTestHarness, assert_repeated_game_pak_requests_do_not_replace_a_deferred_irq_delay,
-    assert_repeated_game_pak_requests_do_not_restart_an_active_irq_delay,
+    RepeatedGamePakIrqDelayTestHarness, assert_repeated_game_pak_requests_discard_the_first_deferred_irq_delay_if_if_is_cleared_before_ie_is_enabled,
+    assert_repeated_game_pak_requests_discard_the_first_deferred_irq_delay_if_if_is_cleared_before_ime_is_enabled,
+    assert_repeated_game_pak_requests_discard_the_first_latched_irq_delay_if_if_is_cleared_before_ie_is_reenabled,
+    assert_repeated_game_pak_requests_discard_the_first_latched_irq_delay_if_if_is_cleared_before_ime_is_reenabled,
+    assert_repeated_game_pak_requests_do_not_replace_a_deferred_irq_delay, assert_repeated_game_pak_requests_do_not_restart_an_active_irq_delay,
     assert_repeated_game_pak_requests_preserve_the_first_deferred_irq_delay_until_ie_enables_the_pending_interrupt,
     assert_repeated_game_pak_requests_preserve_the_first_deferred_irq_delay_until_ime_enables_the_pending_interrupt,
     assert_repeated_game_pak_requests_preserve_the_first_latched_irq_delay_after_ie_is_disabled_mid_countdown,
@@ -47,6 +50,20 @@ fn direct_repeated_game_pak_requests_preserve_the_first_deferred_irq_delay_until
 }
 
 #[test]
+fn direct_repeated_game_pak_requests_discard_the_first_deferred_irq_delay_if_if_is_cleared_before_ie_is_enabled() {
+    assert_repeated_game_pak_requests_discard_the_first_deferred_irq_delay_if_if_is_cleared_before_ie_is_enabled(
+        DIRECT_REPEATED_GAME_PAK_IRQ_DELAY_TEST_HARNESS,
+    );
+}
+
+#[test]
+fn direct_repeated_game_pak_requests_discard_the_first_deferred_irq_delay_if_if_is_cleared_before_ime_is_enabled() {
+    assert_repeated_game_pak_requests_discard_the_first_deferred_irq_delay_if_if_is_cleared_before_ime_is_enabled(
+        DIRECT_REPEATED_GAME_PAK_IRQ_DELAY_TEST_HARNESS,
+    );
+}
+
+#[test]
 fn direct_repeated_game_pak_requests_preserve_the_latched_direct_extension_after_ie_is_disabled_mid_countdown() {
     assert_repeated_game_pak_requests_preserve_the_first_latched_irq_delay_after_ie_is_disabled_mid_countdown(DIRECT_REPEATED_GAME_PAK_IRQ_DELAY_TEST_HARNESS);
 }
@@ -54,4 +71,18 @@ fn direct_repeated_game_pak_requests_preserve_the_latched_direct_extension_after
 #[test]
 fn direct_repeated_game_pak_requests_preserve_the_latched_direct_extension_after_ime_is_disabled_mid_countdown() {
     assert_repeated_game_pak_requests_preserve_the_first_latched_irq_delay_after_ime_is_disabled_mid_countdown(DIRECT_REPEATED_GAME_PAK_IRQ_DELAY_TEST_HARNESS);
+}
+
+#[test]
+fn direct_repeated_game_pak_requests_discard_the_first_latched_direct_extension_if_if_is_cleared_before_ie_is_reenabled() {
+    assert_repeated_game_pak_requests_discard_the_first_latched_irq_delay_if_if_is_cleared_before_ie_is_reenabled(
+        DIRECT_REPEATED_GAME_PAK_IRQ_DELAY_TEST_HARNESS,
+    );
+}
+
+#[test]
+fn direct_repeated_game_pak_requests_discard_the_first_latched_direct_extension_if_if_is_cleared_before_ime_is_reenabled() {
+    assert_repeated_game_pak_requests_discard_the_first_latched_irq_delay_if_if_is_cleared_before_ime_is_reenabled(
+        DIRECT_REPEATED_GAME_PAK_IRQ_DELAY_TEST_HARNESS,
+    );
 }

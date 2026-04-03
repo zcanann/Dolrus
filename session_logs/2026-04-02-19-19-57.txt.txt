@@ -1,0 +1,54 @@
+Session: 2026-04-02 19:19:57
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak repeated-request IRQ delay seam.
+
+Why this task was chosen:
+- The README objectives and dependency rules still point to deterministic GBA emulation work inside the emulation layer as the highest-leverage milestone-safe path.
+- The two most recent logs showed the active seam remained Game Pak IRQ-delay ownership and stale-delay discard behavior around `arm7tdmi_irq_delivery`.
+- Reviewing nearby helpers showed that the competing-IRQ wrappers were now covered, but the `repeated` Game Pak request helpers still only verified the preserve paths:
+  - first deferred delay survives until `IE` or `IME` is restored.
+  - first latched delay survives after `IE` or `IME` is disabled mid-countdown.
+- Those helpers did not verify the inverse stale-delay case where `IF.GamePak` is cleared before `IE`/`IME` is restored, which left a remaining parity gap in the same timing seam.
+- Filling that discard-path gap was the smallest coherent unit that continued the current seam without inventing new architecture or leaving `emulation-gba-machine`.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_repeated_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`.
+- Added shared repeated-request discard assertions for four stale-delay cases:
+  - clearing `IF.GamePak` before `IE` is restored for deferred repeated requests.
+  - clearing `IF.GamePak` before `IME` is restored for deferred repeated requests.
+  - clearing `IF.GamePak` before `IE` is re-enabled after `IE` was disabled mid-countdown.
+  - clearing `IF.GamePak` before `IME` is re-enabled after `IME` was disabled mid-countdown.
+- Wired those new discard assertions into all three repeated request paths:
+  - CPU-driven Game Pak requests.
+  - direct Game Pak interrupt requests.
+  - host-driven Game Pak requests.
+- Added an explicit no-pending-interrupt assertion in the shared repeated-request support so the discard cases verify both the missing delay and cleared `IF` state.
+
+Why this helps:
+- The repeated-request wrappers now match the stale-delay discard coverage already added across the competing-IRQ families.
+- That reduces the chance that future `arm7tdmi_irq_delivery` changes accidentally preserve a cleared first-latched Game Pak delay when repeated requests happened before `IE`/`IME` was restored.
+- The work stayed entirely inside deterministic `emulation-gba-machine` integration tests, which matches the dependency placement guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test repeated_game_pak_requests --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 217 insertions and 6 deletions across 4 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Review whether the `scan_enable` and `scanline_advance` Game Pak request helpers still have any missing stale-delay discard permutations around repeated or competing ownership, or else move to the next uncovered `arm7tdmi_irq_delivery` timing seam inside `emulation-gba-machine`.

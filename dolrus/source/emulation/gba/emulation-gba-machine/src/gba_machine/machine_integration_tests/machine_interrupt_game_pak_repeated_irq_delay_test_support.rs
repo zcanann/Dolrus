@@ -125,6 +125,56 @@ pub(super) fn assert_repeated_game_pak_requests_preserve_the_first_deferred_irq_
     );
 }
 
+pub(super) fn assert_repeated_game_pak_requests_discard_the_first_deferred_irq_delay_if_if_is_cleared_before_ie_is_enabled(
+    test_harness: RepeatedGamePakIrqDelayTestHarness
+) {
+    let mut machine = (test_harness.build_game_pak_test_machine)();
+    write_master_interrupt_enable(&mut machine, 1);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, test_harness.initial_game_pak_delay_configuration_value);
+    (test_harness.request_initial_game_pak_irq)(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, test_harness.repeated_game_pak_delay_configuration_value);
+    (test_harness.request_repeated_game_pak_irq)(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_game_pak_interrupt_state(&machine, Some(0), None);
+
+    clear_interrupt_request(&mut machine, GbaInterruptKind::GamePak);
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_no_interrupt_requests(&machine);
+}
+
+pub(super) fn assert_repeated_game_pak_requests_discard_the_first_deferred_irq_delay_if_if_is_cleared_before_ime_is_enabled(
+    test_harness: RepeatedGamePakIrqDelayTestHarness
+) {
+    let mut machine = (test_harness.build_game_pak_test_machine)();
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, test_harness.initial_game_pak_delay_configuration_value);
+    (test_harness.request_initial_game_pak_irq)(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, test_harness.repeated_game_pak_delay_configuration_value);
+    (test_harness.request_repeated_game_pak_irq)(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_game_pak_interrupt_state(&machine, None, Some(0));
+
+    clear_interrupt_request(&mut machine, GbaInterruptKind::GamePak);
+    write_master_interrupt_enable(&mut machine, 1);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_no_interrupt_requests(&machine);
+}
+
 pub(super) fn assert_repeated_game_pak_requests_preserve_the_first_latched_irq_delay_after_ie_is_disabled_mid_countdown(
     test_harness: RepeatedGamePakIrqDelayTestHarness
 ) {
@@ -191,6 +241,72 @@ pub(super) fn assert_repeated_game_pak_requests_preserve_the_first_latched_irq_d
     );
 }
 
+pub(super) fn assert_repeated_game_pak_requests_discard_the_first_latched_irq_delay_if_if_is_cleared_before_ie_is_reenabled(
+    test_harness: RepeatedGamePakIrqDelayTestHarness
+) {
+    let mut machine = (test_harness.build_game_pak_test_machine)();
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+    write_master_interrupt_enable(&mut machine, 1);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, test_harness.initial_game_pak_delay_configuration_value);
+    (test_harness.request_initial_game_pak_irq)(&mut machine);
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.expected_repeated_game_pak_irq_delay_cycles)
+    );
+
+    write_interrupt_enable_mask(&mut machine, 0);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, test_harness.repeated_game_pak_delay_configuration_value);
+    (test_harness.request_mid_countdown_game_pak_irq)(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_game_pak_interrupt_state(&machine, Some(0), None);
+
+    clear_interrupt_request(&mut machine, GbaInterruptKind::GamePak);
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_no_interrupt_requests(&machine);
+}
+
+pub(super) fn assert_repeated_game_pak_requests_discard_the_first_latched_irq_delay_if_if_is_cleared_before_ime_is_reenabled(
+    test_harness: RepeatedGamePakIrqDelayTestHarness
+) {
+    let mut machine = (test_harness.build_game_pak_test_machine)();
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+    write_master_interrupt_enable(&mut machine, 1);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, test_harness.initial_game_pak_delay_configuration_value);
+    (test_harness.request_initial_game_pak_irq)(&mut machine);
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.expected_repeated_game_pak_irq_delay_cycles)
+    );
+
+    write_master_interrupt_enable(&mut machine, 0);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, test_harness.repeated_game_pak_delay_configuration_value);
+    (test_harness.request_mid_countdown_game_pak_irq)(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_game_pak_interrupt_state(&machine, None, Some(0));
+
+    clear_interrupt_request(&mut machine, GbaInterruptKind::GamePak);
+    write_master_interrupt_enable(&mut machine, 1);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_no_interrupt_requests(&machine);
+}
+
 fn configure_game_pak_irq_delay_if_needed(
     test_harness: RepeatedGamePakIrqDelayTestHarness,
     machine: &mut GbaMachine,
@@ -220,6 +336,16 @@ fn assert_game_pak_interrupt_state(
             if let Some(expected_master_interrupt_enable) = expected_master_interrupt_enable {
                 assert_eq!(register_bank.master_interrupt_enable(), expected_master_interrupt_enable);
             }
+            Ok(())
+        })
+        .unwrap();
+}
+
+fn assert_no_interrupt_requests(machine: &GbaMachine) {
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), 0);
             Ok(())
         })
         .unwrap();
