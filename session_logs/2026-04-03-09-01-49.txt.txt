@@ -1,0 +1,38 @@
+Session: 2026-04-03 09:01:49
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Lock in `HALT` wake behavior when a serviceable IRQ has already armed the ARM7TDMI delivery countdown and `IME` is then cleared before IRQ service.
+
+Why this task was chosen:
+- The two most recent sessions finished the equivalent `STOP` countdown and `IME`-loss seams for keypad, serial, and Game Pak wake sources.
+- `HALT` already covered non-serviceable wake and serviceable IRQ entry, but it still lacked explicit regression coverage for the transition where an already-armed IRQ countdown loses serviceability because `IME` is cleared.
+- Adding that coverage was the smallest concrete task that tightened the low-power machine contract without inventing new architecture or moving outside `emulation-gba-machine`.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added two `HALT` integration tests covering mid-countdown `IME` loss for the default timer IRQ path and the configured-delay Game Pak IRQ path.
+- Added a small BIOS HALT-machine builder plus helper arming functions so the new assertions exercise the same countdown-then-mainline-resume contract across both IRQ sources.
+
+Why this helps:
+- `HALT` now explicitly checks the same low-power serviceability transition that `STOP` already covered: once the machine has latched the IRQ delivery delay, clearing `IME` cancels IRQ entry and resumes mainline execution instead of leaving the machine wedged in low power.
+- The configured Game Pak variant keeps the special extended IRQ-delay path under regression coverage, which protects future refactors around `IME`, deferred Game Pak delay bookkeeping, and low-power wake handling.
+- The work stays inside the GBA machine layer and follows the documented dependency and placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 132 insertions across 1 tracked file.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Extend the same `HALT` low-power transition coverage to `IE`-loss or other remaining serviceability-loss seams if they are still only implicit, or move to the next nearby machine-level timing gap once low-power coverage stops buying meaningful protection.
