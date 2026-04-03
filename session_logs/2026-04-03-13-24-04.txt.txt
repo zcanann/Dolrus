@@ -1,0 +1,46 @@
+Session: 2026-04-03 13:24:04
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add machine-level coverage for same-step HBlank IRQ plus HBlank-DMA IRQ replacement after a stale post-wake request is cleared while delivery is still gated by CPU IRQ masking or `IME=0`.
+
+Why this task was chosen:
+- The two most recent session logs stayed on the `emulation-gba-machine` low-power IRQ seam and had already covered timer-driven same-step fresh replacement after stale post-wake requests were cleared.
+- The next highest-leverage uncovered edge was the non-CPU event path in `step.rs`: PPU phase edges and DMA timing requests use separate post-event delay bookkeeping from timer overflows.
+- A same-step HBlank plus HBlank-DMA replacement regression closes that gap without inventing new architecture and keeps the work inside the active `emulation-gba-machine` seam.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_hblank_dma_replacement_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit regressions proving that after waking into a stale Timer0 request, clearing that request while CPU IRQs remain masked allows a later same-step HBlank edge and HBlank DMA completion IRQ to become the pending replacement without consuming delivery budget before CPU IRQs are unmasked.
+- HALT now also has the mirrored `IME=0` regression proving the same same-step HBlank plus HBlank-DMA replacement path survives until later `IME` re-enable with no early delay debit.
+- STOP now has explicit regressions proving that after a stale keypad wake request is cleared, a later same-step HBlank edge and HBlank DMA completion IRQ can replace it while CPU IRQs remain masked and then deliver only after CPU IRQs are unmasked.
+- STOP now also has the mirrored `IME=0` regression proving the same replacement path is preserved across later `IME` re-enable.
+
+Why this helps:
+- It directly covers the `step.rs` branches that separately debit post-edge cycles for PPU IRQ sources and DMA timing activations, instead of inferring that behavior from timer-only tests.
+- It protects against a subtle regression where same-step non-CPU replacement IRQs could incorrectly start or consume an IRQ-entry delay before CPU delivery is actually allowed again.
+- The change stays entirely inside `emulation-gba-machine`, which matches the dependency rules and current GBA bring-up work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_hblank_dma_replacement_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_hblank_dma_replacement_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same post-wake non-CPU replacement seam with the adjacent HBlank/VBlank or VCounter variants that still rely on inference under CPU-mask and `IME=0` gating, or factor out shared setup if this regression family expands further.
