@@ -1,0 +1,48 @@
+Session: 2026-04-03 15:45:06
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Close the remaining GBA serial machine-seam asymmetry around same-mode control rewrites so `emulation-gba-machine` proves the same active-transfer invariants already covered in `emulation-gba-serial`.
+
+Why this task was chosen:
+- The two most recent session logs had already shifted back from app-layer JoyBus reporting into deeper GBA hardware seams and specifically closed the last obvious Normal8 machine coverage gap.
+- Repo state still showed a clear controller-vs-machine asymmetry in the serial path: controller tests already covered same-mode control rewrites preserving active transfer identity/timing for multiplayer, Normal8, and Normal32, but the machine seam had no direct regression coverage for that behavior.
+- This stays inside the existing GBA emulation crates and strengthens a real ownership seam that linked-session coordination depends on when transfers are reconfigured mid-flight.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+
+Behavior locked in:
+- The GBA machine serial seam now proves that same-mode multiplayer control rewrites keep the active transfer generation stable, preserve the in-flight transfer timing, and only update the configured timing for future transfers.
+- The machine seam now proves the same invariant for Normal8 transfers.
+- The machine seam now proves the same invariant for Normal32 transfers.
+
+Implementation notes:
+- Kept the work in Rust test code only; no runtime behavior changes were required.
+- Added the new coverage beside the existing machine serial integration tests so the machine-owned serial invariants remain discoverable in one file.
+- The new tests assert through `serial_port_state()` and `active_serial_transfer()` so they exercise the public machine seam rather than controller internals.
+
+Why this helps:
+- It closes another concrete controller-vs-machine serial asymmetry without inventing new architecture.
+- It reduces the risk that future machine-owned serial refactors accidentally restart transfers or mutate in-flight timing when code only intends to reconfigure subsequent transfer timing.
+- It keeps the work aligned with the dependency rules because the change remains entirely inside GBA emulation test code.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine same_mode -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Close the remaining serial machine-seam asymmetry around secondary Normal32 activation if you still find it missing; otherwise move to the next machine/controller hardware seam that still lacks machine-owned regression coverage.

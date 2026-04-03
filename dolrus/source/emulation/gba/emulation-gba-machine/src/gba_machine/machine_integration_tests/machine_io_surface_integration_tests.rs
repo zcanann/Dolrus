@@ -1119,6 +1119,36 @@ fn machine_reports_typed_active_serial_transfer_requests() {
 }
 
 #[test]
+fn machine_same_mode_multiplayer_control_rewrites_preserve_active_transfer_timing() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.set_serial_connected_device_count(1).unwrap();
+    machine.write_serial_multiplayer_send_data(0xCAFE).unwrap();
+    machine.write_serial_control(0x2082).unwrap();
+
+    let initial_port_state = machine.serial_port_state().unwrap();
+    let initial_generation = initial_port_state.active_transfer_generation().unwrap();
+
+    machine.write_serial_control(0x2083).unwrap();
+
+    let reconfigured_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(
+        machine.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Multiplayer {
+            connected_device_count: 1,
+            device_id: 0,
+            send_data: 0xCAFE,
+            remaining_cycle_count: 10_998,
+            total_cycle_count: 10_998,
+        })
+    );
+    assert_eq!(reconfigured_port_state.active_transfer_generation(), Some(initial_generation));
+    assert_eq!(reconfigured_port_state.configured_transfer_cycle_count(), Some(5_755));
+}
+
+#[test]
 fn machine_activates_secondary_multiplayer_transfers_through_the_serial_seam() {
     let mut machine = GbaMachine::new().unwrap();
 
@@ -1269,6 +1299,36 @@ fn machine_reports_typed_active_normal_8_serial_transfer_requests() {
 }
 
 #[test]
+fn machine_same_mode_normal_8_control_rewrites_preserve_active_transfer_timing() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.write_serial_normal_8_data(0x7A).unwrap(), 0x7A);
+    machine.write_serial_control(0x4082).unwrap();
+
+    let initial_generation = machine
+        .serial_port_state()
+        .unwrap()
+        .active_transfer_generation()
+        .unwrap();
+
+    machine.write_serial_control(0x4080).unwrap();
+
+    let reconfigured_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(
+        machine.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Normal8 {
+            send_data: 0x7A,
+            remaining_cycle_count: 64,
+            total_cycle_count: 64,
+        })
+    );
+    assert_eq!(reconfigured_port_state.active_transfer_generation(), Some(initial_generation));
+    assert_eq!(reconfigured_port_state.configured_transfer_cycle_count(), Some(512));
+}
+
+#[test]
 fn machine_finishes_normal_8_transfers_through_the_typed_completion_seam() {
     let mut machine = GbaMachine::new().unwrap();
 
@@ -1339,6 +1399,36 @@ fn machine_finishes_serial_transfers_through_the_typed_completion_seam() {
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn machine_same_mode_normal_32_control_rewrites_preserve_active_transfer_timing() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.write_serial_normal_32_data(0x5566_7788).unwrap(), 0x5566_7788);
+    assert_eq!(machine.write_serial_control(0x5082).unwrap(), 0x5086);
+
+    let initial_generation = machine
+        .serial_port_state()
+        .unwrap()
+        .active_transfer_generation()
+        .unwrap();
+
+    machine.write_serial_control(0x5080).unwrap();
+
+    let reconfigured_port_state = machine.serial_port_state().unwrap();
+
+    assert_eq!(
+        machine.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Normal32 {
+            send_data: 0x5566_7788,
+            remaining_cycle_count: 256,
+            total_cycle_count: 256,
+        })
+    );
+    assert_eq!(reconfigured_port_state.active_transfer_generation(), Some(initial_generation));
+    assert_eq!(reconfigured_port_state.configured_transfer_cycle_count(), Some(2_048));
 }
 
 #[test]
