@@ -466,6 +466,11 @@ pub(super) fn arm_keypad_wake_interrupt(machine: &mut GbaMachine) {
     assert!(machine.press_key(GbaKey::A).unwrap());
 }
 
+pub(super) fn rearm_keypad_wake_interrupt(machine: &mut GbaMachine) {
+    assert!(!machine.release_key(GbaKey::A).unwrap());
+    assert!(machine.press_key(GbaKey::A).unwrap());
+}
+
 pub(super) fn arm_timer0_interrupt(machine: &mut GbaMachine) {
     machine
         .memory_map
@@ -519,6 +524,17 @@ pub(super) fn arm_game_pak_wake_interrupt(machine: &mut GbaMachine) {
 pub(super) fn arm_serial_joybus_receive_interrupt(machine: &mut GbaMachine) {
     machine.write_serial_mode_control(0xC000).unwrap();
     assert_eq!(machine.write_serial_joybus_control(0x0040).unwrap(), 0x0040);
+    assert!(
+        machine
+            .execute_serial_joybus_command(GbaSerialJoybusCommand::Receive { received_data: 0x1122_3344 })
+            .unwrap()
+            .interrupt_requested()
+    );
+}
+
+pub(super) fn rearm_serial_joybus_receive_interrupt(machine: &mut GbaMachine) {
+    machine.write_serial_mode_control(0xC000).unwrap();
+    assert_ne!(machine.write_serial_joybus_control(0x0040).unwrap() & 0x0040, 0);
     assert!(
         machine
             .execute_serial_joybus_command(GbaSerialJoybusCommand::Receive { received_data: 0x1122_3344 })

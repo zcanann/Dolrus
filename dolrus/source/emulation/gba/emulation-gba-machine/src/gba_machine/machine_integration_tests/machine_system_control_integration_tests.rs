@@ -19,7 +19,8 @@ use self::machine_system_control_test_support::{
     assert_stopped_machine_resumes_mainline_execution_when_serviceable_wake_irq_loses_serviceability_mid_countdown,
     assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_mid_countdown,
     assert_stopped_machine_stays_in_low_power_when_serviceable_wake_irq_loses_ie_mid_countdown, build_bios_halt_request_machine,
-    build_bios_stop_request_machine, clear_interrupt_request, clear_master_interrupt_enable, enter_stop_state,
+    build_bios_stop_request_machine, clear_interrupt_request, clear_master_interrupt_enable, enter_stop_state, rearm_keypad_wake_interrupt,
+    rearm_serial_joybus_receive_interrupt,
 };
 use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use super::machine_test_support::{
@@ -1189,6 +1190,30 @@ fn stopped_machine_stays_in_low_power_when_a_configured_delay_game_pak_wake_irq_
         GbaInterruptKind::GamePak.bit_mask(),
         CONFIGURED_GAME_PAK_IRQ_DELAY_CYCLE_COUNT - 1,
         arm_configured_game_pak_interrupt,
+    );
+}
+
+#[test]
+fn stopped_machine_stays_in_low_power_and_rearms_when_a_keypad_wake_irq_loses_if_during_the_delivery_countdown() {
+    assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_mid_countdown(
+        &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
+        GbaInterruptKind::Keypad.bit_mask(),
+        GbaInterruptKind::Keypad.bit_mask(),
+        6,
+        arm_keypad_wake_interrupt,
+        rearm_keypad_wake_interrupt,
+    );
+}
+
+#[test]
+fn stopped_machine_stays_in_low_power_and_rearms_when_a_serial_wake_irq_loses_if_during_the_delivery_countdown() {
+    assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_mid_countdown(
+        &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
+        GbaInterruptKind::Serial.bit_mask(),
+        GbaInterruptKind::Serial.bit_mask(),
+        6,
+        arm_serial_wake_interrupt,
+        rearm_serial_joybus_receive_interrupt,
     );
 }
 
