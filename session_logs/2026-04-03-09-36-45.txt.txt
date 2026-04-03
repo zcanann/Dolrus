@@ -1,0 +1,50 @@
+Session: 2026-04-03 09:36:45
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend `emulation-gba-machine` low-power IRQ delivery coverage to the in-step device-event seam where a cleared HALT wake source is replaced later in the same `step()` by a different non-Game-Pak interrupt source.
+
+Why this task was chosen:
+- The two most recent session logs already tightened HALT/STOP countdown coverage for `IME`, `IE`, and `IF` mutations, including Game Pak source swaps.
+- The next adjacent risk area was the shared path where low-power stepping has no wake source at step start, but timers/PPU/serial can request a new IRQ later in that same machine step.
+- `step.rs` has dedicated post-event IRQ-delay consumption logic for timer, PPU, DMA, and serial events; `machine_system_control_integration_tests.rs` did not yet cover that path while the CPU was halted.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added a HALT regression where:
+  - a serial IRQ starts the low-power delivery countdown,
+  - `IF` for that serial request is cleared before the next machine step,
+  - Timer1 overflows later within the same halted `step()` budget,
+  - the machine rearms the countdown from the Timer1 IRQ instead of resuming mainline execution,
+  - the post-overflow cycles already spent inside that step are debited from the newly armed delay,
+  - and the machine eventually enters the BIOS IRQ vector from the replacement Timer1 source.
+
+Behavior locked in:
+- HALT mode can transition from "no wake source at step start" to "pending wake source later in the same step" through timer hardware.
+- Clearing the original pending wake request before the step prevents that old source from surviving into resume logic.
+- A later Timer1 overflow in that same step becomes the new pending wake source and rearms the IRQ entry countdown.
+- The newly armed countdown consumes the cycles that elapsed after the overflow edge, matching the existing non-low-power timer IRQ timing behavior.
+
+Why this helps:
+- It closes the next nearby seam without introducing new architecture or changing crate boundaries.
+- It validates that low-power IRQ delivery and the generic post-event countdown consumption path cooperate correctly, which matters as more devices begin waking HALT from within machine-local stepping.
+- It covers a non-Game-Pak source swap shape that the previous sessions explicitly identified as the next worthwhile adjacency.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine halted_machine_rearms_with_a_timer1_irq_when_a_pending_serial_irq_is_cleared_before_a_timer1_overflow_arrives_in_the_same_step`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 75 insertions across 1 file.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue in `emulation-gba-machine` with the next low-power in-step wake seam, likely a HALT regression where a PPU or DMA-completion interrupt replaces a cleared pending source mid-step, or a complementary non-Game-Pak source swap in STOP where the replacement source is still host-driven but not Game Pak-specific.
