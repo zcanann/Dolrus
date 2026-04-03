@@ -1,0 +1,55 @@
+Session: 2026-04-03 16:14:56
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend linked-session `Normal32` inflight validation coverage from 2-machine-only regression cases to explicit 3-machine session-layer coverage.
+
+Why this task was chosen:
+- The two most recent session logs had already pushed linked normal coordination and post-completion IRQ timing from 2-machine assumptions to 3 attached GBAs.
+- The next remaining gap in the same seam was tracked inflight validation: the implementation in `emulation-session-orchestrator` validates all attached machines, but the `Normal32` regression tests still only proved mutation and restart failures across a pair.
+- Tightening that gap is high leverage for Dolrus' multi-GBA objective because the session layer owns synchronized cross-device serial behavior, and silent regressions there would undermine later link and Game Boy Player work.
+- This stayed within the current milestone and the dependency guardrails by strengthening emulation-layer tests in `emulation/emulation-session/*` without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+- Added `step_rejects_third_machine_mutated_normal_32_send_data_after_zero_cycle_propagation`.
+- Added `step_rejects_third_machine_reconfigured_normal_32_transfer_cycle_counts_after_zero_cycle_propagation`.
+- Added `step_rejects_third_machine_locally_restarted_normal_32_transfer_after_zero_cycle_propagation`.
+- Added `build_three_machine_normal_32_session_after_zero_cycle_propagation` to share the 3-machine linked `Normal32` propagation setup across the new tests.
+
+Behavior locked in:
+- A 3-machine linked `Normal32` session now explicitly rejects a mutated tail-machine send word after zero-cycle propagation, not just a mutation on one secondary machine in a pair.
+- The session seam now explicitly proves that reconfiguring the third machine's `Normal32` cycle count after session-owned propagation is treated as invalid inflight drift.
+- The session seam now explicitly proves that locally restarting the third machine's `Normal32` transfer invalidates the linked transfer instead of being silently tolerated.
+
+Implementation notes:
+- This was test-only work; no runtime behavior changed.
+- The helper stayed in the same test file because it only encapsulates linked-session `Normal32` inflight setup and keeps the new multi-machine cases readable.
+- The change remained in `emulation-session-orchestrator`, which is the correct placement for multi-device coordination contracts per `docs/architecture/dependency-rules.md`.
+
+Why this helps:
+- It closes the remaining mismatch between the general linked-session inflight validator and its regression coverage for `Normal32`.
+- It reduces the risk that future refactors preserve 2-machine `Normal32` error handling while breaking the third attached GBA in chained sessions.
+- It gives later link-cable and Game Boy Player work a stronger multi-machine correctness baseline without requiring architecture changes.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_normal_transfer_inflight_validation_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+- `git diff --stat` showed:
+- `1 file changed, 132 insertions(+)`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Extend the same 3-machine validation mindset to the remaining linked-session serial validation paths that still prove only 2-machine disappearance or mode-switch failures for linked normal transfers, so the entire session-owned inflight error surface matches the multi-machine coordination coverage.
