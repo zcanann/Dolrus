@@ -1,0 +1,54 @@
+Session: 2026-04-03 15:27:28
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Close the remaining CLI/reporting JoyBus command-shape gap by proving the formatter and top-level `app-headless` entrypoint still report direct non-`Transfer` JoyBus packets when `Transfer` host work remains blocked in the same step.
+
+Why this task was chosen:
+- The two most recent session logs had already locked in the lower-level session, runner, driver, and packet-step execution rule that blocked JoyBus host work is specific to `Transfer`, not a blanket ban on all direct packets.
+- Their recorded “next likely task” pointed at the highest-level CLI/reporting seam, especially any `main.rs` or formatting path that might still implicitly treat blocked host work as rejected direct packet execution.
+- Repo state confirmed that `app-headless` formatter and CLI tests still covered blocked-host-work reporting and direct packet reporting separately, but did not yet prove that a direct `Reset` or `Receive` packet is still emitted in the report before the blocked `Transfer` batch in the same step.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`.
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+
+Behavior locked in:
+- The detailed `app-headless` formatter now has regression coverage proving that direct non-`Transfer` JoyBus packet lines remain present and ordered ahead of blocked `Transfer` host-work reporting in the same session step.
+- The top-level `run_headless_app_with_arguments` CLI path now has matching regression coverage for the same rule when owner-facing arguments apply `--joybus-host-transfer-step` and `--joybus-packet-step` together.
+- Both new regressions cover `Reset` and `Receive` packet shapes and verify that:
+- the packet batch and packet update lines are still emitted,
+- the JoyBus wait / blocked / serviced lines are still emitted for the blocked `Transfer`,
+- the packet lines appear before the blocked-host-work lines instead of being suppressed or reordered behind them.
+
+Implementation notes:
+- Kept the work entirely in `app-headless` test code.
+- Used the direct-driver run path in the formatter seam so the report test exercises the already-proven blocked-host-work behavior without inventing new scaffolding.
+- Added a small local helper in `main.rs` tests to encode JoyBus packet bytes from typed commands, avoiding hard-coded command packets for `Reset` and `Receive`.
+
+Why this helps:
+- It closes the remaining owner-visible command-shape seam from the recent JoyBus audit.
+- It reduces the risk that future report or CLI refactors silently over-interpret blocked host work as “the direct packet never ran”.
+- It keeps the current GBA/link milestone moving by hardening a real owner-facing surface rather than adding new architecture.
+
+Verification:
+- `cargo test -p app-headless detailed_output_keeps_non_transfer_joybus_packet_lines_ahead_of_blocked_transfer_host_work -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_headless_app_with_arguments_reports_non_transfer_joybus_packets_while_transfer_host_work_remains_blocked -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+- `M dolrus/source/app/app-headless/src/main.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the JoyBus reporting audit one layer lower in `owner_reporting_tests` if you want explicit run-outcome assertions that the same non-`Transfer` packet-plus-blocked-`Transfer` rule remains stable before formatting, especially for multi-console or mixed-media batches.

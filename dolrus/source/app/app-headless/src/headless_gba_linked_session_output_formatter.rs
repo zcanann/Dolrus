@@ -215,7 +215,7 @@ mod tests {
         run_gba_linked_session_on_emulation_thread, run_gba_linked_session_program_load_requests_on_emulation_thread,
         run_gba_linked_session_program_load_requests_on_emulation_thread_with_owner_configuration_and_program_updates,
         run_gba_linked_session_program_load_requests_with_owner_configuration, run_gba_linked_session_with_driver,
-        run_gba_linked_session_with_owner_configuration,
+        run_gba_linked_session_with_driver_and_scripts, run_gba_linked_session_with_owner_configuration,
     };
     use crate::headless_gba_test_media::{
         build_boktai_test_cartridge_rom, build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_test_cartridge_rom,
@@ -787,6 +787,62 @@ mod tests {
             formatted_output
                 .contains("\njoybus-command session=94 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(0x11223344,0x08)")
         );
+    }
+
+    #[test]
+    fn detailed_output_keeps_non_transfer_joybus_packet_lines_ahead_of_blocked_transfer_host_work() {
+        for (command, packet_line_prefix) in [
+            (
+                GbaGameBoyPlayerJoybusCommand::Reset,
+                "\njoybus-packet-update session=141 step=0 console=0 kind=GameBoyAdvance command=Reset",
+            ),
+            (
+                GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x5566_7788 },
+                "\njoybus-packet-update session=141 step=0 console=0 kind=GameBoyAdvance command=Receive(0x55667788)",
+            ),
+        ] {
+            let session_id = SessionId(141);
+            let mut linked_session_driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+            linked_session_driver
+                .prime_game_boy_player_joybus_host_transfer_request(0, 0x0000, 0x0000, 0x1122_3344)
+                .unwrap();
+            let joybus_packet_script = HeadlessGbaLinkedSessionJoybusPacketScript::default()
+                .with_packet_step(game_boy_player_packet_step(0, 0, command))
+                .unwrap();
+            let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                .with_session_id(session_id)
+                .with_target_session_step_count(1)
+                .with_elapsed_cycles_per_step(0);
+            let run_outcome = run_gba_linked_session_with_driver_and_scripts(
+                configuration,
+                linked_session_driver,
+                HeadlessGbaLinkedSessionInputScript::default(),
+                joybus_packet_script,
+            )
+            .unwrap();
+            let formatted_output = format_gba_linked_session_run_output(configuration.run_mode(), HeadlessAppOutputDetail::DetailedReport, &run_outcome, &[]);
+            let packet_batch_line_index = formatted_output
+                .find("\njoybus-packet-batch session=141 step=0 packet-updates=1 consoles=1 digest=0x")
+                .unwrap();
+            let packet_line_index = formatted_output.find(packet_line_prefix).unwrap();
+            let waited_line_index = formatted_output
+                .find("\njoybus-wait session=141 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=0")
+                .unwrap();
+            let blocked_line_index = formatted_output
+                .find("\njoybus-blocked session=141 step=0 console=0 kind=GameBoyAdvance command=Transfer")
+                .unwrap();
+            let serviced_line_index = formatted_output
+                .find("\njoybus-command session=141 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(")
+                .unwrap();
+
+            assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
+            assert!(formatted_output.contains("Serviced JoyBus commands: 1."));
+            assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
+            assert!(packet_batch_line_index < packet_line_index);
+            assert!(packet_line_index < waited_line_index);
+            assert!(waited_line_index < blocked_line_index);
+            assert!(blocked_line_index < serviced_line_index);
+        }
     }
 
     #[test]

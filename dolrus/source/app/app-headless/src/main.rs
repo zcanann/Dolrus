@@ -206,6 +206,8 @@ mod tests {
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use emulation_gba_link::GbaGameBoyPlayerJoybusCommand;
+
     use super::run_headless_app_with_arguments;
     use crate::headless_gba_test_media::{
         build_boktai_test_cartridge_rom, build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_e_reader_test_cartridge_rom,
@@ -867,6 +869,75 @@ mod tests {
     }
 
     #[test]
+    fn run_headless_app_with_arguments_reports_non_transfer_joybus_packets_while_transfer_host_work_remains_blocked() {
+        std::thread::Builder::new()
+            .name("app-headless-main-non-transfer-joybus-blocked-host-work-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("joybus-non-transfer-blocked-host-work");
+                let cartridge_rom_file_path = temporary_directory.join("console-0.gba");
+
+                fs::write(&cartridge_rom_file_path, build_test_cartridge_rom(0x0002_0000)).unwrap();
+
+                for (command, packet_line_prefix) in [
+                    (
+                        GbaGameBoyPlayerJoybusCommand::Reset,
+                        "\njoybus-packet-update session=0 step=0 console=0 kind=GameBoyAdvance command=Reset",
+                    ),
+                    (
+                        GbaGameBoyPlayerJoybusCommand::Receive { received_data: 0x5566_7788 },
+                        "\njoybus-packet-update session=0 step=0 console=0 kind=GameBoyAdvance command=Receive(0x55667788)",
+                    ),
+                ] {
+                    let arguments = vec![
+                        "gba-linked-step-batch".to_owned(),
+                        "--cycles-per-step".to_owned(),
+                        "0".to_owned(),
+                        "--session-steps".to_owned(),
+                        "1".to_owned(),
+                        "--detailed-report".to_owned(),
+                        "--cartridge-rom-file".to_owned(),
+                        format!("0={}", cartridge_rom_file_path.display()),
+                        "--joybus-host-transfer-step".to_owned(),
+                        "0=0=0x0040=0x0030=0x11223344".to_owned(),
+                        "--joybus-packet-step".to_owned(),
+                        format!("0=0={}", format_joybus_packet_hex(command)),
+                    ];
+
+                    let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                    let packet_batch_line_index = formatted_output
+                        .find("\njoybus-packet-batch session=0 step=0 packet-updates=1 consoles=1 digest=0x")
+                        .unwrap();
+                    let packet_line_index = formatted_output.find(packet_line_prefix).unwrap();
+                    let waited_line_index = formatted_output
+                        .find("\njoybus-wait session=0 step=0 pending-commands=1 serviced-commands=1 completed-frame-publications=")
+                        .unwrap();
+                    let blocked_line_index = formatted_output
+                        .find("\njoybus-blocked session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer")
+                        .unwrap();
+                    let serviced_line_index = formatted_output
+                        .find("\njoybus-command session=0 step=0 console=0 kind=GameBoyAdvance command=Transfer response=TransferData(")
+                        .unwrap();
+
+                    assert!(formatted_output.contains("Program load reports: 1."));
+                    assert!(formatted_output.contains("Applied JoyBus host transfer updates: 1."));
+                    assert!(formatted_output.contains("Applied JoyBus packet updates: 1."));
+                    assert!(formatted_output.contains("Serviced JoyBus commands: 1."));
+                    assert!(formatted_output.contains("Blocked JoyBus waits: 1."));
+                    assert!(packet_batch_line_index < packet_line_index);
+                    assert!(packet_line_index < waited_line_index);
+                    assert!(waited_line_index < blocked_line_index);
+                    assert!(blocked_line_index < serviced_line_index);
+                }
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn run_headless_app_with_arguments_waits_for_media_driven_joybus_host_work_without_a_step_target() {
         std::thread::Builder::new()
             .name("app-headless-main-wait-joybus-host-work-test".to_owned())
@@ -987,5 +1058,16 @@ mod tests {
         fs::create_dir_all(&temporary_directory).unwrap();
 
         temporary_directory
+    }
+
+    fn format_joybus_packet_hex(command: GbaGameBoyPlayerJoybusCommand) -> String {
+        let (command_packet, command_len) = command.encode();
+        let mut formatted_packet = String::from("0x");
+
+        for packet_byte in &command_packet[..command_len] {
+            formatted_packet.push_str(&format!("{packet_byte:02X}"));
+        }
+
+        formatted_packet
     }
 }
