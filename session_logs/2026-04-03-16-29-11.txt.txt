@@ -1,0 +1,50 @@
+Session: 2026-04-03 16:29:11
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend the linked-session multiplayer start-validation regression surface so third-machine guest drift is explicitly covered before session-owned coordination.
+
+Why this task was chosen:
+- The two most recent session logs had already pushed linked-session serial inflight validation to explicit 3-machine coverage and identified the remaining multiplayer start-validation or coordination seams as the next likely follow-up.
+- In `emulation-session-orchestrator`, the multiplayer start-validation module still only proved 2-machine prepared-state drift for guest mode switches and guest-started transfers even though the implementation validates all attached machines generically.
+- Tightening that gap is a small, high-leverage unit because it strengthens multi-GBA session ownership guarantees in `emulation/emulation-session/*` without introducing new architecture or leaving the active GBA link milestone.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`.
+- Added `step_rejects_third_machine_mode_switches_after_multiplayer_coordination_was_prepared`.
+- Added `step_rejects_third_machine_guest_started_multiplayer_transfer_before_session_propagation`.
+
+Behavior locked in:
+- A third attached GBA switching from `Multiplayer` to `JoyBus` after multiplayer coordination is prepared but before the session owner advances it is now explicitly rejected by the orchestrator regression surface.
+- A third attached GBA locally starting a `Multiplayer` transfer before the session owner propagates it is now explicitly rejected by the orchestrator regression surface.
+- The multiplayer start-validation seam now matches the recent 3-machine hardening pattern already applied to the serial inflight validation seam.
+
+Implementation notes:
+- This was test-only work; no runtime behavior changed.
+- The changes stayed in `emulation-session-orchestrator`, which is the correct placement for multi-device coordination contracts under `docs/architecture/dependency-rules.md`.
+- I reused the existing BIOS-based guest-mutation harnesses so the new regressions exercise actual guest-driven serial drift rather than synthetic direct state edits.
+
+Why this helps:
+- It removes one of the remaining obvious 2-machine-only gaps in the multiplayer start-validation path.
+- It reduces the chance that future refactors preserve machine-0 and machine-1 ownership checks while silently regressing the third attached GBA.
+- It gives later GBA link and Game Boy Player work a stronger session-layer regression harness around pre-coordination transfer ownership.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_multiplayer_transfer_start_validation_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same 3-machine validation pass through the remaining multiplayer coordination-specific regressions, especially any path that still only proves machine-1 guest drift after the session has prepared or partially coordinated a linked transfer.
