@@ -1,0 +1,44 @@
+Session: 2026-04-02 21:01:12
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active mixed `VBlank + VCounter` Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The most recent session log left one explicit gap in the mixed `VBlank + VCounter` seam: deferred discard of the original pending Game Pak request when `IE` or `IME` restoration happens after both competing PPU requests have already cleared.
+- The shared mixed helper already covered preserve behavior, serviceability-restore rearm behavior, and fresh-request rearm behavior, so adding the missing deferred-discard assertions was the smallest high-leverage unit that tightened the current GBA machine bring-up seam.
+- The work stays inside deterministic emulation-layer integration tests under `emulation-gba-machine`, which matches the placement and dependency rules.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_vblank_vcounter_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Added a shared mixed-request assertion for the case where both PPU requests clear first, the stale pending Game Pak request is then cleared, and a later `IE` rewrite that re-enables `GamePak` does not rearm the IRQ delay.
+- Added a shared mixed-request assertion for the case where both PPU requests clear first, the stale pending Game Pak request is then cleared while `IME` remains disabled, and a later `IME` restore does not rearm the IRQ delay.
+- Added the matching direct mixed `VBlank + VCounter` regression tests.
+- Added the matching CPU e-Reader mixed `VBlank + VCounter` regression tests.
+- Added the matching host e-Reader mixed `VBlank + VCounter` regression tests.
+
+Why this helps:
+- Mixed `VBlank + VCounter` coverage now distinguishes restoring interrupt serviceability for a still-pending Game Pak request from restoring serviceability after that stale request has already been cleared.
+- This closes the remaining deferred-discard blind spot called out by the last session log, reducing the chance that later machine-level porting regresses pending-request ownership semantics in the combined PPU path.
+- The additions improve confidence in the current GBA machine integration seam without introducing any new architecture or moving work outside the current milestone.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 261 insertions across 4 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- Move to the next smallest unresolved Game Pak IRQ-delay seam outside mixed `VBlank + VCounter`, likely by identifying the next competing-request path whose discard/rearm matrix still lags behind the single-competitor coverage.
