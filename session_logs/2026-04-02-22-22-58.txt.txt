@@ -1,0 +1,40 @@
+Session: 2026-04-02 22:22:58
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Close the direct single-request Game Pak IRQ-delay coverage gap in `emulation-gba-machine` so the direct request seam carries the same discard and competing-countdown behavior checks as the CPU and host single-request seams.
+
+Why this task was chosen:
+- The immediately preceding sessions finished repeated-request harness cleanup in the same Game Pak IRQ-delay area, which left the direct single-request seam as the smallest adjacent unit with real behavioral value rather than more refactor-by-inertia.
+- Repo history in `emulation-gba-machine` was still concentrated in Game Pak IRQ-delay work, and the direct request suite was missing several behaviors already guarded in the CPU and host single-request paths.
+- This stays inside the current GBA machine milestone work and the existing crate boundary without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_integration_tests.rs`.
+- Added direct-path coverage for discarding a latched direct Game Pak IRQ delay before IE is re-enabled.
+- Added direct-path coverage for discarding a latched direct Game Pak IRQ delay before IME is re-enabled.
+- Added direct-path coverage for preserving the direct Game Pak IRQ delay while an active Timer0 IRQ countdown is already occupying the ARM7TDMI IRQ-entry countdown.
+- Added small local assertion helpers in the direct request suite so the new cases do not repeat raw IO-register inspection boilerplate.
+
+Why this helps:
+- The direct request seam now has parity with the CPU and host single-request seams for the core deferred/latching behaviors that have been actively evolving in recent sessions.
+- Future changes in `arm7tdmi_irq_delivery` now have test coverage for the direct additional-delay path when countdown ownership shifts between Timer0 and Game Pak.
+- This reduces the chance that the direct request path drifts silently while CPU and host paths remain covered.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 109 insertions and 57 deletions across 1 tracked file.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- Decide whether to finish parity cleanup by moving the direct single-request suite behind a narrow shared constructor pattern like the repeated-request seam, or stop refactoring here and move to the next Game Pak IRQ-delay behavior gap that lacks coverage rather than continuing structural cleanup with no new behavior value.
