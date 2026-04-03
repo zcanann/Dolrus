@@ -1242,6 +1242,30 @@ fn stopped_machine_stays_in_low_power_and_rearms_when_a_configured_delay_game_pa
 }
 
 #[test]
+fn stopped_machine_stays_in_low_power_and_rearms_with_a_configured_delay_game_pak_wake_irq_when_a_keypad_wake_irq_loses_if_during_the_delivery_countdown() {
+    assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_mid_countdown(
+        &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
+        GbaInterruptKind::Keypad.bit_mask(),
+        GbaInterruptKind::GamePak.bit_mask(),
+        CONFIGURED_GAME_PAK_IRQ_DELAY_CYCLE_COUNT - 1,
+        arm_keypad_wake_interrupt,
+        arm_configured_game_pak_interrupt,
+    );
+}
+
+#[test]
+fn stopped_machine_stays_in_low_power_and_rearms_with_a_configured_delay_game_pak_wake_irq_when_a_serial_wake_irq_loses_if_during_the_delivery_countdown() {
+    assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_mid_countdown(
+        &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
+        GbaInterruptKind::Serial.bit_mask(),
+        GbaInterruptKind::GamePak.bit_mask(),
+        CONFIGURED_GAME_PAK_IRQ_DELAY_CYCLE_COUNT - 1,
+        arm_serial_wake_interrupt,
+        arm_configured_game_pak_interrupt,
+    );
+}
+
+#[test]
 fn stopped_machine_stays_in_low_power_and_rearms_with_a_serial_wake_irq_when_a_configured_delay_game_pak_wake_irq_loses_if_during_the_delivery_countdown() {
     assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_mid_countdown(
         &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
