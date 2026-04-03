@@ -1,0 +1,58 @@
+Session: 2026-04-03 16:10:48
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend linked-session normal serial IRQ timing coverage so post-completion timing is proven across 3 attached GBAs instead of only 2-machine sessions.
+
+Why this task was chosen:
+- The recent execution work had already strengthened 3-machine `Normal32` coordination and completion at the `emulation-session-orchestrator` seam, but the post-completion IRQ timing contract still only proved 2-machine linked normal sessions.
+- That gap matters for Dolrus' highly integrated multi-GBA objective. The session layer is responsible for cross-device coordination, and delayed serial IRQ delivery after link completion is exactly the kind of timing contract later Game Boy Player and link behavior will rely on.
+- This stayed within the current milestone and dependency rules: it tightened emulation-layer validation in `emulation/emulation-session/*` without inventing new runtime or platform architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`.
+- Generalized `run_linked_normal_serial_irq_timing_test` so it can build sessions for an arbitrary attached-machine count instead of being hard-coded to 2 machines.
+- Added `step_consumes_post_completion_cycles_for_three_machine_linked_normal_8_serial_irqs`.
+- Added `step_consumes_post_completion_cycles_for_three_machine_linked_normal_32_serial_irqs`.
+- Tightened the shared IRQ timing helper so it now asserts:
+- `machine_step_outcomes().len()` matches the attached machine count.
+- every attached machine reports `transfer_ready_post_event_cycle_count() == Some(3)` on the completion step.
+- every attached machine still has not observed the serial IRQ handler side effect before the post-event cycles are consumed.
+- every attached machine observes the IRQ handler side effect after the follow-up step consumes those post-event cycles.
+
+Behavior locked in:
+- Linked normal serial completion timing now explicitly proves that delayed IRQ delivery remains synchronized across 3 attached GBAs for both `Normal8` and `Normal32`.
+- The session seam now verifies that all attached machines surface the same `transfer_ready_post_event_cycle_count` instead of only proving the aggregate session outcome.
+- Future refactors can no longer silently preserve 2-machine post-completion timing while regressing the 3-machine linked case.
+
+Implementation notes:
+- This was test-only work; no runtime behavior changed.
+- The change stayed in `emulation-session-orchestrator`, which is the correct placement for multi-device coordination contracts under `docs/architecture/dependency-rules.md`.
+- I kept the existing 2-machine timing tests in place and extended the helper instead of replacing them, so the narrower regression cases still exist alongside the broader multi-machine coverage.
+
+Why this helps:
+- It strengthens the most Dolrus-specific GBA seam in the current repo state: multiple synchronized GBAs in one process with deterministic link timing.
+- It provides better confidence for future link-cable and Game Boy Player work that depends on serial completion timing being consistent across more than two consoles.
+- It improves the test harness itself, so future linked normal timing cases do not need to duplicate two-machine-only setup.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_normal_transfer_coordination_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`
+- `git diff --stat` showed:
+- `1 file changed, 77 insertions(+), 62 deletions(-)`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Extend the same multi-machine validation mindset to the remaining linked-session serial validation paths that still only prove 2-machine drift or mutation failures, especially where `Normal32` tracking errors currently only exercise a pair instead of all attached machines.
