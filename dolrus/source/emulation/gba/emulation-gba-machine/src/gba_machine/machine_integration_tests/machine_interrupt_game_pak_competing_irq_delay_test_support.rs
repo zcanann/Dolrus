@@ -24,259 +24,107 @@ const POST_IRQ_SERVICE_GAME_PAK_IRQ_DELAY_CYCLES: u32 = 7;
 const TEST_PROGRAM_ADDRESS: u32 = 0x0200_0500;
 
 #[derive(Clone, Copy)]
-struct GamePakCompetingIrqDelayTestHarness {
+pub(super) struct GamePakCompetingIrqDelayTestHarness {
     build_game_pak_test_machine: BuildGamePakTestMachine,
     configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,
+    default_game_pak_delay_configuration_value: Option<u8>,
+    default_expected_game_pak_irq_delay_cycles: u32,
     request_game_pak_irq: RequestGamePakIrq,
     clear_interrupt_request: ClearInterruptRequest,
     write_interrupt_enable_mask: WriteInterruptEnableMask,
     write_master_interrupt_enable: WriteMasterInterruptEnable,
 }
 
-const HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS: GamePakCompetingIrqDelayTestHarness = GamePakCompetingIrqDelayTestHarness {
+pub(super) const HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS: GamePakCompetingIrqDelayTestHarness = GamePakCompetingIrqDelayTestHarness {
     build_game_pak_test_machine: host_request_support::build_host_game_pak_test_machine,
     configure_game_pak_irq_delay: Some(host_request_support::configure_led_scaled_game_pak_delay),
+    default_game_pak_delay_configuration_value: Some(DEFAULT_LED_LOW_VALUE),
+    default_expected_game_pak_irq_delay_cycles: DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
     request_game_pak_irq: host_request_support::request_game_pak_irq_through_host_scan_enable,
     clear_interrupt_request: host_request_support::clear_interrupt_request,
     write_interrupt_enable_mask: host_request_support::write_interrupt_enable_mask,
     write_master_interrupt_enable: host_request_support::write_master_interrupt_enable,
 };
 
-const CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS: GamePakCompetingIrqDelayTestHarness = GamePakCompetingIrqDelayTestHarness {
+pub(super) const CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS: GamePakCompetingIrqDelayTestHarness = GamePakCompetingIrqDelayTestHarness {
     build_game_pak_test_machine: cpu_request_support::build_cpu_game_pak_test_machine,
     configure_game_pak_irq_delay: Some(cpu_request_support::configure_led_scaled_game_pak_delay),
+    default_game_pak_delay_configuration_value: Some(DEFAULT_LED_LOW_VALUE),
+    default_expected_game_pak_irq_delay_cycles: DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
     request_game_pak_irq: cpu_request_support::request_game_pak_irq_through_cpu_scan_enable,
     clear_interrupt_request: cpu_request_support::clear_interrupt_request,
     write_interrupt_enable_mask: cpu_request_support::write_interrupt_enable_mask,
     write_master_interrupt_enable: cpu_request_support::write_master_interrupt_enable,
 };
 
-const DIRECT_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS: GamePakCompetingIrqDelayTestHarness = GamePakCompetingIrqDelayTestHarness {
+pub(super) const DIRECT_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS: GamePakCompetingIrqDelayTestHarness = GamePakCompetingIrqDelayTestHarness {
     build_game_pak_test_machine: direct_request_support::build_direct_game_pak_test_machine,
     configure_game_pak_irq_delay: None,
+    default_game_pak_delay_configuration_value: None,
+    default_expected_game_pak_irq_delay_cycles: direct_request_support::DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES,
     request_game_pak_irq: direct_request_support::request_game_pak_interrupt_with_additional_delay,
     clear_interrupt_request: direct_request_support::clear_interrupt_request,
     write_interrupt_enable_mask: direct_request_support::write_interrupt_enable_mask,
     write_master_interrupt_enable: direct_request_support::write_master_interrupt_enable,
 };
 
-pub(super) fn assert_host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared(
+pub(super) fn assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared(
+    test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
 ) {
-    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared_with_led_scaled_delay(
-        HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
+    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared_with_game_pak_irq_delay(
+        test_harness,
         active_interrupt_kind,
         configure_active_irq,
-        Some(DEFAULT_LED_LOW_VALUE),
-        DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
+        test_harness.default_game_pak_delay_configuration_value,
+        test_harness.default_expected_game_pak_irq_delay_cycles,
     );
 }
 
-pub(super) fn assert_host_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared(
+pub(super) fn assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared(
+    test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
 ) {
-    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared_with_led_scaled_delay(
-        HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
+    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared_with_game_pak_irq_delay(
+        test_harness,
         active_interrupt_kind,
         configure_active_irq,
-        Some(DEFAULT_LED_LOW_VALUE),
-        DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
+        test_harness.default_game_pak_delay_configuration_value,
+        test_harness.default_expected_game_pak_irq_delay_cycles,
     );
 }
 
-pub(super) fn assert_host_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time(
+pub(super) fn assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time(
+    test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
 ) {
-    assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time_with_led_scaled_delay(
-        HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
+    assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time_with_game_pak_irq_delay(
+        test_harness,
         active_interrupt_kind,
         configure_active_irq,
-        Some(DEFAULT_LED_LOW_VALUE),
-        DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
+        test_harness.default_game_pak_delay_configuration_value,
+        test_harness.default_expected_game_pak_irq_delay_cycles,
     );
 }
 
-pub(super) fn assert_host_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared(
+pub(super) fn assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared(
+    test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
 ) {
-    assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared_with_led_scaled_delay(
-        HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
+    assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared_with_game_pak_irq_delay(
+        test_harness,
         active_interrupt_kind,
         configure_active_irq,
-        Some(DEFAULT_LED_LOW_VALUE),
-        DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
+        test_harness.default_game_pak_delay_configuration_value,
+        test_harness.default_expected_game_pak_irq_delay_cycles,
     );
 }
 
-pub(super) fn assert_cpu_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared(
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared_with_led_scaled_delay(
-        CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-        active_interrupt_kind,
-        configure_active_irq,
-        Some(DEFAULT_LED_LOW_VALUE),
-        DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
-    );
-}
-
-pub(super) fn assert_cpu_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared_with_led_scaled_delay(
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-    led_low_value: u8,
-    expected_led_scaled_delay_cycles: u32,
-) {
-    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared_with_led_scaled_delay(
-        CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-        active_interrupt_kind,
-        configure_active_irq,
-        Some(led_low_value),
-        expected_led_scaled_delay_cycles,
-    );
-}
-
-pub(super) fn assert_cpu_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared(
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared_with_led_scaled_delay(
-        CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-        active_interrupt_kind,
-        configure_active_irq,
-        Some(DEFAULT_LED_LOW_VALUE),
-        DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
-    );
-}
-
-pub(super) fn assert_cpu_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared_with_led_scaled_delay(
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-    led_low_value: u8,
-    expected_led_scaled_delay_cycles: u32,
-) {
-    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared_with_led_scaled_delay(
-        CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-        active_interrupt_kind,
-        configure_active_irq,
-        Some(led_low_value),
-        expected_led_scaled_delay_cycles,
-    );
-}
-
-pub(super) fn assert_cpu_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time(
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time_with_led_scaled_delay(
-        CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-        active_interrupt_kind,
-        configure_active_irq,
-        Some(DEFAULT_LED_LOW_VALUE),
-        DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
-    );
-}
-
-pub(super) fn assert_cpu_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time_with_led_scaled_delay(
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-    led_low_value: u8,
-    expected_led_scaled_delay_cycles: u32,
-) {
-    assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time_with_led_scaled_delay(
-        CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-        active_interrupt_kind,
-        configure_active_irq,
-        Some(led_low_value),
-        expected_led_scaled_delay_cycles,
-    );
-}
-
-pub(super) fn assert_cpu_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared(
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared_with_led_scaled_delay(
-        CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-        active_interrupt_kind,
-        configure_active_irq,
-        Some(DEFAULT_LED_LOW_VALUE),
-        DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
-    );
-}
-
-pub(super) fn assert_cpu_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared_with_led_scaled_delay(
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-    led_low_value: u8,
-    expected_led_scaled_delay_cycles: u32,
-) {
-    assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared_with_led_scaled_delay(
-        CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-        active_interrupt_kind,
-        configure_active_irq,
-        Some(led_low_value),
-        expected_led_scaled_delay_cycles,
-    );
-}
-
-pub(super) fn assert_direct_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared(
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared_with_led_scaled_delay(
-        DIRECT_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-        active_interrupt_kind,
-        configure_active_irq,
-        None,
-        direct_request_support::DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES,
-    );
-}
-
-pub(super) fn assert_direct_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared(
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared_with_led_scaled_delay(
-        DIRECT_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-        active_interrupt_kind,
-        configure_active_irq,
-        None,
-        direct_request_support::DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES,
-    );
-}
-
-pub(super) fn assert_direct_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time(
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time_with_led_scaled_delay(
-        DIRECT_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-        active_interrupt_kind,
-        configure_active_irq,
-        None,
-        direct_request_support::DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES,
-    );
-}
-
-pub(super) fn assert_direct_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared(
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared_with_led_scaled_delay(
-        DIRECT_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
-        active_interrupt_kind,
-        configure_active_irq,
-        None,
-        direct_request_support::DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES,
-    );
-}
-
-fn assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared_with_led_scaled_delay(
+pub(super) fn assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared_with_game_pak_irq_delay(
     test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
@@ -298,7 +146,7 @@ fn assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_act
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_led_scaled_delay_cycles));
 }
 
-fn assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared_with_led_scaled_delay(
+pub(super) fn assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared_with_game_pak_irq_delay(
     test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
@@ -327,7 +175,7 @@ fn assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_af
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_led_scaled_delay_cycles));
 }
 
-fn assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time_with_led_scaled_delay(
+pub(super) fn assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time_with_game_pak_irq_delay(
     test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
@@ -364,7 +212,7 @@ fn assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabl
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_led_scaled_delay_cycles));
 }
 
-fn assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared_with_led_scaled_delay(
+pub(super) fn assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared_with_game_pak_irq_delay(
     test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,

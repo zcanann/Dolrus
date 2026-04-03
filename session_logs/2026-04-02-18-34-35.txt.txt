@@ -1,0 +1,42 @@
+Session: 2026-04-02 18:34:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak IRQ-delay integration-test seam.
+
+Why this task was chosen:
+- The README, dependency rules, and GBA porting order still permit deterministic GBA machine behavior work inside the emulation layer without crossing architecture boundaries.
+- The most recent logs showed the active seam remained the `arm7tdmi_irq_delivery` Game Pak competing-IRQ delay coverage, and the latest handoff called out duplicated CPU LED override constants in the serial and timer suites as the next smallest cleanup.
+- Repo inspection confirmed those two files still redefined the same LED-scaled delay values already exported by shared CPU request support, so reusing the shared constants was the highest-leverage follow-up that kept the seam moving without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was not clean.
+- The previous session's competing-IRQ cleanup across 22 tracked GBA machine integration-test files was still present but uncommitted.
+- `session_logs/2026-04-02-18-31-13.txt.txt` was also present as an untracked handoff log.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_serial_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_timer_irq_delay_integration_tests.rs`.
+- Removed the duplicated `CPU_LED_LOW_VALUE` and `CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES` constants from those two files.
+- Reused the shared CPU request-path constants from `machine_interrupt_game_pak_cpu_request_irq_delay_test_support.rs` instead, keeping the serial and timer competing-IRQ assertions aligned with the rest of the CPU request-path suites.
+
+Why this helps:
+- The CPU competing-IRQ serial and timer suites now source their LED-scaled delay expectations from the same shared support as the CPU scan-enable and scanline-advance suites.
+- That removes one more local drift point in the active Game Pak IRQ-delay seam, so future CPU request-path timing changes only need one constant source.
+- The change stays entirely within deterministic GBA machine integration tests and does not alter crate or layer boundaries.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 392 insertions and 374 deletions across 22 tracked files.
+- `git status --short` showed modifications only in the active competing-IRQ test-support/test files plus the pending prior-session log.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue collapsing the remaining repeated competing-IRQ test wrappers in `machine_interrupt_game_pak_competing_irq_delay_test_support.rs` and the per-IRQ caller files if that can be done without making host/direct/default delay expectations less explicit.

@@ -1,0 +1,43 @@
+Session: 2026-04-02 18:31:13
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak IRQ-delay test seam.
+
+Why this task was chosen:
+- The README and dependency rules still support deterministic GBA machine behavior work inside the current emulation layer.
+- The recent session logs showed the active seam remained Game Pak IRQ-delay coverage around `arm7tdmi_irq_delivery`, with previous work already removing duplicated scan-enable and scanline-advance suites.
+- Repo inspection showed `machine_interrupt_game_pak_competing_irq_delay_test_support.rs` still exposed a large host/CPU/direct wrapper matrix over only four generic assertions, and 21 short caller files existed mostly to route through that extra surface.
+- Deleting that wrapper layer was the highest-leverage controlled-burn unit because it removes unnecessary test-support code without changing behavior or inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`.
+- Updated the 21 competing-IRQ integration files for CPU, host, and direct request paths across DMA, HBlank, Keypad, Serial, Timer, VBlank, and VCounter.
+- Promoted the transport harnesses in competing-IRQ support to reusable `pub(super)` constants and made the shared assertion entry points accept the harness explicitly.
+- Deleted the host/CPU/direct-specific wrapper functions that only forwarded to the same four generic competing-IRQ assertions.
+- Repointed each per-IRQ integration test file at the shared generic assertions with an explicit harness argument, preserving existing test names and request-path intent.
+- Kept the CPU serial/timer LED override cases working by routing them through the new generic override-capable entry points instead of bespoke CPU-only wrapper names.
+
+Why this helps:
+- The competing-IRQ support now exposes one explicit seam for transport differences instead of a large matrix of nearly identical wrapper functions.
+- The per-IRQ test files still read clearly, but the indirection layer that was actively getting in the way of further cleanup is gone.
+- Future changes to competing Game Pak IRQ-delay behavior now need to touch fewer support entry points, which lowers drift risk across host, CPU, and direct request paths.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 390 insertions and 368 deletions across 22 tracked files.
+- `git status --short` showed modifications only in the competing-IRQ support file and the 21 related CPU/host/direct competing-IRQ integration test files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Remove the remaining duplicated CPU LED override constants from `machine_interrupt_game_pak_cpu_serial_irq_delay_integration_tests.rs` and `machine_interrupt_game_pak_cpu_timer_irq_delay_integration_tests.rs` by reusing the existing constants in `machine_interrupt_game_pak_cpu_request_irq_delay_test_support.rs`, if that can be done without obscuring the per-interrupt delay intent.
