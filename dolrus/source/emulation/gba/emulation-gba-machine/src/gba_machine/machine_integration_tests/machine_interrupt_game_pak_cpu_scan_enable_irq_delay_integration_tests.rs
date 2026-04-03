@@ -5,6 +5,8 @@ use super::machine_interrupt_game_pak_cpu_request_irq_delay_test_support::{
 use super::machine_interrupt_game_pak_scan_enable_irq_delay_test_support::{
     ScanEnableGamePakIrqDelayTestHarness, assert_scan_enable_request_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_enabled,
     assert_scan_enable_request_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_enabled,
+    assert_scan_enable_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_reenabled,
+    assert_scan_enable_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_reenabled,
     assert_scan_enable_request_preserves_a_led_scaled_game_pak_irq_delay_until_ie_enables_the_pending_interrupt,
     assert_scan_enable_request_preserves_a_led_scaled_game_pak_irq_delay_until_ime_enables_the_pending_interrupt,
     assert_scan_enable_request_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active,
@@ -79,8 +81,22 @@ fn cpu_game_pak_irq_delay_restarts_with_the_led_extension_after_ie_is_disabled_a
 }
 
 #[test]
+fn cpu_game_pak_irq_delay_discards_a_latched_led_extension_if_if_is_cleared_before_ie_is_reenabled() {
+    assert_scan_enable_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_reenabled(
+        CPU_SCAN_ENABLE_GAME_PAK_IRQ_DELAY_TEST_HARNESS,
+    );
+}
+
+#[test]
 fn cpu_game_pak_irq_delay_restarts_with_the_led_extension_after_ime_is_disabled_and_reenabled_mid_countdown() {
     assert_scan_enable_request_restarts_with_the_led_extension_after_ime_is_disabled_and_reenabled_mid_countdown(
+        CPU_SCAN_ENABLE_GAME_PAK_IRQ_DELAY_TEST_HARNESS,
+    );
+}
+
+#[test]
+fn cpu_game_pak_irq_delay_discards_a_latched_led_extension_if_if_is_cleared_before_ime_is_reenabled() {
+    assert_scan_enable_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_reenabled(
         CPU_SCAN_ENABLE_GAME_PAK_IRQ_DELAY_TEST_HARNESS,
     );
 }

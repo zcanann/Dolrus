@@ -143,6 +143,32 @@ pub(super) fn assert_scan_enable_request_restarts_with_the_led_extension_after_i
     );
 }
 
+pub(super) fn assert_scan_enable_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_reenabled(
+    test_harness: ScanEnableGamePakIrqDelayTestHarness
+) {
+    let mut machine = build_game_pak_test_machine_with_interrupt_configuration(test_harness, GbaInterruptKind::GamePak.bit_mask(), 1);
+    configure_default_led_scaled_game_pak_delay(test_harness, &mut machine);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    (test_harness.request_game_pak_irq)(&mut machine);
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.default_expected_led_scaled_irq_delay_cycles)
+    );
+
+    write_interrupt_enable_mask(&mut machine, 0);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_game_pak_interrupt_state(&machine, Some(0), None);
+
+    clear_interrupt_request(&mut machine, GbaInterruptKind::GamePak);
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_no_interrupt_requests(&machine);
+}
+
 pub(super) fn assert_scan_enable_request_restarts_with_the_led_extension_after_ime_is_disabled_and_reenabled_mid_countdown(
     test_harness: ScanEnableGamePakIrqDelayTestHarness
 ) {
@@ -168,6 +194,32 @@ pub(super) fn assert_scan_enable_request_restarts_with_the_led_extension_after_i
         machine.arm7tdmi_irq_entry_delay_remaining_cycles,
         Some(test_harness.default_expected_led_scaled_irq_delay_cycles)
     );
+}
+
+pub(super) fn assert_scan_enable_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_reenabled(
+    test_harness: ScanEnableGamePakIrqDelayTestHarness
+) {
+    let mut machine = build_game_pak_test_machine_with_interrupt_configuration(test_harness, GbaInterruptKind::GamePak.bit_mask(), 1);
+    configure_default_led_scaled_game_pak_delay(test_harness, &mut machine);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    (test_harness.request_game_pak_irq)(&mut machine);
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.default_expected_led_scaled_irq_delay_cycles)
+    );
+
+    write_master_interrupt_enable(&mut machine, 0);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_game_pak_interrupt_state(&machine, None, Some(0));
+
+    clear_interrupt_request(&mut machine, GbaInterruptKind::GamePak);
+    write_master_interrupt_enable(&mut machine, 1);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_no_interrupt_requests(&machine);
 }
 
 pub(super) fn assert_scan_enable_request_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active(

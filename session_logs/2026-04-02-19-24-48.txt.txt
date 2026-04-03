@@ -1,0 +1,46 @@
+Session: 2026-04-02 19:24:48
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The README objectives, dependency rules, and GBA porting order still point to deterministic GBA emulation work inside the emulation layer as the highest-leverage milestone-safe path.
+- The two most recent session logs showed the current seam remained `arm7tdmi_irq_delivery` Game Pak delay ownership and stale-delay discard behavior inside `emulation-gba-machine`.
+- Reviewing the remaining nearby helpers showed the `scan_enable` wrappers still covered the preserve path when `IE` or `IME` is re-enabled mid-countdown, but did not cover the inverse stale-delay discard path where `IF.GamePak` is cleared before serviceability is restored.
+- Filling that `scan_enable` discard-path gap was the smallest coherent unit that continued the current seam without inventing new architecture or broadening into another subsystem.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_scan_enable_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scan_enable_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scan_enable_irq_delay_integration_tests.rs`.
+- Added shared `scan_enable` discard assertions for two stale-delay cases:
+  - clearing `IF.GamePak` before `IE` is re-enabled after `IE` was disabled mid-countdown.
+  - clearing `IF.GamePak` before `IME` is re-enabled after `IME` was disabled mid-countdown.
+- Wired those new discard assertions into both `scan_enable` request paths:
+  - CPU-driven e-Reader scan-enable requests.
+  - host-driven e-Reader scan-enable requests.
+- Reused the existing pending-request assertions so the new cases verify both the missing countdown and fully cleared interrupt state.
+
+Why this helps:
+- The `scan_enable` wrappers now match the stale-delay discard coverage already added for competing and repeated Game Pak request families.
+- That reduces the chance that future `arm7tdmi_irq_delivery` changes accidentally preserve a cleared latched Game Pak delay across `IE` or `IME` disable/re-enable transitions in the scan-enable path.
+- The work stayed entirely inside deterministic `emulation-gba-machine` integration tests, which matches the dependency placement guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 84 insertions across 3 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Add the same mid-countdown stale-delay discard coverage to the `scanline_advance` Game Pak request helpers, or move to the next remaining uncovered `arm7tdmi_irq_delivery` ownership transition inside `emulation-gba-machine`.
