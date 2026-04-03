@@ -1,0 +1,50 @@
+Session: 2026-04-03 14:12:02
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add low-power same-step replacement coverage for the serial local-transfer completion IRQ path in `emulation-gba-machine`.
+
+Why this task was chosen:
+- The recent sessions had already added low-power same-step replacement coverage for timer overflow, shared PPU edge plus DMA paths, configured Game Pak delays, audio-DMA completion, and fresh-request replacement behavior.
+- Repo state still had one distinct untested replacement seam in `emulation-gba-machine`: serial local transfers do not request their IRQ during `machine.step(...)`; instead they surface `transfer_ready_post_event_cycle_count()` and rely on `finish_serial_transfer(...)` to request the IRQ while consuming same-step trailing cycles.
+- Covering that seam stays inside the current `emulation-gba-machine` milestone focus, locks in deterministic low-power interrupt behavior, and avoids inventing any new architecture or crossing crate boundaries.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_serial_completion_replacement_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit regression coverage proving that after a stale Timer0 wake request is cleared while CPU IRQ delivery is still gated, a later same-step serial local-transfer completion IRQ is latched correctly instead of being lost.
+- HALT also has the mirrored `IME=0` regression for that same-step serial completion replacement path.
+- STOP now has explicit regressions proving that after a stale keypad wake request is cleared, a later same-step serial local-transfer completion IRQ is latched correctly while delivery remains gated by CPU IRQ masking or `IME=0`.
+
+Implementation notes:
+- The new tests configure a Normal32 serial transfer with IRQ enabled but use `activate_secondary_normal_transfer(1)` so the transfer reaches the ready-to-finish state one cycle into a coarse `machine.step(4)`.
+- The tests then call `finish_serial_transfer(...)` with the surfaced `transfer_ready_post_event_cycle_count()` to model the serial completion happening inside the same coarse step without widening visibility or changing production code.
+- This keeps the seam focused on the `emulation-gba-machine` contract that already exists for same-step serial completion handling.
+
+Why this helps:
+- It closes the remaining obvious low-power same-step replacement gap for the machine-local serial completion path, which uses a different contract than the already-covered timer, PPU, DMA, audio-DMA, and Game Pak sources.
+- It protects against regressions where clearing a stale wake IRQ under CPU delivery gating could cause a same-step serial completion IRQ to be dropped before later CPU unmasking or IME reenabling.
+- The work remains in `emulation-gba-machine`, matching the dependency rules and the current GBA bring-up focus on deterministic machine behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_serial_completion_replacement_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_serial_completion_replacement_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power replacement seam with the next still-inferred serial coordination path outside the machine-local completion helper, or factor shared setup across the growing replacement regression modules if the family expands further.
