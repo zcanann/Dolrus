@@ -1,0 +1,44 @@
+Session: 2026-04-03 11:26:25
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add the next highest-leverage HALT same-step IRQ-rearm regressions in `emulation-gba-machine`: cover the simultaneous `VBlank + VCounter` replacement path after a stale configured-delay Game Pak IRQ or serial IRQ is cleared within the same machine step.
+
+Why this task was chosen:
+- The current milestone focus is still GBA bring-up inside the existing machine/timing stack, and the recent logs were intentionally filling the HALT same-step IRQ-rearm seam in `emulation-gba-machine`.
+- The immediately previous session log called out the simultaneous `VBlank + VCounter` edge as the next likely missing low-power path after the direct `VCounter` replacements landed.
+- The wider machine test suite already models `VBlank + VCounter` as a distinct simultaneous PPU edge, so extending the HALT regression module to that edge was the smallest next step that tightened existing behavior without introducing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_same_step_irq_rearm_integration_tests.rs`.
+- Added `halted_machine_rearms_with_simultaneous_vblank_and_vcounter_irqs_when_a_pending_game_pak_irq_with_configured_delay_is_cleared_before_the_shared_scanline_edge_arrives_in_the_same_step`.
+- Added `halted_machine_rearms_with_simultaneous_vblank_and_vcounter_irqs_when_a_pending_serial_irq_is_cleared_before_the_shared_scanline_edge_arrives_in_the_same_step`.
+
+Behavior locked in:
+- During HALT, a configured-delay Game Pak IRQ can begin the IRQ-entry countdown, lose IF, and then be replaced within the same machine step by the shared scanline-160 `VBlank + VCounter` edge.
+- During HALT, a serial IRQ can likewise start the direct IRQ-entry countdown, lose IF, and then be replaced within the same machine step by simultaneous `VBlank + VCounter` requests.
+- In both cases, the stale pending source is discarded, both PPU request bits become visible together, the normal direct IRQ countdown is rearmed, and the machine still reaches the IRQ vector correctly after the remaining direct-delay budget elapses.
+
+Why this helps:
+- It closes the remaining direct PPU replacement gap in the extracted HALT same-step regression module after the earlier single-source `VBlank` and `VCounter` coverage.
+- It reduces regression risk around stale IRQ-entry delay state surviving across the shared scanline-160 edge, where two PPU interrupt sources can become active at once.
+- The change stays entirely inside `emulation-gba-machine`, which matches the current milestone and the dependency placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine simultaneous_vblank_and_vcounter_irqs_when_a_pending -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` showed one Rust test file changed with 187 insertions.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same HALT same-step seam at the shared scanline-160 boundary with any remaining multi-source replacement case, most likely where the simultaneous `VBlank + VCounter` edge overlaps with `VBlank` DMA completion service.
