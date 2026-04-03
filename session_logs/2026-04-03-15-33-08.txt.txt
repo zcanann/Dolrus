@@ -1,0 +1,52 @@
+Session: 2026-04-03 15:33:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Close the remaining runner-level owner-reporting JoyBus gap by proving mixed-media/bootstrap `run_outcome` reporting still groups direct non-`Transfer` JoyBus packets with same-step blocked media-driven `Transfer` host work before formatting and CLI layers.
+
+Why this task was chosen:
+- The two most recent session logs had already closed the lower driver/helper seam, then the formatter seam, then the top-level CLI seam for non-`Transfer` JoyBus packets under blocked `Transfer` host work.
+- Their recorded next likely task pointed at the remaining `owner_reporting_tests` seam, specifically the pre-format `run_outcome` surface.
+- Repo state confirmed that `owner_reporting_tests` still only exercised `Poll` packet reporting in mixed-media/bootstrap sessions, so it did not yet prove that `Reset` and `Receive` remain present in the same session-step view as blocked media-backed `Transfer` batches.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/owner_reporting_tests.rs`.
+
+Behavior locked in:
+- Mixed-media/bootstrap owner-reporting coverage now proves that a bootstrapped Game Boy Player console can emit direct non-`Transfer` JoyBus packet updates while other media-backed consoles still surface blocked `Transfer` host work in the same owner-visible session step.
+- The new regression covers both `Reset` and `Receive` packet shapes.
+- The test verifies that:
+- the `run_outcome` still records exactly one direct packet update for the bootstrapped console,
+- the packet update remains grouped into session step 0 via `session_step_views()`,
+- the blocked host-work report for that same step still exists and still carries the two media-backed `Transfer` requests in console order,
+- the serviced blocked-host-work responses remain stable (`0x11223344/0x08` and `0x55667788/0x38`) instead of being suppressed or reordered by the non-`Transfer` packet reporting.
+
+Implementation notes:
+- Kept the work entirely in `app-headless` test code.
+- Reused the existing mixed-media/bootstrap owner configuration setup instead of inventing new scaffolding.
+- Asserted through `run_outcome.session_step_views()` so the test exercises the pre-format grouping seam directly, not a formatter projection.
+
+Why this helps:
+- It closes the last owner-facing seam in the current JoyBus command-shape audit that still lacked explicit run-outcome coverage.
+- It reduces the risk that future runner/reporting refactors silently treat blocked host work as if it displaced same-step direct packet reporting.
+- It stays within the existing architecture and dependency rules because the work remains test-only in `app-headless`.
+
+Verification:
+- `cargo test -p app-headless run_gba_linked_session_with_driver_and_owner_configuration_groups_non_transfer_joybus_packets_with_same_step_mixed_media_blocked_transfer_reports -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/owner_reporting_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the JoyBus reporting hardening in the lower shared reporting helpers only if you find an actual missing invariant there; otherwise the current command-shape audit across driver, runner, formatter, and CLI seams looks complete, so the next high-leverage task likely shifts back to a deeper GBA hardware bring-up seam rather than more owner-reporting tests.
