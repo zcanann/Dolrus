@@ -197,6 +197,16 @@ pub(super) fn mask_cpu_interrupts(machine: &mut GbaMachine) {
         .unwrap();
 }
 
+pub(super) fn unmask_cpu_interrupts(machine: &mut GbaMachine) {
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_irq_disabled(false);
+            register_file.apply_cpsr(program_status_register)
+        })
+        .unwrap();
+}
+
 pub(super) fn clear_interrupt_enable(
     machine: &mut GbaMachine,
     interrupt_mask: u16,

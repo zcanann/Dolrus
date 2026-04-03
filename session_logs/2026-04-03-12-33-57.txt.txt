@@ -1,0 +1,47 @@
+Session: 2026-04-03 12:33:57
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add machine-level coverage for re-arming pending IRQ delivery after a HALT/STOP wake resumes mainline execution with CPSR IRQ masking set, then the CPU IRQ mask is cleared.
+
+Why this task was chosen:
+- The two most recent logs stayed concentrated in `emulation-gba-machine` low-power IRQ behavior, especially HALT/STOP wake and CPSR-vs-IME masking.
+- The previous session locked in wake behavior while CPSR IRQ masking remained set, but it did not cover the next adjacent seam: whether pending IRQ delivery re-arms correctly once the CPU IRQ mask is cleared again.
+- This is the next smallest enabling task in the active GBA machine seam because it verifies the handoff from low-power wake back into normal delayed IRQ service without inventing any new architecture.
+
+Workspace state at session start:
+- The worktree was clean before this change.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_cpu_irq_unmask_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit machine-level regressions proving that a timer IRQ or configured-delay Game Pak IRQ that stayed pending after a CPSR-masked wake will re-arm delayed IRQ delivery once the CPU IRQ mask is cleared.
+- STOP now has explicit machine-level regressions proving that keypad and configured-delay Game Pak wake sources also re-arm delayed IRQ delivery once the CPU IRQ mask is cleared after resuming mainline execution.
+- Configured-delay Game Pak coverage confirms the preserved pending extra delay survives the masked wake and is reapplied when IRQ service becomes CPU-serviceable again.
+
+Why this helps:
+- It closes the next state-transition gap in the current low-power bring-up seam: wake-under-mask and later IRQ service are now covered as one continuous path.
+- It gives future ARM7TDMI and machine integration work a locked-in expectation for how CPSR IRQ masking interacts with deferred IRQ countdown state, especially for Game Pak delays.
+- The change stays entirely inside `emulation-gba-machine`, matching the dependency rules and current milestone focus.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_cpu_irq_unmask_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_cpu_irq_unmask_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power IRQ seam by covering another post-wake transition that still lacks explicit machine-level coverage, or move one step outward to the next adjacent interrupt-delivery gap in `emulation-gba-machine` now that CPSR-masked wake and post-unmask re-arm behavior are both locked in.
