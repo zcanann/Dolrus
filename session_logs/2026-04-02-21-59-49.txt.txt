@@ -1,0 +1,42 @@
+Session: 2026-04-02 21:59:49
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Remove redundant default-value plumbing from the active `emulation-gba-machine` single-request Game Pak IRQ-delay helper surface.
+
+Why this task was chosen:
+- The two most recent session logs both stayed in the Game Pak IRQ-delay integration-test seam, reducing redundant helper surfaces without changing emulator behavior.
+- Repo state was clean and the current milestone still favors enabling work over new architecture, so the next highest-leverage task was another narrow cleanup in the same active seam.
+- The repeated-request helpers did not have the same no-op forwarding shape, but the shared single-request support still forced several scan-enable and scanline-advance callers to restate harness defaults that the harness already carried.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_single_request_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scan_enable_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scan_enable_irq_delay_integration_tests.rs`.
+- Added two narrow shared wrappers that reuse `SingleRequestGamePakIrqDelayTestHarness` defaults for the newly-armed LED-extension assertion and the timer-active preservation assertion.
+- Repointed the CPU scan-enable and CPU scanline-advance suites to those default-value wrappers.
+- Repointed the host scan-enable timer-active case to the new default-value wrapper while leaving the host-specific non-default LED-extension assertion on the explicit helper.
+
+Why this helps:
+- The shared helper now exposes narrow entry points for the common default-led cases instead of forcing callers to echo values already encoded in the harness.
+- CPU scan-enable and scanline-advance suites now read closer to behavior-focused tests rather than data-threading boilerplate.
+- The remaining explicit helper path still exists for the host scanline-advance cases that intentionally exercise non-default LED values, so no real override seam was removed.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 30 insertions and 24 deletions across 4 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- Continue trimming redundant Game Pak IRQ-delay helper surface in the same machine test seam, likely by checking whether other single-request callers can be moved onto the new default wrappers or whether the remaining repeated-request APIs have a similarly narrow default-path cleanup.

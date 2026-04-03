@@ -9,11 +9,11 @@ use super::machine_interrupt_game_pak_single_request_irq_delay_test_support::{
     assert_single_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_reenabled,
     assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_until_ie_enables_the_pending_interrupt,
     assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_until_ime_enables_the_pending_interrupt,
-    assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active,
+    assert_single_request_preserves_the_default_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active,
     assert_single_request_rearms_pending_irq_delivery_without_waiting_for_a_machine_step,
     assert_single_request_restarts_with_the_led_extension_after_ie_is_disabled_and_reenabled_mid_countdown,
     assert_single_request_restarts_with_the_led_extension_after_ime_is_disabled_and_reenabled_mid_countdown,
-    assert_single_request_uses_led_register_to_extend_a_newly_armed_game_pak_irq_delay,
+    assert_single_request_uses_the_default_led_register_to_extend_a_newly_armed_game_pak_irq_delay,
 };
 use super::machine_interrupt_game_pak_vblank_vcounter_irq_delay_test_support::{
     VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK, VBLANK_VCOUNTER_INTERRUPT_MASK,
@@ -39,11 +39,7 @@ fn cpu_game_pak_stores_that_advance_an_e_reader_scanline_rearm_a_pending_irq_del
 
 #[test]
 fn cpu_game_pak_stores_that_advance_an_e_reader_scanline_use_the_led_register_to_extend_a_newly_armed_game_pak_irq_delay() {
-    assert_single_request_uses_led_register_to_extend_a_newly_armed_game_pak_irq_delay(
-        CPU_SCANLINE_ADVANCE_GAME_PAK_IRQ_DELAY_TEST_HARNESS,
-        CPU_LED_LOW_VALUE,
-        CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
-    );
+    assert_single_request_uses_the_default_led_register_to_extend_a_newly_armed_game_pak_irq_delay(CPU_SCANLINE_ADVANCE_GAME_PAK_IRQ_DELAY_TEST_HARNESS);
 }
 
 #[test]
@@ -104,10 +100,8 @@ fn cpu_scanline_advance_game_pak_irq_delay_discards_a_latched_led_extension_if_i
 
 #[test]
 fn cpu_e_reader_scanline_advance_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active() {
-    assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active(
+    assert_single_request_preserves_the_default_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active(
         CPU_SCANLINE_ADVANCE_GAME_PAK_IRQ_DELAY_TEST_HARNESS,
-        CPU_LED_LOW_VALUE,
-        CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
     );
 }
 

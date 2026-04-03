@@ -9,11 +9,11 @@ use super::machine_interrupt_game_pak_single_request_irq_delay_test_support::{
     assert_single_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_reenabled,
     assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_until_ie_enables_the_pending_interrupt,
     assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_until_ime_enables_the_pending_interrupt,
-    assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active,
+    assert_single_request_preserves_the_default_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active,
     assert_single_request_rearms_pending_irq_delivery_without_waiting_for_a_machine_step,
     assert_single_request_restarts_with_the_led_extension_after_ie_is_disabled_and_reenabled_mid_countdown,
     assert_single_request_restarts_with_the_led_extension_after_ime_is_disabled_and_reenabled_mid_countdown,
-    assert_single_request_uses_led_register_to_extend_a_newly_armed_game_pak_irq_delay,
+    assert_single_request_uses_the_default_led_register_to_extend_a_newly_armed_game_pak_irq_delay,
 };
 
 const CPU_SCAN_ENABLE_GAME_PAK_IRQ_DELAY_TEST_HARNESS: SingleRequestGamePakIrqDelayTestHarness = SingleRequestGamePakIrqDelayTestHarness {
@@ -32,11 +32,7 @@ fn cpu_game_pak_stores_that_enable_e_reader_scan_rearm_a_pending_irq_delivery_de
 
 #[test]
 fn cpu_game_pak_stores_that_enable_e_reader_scan_use_the_led_register_to_extend_a_newly_armed_game_pak_irq_delay() {
-    assert_single_request_uses_led_register_to_extend_a_newly_armed_game_pak_irq_delay(
-        CPU_SCAN_ENABLE_GAME_PAK_IRQ_DELAY_TEST_HARNESS,
-        CPU_LED_LOW_VALUE,
-        CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
-    );
+    assert_single_request_uses_the_default_led_register_to_extend_a_newly_armed_game_pak_irq_delay(CPU_SCAN_ENABLE_GAME_PAK_IRQ_DELAY_TEST_HARNESS);
 }
 
 #[test]
@@ -51,10 +47,8 @@ fn cpu_game_pak_stores_preserve_a_led_scaled_game_pak_irq_delay_until_ime_enable
 
 #[test]
 fn cpu_game_pak_stores_preserve_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active() {
-    assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active(
+    assert_single_request_preserves_the_default_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active(
         CPU_SCAN_ENABLE_GAME_PAK_IRQ_DELAY_TEST_HARNESS,
-        CPU_LED_LOW_VALUE,
-        CPU_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
     );
 }
 

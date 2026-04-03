@@ -48,6 +48,16 @@ pub(super) fn assert_single_request_uses_led_register_to_extend_a_newly_armed_ga
     assert_game_pak_interrupt_state(&machine, None, None);
 }
 
+pub(super) fn assert_single_request_uses_the_default_led_register_to_extend_a_newly_armed_game_pak_irq_delay(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
+) {
+    assert_single_request_uses_led_register_to_extend_a_newly_armed_game_pak_irq_delay(
+        test_harness,
+        test_harness.default_led_low_value,
+        test_harness.default_expected_led_scaled_irq_delay_cycles,
+    );
+}
+
 pub(super) fn assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_until_ie_enables_the_pending_interrupt(
     test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
@@ -262,6 +272,16 @@ pub(super) fn assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_wh
     write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
 
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_led_scaled_irq_delay_cycles));
+}
+
+pub(super) fn assert_single_request_preserves_the_default_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
+) {
+    assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active(
+        test_harness,
+        test_harness.default_led_low_value,
+        test_harness.default_expected_led_scaled_irq_delay_cycles,
+    );
 }
 
 fn build_game_pak_test_machine_with_interrupt_configuration(
