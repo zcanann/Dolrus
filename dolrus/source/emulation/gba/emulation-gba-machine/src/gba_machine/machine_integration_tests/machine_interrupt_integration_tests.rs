@@ -14,9 +14,60 @@ use super::machine_test_support::{GBA_IO_START_ADDRESS, configure_dma_registers,
 const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
 const GBA_IRQ_VECTOR_ADDRESS: usize = 0x0000_0018;
 const POST_EVENT_EDGE_CYCLE_COUNT: u32 = 3;
+const JOYBUS_TRANSFER_TRANSMIT_DATA: u32 = 0x1122_3344;
 
 #[path = "machine_interrupt_game_pak_integration_tests.rs"]
 mod machine_interrupt_game_pak_integration_tests;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum JoybusInterruptCommand {
+    Reset,
+    Receive,
+    Transfer,
+}
+
+fn configure_joybus_interrupt_command(
+    machine: &mut GbaMachine,
+    joybus_interrupt_command: JoybusInterruptCommand,
+) {
+    machine.write_serial_mode_control(0xC000).unwrap();
+    assert_eq!(machine.write_serial_joybus_control(0x0040).unwrap(), 0x0040);
+
+    match joybus_interrupt_command {
+        JoybusInterruptCommand::Reset => {
+            assert_eq!(machine.write_serial_joybus_status(0x0030).unwrap(), 0x0030);
+        }
+        JoybusInterruptCommand::Receive => {}
+        JoybusInterruptCommand::Transfer => {
+            assert_eq!(machine.write_serial_joybus_status(0x0030).unwrap(), 0x0030);
+            assert_eq!(
+                machine
+                    .write_serial_joybus_transmit_data(JOYBUS_TRANSFER_TRANSMIT_DATA)
+                    .unwrap(),
+                JOYBUS_TRANSFER_TRANSMIT_DATA
+            );
+        }
+    }
+}
+
+fn execute_joybus_interrupt_command(
+    machine: &mut GbaMachine,
+    joybus_interrupt_command: JoybusInterruptCommand,
+) -> bool {
+    let command_outcome = match joybus_interrupt_command {
+        JoybusInterruptCommand::Reset => machine
+            .execute_serial_joybus_command(GbaSerialJoybusCommand::Reset)
+            .unwrap(),
+        JoybusInterruptCommand::Receive => machine
+            .execute_serial_joybus_command(GbaSerialJoybusCommand::Receive { received_data: 0x1122_3344 })
+            .unwrap(),
+        JoybusInterruptCommand::Transfer => machine
+            .execute_serial_joybus_command(GbaSerialJoybusCommand::Transfer)
+            .unwrap(),
+    };
+
+    command_outcome.interrupt_requested()
+}
 
 #[test]
 fn preexisting_pending_irqs_wait_for_the_machine_delivery_delay_before_entering_the_irq_vector() {
@@ -614,34 +665,34 @@ fn multiplayer_serial_completion_requests_rearm_a_pending_irq_delivery_delay_wit
 
 #[test]
 fn joybus_serial_commands_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step() {
-    let mut machine = GbaMachine::new().unwrap();
-    machine
-        .memory_map
-        .with_io_register_bank_mut(|register_bank| {
-            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Serial.bit_mask())?;
-            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
-            Ok(())
-        })
-        .unwrap();
-    machine.write_serial_mode_control(0xC000).unwrap();
-    assert_eq!(machine.write_serial_joybus_control(0x0040).unwrap(), 0x0040);
-    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
-
-    assert!(
+    for joybus_interrupt_command in [
+        JoybusInterruptCommand::Reset,
+        JoybusInterruptCommand::Receive,
+        JoybusInterruptCommand::Transfer,
+    ] {
+        let mut machine = GbaMachine::new().unwrap();
         machine
-            .execute_serial_joybus_command(GbaSerialJoybusCommand::Receive { received_data: 0x1122_3344 })
-            .unwrap()
-            .interrupt_requested()
-    );
+            .memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Serial.bit_mask())?;
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+                Ok(())
+            })
+            .unwrap();
+        configure_joybus_interrupt_command(&mut machine, joybus_interrupt_command);
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
 
-    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
-    machine
-        .memory_map
-        .with_io_register_bank(|register_bank| {
-            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Serial.bit_mask());
-            Ok(())
-        })
-        .unwrap();
+        assert!(execute_joybus_interrupt_command(&mut machine, joybus_interrupt_command));
+
+        assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+        machine
+            .memory_map
+            .with_io_register_bank(|register_bank| {
+                assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Serial.bit_mask());
+                Ok(())
+            })
+            .unwrap();
+    }
 }
 
 #[test]

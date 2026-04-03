@@ -1,0 +1,60 @@
+Session: 2026-04-03 14:57:55
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend `emulation-gba-machine` regression coverage so every direct JoyBus host command that can request a serial IRQ (`Reset`, `Receive`, and `Transfer`) is covered by the machine-level immediate IRQ-delay seam and the low-power same-step replacement seam.
+
+Why this task was chosen:
+- The two most recent sessions systematically closed direct serial completion IRQ-delay gaps in `emulation-gba-machine`.
+- Repo state still had one closely related direct machine-owned serial path with incomplete coverage: JoyBus commands were only covered through the `Receive` variant even though `execute_serial_joybus_command(...)` can also request the same IRQ through `Reset` and `Transfer`.
+- `Transfer` is already a live owner-facing path in linked-session and app-headless code because pending Game Boy Player JoyBus host work surfaces as `GbaSerialJoybusCommand::Transfer`, so leaving the other interrupting JoyBus commands untested kept a real regression gap in the current GBA/link bring-up flow.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_serial_joybus_replacement_integration_tests.rs`.
+
+Behavior locked in:
+- The direct machine JoyBus IRQ-delay regression now covers every interrupting JoyBus command surface:
+- `GbaSerialJoybusCommand::Reset`
+- `GbaSerialJoybusCommand::Receive`
+- `GbaSerialJoybusCommand::Transfer`
+- Each of those command variants now has explicit machine-level coverage proving it rearms a pending ARM7TDMI IRQ delivery delay immediately without waiting for a later `machine.step(...)`.
+- The low-power same-step JoyBus replacement family now covers the same three command surfaces under both existing recovery gates:
+- HALT replacement after clearing a stale Timer0 IRQ while CPU IRQ delivery remains gated.
+- STOP replacement after clearing a stale keypad wake IRQ while CPU IRQ delivery remains gated.
+- Those replacement regressions continue to verify both delivery-gating cases:
+- CPU IRQ masked.
+- `IME=0`.
+
+Implementation notes:
+- Added a local `JoybusInterruptCommand` enum in each touched machine regression module so the interrupting JoyBus command surfaces can be exercised through one shared setup path instead of duplicating near-identical tests.
+- `Reset` coverage primes writable JoyBus status before execution so the machine seam validates the host-facing status-preserving reset path, not just the IRQ request.
+- `Transfer` coverage primes JoyBus transmit data before execution so the machine seam matches the pending host-work path already used by linked-session and app-headless workflows.
+- Kept the work entirely inside `emulation-gba-machine` test code, with no new layer or crate boundary decisions.
+
+Why this helps:
+- It closes the remaining obvious direct JoyBus IRQ seam where only one command variant was protected even though the machine surface supports multiple interrupting commands.
+- It hardens the current Game Boy Player host-work path, especially `Transfer`, against regressions where stale low-power requests or direct command execution could diverge across JoyBus command types.
+- The work stays aligned with the current GBA/link bring-up direction and the dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine joybus_serial_commands_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_serial_joybus_replacement_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_serial_joybus_replacement_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue auditing linked-session and machine-level JoyBus seams for any remaining command-shape gaps, especially owner-facing blocked-host-work and direct packet paths that still rely on `Transfer`-only coverage or `Receive`-only machine assumptions.
