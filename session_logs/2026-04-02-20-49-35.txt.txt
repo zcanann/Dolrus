@@ -1,0 +1,44 @@
+Session: 2026-04-02 20:49:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active GBA machine Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The most recent execution log explicitly pointed at the remaining multi-competitor ownership gaps, especially the mixed `VBlank + VCounter` paths.
+- The shared mixed-request helper only covered preserve/discard behavior, while the single-competitor suites already had stale-to-fresh rearm coverage.
+- Extending that mixed helper and wiring the missing regressions was the smallest test-focused unit that tightened behavior guarantees without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_vblank_vcounter_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Added shared mixed-request assertions for stale-to-fresh Game Pak rearm behavior when a fresh request arrives before either competing PPU request clears.
+- Added shared mixed-request assertions for stale-to-fresh Game Pak rearm behavior when a fresh request arrives while `IME` is still disabled and both competing PPU requests have already cleared.
+- Added the matching direct-path mixed `VBlank + VCounter` regression tests.
+- Added the matching CPU e-Reader mixed `VBlank + VCounter` regression tests using the scanline-advance request seam for the fresh post-stale request.
+- Added the matching host e-Reader mixed `VBlank + VCounter` regression tests using the scanline-advance request seam for the fresh post-stale request.
+
+Why this helps:
+- The mixed competing-request seam now has the same stale-to-fresh rearm coverage that the single-competitor Game Pak IRQ-delay paths already had.
+- CPU and host e-Reader ownership behavior is now checked across both single-competitor and dual-competitor PPU cases, which reduces risk before more machine-level porting continues in this area.
+- All work stayed inside deterministic emulation-layer integration tests under `emulation-gba-machine`, which matches the dependency placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 281 insertions and 4 deletions across 4 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- Continue the mixed `VBlank + VCounter` seam by adding the remaining serviceability-restore coverage, especially the `IE`/`IME` re-enable timing cases that still lag behind the single-competitor suites.
