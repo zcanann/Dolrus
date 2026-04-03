@@ -1,0 +1,59 @@
+Session: 2026-04-03 15:09:33
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Split the oversized `emulation-gba-machine` interrupt integration test module so the recently expanded serial and audio-DMA IRQ-delay coverage lives in focused files instead of continuing to accumulate inside one monolithic test file.
+
+Why this task was chosen:
+- The two most recent sessions kept extending `machine_interrupt_integration_tests.rs` with additional serial and JoyBus IRQ-delay coverage.
+- Repo state showed that file had grown to 909 lines and mixed multiple unrelated interrupt-source seams: generic IRQ delivery delay behavior, serial completion/JoyBus behavior, audio-DMA behavior, and Game Pak coverage.
+- For the current GBA/link milestone, the highest-leverage cleanup was to separate the fast-moving serial and audio-DMA seams so future porting and regression work can land in focused files without making the core interrupt-delay module harder to navigate.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_serial_irq_delay_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_audio_dma_irq_delay_integration_tests.rs`.
+
+Behavior and structure locked in:
+- `machine_interrupt_integration_tests.rs` now acts as the parent interrupt test module for shared constants plus the remaining generic IRQ-delay coverage.
+- Serial IRQ-delay regressions now live in `machine_interrupt_serial_irq_delay_integration_tests.rs`, including:
+- direct `Normal8`, `Normal32`, and `Multiplayer` completion rearm coverage,
+- JoyBus `Reset`, `Receive`, and `Transfer` rearm coverage,
+- post-event cycle-consumption coverage for local and linked serial completions.
+- Audio-DMA IRQ-delay regressions now live in `machine_interrupt_audio_dma_irq_delay_integration_tests.rs`, including:
+- single-channel immediate trigger timing,
+- later trigger timing within the same step,
+- dual-channel earliest-trigger timing.
+- The split preserved the existing module layering and stayed entirely inside `emulation-gba-machine` test code, so no crate or dependency-boundary decisions were introduced.
+
+Implementation notes:
+- Kept `POST_EVENT_EDGE_CYCLE_COUNT` in the parent module because it is still shared across the remaining generic interrupt tests and the new focused submodules.
+- Moved the JoyBus command helper enum and setup helpers into the new serial-focused file so serial-specific setup no longer pollutes the generic interrupt module.
+- Reduced `machine_interrupt_integration_tests.rs` from 909 lines to 463 lines.
+- The new serial-focused file is 287 lines and the new audio-DMA-focused file is 172 lines.
+
+Why this helps:
+- It keeps the current GBA serial/link interrupt work localized to a dedicated file instead of repeatedly expanding a catch-all interrupt test module.
+- It makes future cleanup and future porting additions easier because interrupt regressions are now grouped by hardware seam rather than by historical accretion.
+- It follows the cleanup runbook guidance to split monolithic modules without inventing new architecture or crossing the dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_audio_dma_irq_delay_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_serial_irq_delay_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same cleanup seam by splitting the remaining generic interrupt-delay coverage in `machine_interrupt_integration_tests.rs` into focused timer/control files the next time that area is touched, especially if new CPU IF/IME or timer-delay regressions are added.
