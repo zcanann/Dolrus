@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_arm_core::ArmPrivilegeMode;
 use emulation_gba_interrupts::{
     GbaInterruptKind, enabled_pending_interrupts, has_enabled_pending_interrupts, request_interrupt, service_pending_interrupt_request,
 };
@@ -19,6 +20,7 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay(machine: &mut GbaMachine) -> 
     let active_game_pak_irq_entry_delay_cycles = &mut machine.active_game_pak_irq_entry_delay_cycles;
     let pending_game_pak_irq_entry_delay_cycles = &mut machine.pending_game_pak_irq_entry_delay_cycles;
     let arm7tdmi_low_power_state = machine.arm7tdmi_low_power_state;
+    let program_status_register = machine.arm7tdmi_register_file.program_status_register();
     let memory_map = &machine.memory_map;
     memory_map.with_io_register_bank(|register_bank| {
         synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
@@ -34,6 +36,10 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay(machine: &mut GbaMachine) -> 
         }
         Ok(())
     })?;
+
+    if program_status_register.irq_disabled() && program_status_register.try_privilege_mode()? != ArmPrivilegeMode::Irq {
+        cancel_arm7tdmi_irq_entry_delay_for_cpu_masked_low_power_wake(machine)?;
+    }
 
     Ok(())
 }
@@ -193,6 +199,19 @@ pub(super) fn arm7tdmi_low_power_state_wake_condition_is_met(machine: &GbaMachin
             GbaMachineArm7tdmiLowPowerState::Stop => enabled_pending_interrupts(register_bank) & GBA_STOP_WAKE_INTERRUPT_MASK != 0,
         })
     })?)
+}
+
+pub(super) fn cancel_arm7tdmi_irq_entry_delay_for_cpu_masked_low_power_wake(machine: &mut GbaMachine) -> Result<(), DolrusError> {
+    let game_pak_request_is_pending = machine
+        .memory_map
+        .with_io_register_bank(|register_bank| Ok(register_bank.interrupt_request() & GBA_GAME_PAK_INTERRUPT_MASK != 0))?;
+
+    if game_pak_request_is_pending && machine.pending_game_pak_irq_entry_delay_cycles.is_none() {
+        machine.pending_game_pak_irq_entry_delay_cycles = machine.active_game_pak_irq_entry_delay_cycles.take();
+    }
+
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+    Ok(())
 }
 
 pub(super) fn service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine: &mut GbaMachine) -> Result<bool, DolrusError> {

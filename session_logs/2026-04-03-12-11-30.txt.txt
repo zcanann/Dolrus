@@ -1,0 +1,50 @@
+Session: 2026-04-03 12:11:30
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Split the monolithic `emulation-gba-machine` system-control integration test module into focused files so the next GBA low-power work does not keep landing in a 1,000-line catchall.
+
+Why this task was chosen:
+- The two most recent sessions stayed in `emulation-gba-machine` low-power IRQ timing, specifically the `STOP` wake/countdown seam.
+- The current repo state showed `machine_system_control_integration_tests.rs` had grown to 1,021 lines even after recent targeted sub-splits, making it the highest-leverage cleanup seam in the recently touched area.
+- This cleanup fits the current milestone and the dependency rules because it stays entirely inside the GBA machine crate and improves responsibility boundaries without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean before this change.
+
+What changed this session:
+- Replaced the contents of `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs` with module declarations only.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_irq_delivery_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_basic_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_wake_irq_delivery_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_system_register_integration_tests.rs`.
+
+Behavior and structure locked in:
+- The parent `machine_system_control_integration_tests.rs` file is now a thin index only, matching the repo rule to keep responsibility-specific implementations out of catchall entry files.
+- HALT IRQ-delivery coverage, STOP basic behavior, STOP wake IRQ-delivery coverage, and system-register access coverage now live in separate files with narrower responsibilities.
+- Existing same-step regression files remain in place and are still wired through the parent module, so the cleanup does not change the tested behavior surface.
+
+Why this helps:
+- It lowers the cost of continuing the current GBA low-power timing work because future changes can land in smaller, purpose-named files instead of a single broad bucket.
+- It makes the system-control test area easier to navigate when comparing HALT behavior, STOP wake behavior, and BIOS register semantics.
+- It applies the CODE CLEANUP RUNBOOK directly by splitting a monolithic module without changing crate or layer boundaries.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_irq_delivery_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_basic_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_wake_irq_delivery_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_system_register_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency direction or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same cleanup pattern in the next highest-friction GBA machine test seam, likely the remaining oversized same-step HALT/STOP low-power regression module or another nearby machine integration bucket that is still accumulating unrelated responsibilities.

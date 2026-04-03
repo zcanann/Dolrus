@@ -187,6 +187,16 @@ pub(super) fn clear_master_interrupt_enable(machine: &mut GbaMachine) {
         .unwrap();
 }
 
+pub(super) fn mask_cpu_interrupts(machine: &mut GbaMachine) {
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_irq_disabled(true);
+            register_file.apply_cpsr(program_status_register)
+        })
+        .unwrap();
+}
+
 pub(super) fn clear_interrupt_enable(
     machine: &mut GbaMachine,
     interrupt_mask: u16,
@@ -233,6 +243,27 @@ pub(super) fn assert_pending_interrupt_state_when_ime_is_clear(
             assert_eq!(register_bank.master_interrupt_enable(), 0);
             assert_eq!(register_bank.interrupt_enable(), pending_interrupt_mask);
             assert_eq!(register_bank.interrupt_request(), pending_interrupt_mask);
+            Ok(())
+        })
+        .unwrap();
+}
+
+pub(super) fn assert_pending_interrupt_state_when_cpu_irq_is_masked(
+    machine: &GbaMachine,
+    pending_interrupt_mask: u16,
+) {
+    assert!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .irq_disabled()
+    );
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.master_interrupt_enable(), 1);
+            assert_eq!(register_bank.interrupt_enable() & pending_interrupt_mask, pending_interrupt_mask);
+            assert_eq!(register_bank.interrupt_request() & pending_interrupt_mask, pending_interrupt_mask);
             Ok(())
         })
         .unwrap();
