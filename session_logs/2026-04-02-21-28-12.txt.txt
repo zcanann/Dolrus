@@ -1,0 +1,42 @@
+Session: 2026-04-02 21:28:12
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose the next coherent task in the active single-competitor Game Pak IRQ-delay seam under `emulation-gba-machine`.
+
+Why this task was chosen:
+- The most recent session log explicitly pointed to the remaining deferred-serviceability gap in the shared single-competitor helper: fresh-request rearm coverage when the stale `GamePak` request is cleared, the active competing request clears, and only then `IE` restoration makes a later fresh `GamePak` request serviceable.
+- The shared helper already covered early `IE` restoration, delayed `IME` restoration, and stale-request discard behavior, so adding the missing delayed-`IE` fresh-request path was the smallest high-leverage unit that completed the current matrix without introducing new architecture.
+- The work stays inside deterministic emulation-layer integration tests under `emulation-gba-machine`, which matches the dependency and placement rules.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/rearm_assertions.rs`.
+- Updated the direct single-competitor Game Pak IRQ-delay suites for `VBlank`, `HBlank`, `VCounter`, `Timer0`, `Serial`, `Dma0`, and `Keypad`.
+- Updated the CPU single-competitor Game Pak IRQ-delay suites for `VBlank`, `HBlank`, `VCounter`, `Timer0`, `Serial`, `Dma0`, and `Keypad`.
+- Updated the host single-competitor Game Pak IRQ-delay suites for `VBlank`, `HBlank`, `VCounter`, `Timer0`, `Serial`, `Dma0`, and `Keypad`.
+- Added a shared assertion for the case where a stale pending `GamePak` request is cleared, the active competing request clears while `GamePak` remains disabled in `IE`, a later fresh `GamePak` request arrives, and only the later `IE` rewrite rearms the IRQ delay.
+- Added matching direct, CPU, and host regression tests for every existing single-competitor active-request suite that consumes the shared helper.
+
+Why this helps:
+- The single-competitor helper now covers the full deferred-serviceability matrix for both stale-request discard and fresh-request rearm across delayed `IE` and delayed `IME` restoration paths.
+- This reduces the risk that later GBA machine bring-up work regresses `GamePak` pending-request ownership semantics in one competing-request family while leaving the others green.
+- The additions tighten machine-level IRQ-delay behavior without widening scope beyond the current milestone.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 324 insertions across 23 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- Mirror this same delayed-`IE` fresh-request rearm coverage in the mixed `VBlank + VCounter` Game Pak IRQ-delay helper, which still appears to only cover the analogous delayed-`IME` path after both competing PPU requests have cleared.
