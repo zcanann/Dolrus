@@ -1,0 +1,59 @@
+Session: 2026-04-03 14:39:14
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Remove duplicated keypad low-power replacement test scaffolding in `emulation-gba-machine` without losing coverage of the three machine-local keypad request surfaces.
+
+Why this task was chosen:
+- The two most recent sessions added two new sibling modules beside the existing keypad low-power replacement module, leaving three near-identical files that only differed by which keypad API surface they exercised: `press_key(...)`, `write_key_control(...)`, and `set_pressed_keys(...)`.
+- That repetition was starting to get in the way of future low-power test work by spreading one invariant across three files, three module declarations, and twelve almost identical tests.
+- Consolidating the family stays inside `emulation-gba-machine`, preserves the current GBA-focused milestone work, and matches the dependency rules because it only prunes test structure inside the same crate.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_keypad_replacement_integration_tests.rs`.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_key_control_replacement_integration_tests.rs`.
+- Deleted `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_pressed_keys_replacement_integration_tests.rs`.
+
+Behavior locked in:
+- One shared keypad replacement module now covers all three keypad request surfaces with the same low-power replacement assertions:
+- `press_key(...)`
+- `write_key_control(...)`
+- `set_pressed_keys(...)`
+- HALT and STOP replacement coverage remains intact for both delivery-gating cases:
+- CPU IRQ masked.
+- `IME=0`.
+- The consolidated tests still prove that each same-step keypad replacement request leaves `arm7tdmi_irq_entry_delay_remaining_cycles` cleared until the interrupt becomes serviceable again.
+
+Implementation notes:
+- Introduced a local `KeypadReplacementSurface` enum in the surviving keypad replacement module to select the request/rearm path for each keypad API surface.
+- The HALT-side helper now pre-presses `A` only for the `write_key_control(...)` surface, since that surface is the only one that requires an already-pressed key to request the interrupt.
+- Reduced the keypad replacement family from three sibling modules and twelve top-level tests to one module with four loop-driven tests covering all three surfaces.
+
+Why this helps:
+- It removes duplicated low-power regression structure that was growing faster than the distinct behavior under test.
+- Future keypad replacement work now has one obvious place to extend instead of three parallel files that have to stay in sync.
+- The test suite keeps the same surface coverage while doing less file/module work and presenting the keypad low-power invariant more clearly.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_keypad_replacement_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `D dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_key_control_replacement_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_keypad_replacement_integration_tests.rs`
+- `D dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_pressed_keys_replacement_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue pruning duplicated low-power replacement coverage where one invariant has spread across multiple near-identical modules, especially if more machine-local seams start growing in parallel the way the keypad family did.

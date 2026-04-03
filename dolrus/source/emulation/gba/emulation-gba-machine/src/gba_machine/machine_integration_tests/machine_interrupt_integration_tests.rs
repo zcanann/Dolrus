@@ -544,6 +544,43 @@ fn serial_completion_requests_rearm_a_pending_irq_delivery_delay_without_waiting
 }
 
 #[test]
+fn multiplayer_serial_completion_requests_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Serial.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine.write_serial_mode_control(0x0000).unwrap();
+    machine.write_serial_multiplayer_send_data(0x5566).unwrap();
+    machine.write_serial_control(0x6080).unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    assert!(
+        machine
+            .finish_serial_transfer(
+                GbaSerialTransferCompletion::Multiplayer {
+                    received_data: [0x1111, 0x2222, 0x3333, 0x4444],
+                },
+                None,
+            )
+            .unwrap()
+    );
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Serial.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn joybus_serial_commands_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step() {
     let mut machine = GbaMachine::new().unwrap();
     machine

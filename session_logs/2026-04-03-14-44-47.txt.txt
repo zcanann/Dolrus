@@ -1,0 +1,69 @@
+Session: 2026-04-03 14:44:47
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add missing multiplayer serial completion IRQ-delay coverage in `emulation-gba-machine`, including the low-power same-step replacement path and the direct immediate rearm seam outside `machine.step(...)`.
+
+Why this task was chosen:
+- The recent GBA machine work had already locked in low-power same-step replacement behavior for normal serial completion and JoyBus host commands, plus broader replacement coverage for timers, scanline edges, DMA, Game Pak, audio DMA, and keypad surfaces.
+- Repo state still had one obvious host-facing serial seam that could request a serial IRQ immediately without waiting for `machine.step(...)`: `finish_serial_transfer(...)` for multiplayer completions.
+- That seam matters for future GBA link bring-up because linked-session coordination already depends on multiplayer completions being able to consume post-completion cycles, and the low-power replacement family should treat the multiplayer completion surface the same way as the existing normal32 completion surface.
+
+Workspace state at session start:
+- The worktree was not clean.
+- Kept the prior uncommitted keypad replacement consolidation from the earlier 2026-04-03 14:39:14 session:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `D dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_key_control_replacement_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_keypad_replacement_integration_tests.rs`
+- `D dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_pressed_keys_replacement_integration_tests.rs`
+- `?? session_logs/2026-04-03-14-39-14.txt.txt`
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_serial_completion_replacement_integration_tests.rs`.
+
+Behavior locked in:
+- `finish_serial_transfer(...)` now has explicit regression coverage proving that multiplayer serial completions, like normal32 completions, rearm a pending ARM7TDMI IRQ delivery delay immediately without waiting for a later `machine.step(...)`.
+- The low-power same-step serial completion replacement family now covers both serial completion surfaces:
+- `GbaSerialTransferCompletion::Normal32`
+- `GbaSerialTransferCompletion::Multiplayer`
+- HALT replacement coverage now proves that after a stale Timer0 IRQ is cleared while delivery remains gated, both serial completion surfaces can request a fresh same-step serial IRQ that is latched correctly under:
+- CPU IRQ masked.
+- `IME=0`.
+- STOP replacement coverage now proves that after a stale keypad wake IRQ is cleared while delivery remains gated, both serial completion surfaces can request a fresh same-step serial wake IRQ that is latched correctly under:
+- CPU IRQ masked.
+- `IME=0`.
+
+Implementation notes:
+- Introduced a local `SerialCompletionSurface` enum inside the serial completion low-power regression module so one module can drive both completion surfaces instead of splitting them across more sibling files.
+- The normal32 branch keeps the existing ready-to-finish step flow and post-event-cycle handoff.
+- The multiplayer branch uses the linked-session-facing completion seam directly by starting a multiplayer transfer and calling `finish_serial_transfer(...)` with the remaining post-completion cycle budget, which matches the existing machine interrupt and linked-session behavior.
+
+Why this helps:
+- It closes the remaining obvious immediate serial IRQ seam outside `machine.step(...)` in the low-power replacement family.
+- It protects future link-cable and multiplayer coordination work from regressions where clearing a stale low-power request could cause a same-step multiplayer completion IRQ to disappear or incorrectly preserve an old countdown.
+- The work stays inside `emulation-gba-machine`, matches the current GBA-focused bring-up direction, and does not invent new architecture outside the dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine serial_completion_requests_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed, including the new multiplayer direct rearm test.
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_serial_completion_replacement_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `D dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_key_control_replacement_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_keypad_replacement_integration_tests.rs`
+- `D dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_pressed_keys_replacement_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_serial_completion_replacement_integration_tests.rs`
+- `?? session_logs/2026-04-03-14-39-14.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue covering the remaining immediate GBA serial/link seams that bypass `machine.step(...)` if any are still missing explicit low-power replacement regressions, especially where linked-session coordination can inject or complete work with post-event cycles.
