@@ -58,6 +58,12 @@ pub(super) fn assert_single_request_uses_the_default_led_register_to_extend_a_ne
     );
 }
 
+pub(super) fn assert_single_request_uses_the_default_configured_game_pak_irq_delay_to_extend_a_newly_armed_irq_delay(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
+) {
+    assert_single_request_uses_the_default_led_register_to_extend_a_newly_armed_game_pak_irq_delay(test_harness);
+}
+
 pub(super) fn assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_until_ie_enables_the_pending_interrupt(
     test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
@@ -76,6 +82,12 @@ pub(super) fn assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_un
         machine.arm7tdmi_irq_entry_delay_remaining_cycles,
         Some(test_harness.default_expected_led_scaled_irq_delay_cycles)
     );
+}
+
+pub(super) fn assert_single_request_preserves_a_configured_game_pak_irq_delay_until_ie_enables_the_pending_interrupt(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
+) {
+    assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_until_ie_enables_the_pending_interrupt(test_harness);
 }
 
 pub(super) fn assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_until_ime_enables_the_pending_interrupt(
@@ -98,6 +110,12 @@ pub(super) fn assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_un
     );
 }
 
+pub(super) fn assert_single_request_preserves_a_configured_game_pak_irq_delay_until_ime_enables_the_pending_interrupt(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
+) {
+    assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_until_ime_enables_the_pending_interrupt(test_harness);
+}
+
 pub(super) fn assert_single_request_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_enabled(
     test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
@@ -113,6 +131,12 @@ pub(super) fn assert_single_request_discards_a_deferred_led_scaled_game_pak_irq_
     assert_no_interrupt_requests(&machine);
 }
 
+pub(super) fn assert_single_request_discards_a_deferred_configured_game_pak_irq_delay_if_if_is_cleared_before_ie_is_enabled(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
+) {
+    assert_single_request_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_enabled(test_harness);
+}
+
 pub(super) fn assert_single_request_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_enabled(
     test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
@@ -126,6 +150,12 @@ pub(super) fn assert_single_request_discards_a_deferred_led_scaled_game_pak_irq_
 
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
     assert_no_interrupt_requests(&machine);
+}
+
+pub(super) fn assert_single_request_discards_a_deferred_configured_game_pak_irq_delay_if_if_is_cleared_before_ime_is_enabled(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
+) {
+    assert_single_request_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_enabled(test_harness);
 }
 
 pub(super) fn assert_single_request_restarts_with_the_led_extension_after_ie_is_disabled_and_reenabled_mid_countdown(
@@ -155,6 +185,12 @@ pub(super) fn assert_single_request_restarts_with_the_led_extension_after_ie_is_
     );
 }
 
+pub(super) fn assert_single_request_restarts_with_the_configured_extension_after_ie_is_disabled_and_reenabled_mid_countdown(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
+) {
+    assert_single_request_restarts_with_the_led_extension_after_ie_is_disabled_and_reenabled_mid_countdown(test_harness);
+}
+
 pub(super) fn assert_single_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_reenabled(
     test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
@@ -179,6 +215,12 @@ pub(super) fn assert_single_request_discards_a_latched_led_scaled_game_pak_irq_d
 
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
     assert_no_interrupt_requests(&machine);
+}
+
+pub(super) fn assert_single_request_discards_a_latched_configured_game_pak_irq_delay_if_if_is_cleared_before_ie_is_reenabled(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
+) {
+    assert_single_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_reenabled(test_harness);
 }
 
 pub(super) fn assert_single_request_restarts_with_the_led_extension_after_ime_is_disabled_and_reenabled_mid_countdown(
@@ -208,6 +250,12 @@ pub(super) fn assert_single_request_restarts_with_the_led_extension_after_ime_is
     );
 }
 
+pub(super) fn assert_single_request_restarts_with_the_configured_extension_after_ime_is_disabled_and_reenabled_mid_countdown(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
+) {
+    assert_single_request_restarts_with_the_led_extension_after_ime_is_disabled_and_reenabled_mid_countdown(test_harness);
+}
+
 pub(super) fn assert_single_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_reenabled(
     test_harness: SingleRequestGamePakIrqDelayTestHarness
 ) {
@@ -232,6 +280,12 @@ pub(super) fn assert_single_request_discards_a_latched_led_scaled_game_pak_irq_d
 
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
     assert_no_interrupt_requests(&machine);
+}
+
+pub(super) fn assert_single_request_discards_a_latched_configured_game_pak_irq_delay_if_if_is_cleared_before_ime_is_reenabled(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
+) {
+    assert_single_request_discards_a_latched_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_reenabled(test_harness);
 }
 
 pub(super) fn assert_single_request_preserves_a_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active(
@@ -282,6 +336,12 @@ pub(super) fn assert_single_request_preserves_the_default_led_scaled_game_pak_ir
         test_harness.default_led_low_value,
         test_harness.default_expected_led_scaled_irq_delay_cycles,
     );
+}
+
+pub(super) fn assert_single_request_preserves_the_default_configured_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active(
+    test_harness: SingleRequestGamePakIrqDelayTestHarness
+) {
+    assert_single_request_preserves_the_default_led_scaled_game_pak_irq_delay_while_a_timer_irq_countdown_is_already_active(test_harness);
 }
 
 fn build_game_pak_test_machine_with_interrupt_configuration(
