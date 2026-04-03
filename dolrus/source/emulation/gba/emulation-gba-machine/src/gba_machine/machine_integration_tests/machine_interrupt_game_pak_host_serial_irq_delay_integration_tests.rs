@@ -7,6 +7,8 @@ use super::machine_interrupt_game_pak_competing_irq_delay_test_support::{
     assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_the_active_request_is_cleared,
     assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared,
     assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared,
+    assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_ime_is_restored,
+    assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_the_active_request_is_cleared,
     assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared,
     assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time,
 };
@@ -23,6 +25,25 @@ fn host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_activ
 #[test]
 fn host_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_serial_countdown_source_is_cleared() {
     assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared(
+        HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
+        GbaInterruptKind::Serial,
+        configure_active_serial_irq,
+    );
+}
+
+#[test]
+fn host_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_game_pak_request_is_cleared_but_before_the_active_serial_request_is_cleared() {
+    assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_the_active_request_is_cleared(
+        HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
+        GbaInterruptKind::Serial,
+        configure_active_serial_irq,
+    );
+}
+
+#[test]
+fn host_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_game_pak_request_is_cleared_but_before_ime_is_restored_once_the_active_serial_request_is_cleared()
+ {
+    assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_ime_is_restored(
         HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS,
         GbaInterruptKind::Serial,
         configure_active_serial_irq,

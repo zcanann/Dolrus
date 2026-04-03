@@ -1,0 +1,46 @@
+Session: 2026-04-02 20:25:58
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Choose one coherent cleanup task in the active `emulation-gba-machine` Game Pak IRQ-delay test seam.
+
+Why this task was chosen:
+- The recent logs showed the active work remained centered on `machine_interrupt_game_pak_competing_irq_delay_test_support.rs` inside `emulation-gba-machine`.
+- That support file had grown into a mixed-responsibility monolith that bundled harness construction, IRQ setup helpers, discard assertions, preserve assertions, and rearm assertions in one place.
+- Splitting it was the highest-leverage cleanup that improved responsibility boundaries in the current milestone without changing architecture or inventing new behavior.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/harness.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/discard_assertions.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/preserve_assertions.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/rearm_assertions.rs`.
+- Reduced the top-level support file to a path-wired module facade that only declares submodules and re-exports the helpers consumed by the competing IRQ-delay suites.
+- Moved shared harness wiring, machine preparation, and IRQ configuration helpers into `harness.rs`.
+- Moved stale-request discard assertions into `discard_assertions.rs`.
+- Moved post-service preservation assertions into `preserve_assertions.rs`.
+- Moved re-enable and fresh-request rearm assertions into `rearm_assertions.rs`.
+
+Why this helps:
+- The competing IRQ-delay cleanup stays inside deterministic emulation-layer tests under `emulation-gba-machine`, which matches the dependency placement guardrails.
+- The active Game Pak IRQ seam is now easier to navigate because setup concerns and scenario families live in separate files instead of one large helper module.
+- This makes the next rounds of test additions or cleanup in the same seam cheaper, especially when touching only one scenario family.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- One tracked support file was reduced to a thin module facade.
+- Four new sibling support files were added under a dedicated `machine_interrupt_game_pak_competing_irq_delay_test_support/` folder.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- Continue the same cleanup seam by splitting `machine_interrupt_game_pak_repeated_irq_delay_test_support.rs`, which is now the largest remaining Game Pak IRQ-delay support helper in this area.

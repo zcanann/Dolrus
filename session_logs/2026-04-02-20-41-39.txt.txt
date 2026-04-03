@@ -1,0 +1,59 @@
+Session: 2026-04-02 20:41:39
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage concrete task in the active GBA Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The previous execution log identified the missing CPU/host fresh-request competing IRQ-delay cases as the next enabling step after the direct-path tests were added.
+- Those cases were blocked not by core architecture uncertainty, but by the shared test seam not being able to express a distinct post-stale request source for CPU and host e-Reader paths.
+- Exposing that request source and adding the missing regression coverage was the smallest implementation-and-test unit that unblocked future IRQ-delay porting work inside `emulation-gba-machine`.
+
+Workspace state at session start:
+- The worktree was not clean.
+- I found the prior in-progress cleanup from the most recent session still uncommitted in `machine_interrupt_game_pak_competing_irq_delay_test_support.rs`, its new support folder, and the previous session log file.
+- I kept that work and extended it rather than reverting or branching away from the active seam.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/harness.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/rearm_assertions.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_dma_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_hblank_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_interrupt_game_pak_cpu_keypad_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_serial_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_timer_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vblank_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_dma_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_hblank_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_keypad_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_serial_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_timer_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vcounter_irq_delay_integration_tests.rs`.
+- Extended the shared competing IRQ-delay harness with an explicit `request_post_stale_game_pak_irq` seam so CPU and host cases can use scanline-advance requests after a stale Game Pak request has already been cleared.
+- Re-exported the `*_with_game_pak_irq_delay` fresh-request helpers so the serial and timer suites can keep their existing custom LED-scaled expectations.
+- Added the missing CPU competing fresh-request assertions for DMA0, HBlank, Keypad, Serial, Timer0, VBlank, and VCounter.
+- Added the matching host competing fresh-request assertions for DMA0, HBlank, Keypad, Serial, Timer0, VBlank, and VCounter.
+- Caught and corrected one shared-support regression during verification where I had temporarily routed the existing non-fresh rearm helpers through the new post-stale request seam.
+
+Why this helps:
+- The CPU and host e-Reader paths now have the same competing fresh-request coverage the direct path already had, which closes the biggest remaining blind spot in the active Game Pak IRQ-delay ownership seam.
+- The shared harness now models the real source transition explicitly instead of forcing all competing scenarios through a single request function.
+- This stays entirely inside deterministic emulation-layer integration tests under `emulation-gba-machine`, which matches the dependency placement rules and current milestone-safe work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 331 insertions and 508 deletions across 15 tracked files, plus the previously added competing-support submodule directory and the prior session log still waiting to be committed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- Continue the same execution seam by covering the remaining multi-competitor ownership gaps, most likely the `VBlank + VCounter` style mixed-request paths if they still lack the same fresh-request transition coverage.

@@ -1,0 +1,112 @@
+use emulation_arm_core::ArmPrivilegeMode;
+use emulation_gba_interrupts::GbaInterruptKind;
+
+use super::super::machine_interrupt_game_pak_test_support::step_until_irq_is_serviced;
+use super::harness::{
+    ACTIVE_IRQ_DELAY_CYCLES, ConfigureActiveIrq, GamePakCompetingIrqDelayTestHarness, POST_IRQ_SERVICE_GAME_PAK_IRQ_DELAY_CYCLES, build_game_pak_test_machine,
+    clear_interrupt_request, configure_game_pak_irq_delay_if_needed, default_game_pak_delay_configuration_value, prepare_fresh_game_pak_irq_if_needed,
+    prepare_instruction_execution, request_fresh_game_pak_irq, write_interrupt_enable_mask,
+};
+
+pub(crate) fn assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_the_active_request_is_cleared(
+    test_harness: GamePakCompetingIrqDelayTestHarness,
+    active_interrupt_kind: GbaInterruptKind,
+    configure_active_irq: ConfigureActiveIrq,
+) {
+    let mut machine = build_game_pak_test_machine(test_harness);
+    configure_active_irq(&mut machine, active_interrupt_kind.bit_mask());
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, default_game_pak_delay_configuration_value(test_harness));
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(ACTIVE_IRQ_DELAY_CYCLES);
+
+    prepare_fresh_game_pak_irq_if_needed(test_harness, &mut machine);
+    request_fresh_game_pak_irq(test_harness, &mut machine);
+    write_interrupt_enable_mask(
+        test_harness,
+        &mut machine,
+        active_interrupt_kind.bit_mask() | GbaInterruptKind::GamePak.bit_mask(),
+    );
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(ACTIVE_IRQ_DELAY_CYCLES));
+
+    clear_interrupt_request(test_harness, &mut machine, GbaInterruptKind::GamePak);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(ACTIVE_IRQ_DELAY_CYCLES));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), active_interrupt_kind.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+
+    clear_interrupt_request(test_harness, &mut machine, active_interrupt_kind);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), 0);
+            Ok(())
+        })
+        .unwrap();
+}
+
+pub(crate) fn assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_irq_service_but_before_the_active_request_is_cleared(
+    test_harness: GamePakCompetingIrqDelayTestHarness,
+    active_interrupt_kind: GbaInterruptKind,
+    configure_active_irq: ConfigureActiveIrq,
+) {
+    let mut machine = build_game_pak_test_machine(test_harness);
+    configure_active_irq(&mut machine, active_interrupt_kind.bit_mask());
+    prepare_instruction_execution(&mut machine);
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, default_game_pak_delay_configuration_value(test_harness));
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(ACTIVE_IRQ_DELAY_CYCLES);
+
+    prepare_fresh_game_pak_irq_if_needed(test_harness, &mut machine);
+    request_fresh_game_pak_irq(test_harness, &mut machine);
+    write_interrupt_enable_mask(
+        test_harness,
+        &mut machine,
+        active_interrupt_kind.bit_mask() | GbaInterruptKind::GamePak.bit_mask(),
+    );
+
+    step_until_irq_is_serviced(&mut machine);
+
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::Irq
+    );
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(POST_IRQ_SERVICE_GAME_PAK_IRQ_DELAY_CYCLES)
+    );
+
+    clear_interrupt_request(test_harness, &mut machine, GbaInterruptKind::GamePak);
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(POST_IRQ_SERVICE_GAME_PAK_IRQ_DELAY_CYCLES)
+    );
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), active_interrupt_kind.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+
+    clear_interrupt_request(test_harness, &mut machine, active_interrupt_kind);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), 0);
+            Ok(())
+        })
+        .unwrap();
+}
