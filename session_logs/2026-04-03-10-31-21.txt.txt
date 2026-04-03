@@ -1,0 +1,46 @@
+Session: 2026-04-03 10:31:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add the next highest-leverage adjacent GBA machine regression in the active STOP low-power seam: cover the remaining plain direct wake-source replacement handoff between keypad and serial wake IRQs when the original wake request loses IF mid-countdown.
+
+Why this task was chosen:
+- The two most recent logs had already closed the Game Pak configured-delay replacement siblings in the STOP IF-clear seam.
+- The implementation in `arm7tdmi_irq_delivery.rs` shows that Game Pak wake delivery is the only path with unique deferred-delay state; the remaining uncovered STOP replacement behavior was the ordinary direct-source handoff case.
+- Adding the keypad/serial direct replacement regressions is the smallest coherent unit that still exercises wake-source competition without inventing new architecture outside `emulation-gba-machine`.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added two STOP low-power regressions where:
+  - a keypad wake IRQ starts the STOP delivery countdown, loses IF mid-countdown, and is replaced by a serial wake IRQ, and
+  - a serial wake IRQ starts the STOP delivery countdown, loses IF mid-countdown, and is replaced by a keypad wake IRQ.
+
+Behavior locked in:
+- STOP wake-source replacement can hand off from keypad to serial after the original wake IF bit is cleared during the IRQ delivery countdown.
+- STOP wake-source replacement can hand off from serial to keypad after the original wake IF bit is cleared during the IRQ delivery countdown.
+- The replacement path re-arms a fresh direct wake countdown instead of inheriting stale state from the cleared wake source.
+
+Why this helps:
+- It closes the remaining representative direct-source replacement seam next to the recently completed configured-delay Game Pak coverage.
+- It reduces regression risk in STOP wake arbitration for competing direct wake sources, which later machine and link orchestration will rely on.
+- It keeps work inside the current GBA machine milestone and respects the dependency and placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine stopped_machine_stays_in_low_power_and_rearms_with_a_serial_wake_irq_when_a_keypad_wake_irq_loses_if_during_the_delivery_countdown` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine stopped_machine_stays_in_low_power_and_rearms_with_a_keypad_wake_irq_when_a_serial_wake_irq_loses_if_during_the_delivery_countdown` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported one changed file with 24 insertions in `machine_system_control_integration_tests.rs`.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Return to the next adjacent HALT/STOP low-power replacement gap that exercises wake-source competition beyond the now-covered STOP IF-clear replacement variants.
