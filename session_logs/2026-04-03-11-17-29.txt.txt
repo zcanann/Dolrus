@@ -1,0 +1,43 @@
+Session: 2026-04-03 11:17:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add the next highest-leverage HALT same-step IRQ-rearm regression in `emulation-gba-machine`: cover the configured-delay Game Pak origin handing off to a VBlank-triggered DMA completion IRQ in the same machine step.
+
+Why this task was chosen:
+- The current milestone focus is still GBA bring-up in the existing machine/timing stack, and the recent logs were intentionally filling the HALT same-step IRQ-rearm seam in `emulation-gba-machine`.
+- The immediately previous session log identified the configured-delay Game Pak -> VBlank DMA completion variant as the next likely missing regression after landing the matching HBlank DMA completion case.
+- The extracted `machine_halt_same_step_irq_rearm_integration_tests.rs` module already covered direct Timer1/HBlank/VBlank replacements plus serial-origin HBlank/VBlank DMA completion and configured-delay Game Pak -> HBlank DMA completion, so the configured-delay Game Pak -> VBlank DMA completion case was the smallest remaining representative gap in that seam.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_same_step_irq_rearm_integration_tests.rs`.
+- Added `halted_machine_rearms_with_a_vblank_dma_completion_irq_when_a_pending_game_pak_irq_with_configured_delay_is_cleared_before_vblank_begins_in_the_same_step`.
+
+Behavior locked in:
+- During HALT, a configured-delay Game Pak IRQ can start the IRQ-entry countdown, lose IF, and then be replaced within the same machine step by a VBlank-triggered DMA completion IRQ.
+- The replacement path discards the stale configured Game Pak delay budget and rearms with the normal direct IRQ countdown for the DMA completion source.
+- The rearmed VBlank DMA completion path still reaches the IRQ vector correctly after the direct countdown elapses.
+
+Why this helps:
+- It completes the configured-delay Game Pak coverage for the same VBlank DMA completion path that was already covered for serial-origin IRQs.
+- It reduces regression risk around stale configured-delay Game Pak countdown state leaking into VBlank DMA completion delivery, which would be hard to spot once more device-triggered IRQ sources are layered in.
+- The change stays entirely inside `emulation-gba-machine`, which matches the current milestone and the dependency placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine halted_machine_rearms_with_a_vblank_dma_completion_irq_when_a_pending_game_pak_irq_with_configured_delay_is_cleared_before_vblank_begins_in_the_same_step` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` showed one Rust test file changed with 87 inserted lines.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same HALT same-step seam with the missing VCounter-triggered rearm coverage, starting with the configured-delay Game Pak -> VCounter direct IRQ variant if that low-power path remains uncovered.
