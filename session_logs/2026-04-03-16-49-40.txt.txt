@@ -1,0 +1,50 @@
+Session: 2026-04-03 16:49:40
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend linked-session multiplayer inflight validation so the remaining third-machine countdown-divergence branches have explicit regression coverage.
+
+Why this task was chosen:
+- The two most recent session logs had already been driving a focused 3-machine hardening pass through `emulation-session-orchestrator`'s multiplayer validation seams.
+- After the earlier prepared-state and zero-cycle inflight additions, `gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs` still only proved remaining-cycle countdown divergence with 2-machine regressions even though the underlying multiplayer validation iterates all attached machines generically.
+- This was the smallest high-leverage follow-up that stayed inside `emulation/emulation-session/*`, matched the architecture guardrails, and closed an obvious machine-2 gap without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`.
+- Added `step_rejects_third_machine_diverged_multiplayer_remaining_cycle_counts_after_propagation`.
+- Added `step_rejects_third_machine_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking`.
+
+Behavior locked in:
+- A third attached GBA that advances its in-flight multiplayer countdown faster than the other attached machines after propagated start now triggers the explicit in-flight mutation error for machine 2.
+- A third attached GBA that exposes a shorter multiplayer countdown when all three transfers are already active before session tracking now triggers the explicit remaining-cycle count mismatch error for machine 2.
+- The multiplayer inflight regression surface now covers machine-2 countdown divergence in both tracked after-propagation flow and already-active pre-tracking flow.
+
+Implementation notes:
+- This was test-only work; no runtime behavior changed.
+- The new after-propagation regression uses `step(1)` so the session first propagates the transfer start and then tracks the shared countdown state before the guest-specific drift is injected.
+- The already-active regression explicitly activates machines 1 and 2 before tracking so it exercises the `multiplayer_completion_post_event_cycle_count` validation path instead of the tracked in-flight state path.
+
+Why this helps:
+- It closes the remaining obvious machine-2 gap in multiplayer inflight countdown validation that the prior session log called out.
+- It reduces the chance that future linked-session refactors keep machine-0 and machine-1 countdown checks intact while silently regressing the third attached device.
+- It keeps the 3-machine multiplayer hardening pass coherent across prepared, inflight mutation, and countdown-drift coverage.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_multiplayer_transfer_inflight_validation_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Audit the remaining linked-session multiplayer validation and coordination tests for any last machine-2-specific gaps now that prepared-state, zero-cycle inflight mutation, and countdown-drift coverage are explicit.

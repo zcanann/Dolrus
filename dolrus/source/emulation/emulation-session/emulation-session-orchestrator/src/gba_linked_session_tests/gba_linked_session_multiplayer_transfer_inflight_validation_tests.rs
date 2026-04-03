@@ -224,6 +224,71 @@ fn step_rejects_diverged_multiplayer_remaining_cycle_counts_after_propagation() 
 }
 
 #[test]
+fn step_rejects_third_machine_diverged_multiplayer_remaining_cycle_counts_after_propagation() {
+    let session_id = SessionId(165);
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
+
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
+
+    let propagation_step_outcome = session.step(1).unwrap();
+
+    assert!(
+        propagation_step_outcome
+            .multiplayer_link_step_outcome()
+            .propagated_master_transfer_start()
+    );
+    assert!(
+        !propagation_step_outcome
+            .multiplayer_link_step_outcome()
+            .completed_transfer()
+    );
+
+    let expected_total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+    let expected_remaining_cycle_count = active_multiplayer_remaining_cycle_count(session.machine(0).unwrap());
+    let expected_request = GbaSerialTransferRequest::Multiplayer {
+        connected_device_count: 2,
+        device_id: 2,
+        send_data: 0x3333,
+        remaining_cycle_count: expected_remaining_cycle_count,
+        total_cycle_count: expected_total_cycle_count,
+    };
+    let mutated_request = GbaSerialTransferRequest::Multiplayer {
+        connected_device_count: 2,
+        device_id: 2,
+        send_data: 0x3333,
+        remaining_cycle_count: expected_remaining_cycle_count - 1,
+        total_cycle_count: expected_total_cycle_count,
+    };
+
+    assert_eq!(expected_remaining_cycle_count, expected_total_cycle_count - 1);
+    assert!(!session.advance_serial_transfer_cycles(2, 1).unwrap());
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session observed machine 2 mutate its in-flight Multiplayer transfer from {:?} to {:?} before the session owner completed it",
+            expected_request, mutated_request
+        )
+    );
+    assert_eq!(
+        active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
+        expected_remaining_cycle_count
+    );
+    assert_eq!(
+        active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()),
+        expected_remaining_cycle_count
+    );
+    assert_eq!(
+        active_multiplayer_remaining_cycle_count(session.machine(2).unwrap()),
+        expected_remaining_cycle_count - 1
+    );
+}
+
+#[test]
 fn step_rejects_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking() {
     let session_id = SessionId(128);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
@@ -251,6 +316,44 @@ fn step_rejects_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_s
     );
     assert_eq!(
         active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()),
+        expected_remaining_cycle_count - 1
+    );
+}
+
+#[test]
+fn step_rejects_third_machine_diverged_multiplayer_remaining_cycle_counts_when_all_transfers_start_active_before_tracking() {
+    let session_id = SessionId(166);
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
+
+    configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+    configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+    configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
+    session.activate_secondary_multiplayer_transfer(1).unwrap();
+    session.activate_secondary_multiplayer_transfer(2).unwrap();
+
+    let expected_remaining_cycle_count = active_multiplayer_remaining_cycle_count(session.machine(0).unwrap());
+
+    assert!(!session.advance_serial_transfer_cycles(2, 1).unwrap());
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session expected machine 2 to expose multiplayer remaining cycle count {expected_remaining_cycle_count}, but found {}",
+            expected_remaining_cycle_count - 1
+        )
+    );
+    assert_eq!(
+        active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
+        expected_remaining_cycle_count
+    );
+    assert_eq!(
+        active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()),
+        expected_remaining_cycle_count
+    );
+    assert_eq!(
+        active_multiplayer_remaining_cycle_count(session.machine(2).unwrap()),
         expected_remaining_cycle_count - 1
     );
 }
