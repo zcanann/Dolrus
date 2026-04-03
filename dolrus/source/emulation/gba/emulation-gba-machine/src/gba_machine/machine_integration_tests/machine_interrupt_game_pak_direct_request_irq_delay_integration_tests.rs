@@ -1,8 +1,9 @@
 use emulation_gba_interrupts::GbaInterruptKind;
 
 use super::machine_interrupt_game_pak_direct_request_irq_delay_test_support::{
-    build_direct_game_pak_test_machine, build_direct_single_request_game_pak_irq_delay_test_harness, write_interrupt_enable_mask, write_master_interrupt_enable,
+    build_direct_game_pak_test_machine, build_direct_single_request_game_pak_irq_delay_test_harness,
 };
+use super::machine_interrupt_game_pak_request_irq_delay_test_support::{write_interrupt_enable_mask, write_master_interrupt_enable};
 use super::machine_interrupt_game_pak_single_request_irq_delay_test_support::{
     assert_single_request_discards_a_deferred_configured_game_pak_irq_delay_if_if_is_cleared_before_ie_is_enabled,
     assert_single_request_discards_a_deferred_configured_game_pak_irq_delay_if_if_is_cleared_before_ime_is_enabled,

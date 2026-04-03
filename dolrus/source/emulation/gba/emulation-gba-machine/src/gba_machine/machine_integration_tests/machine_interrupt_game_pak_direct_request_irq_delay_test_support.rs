@@ -1,8 +1,5 @@
 use crate::GbaMachine;
 
-pub(super) use super::machine_interrupt_game_pak_request_irq_delay_test_support::{
-    clear_interrupt_request, write_interrupt_enable_mask, write_master_interrupt_enable,
-};
 use super::machine_interrupt_game_pak_single_request_irq_delay_test_support::SingleRequestGamePakIrqDelayTestHarness;
 
 pub(super) const DIRECT_GAME_PAK_ADDITIONAL_IRQ_DELAY_CYCLES: u32 = 10;

@@ -1,0 +1,89 @@
+Session: 2026-04-03 16:05:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add the missing multi-device linked-session coverage for `Normal32` serial coordination so the emulation-session seam proves the same 3-machine behavior already covered for `Normal8`.
+
+Why this task was chosen:
+- The most recent EXECUTION log suggested checking the next layer up after the machine-level `Normal32` activation work. Repo state showed that `emulation-session-orchestrator` already had substantial `Normal32` validation coverage, but the coordination/completion path still only proved 2-machine `Normal32` behavior while `Normal8` already covered 3 attached machines.
+- That gap matters to Dolrus goals around tightly integrated multi-GBA sessions. The session layer is where cross-device coordination is locked in, so proving 3-machine `Normal32` propagation and completion there is higher leverage than adding more 2-machine cases.
+- This stays inside the current GBA milestone and does not invent new architecture: it exercises existing linked-session behavior in the emulation layer.
+
+Workspace state at session start:
+- The worktree was not clean.
+- The prior session's uncommitted GBA Game Pak interrupt test cleanup was still present, along with its session log draft:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/harness.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scan_enable_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_timer_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vblank_vcounter_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scan_enable_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_vcounter_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_ereader_irq_delay_test_support.rs`
+- `?? session_logs/2026-04-03-16-01-24.txt.txt`
+- I kept those changes in place and verified them together with the new linked-session work rather than reverting unrelated progress.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`.
+- Expanded `step_coordinates_normal_32_transfers_across_attached_machines` from 2 machines to 3 machines and added assertions for the third machine's received `Normal32` payload plus transfer cleanup across all attached machines.
+- Expanded `step_completes_normal_32_transfers_that_are_already_active_before_tracking` to prove that pre-activated 3-machine `Normal32` sessions complete in chain order instead of only validating the 2-machine case.
+- Expanded `step_completes_normal_32_transfers_that_are_already_ready_before_tracking` to prove that the linked-session owner can finish an already-ready 3-machine `Normal32` transfer without losing the chained receive values.
+
+Behavior locked in:
+- Linked-session `Normal32` propagation now explicitly proves the multi-machine chain semantics already implied by the implementation: machine 0 receives `0xFFFF_FFFF`, machine 1 receives machine 0's send word, and machine 2 receives machine 1's send word.
+- The same 3-machine `Normal32` chain is now locked in for both "already active before tracking" and "already ready before tracking" coordination paths.
+- The session seam now explicitly proves that all active `Normal32` transfers are cleared after coordinated completion across all attached machines, not just across a 2-machine pair.
+
+Implementation notes:
+- Kept the work entirely in `emulation-session-orchestrator` test code. No runtime behavior changes were required.
+- Stayed within the emulation layer, matching the dependency rules: cross-device serial coordination belongs in `emulation/emulation-session/*`, not in runtime or app layers.
+- Chose a test-only work unit because the implementation already existed; the missing piece was a multi-device contract proving the behavior at the correct architectural seam.
+
+Why this helps:
+- It reduces the risk that future linked-session refactors preserve 2-machine `Normal32` behavior while silently regressing 3-machine coordination.
+- It strengthens the most Dolrus-specific part of the GBA architecture: synchronized multi-device behavior in one process.
+- It gives future GBA link and Game Boy Player work a stronger coordination baseline without forcing new architecture decisions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_normal_transfer_coordination_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/harness.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scan_enable_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_timer_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vblank_vcounter_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scan_enable_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_vcounter_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_ereader_irq_delay_test_support.rs`
+- `?? session_logs/2026-04-03-16-01-24.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Keep pushing the linked-session serial seam upward by adding a similarly explicit multi-machine validation for any remaining `Normal32` path that still only proves 2-machine behavior, or return to the now-verified Game Pak interrupt cleanup and commit the combined worktree state.

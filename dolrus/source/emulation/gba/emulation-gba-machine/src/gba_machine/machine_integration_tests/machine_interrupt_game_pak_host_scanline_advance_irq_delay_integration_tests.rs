@@ -1,8 +1,10 @@
-use super::machine_interrupt_game_pak_host_request_irq_delay_test_support::{
-    HOST_LED_LOW_VALUE, HOST_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES, build_host_game_pak_test_machine, clear_interrupt_request,
-    configure_led_scaled_game_pak_delay, prepare_host_scanline_advance_request, request_game_pak_irq_through_host_scanline_advance,
-    write_interrupt_enable_mask,
+use super::machine_interrupt_game_pak_ereader_irq_delay_test_support::{
+    E_READER_LED_LOW_VALUE, E_READER_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES, build_e_reader_game_pak_test_machine, configure_e_reader_led_scaled_game_pak_delay,
 };
+use super::machine_interrupt_game_pak_host_request_irq_delay_test_support::{
+    prepare_host_scanline_advance_request, request_game_pak_irq_through_host_scanline_advance,
+};
+use super::machine_interrupt_game_pak_request_irq_delay_test_support::{clear_interrupt_request, write_interrupt_enable_mask};
 use super::machine_interrupt_game_pak_single_request_irq_delay_test_support::{
     SingleRequestGamePakIrqDelayTestHarness, assert_single_request_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ie_is_enabled,
     assert_single_request_discards_a_deferred_led_scaled_game_pak_irq_delay_if_if_is_cleared_before_ime_is_enabled,
@@ -29,12 +31,12 @@ const HOST_SCANLINE_ADVANCE_TIMER_ACTIVE_TEST_LED_LOW_VALUE: u8 = 6;
 const HOST_SCANLINE_ADVANCE_TIMER_ACTIVE_TEST_DELAY_CYCLES: u32 = 19;
 
 const HOST_SCANLINE_ADVANCE_GAME_PAK_IRQ_DELAY_TEST_HARNESS: SingleRequestGamePakIrqDelayTestHarness = SingleRequestGamePakIrqDelayTestHarness {
-    build_game_pak_test_machine: build_host_game_pak_test_machine,
-    configure_game_pak_irq_delay: configure_led_scaled_game_pak_delay,
+    build_game_pak_test_machine: build_e_reader_game_pak_test_machine,
+    configure_game_pak_irq_delay: configure_e_reader_led_scaled_game_pak_delay,
     prepare_game_pak_request: Some(prepare_host_scanline_advance_request),
     request_game_pak_irq: request_game_pak_irq_through_host_scanline_advance,
-    default_led_low_value: HOST_LED_LOW_VALUE,
-    default_expected_led_scaled_irq_delay_cycles: HOST_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
+    default_led_low_value: E_READER_LED_LOW_VALUE,
+    default_expected_led_scaled_irq_delay_cycles: E_READER_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
 };
 
 #[test]
@@ -119,32 +121,32 @@ fn host_e_reader_scanline_advance_preserves_a_led_scaled_game_pak_irq_delay_whil
 #[test]
 fn host_scanline_advance_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming() {
     assert_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming(
-        build_host_game_pak_test_machine,
+        build_e_reader_game_pak_test_machine,
         prepare_host_scanline_advance_request,
-        Some(configure_led_scaled_game_pak_delay),
+        Some(configure_e_reader_led_scaled_game_pak_delay),
         request_game_pak_irq_through_host_scanline_advance,
         clear_interrupt_request,
         write_interrupt_enable_mask,
         VBLANK_VCOUNTER_INTERRUPT_MASK,
         Some(VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK),
-        Some(HOST_LED_LOW_VALUE),
-        HOST_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
+        Some(E_READER_LED_LOW_VALUE),
+        E_READER_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
     );
 }
 
 #[test]
 fn host_scanline_advance_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared() {
     assert_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared(
-        build_host_game_pak_test_machine,
+        build_e_reader_game_pak_test_machine,
         prepare_host_scanline_advance_request,
-        Some(configure_led_scaled_game_pak_delay),
+        Some(configure_e_reader_led_scaled_game_pak_delay),
         request_game_pak_irq_through_host_scanline_advance,
         clear_interrupt_request,
         write_interrupt_enable_mask,
         VBLANK_VCOUNTER_INTERRUPT_MASK,
         Some(VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK),
-        Some(HOST_LED_LOW_VALUE),
-        HOST_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
+        Some(E_READER_LED_LOW_VALUE),
+        E_READER_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
         TEST_PROGRAM_ADDRESS,
     );
 }

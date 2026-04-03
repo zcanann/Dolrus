@@ -24,6 +24,8 @@ mod machine_interrupt_game_pak_direct_request_irq_delay_test_support;
 mod machine_interrupt_game_pak_direct_timer_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests;
+#[path = "machine_interrupt_game_pak_ereader_irq_delay_test_support.rs"]
+mod machine_interrupt_game_pak_ereader_irq_delay_test_support;
 #[path = "machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs"]
 mod machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests;
 #[path = "machine_interrupt_game_pak_host_request_irq_delay_test_support.rs"]

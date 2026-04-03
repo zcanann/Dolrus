@@ -1,0 +1,69 @@
+Session: 2026-04-03 16:01:24
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Remove duplicated GBA machine Game Pak interrupt test support that was adding noise and maintenance cost in the recently touched e-Reader IRQ-delay coverage.
+
+Why this task was chosen:
+- Recent session work had concentrated heavily on GBA machine serial and interrupt seams, so the highest-leverage controlled-burn target was in the same active test surface rather than inventing new architecture elsewhere.
+- Repo state showed that the Game Pak IRQ-delay tests carried duplicated e-Reader provisioning and LED-delay setup in separate CPU and host support modules, plus unnecessary convenience re-exports of generic IF/IE/IME helpers through CPU/host/direct wrappers.
+- This duplication was not adding behavioral coverage. It was only increasing compile surface and making future porting-side test changes more error-prone.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_ereader_irq_delay_test_support.rs`.
+- Updated the Game Pak interrupt integration test module wiring to include the shared e-Reader helper.
+- Removed duplicated e-Reader machine-construction, LED-delay configuration, and LED-delay constants from the CPU and host Game Pak IRQ-delay support modules.
+- Updated the CPU and host Game Pak single-request, repeated-request, timer, and VBlank/VCounter interrupt tests to use the new shared e-Reader helper directly.
+- Removed the direct/CPU/host support modules as pass-through sources for generic `clear_interrupt_request`, `write_interrupt_enable_mask`, and `write_master_interrupt_enable`, and pointed the remaining tests/harnesses at the generic helper module instead.
+- Updated the competing IRQ-delay harness to store the generic IF/IE/IME helper function pointers directly while keeping the machine-facing wrapper methods intact for the assertion modules.
+
+Behavior locked in:
+- The Game Pak interrupt regression coverage is unchanged: CPU, host, and direct IRQ-delay tests still exercise the same machine-owned seams and all targeted regressions remain green.
+- Shared e-Reader cartridge provisioning and LED-delay configuration now live in one place, so future changes to that setup cannot silently drift between CPU and host test paths.
+- Generic IF/IE/IME helper ownership is clearer because the tests no longer route those operations through unrelated CPU/host/direct convenience wrappers.
+
+Implementation notes:
+- Kept the work entirely inside `emulation-gba-machine` test code. No runtime behavior changed.
+- Preserved the dependency rules by staying inside the GBA emulation layer and only consolidating support code within the same machine integration test surface.
+- The net diff removed more duplicated lines than it added: `git diff --stat` showed 17 files changed with 154 insertions and 184 deletions.
+
+Why this helps:
+- It deletes unnecessary code in a recently active regression area without weakening coverage.
+- It reduces the chance that future GBA Game Pak bring-up work has to edit the same e-Reader setup logic in multiple places.
+- It trims wrapper-only test indirection that was getting in the way of understanding which helpers were actually generic versus seam-specific.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_game_pak -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/harness.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scan_enable_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_scanline_advance_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_timer_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vblank_vcounter_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_request_irq_delay_test_support.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scan_enable_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_scanline_advance_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_vcounter_irq_delay_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_ereader_irq_delay_test_support.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the controlled-burn pass in the same GBA machine interrupt area by collapsing any remaining wrapper-only test helpers that only forward generic IF/IE/IME operations, or move to the next redundant Game Pak regression helper if it can be removed without weakening seam coverage.

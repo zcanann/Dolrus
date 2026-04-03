@@ -87,13 +87,15 @@ fn step_coordinates_normal_8_transfers_across_attached_machines() {
 #[test]
 fn step_coordinates_normal_32_transfers_across_attached_machines() {
     let session_id = SessionId(28);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
     configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
     configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
+    configure_normal_32_secondary_port(&mut session, 2, 0x99AA_BBCC, 0x5000);
 
     let step_outcome = session.step(256).unwrap();
 
+    assert_eq!(step_outcome.machine_step_outcomes().len(), 3);
     assert!(
         step_outcome
             .normal_link_step_outcome()
@@ -130,6 +132,18 @@ fn step_coordinates_normal_32_transfers_across_attached_machines() {
             .normal_32_data(),
         0x1122_3344
     );
+    assert_eq!(
+        session
+            .machine(2)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .normal_32_data(),
+        0x5566_7788
+    );
+    assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
 }
 
 #[test]
@@ -259,11 +273,13 @@ fn step_completes_normal_8_transfers_that_are_already_ready_before_tracking() {
 #[test]
 fn step_completes_normal_32_transfers_that_are_already_active_before_tracking() {
     let session_id = SessionId(139);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
     configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
     configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
+    configure_normal_32_secondary_port(&mut session, 2, 0x99AA_BBCC, 0x5000);
     session.activate_secondary_normal_transfer(1, 256).unwrap();
+    session.activate_secondary_normal_transfer(2, 256).unwrap();
 
     let step_outcome = session.step(256).unwrap();
 
@@ -303,19 +319,31 @@ fn step_completes_normal_32_transfers_that_are_already_active_before_tracking() 
             .normal_32_data(),
         0x1122_3344
     );
+    assert_eq!(
+        session
+            .machine(2)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .normal_32_data(),
+        0x5566_7788
+    );
 }
 
 #[test]
 fn step_completes_normal_32_transfers_that_are_already_ready_before_tracking() {
     let session_id = SessionId(140);
-    let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
+    let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
 
     configure_normal_32_primary_port(&mut session, 0, 0x1122_3344, 0x5082);
     configure_normal_32_secondary_port(&mut session, 1, 0x5566_7788, 0x5000);
+    configure_normal_32_secondary_port(&mut session, 2, 0x99AA_BBCC, 0x5000);
     session.activate_secondary_normal_transfer(1, 256).unwrap();
+    session.activate_secondary_normal_transfer(2, 256).unwrap();
 
     assert!(session.advance_serial_transfer_cycles(0, 256).unwrap());
     assert!(session.advance_serial_transfer_cycles(1, 256).unwrap());
+    assert!(session.advance_serial_transfer_cycles(2, 256).unwrap());
 
     let step_outcome = session.step(0).unwrap();
 
@@ -354,6 +382,15 @@ fn step_completes_normal_32_transfers_that_are_already_ready_before_tracking() {
             .unwrap()
             .normal_32_data(),
         0x1122_3344
+    );
+    assert_eq!(
+        session
+            .machine(2)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .normal_32_data(),
+        0x5566_7788
     );
 }
 

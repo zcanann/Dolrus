@@ -1,7 +1,7 @@
 use super::machine_interrupt_game_pak_cpu_request_irq_delay_test_support::{
-    build_cpu_game_pak_test_machine, configure_led_scaled_game_pak_delay, request_game_pak_irq_through_cpu_scan_enable,
-    request_game_pak_irq_through_cpu_scanline_advance,
+    request_game_pak_irq_through_cpu_scan_enable, request_game_pak_irq_through_cpu_scanline_advance,
 };
+use super::machine_interrupt_game_pak_ereader_irq_delay_test_support::{build_e_reader_game_pak_test_machine, configure_e_reader_led_scaled_game_pak_delay};
 use super::machine_interrupt_game_pak_repeated_irq_delay_test_support::{
     assert_repeated_game_pak_requests_discard_the_first_deferred_irq_delay_if_if_is_cleared_before_ie_is_enabled,
     assert_repeated_game_pak_requests_discard_the_first_deferred_irq_delay_if_if_is_cleared_before_ime_is_enabled,
@@ -19,8 +19,8 @@ use super::machine_interrupt_game_pak_repeated_irq_delay_test_support::{
 
 fn cpu_repeated_game_pak_irq_delay_test_harness() -> super::machine_interrupt_game_pak_repeated_irq_delay_test_support::RepeatedGamePakIrqDelayTestHarness {
     build_led_scaled_repeated_game_pak_irq_delay_test_harness(
-        build_cpu_game_pak_test_machine,
-        configure_led_scaled_game_pak_delay,
+        build_e_reader_game_pak_test_machine,
+        configure_e_reader_led_scaled_game_pak_delay,
         request_game_pak_irq_through_cpu_scan_enable,
         request_game_pak_irq_through_cpu_scanline_advance,
         request_game_pak_irq_through_cpu_scanline_advance,

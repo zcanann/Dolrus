@@ -1,29 +1,7 @@
 use crate::GbaMachine;
-use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_gba_interrupts::GbaInterruptKind;
 
-pub(super) use super::machine_interrupt_game_pak_request_irq_delay_test_support::{
-    clear_interrupt_request, write_interrupt_enable_mask, write_master_interrupt_enable,
-};
-use super::machine_interrupt_game_pak_test_support::{GBA_GAME_PAK_EREADER_LED_LOW_ADDRESS, provision_e_reader_test_cartridge};
-
-pub(super) const HOST_LED_LOW_VALUE: u8 = 5;
-pub(super) const HOST_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES: u32 = 17;
-
-pub(super) fn build_host_game_pak_test_machine() -> GbaMachine {
-    let mut machine = GbaMachine::new().unwrap();
-    provision_e_reader_test_cartridge(&mut machine);
-    machine
-}
-
-pub(super) fn configure_led_scaled_game_pak_delay(
-    machine: &mut GbaMachine,
-    led_low_value: u8,
-) {
-    machine
-        .with_arm7tdmi_memory(|memory| memory.store(GBA_GAME_PAK_EREADER_LED_LOW_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, u32::from(led_low_value)))
-        .unwrap();
-}
+use super::machine_interrupt_game_pak_request_irq_delay_test_support::clear_interrupt_request;
 
 pub(super) fn request_game_pak_irq_through_host_scan_enable(machine: &mut GbaMachine) {
     machine.set_cartridge_e_reader_scan_enabled(true).unwrap();

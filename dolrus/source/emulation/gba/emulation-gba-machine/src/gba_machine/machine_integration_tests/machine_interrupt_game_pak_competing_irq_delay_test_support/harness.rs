@@ -3,9 +3,18 @@ use emulation_gba_interrupts::GbaInterruptKind;
 use crate::GbaMachine;
 
 use super::super::super::super::machine_test_support::{initialize_arm7tdmi_instruction_execution, write_word};
-use super::super::machine_interrupt_game_pak_cpu_request_irq_delay_test_support as cpu_request_support;
 use super::super::machine_interrupt_game_pak_direct_request_irq_delay_test_support as direct_request_support;
-use super::super::machine_interrupt_game_pak_host_request_irq_delay_test_support as host_request_support;
+use super::super::machine_interrupt_game_pak_ereader_irq_delay_test_support::{
+    build_e_reader_game_pak_test_machine, configure_e_reader_led_scaled_game_pak_delay,
+};
+use super::super::machine_interrupt_game_pak_request_irq_delay_test_support::{
+    clear_interrupt_request as generic_clear_interrupt_request, write_interrupt_enable_mask as generic_write_interrupt_enable_mask,
+    write_master_interrupt_enable as generic_write_master_interrupt_enable,
+};
+use super::super::{
+    machine_interrupt_game_pak_cpu_request_irq_delay_test_support as cpu_request_support,
+    machine_interrupt_game_pak_host_request_irq_delay_test_support as host_request_support,
+};
 
 pub(crate) type ConfigureActiveIrq = fn(&mut GbaMachine, u16);
 type BuildGamePakTestMachine = fn() -> GbaMachine;
@@ -38,31 +47,31 @@ pub(crate) struct GamePakCompetingIrqDelayTestHarness {
 }
 
 pub(crate) const HOST_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS: GamePakCompetingIrqDelayTestHarness = GamePakCompetingIrqDelayTestHarness {
-    build_game_pak_test_machine: host_request_support::build_host_game_pak_test_machine,
-    configure_game_pak_irq_delay: Some(host_request_support::configure_led_scaled_game_pak_delay),
+    build_game_pak_test_machine: build_e_reader_game_pak_test_machine,
+    configure_game_pak_irq_delay: Some(configure_e_reader_led_scaled_game_pak_delay),
     default_game_pak_delay_configuration_value: Some(DEFAULT_LED_LOW_VALUE),
     default_expected_game_pak_irq_delay_cycles: DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
     request_game_pak_irq: host_request_support::request_game_pak_irq_through_host_scan_enable,
     prepare_fresh_game_pak_irq: Some(host_request_support::prepare_host_scanline_advance_request),
     request_fresh_game_pak_irq: host_request_support::request_game_pak_irq_through_host_scanline_advance,
     request_post_stale_game_pak_irq: host_request_support::request_game_pak_irq_through_host_scanline_advance,
-    clear_interrupt_request: host_request_support::clear_interrupt_request,
-    write_interrupt_enable_mask: host_request_support::write_interrupt_enable_mask,
-    write_master_interrupt_enable: host_request_support::write_master_interrupt_enable,
+    clear_interrupt_request: generic_clear_interrupt_request,
+    write_interrupt_enable_mask: generic_write_interrupt_enable_mask,
+    write_master_interrupt_enable: generic_write_master_interrupt_enable,
 };
 
 pub(crate) const CPU_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS: GamePakCompetingIrqDelayTestHarness = GamePakCompetingIrqDelayTestHarness {
-    build_game_pak_test_machine: cpu_request_support::build_cpu_game_pak_test_machine,
-    configure_game_pak_irq_delay: Some(cpu_request_support::configure_led_scaled_game_pak_delay),
+    build_game_pak_test_machine: build_e_reader_game_pak_test_machine,
+    configure_game_pak_irq_delay: Some(configure_e_reader_led_scaled_game_pak_delay),
     default_game_pak_delay_configuration_value: Some(DEFAULT_LED_LOW_VALUE),
     default_expected_game_pak_irq_delay_cycles: DEFAULT_LED_SCALED_GAME_PAK_IRQ_DELAY_CYCLES,
     request_game_pak_irq: cpu_request_support::request_game_pak_irq_through_cpu_scan_enable,
     prepare_fresh_game_pak_irq: Some(cpu_request_support::prepare_cpu_scanline_advance_request),
     request_fresh_game_pak_irq: cpu_request_support::request_game_pak_irq_through_cpu_scanline_advance,
     request_post_stale_game_pak_irq: cpu_request_support::request_game_pak_irq_through_cpu_scanline_advance,
-    clear_interrupt_request: cpu_request_support::clear_interrupt_request,
-    write_interrupt_enable_mask: cpu_request_support::write_interrupt_enable_mask,
-    write_master_interrupt_enable: cpu_request_support::write_master_interrupt_enable,
+    clear_interrupt_request: generic_clear_interrupt_request,
+    write_interrupt_enable_mask: generic_write_interrupt_enable_mask,
+    write_master_interrupt_enable: generic_write_master_interrupt_enable,
 };
 
 pub(crate) const DIRECT_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS: GamePakCompetingIrqDelayTestHarness = GamePakCompetingIrqDelayTestHarness {
@@ -74,9 +83,9 @@ pub(crate) const DIRECT_GAME_PAK_COMPETING_IRQ_DELAY_TEST_HARNESS: GamePakCompet
     prepare_fresh_game_pak_irq: None,
     request_fresh_game_pak_irq: direct_request_support::request_game_pak_interrupt_with_additional_delay,
     request_post_stale_game_pak_irq: direct_request_support::request_game_pak_interrupt_with_additional_delay,
-    clear_interrupt_request: direct_request_support::clear_interrupt_request,
-    write_interrupt_enable_mask: direct_request_support::write_interrupt_enable_mask,
-    write_master_interrupt_enable: direct_request_support::write_master_interrupt_enable,
+    clear_interrupt_request: generic_clear_interrupt_request,
+    write_interrupt_enable_mask: generic_write_interrupt_enable_mask,
+    write_master_interrupt_enable: generic_write_master_interrupt_enable,
 };
 
 pub(super) fn build_game_pak_test_machine(test_harness: GamePakCompetingIrqDelayTestHarness) -> GbaMachine {

@@ -1,9 +1,9 @@
 use crate::GbaMachine;
 
 use super::machine_interrupt_game_pak_direct_request_irq_delay_test_support::{
-    DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES, clear_interrupt_request, request_game_pak_interrupt_with_additional_delay, write_interrupt_enable_mask,
-    write_master_interrupt_enable,
+    DIRECT_GAME_PAK_TOTAL_IRQ_DELAY_CYCLES, request_game_pak_interrupt_with_additional_delay,
 };
+use super::machine_interrupt_game_pak_request_irq_delay_test_support::{clear_interrupt_request, write_interrupt_enable_mask, write_master_interrupt_enable};
 use super::machine_interrupt_game_pak_vblank_vcounter_irq_delay_test_support::{
     VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK, VBLANK_VCOUNTER_INTERRUPT_MASK,
     assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_simultaneous_ppu_irq_service_but_before_either_request_is_cleared_without_request_preparation,
