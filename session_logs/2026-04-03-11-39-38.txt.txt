@@ -1,0 +1,49 @@
+Session: 2026-04-03 11:39:38
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add the next highest-leverage `STOP` low-power regression in `emulation-gba-machine`: cover the post-replacement seam where a valid wake-source IRQ countdown is already active, the stale wake source loses `IF`, and only the shared scanline non-wake interrupt bundle remains.
+
+Why this task was chosen:
+- The current milestone focus is still GBA bring-up inside the existing machine/timing stack, and the recent logs had already saturated the adjacent `HALT` same-step IRQ-rearm seam.
+- `STOP` uses a stricter wake mask than `HALT` (`GamePak | Keypad | Serial` only), so the next leverage point was not another generic rearm case but the guardrail that prevents non-wake IRQs from inheriting a stale countdown.
+- This stayed entirely inside `emulation-gba-machine`, matched the current machine-level timing work, and avoided introducing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added the new focused regression module `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_same_step_wake_gate_integration_tests.rs`.
+- Added `stopped_machine_discards_a_configured_delay_game_pak_wake_irq_countdown_once_only_shared_scanline_non_wake_irqs_remain`.
+- Added `stopped_machine_discards_a_serial_wake_irq_countdown_once_only_shared_scanline_non_wake_irqs_remain`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs` so `STOP` clears any leftover IRQ-entry countdown as soon as no wake-qualified interrupt remains.
+
+Behavior locked in:
+- In `STOP`, a stale countdown that began from a valid wake source must be discarded once only non-wake pending IRQs remain, even if those pending IRQs correspond to the shared scanline non-wake bundle (`VBlank + VCounter + VBlank DMA completion`).
+- Non-wake pending IRQs must not keep `STOP` marching toward IRQ entry, and they must not shorten the delay for a later fresh wake-qualified interrupt.
+- After the stale countdown is discarded, a fresh wake source rearms the normal direct IRQ countdown from scratch and still reaches the IRQ vector correctly.
+
+Why this helps:
+- It closes the `STOP`-specific gap adjacent to the previously landed `HALT` shared-edge regressions without conflating the two low-power modes.
+- It prevents non-wake IRQs from leaking stale delivery state across `STOP`, which would otherwise make later wake timing incorrect and brittle for future machine-level porting work.
+- The change is narrowly scoped to machine stepping and test coverage, so it respects the dependency and placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine machine_stop_same_step_wake_gate_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_same_step_wake_gate_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Extend the same `STOP` seam to cover the full real-time edge-driven setup for the shared scanline-160 replacement path, or continue with the next smallest `STOP` wake-source replacement case that still depends on active low-power countdown behavior.

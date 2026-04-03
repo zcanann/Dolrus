@@ -1,0 +1,54 @@
+Session: 2026-04-03 11:46:49
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Remove duplicated `STOP` low-power IRQ-delay clearing from the machine-step seam by moving that responsibility into the IRQ-delay synchronization path that already owns countdown state.
+
+Why this task was chosen:
+- The current milestone work is still concentrated in `emulation-gba-machine`, specifically the low-power IRQ-delivery seam covered by the last two session logs.
+- Repo state showed the recent `STOP` coverage still depended on a machine-step implementation detail: `step.rs` was manually zeroing stale countdown state in more than one place even though `arm7tdmi_irq_delivery.rs` already owns delay synchronization and wake qualification.
+- Under the CONTROLLED BURN runbook, this was the highest-leverage removal in the touched area because it deletes scattered behavior from the machine loop without inventing new architecture or moving across crate boundaries.
+
+Workspace state at session start:
+- The worktree was already dirty from the prior session.
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_same_step_wake_gate_integration_tests.rs`
+- `?? session_logs/2026-04-03-11-39-38.txt.txt`
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`.
+- `synchronize_arm7tdmi_irq_entry_delay` now clears any active IRQ-entry countdown when the ARM7TDMI is in `STOP` and no wake-qualified enabled pending interrupt remains.
+- I briefly attempted to replace the staged `STOP` wake-gate regression with a fully edge-driven shared scanline-160 path, but that experiment showed the machine correctly freezes local stepping as soon as `STOP` loses its wake source, so the PPU cannot externally reach that replacement edge. I reverted that experiment and kept the staged regression intact.
+
+Behavior locked in:
+- `STOP` countdown disposal is now owned by IRQ-delay synchronization instead of being spread across the machine-step loop.
+- When `STOP` has no wake-qualified enabled pending interrupt (`GamePak`, `Keypad`, or `Serial`), the synchronized countdown is discarded even if unrelated enabled non-wake IRQs remain pending.
+- Existing staged regressions for the shared non-wake scanline bundle still pass, so the behavior is preserved while the step seam carries less special-case logic.
+
+Why this helps:
+- It removes redundant low-power cleanup logic from the main stepping path and keeps IRQ-delay state management in the subsystem that already owns it.
+- It reduces refactor risk around future `STOP` or IRQ-delay changes because there is one authoritative synchronization point instead of multiple ad hoc resets in the machine loop.
+- The exploratory failure clarified an important testing boundary: the current machine API cannot externally drive a true same-step `STOP` wake-loss-to-PPU-edge replacement path without a dedicated intra-step harness seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine machine_stop_same_step_wake_gate_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_same_step_wake_gate_integration_tests.rs`
+- `?? session_logs/2026-04-03-11-39-38.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+- This stayed within `emulation/gba/emulation-gba-machine`, which matches the current milestone and the dependency rules.
+
+Next likely task:
+- Continue the controlled burn in this same area by removing or renaming other white-box low-power IRQ test scaffolding that stages countdown internals directly, but only where the state cannot already be expressed through the current machine API without inventing new architecture.

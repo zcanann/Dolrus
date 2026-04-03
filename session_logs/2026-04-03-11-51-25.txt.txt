@@ -1,0 +1,55 @@
+Session: 2026-04-03 11:51:25
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Continue the current `emulation-gba-machine` `STOP` IRQ-delay work by adding the next highest-leverage regression adjacent to the carried-forward low-power wake-gate changes.
+
+Why this task was chosen:
+- The workspace was already dirty in the `STOP` low-power IRQ-delivery seam from the two most recent sessions, so continuing there was higher leverage and lower risk than pivoting to a separate subsystem.
+- The recent logs had already moved stale `STOP` countdown disposal into `arm7tdmi_irq_delivery.rs`, but the new regression module still only proved that a fresh direct wake IRQ could rearm after the stale countdown was discarded.
+- The remaining gap was the special Game Pak case: after `STOP` discards a stale countdown because only shared scanline non-wake IRQs remain, a fresh configured-delay Game Pak wake must still rearm with its full configured delay rather than silently collapsing to the generic 7-cycle path.
+
+Workspace state at session start:
+- The worktree was dirty from the prior two sessions.
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_same_step_wake_gate_integration_tests.rs`
+- `?? session_logs/2026-04-03-11-39-38.txt.txt`
+- `?? session_logs/2026-04-03-11-46-49.txt.txt`
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_same_step_wake_gate_integration_tests.rs`.
+- Generalized the shared helper so the post-discard wake source and expected rearmed countdown can vary instead of always forcing a keypad wake.
+- Added `stopped_machine_rearms_with_a_fresh_configured_delay_game_pak_wake_irq_after_discarding_a_stale_countdown_for_shared_scanline_non_wake_irqs`.
+
+Behavior locked in:
+- When `STOP` discards a stale IRQ-entry countdown because only the shared non-wake scanline bundle remains (`VBlank + VCounter + VBlank DMA completion`), a later fresh configured-delay Game Pak wake IRQ rearms with the full configured Game Pak delay budget.
+- Discarding the stale countdown does not poison later Game Pak-specific delay bookkeeping; the next real Game Pak wake still gets its additional delay instead of inheriting a shortened direct-IRQ path.
+- The carried-forward centralized countdown disposal in `arm7tdmi_irq_delivery.rs` remains compatible with both direct wake rearming and configured Game Pak rearming.
+
+Why this helps:
+- It closes the most architecture-relevant gap left by the prior `STOP` wake-gate work without inventing a new intra-step test harness seam.
+- It strengthens confidence in the Game Pak-specific delay model, which is the only wake source here with special countdown behavior and therefore the most likely source of future timing regressions.
+- It keeps the work strictly inside `emulation/gba/emulation-gba-machine`, which matches the current milestone focus and dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine machine_stop_same_step_wake_gate_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_same_step_wake_gate_integration_tests.rs`
+- `?? session_logs/2026-04-03-11-39-38.txt.txt`
+- `?? session_logs/2026-04-03-11-46-49.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Add the remaining adjacent `STOP` wake-gate coverage for the keypad wake-source variant in this shared scanline non-wake replacement seam, or move to the next smallest low-power timing behavior that can be expressed without staging extra white-box intra-step state.

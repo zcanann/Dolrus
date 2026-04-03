@@ -18,6 +18,7 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay(machine: &mut GbaMachine) -> 
     let irq_entry_delay_remaining_cycles = &mut machine.arm7tdmi_irq_entry_delay_remaining_cycles;
     let active_game_pak_irq_entry_delay_cycles = &mut machine.active_game_pak_irq_entry_delay_cycles;
     let pending_game_pak_irq_entry_delay_cycles = &mut machine.pending_game_pak_irq_entry_delay_cycles;
+    let arm7tdmi_low_power_state = machine.arm7tdmi_low_power_state;
     let memory_map = &machine.memory_map;
     memory_map.with_io_register_bank(|register_bank| {
         synchronize_arm7tdmi_irq_entry_delay_from_register_bank(
@@ -26,6 +27,11 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay(machine: &mut GbaMachine) -> 
             active_game_pak_irq_entry_delay_cycles,
             pending_game_pak_irq_entry_delay_cycles,
         );
+        if matches!(arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop))
+            && enabled_pending_interrupts(register_bank) & GBA_STOP_WAKE_INTERRUPT_MASK == 0
+        {
+            *irq_entry_delay_remaining_cycles = None;
+        }
         Ok(())
     })?;
 

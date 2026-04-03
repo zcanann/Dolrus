@@ -1,5 +1,7 @@
 #[path = "machine_system_control_integration_tests/machine_halt_same_step_irq_rearm_integration_tests.rs"]
 mod machine_halt_same_step_irq_rearm_integration_tests;
+#[path = "machine_system_control_integration_tests/machine_stop_same_step_wake_gate_integration_tests.rs"]
+mod machine_stop_same_step_wake_gate_integration_tests;
 #[path = "machine_system_control_test_support.rs"]
 mod machine_system_control_test_support;
 
