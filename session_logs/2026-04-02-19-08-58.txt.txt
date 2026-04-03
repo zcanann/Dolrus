@@ -1,0 +1,45 @@
+Session: 2026-04-02 19:08:58
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak competing-IRQ delay seam.
+
+Why this task was chosen:
+- The README and dependency rules still point to deterministic GBA emulation work inside the emulation layer as the current milestone-safe path.
+- The two most recent logs showed the active seam remained Game Pak competing-IRQ delay behavior around `arm7tdmi_irq_delivery`, with timer, serial, keypad, DMA, and HBlank discard-path coverage already added.
+- Reviewing the remaining single-IRQ PPU wrapper files showed that `vblank` and `vcounter` still lagged behind the completed competing-IRQ families: they covered rearm and survive paths, but not the two stale-delay discard paths.
+- Filling both remaining single-IRQ PPU families was the highest-leverage next slice because it closes the remaining parity gap in this wrapper seam without inventing new architecture or leaving `emulation-gba-machine`.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vblank_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vcounter_irq_delay_integration_tests.rs`.
+- Added the missing competing-IRQ discard assertions for both remaining single-IRQ PPU families across all three request paths:
+  - Clearing `IF.GamePak` before the active `VBlank` or `VCounter` request clears.
+  - Clearing `IF.GamePak` after `VBlank` or `VCounter` IRQ service but before the active request bit is acknowledged.
+
+Why this helps:
+- The single-IRQ PPU wrappers now match the competing-IRQ discard-path coverage already present for timer, serial, keypad, DMA, and HBlank families.
+- That reduces the chance that future `arm7tdmi_irq_delivery` timing changes accidentally preserve or rearm a cleared Game Pak delay through stale `VBlank` or `VCounter` countdown ownership.
+- The change stays entirely inside `emulation-gba-machine` deterministic integration tests, which matches the current milestone and the dependency placement guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 132 insertions and 6 deletions across 6 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Review whether any remaining combined PPU/Game Pak competing-IRQ wrappers or nearby request-path helpers still lack parity with the now-complete single-IRQ families, or then move to the next uncovered `arm7tdmi_irq_delivery` timing seam that unblocks future porting.
