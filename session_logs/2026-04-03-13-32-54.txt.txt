@@ -1,0 +1,49 @@
+Session: 2026-04-03 13:32:54
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add machine-level coverage for same-step shared VBlank/VCounter plus VBlank-DMA IRQ replacement after a stale post-wake request is cleared while delivery is still gated by CPU IRQ masking or `IME=0`.
+
+Why this task was chosen:
+- The two most recent session logs stayed on the `emulation-gba-machine` low-power IRQ seam and had already covered timer-only same-step replacement plus the HBlank and HBlank-DMA variant.
+- The next highest-leverage uncovered branch in `step.rs` was the other non-CPU shared edge: PPU VBlank/VCounter phase changes followed by VBlank DMA timing requests in the same coarse machine step.
+- This stays inside the active `emulation-gba-machine` milestone seam, adds explicit coverage instead of inference, and does not require new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_vblank_vcounter_dma_replacement_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit regressions proving that after waking into a stale Timer0 request, clearing that request while CPU IRQs remain masked allows a later same-step shared VBlank edge to replace it with pending VBlank, VCounter, and VBlank-DMA completion IRQs without consuming delivery budget before CPU IRQs are unmasked.
+- HALT now also has the mirrored `IME=0` regression proving the same shared-edge replacement survives until later `IME` re-enable with no early delay debit.
+- STOP now has explicit regressions proving that after a stale keypad wake request is cleared, a later same-step shared VBlank edge can replace it with pending VBlank, VCounter, and VBlank-DMA completion IRQs while CPU delivery remains gated, and those requests deliver only after CPU IRQs are unmasked or `IME` is re-enabled.
+
+Implementation notes:
+- The first version of the test tried to wait from wake to line 160 using `machine.step(...)`, but that allowed the ARM stub to run off the tiny BIOS test program before the shared edge arrived.
+- I kept production code unchanged and adjusted the test harness instead: the new module computes the current PPU distance to the shared VBlank/VCounter edge from live scanline/phase state, directly pre-stages the PPU near that edge as setup, and then uses a 4-cycle replacement step to exercise the actual gated replacement path.
+
+Why this helps:
+- It directly covers the shared VBlank/VCounter plus VBlank-DMA path in `step.rs`, which combines the PPU edge bookkeeping and the follow-on DMA timing request path in the same coarse step.
+- It protects against a regression where a stale post-wake request could be cleared and later same-step shared-edge replacement IRQs would either fail to persist under CPU gating or incorrectly consume IRQ-entry delay before delivery is actually allowed.
+- The change stays entirely inside `emulation-gba-machine`, matching the dependency rules and current GBA bring-up focus.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_vblank_vcounter_dma_replacement_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_vblank_vcounter_dma_replacement_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power replacement seam with the next uncovered shared-edge or multi-source same-step case if any still rely on inference, or factor the low-power PPU pre-stage setup if this regression family keeps expanding.
