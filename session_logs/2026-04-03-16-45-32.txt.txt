@@ -1,0 +1,54 @@
+Session: 2026-04-03 16:45:32
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend multiplayer inflight transfer validation so the third attached GBA has explicit regression coverage for the remaining guest-mutation branches after zero-cycle propagation.
+
+Why this task was chosen:
+- The two most recent session logs had already been driving explicit third-machine coverage through the multiplayer ownership seam in `emulation-session-orchestrator`.
+- The current milestone work in this area is linked-session hardening, and `gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs` still only covered machine-0 and machine-1 for several inflight mutation branches even though `serial_inflight_transfer_validation.rs` validates all attached machines generically.
+- This was the smallest high-leverage unit that stayed inside `emulation/emulation-session/*`, matched the architecture guardrails, and tightened regression coverage without inventing new runtime architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`.
+- Added `build_three_machine_multiplayer_session_after_zero_cycle_propagation` to centralize the 3-machine zero-cycle propagation setup used by the new inflight regressions.
+- Added `step_rejects_third_machine_mutated_multiplayer_send_data_after_zero_cycle_propagation`.
+- Added `step_rejects_third_machine_reconfigured_multiplayer_transfer_cycle_counts_after_zero_cycle_propagation`.
+- Added `step_rejects_third_machine_locally_restarted_multiplayer_transfer_after_zero_cycle_propagation`.
+- Added `step_rejects_third_machine_mutated_multiplayer_ready_state_after_zero_cycle_propagation`.
+
+Behavior locked in:
+- A third attached GBA that mutates its in-flight multiplayer send payload after session-owned zero-cycle propagation is now explicitly rejected.
+- A third attached GBA that reconfigures multiplayer transfer timing mid-flight is now explicitly rejected while preserving the original active transfer request.
+- A third attached GBA that locally restarts its in-flight multiplayer transfer is now explicitly rejected through transfer-generation drift.
+- A third attached GBA that toggles multiplayer ready state during an in-flight session-owned transfer is now explicitly rejected.
+
+Implementation notes:
+- This was test-only work; no runtime behavior changed.
+- The new helper intentionally mirrors the existing normal-transfer inflight test pattern by capturing the session after `step(0)` has propagated the master transfer start to all three attached machines.
+- Expected third-machine multiplayer requests use `connected_device_count: 2` and `device_id: 2`, matching the current linked-session topology for a 3-GBA multiplayer group.
+
+Why this helps:
+- It closes the remaining obvious machine-2 gaps in the inflight multiplayer mutation surface that earlier sessions had already identified.
+- It reduces the risk that future session-layer refactors preserve two-machine multiplayer validation while silently regressing the third attached device.
+- It keeps the linked-session regression harness aligned across prepared, inflight, and generic serial validation seams.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_multiplayer_transfer_inflight_validation_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same 3-machine hardening pass in the remaining multiplayer inflight gaps, most likely explicit third-machine coverage for countdown divergence cases if those branches still remain two-machine only after this pass.
