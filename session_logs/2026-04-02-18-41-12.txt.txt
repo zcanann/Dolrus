@@ -1,0 +1,42 @@
+Session: 2026-04-02 18:41:12
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The README and dependency rules still support deterministic GBA machine behavior work inside the emulation layer without crossing architecture boundaries.
+- Repo state was clean, and the latest commits showed the active seam was still Game Pak IRQ-delay behavior around `arm7tdmi_irq_delivery`.
+- The existing competing-IRQ matrix covered rearm and survival paths, but it did not explicitly prove that clearing `IF.GamePak` while a competing active IRQ countdown was still owning the delay discards the latched Game Pak extension.
+- Adding that coverage was the next smallest behavior-focused task because it hardens the stale-delay discard path in the implementation instead of doing another support-only refactor.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_timer_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_timer_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_timer_irq_delay_integration_tests.rs`.
+- Added a shared competing-IRQ assertion that clears `IF.GamePak` before the active request is cleared and verifies the pending Game Pak delay does not rearm later.
+- Added representative timer-backed integration tests for CPU, host, and direct Game Pak request paths that exercise that discard behavior.
+
+Why this helps:
+- The tests now pin down the `arm7tdmi_irq_delivery` path that clears `active_game_pak_irq_entry_delay_cycles` and `pending_game_pak_irq_entry_delay_cycles` when the Game Pak interrupt request bit is cleared.
+- That reduces the risk of a future timing change accidentally rearming a stale Game Pak delay after the original request has been acknowledged.
+- The added coverage stays in deterministic emulation tests and does not invent new crate or layer structure.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 72 insertions and 2 deletions across 4 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Extend the same discard-path coverage to one of the already-serviced competing IRQ scenarios, so the suite also proves stale Game Pak delay state cannot survive after servicing a competing request and then clearing `IF.GamePak` before the remaining request path becomes eligible to rearm.
