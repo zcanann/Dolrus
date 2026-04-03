@@ -1,0 +1,46 @@
+Session: 2026-04-03 09:57:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Clean up the recently touched `emulation-gba-machine` system-control integration test surface without changing behavior.
+
+Why this task was chosen:
+- The recent sessions have repeatedly extended `machine_system_control_integration_tests.rs`, which had grown to 1369 lines and mixed low-power test cases with builders, register assertions, and interrupt arming helpers.
+- Under the cleanup runbook, extracting a focused support seam in the active porting area is higher leverage than adding another adjacent regression to the same monolith.
+- This keeps future HALT/STOP coverage work in the current milestone moving without inventing new architecture or crossing crate boundaries.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs` to:
+  - declare and use the new support module via an explicit `#[path = "machine_system_control_test_support.rs"]`,
+  - import shared BIOS opcode constants, low-power builders, IRQ arming helpers, and common assertion helpers from that support module,
+  - remove the duplicated local helper implementation block from the main test file.
+
+Behavior locked in:
+- No runtime or test behavior changed; the cleanup only moved shared test support behind a dedicated module boundary.
+- The full existing 36-test machine system-control slice still passes after the refactor.
+
+Why this helps:
+- The main system-control test file dropped from 1369 lines to 940 lines, leaving the scenario cases easier to scan while keeping shared setup logic in one place.
+- Future low-power test additions can reuse the support module instead of extending a single mixed-responsibility file further.
+- The change stays entirely inside the GBA machine test area and respects the documented layer and placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine machine_system_control_integration_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `machine_system_control_integration_tests.rs` shrank by 520 lines according to `git diff --stat`.
+- New shared support file: `machine_system_control_test_support.rs` (452 lines).
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue cleanup in the same area by splitting the remaining `machine_system_control_integration_tests.rs` scenario cases into focused HALT, STOP, and BIOS/non-BIOS submodules now that the shared support seam exists.

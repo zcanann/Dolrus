@@ -1,0 +1,54 @@
+Session: 2026-04-03 10:02:42
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add the next highest-leverage GBA machine regression in the current porting area: HALT wake-source replacement by an HBlank-triggered DMA completion IRQ inside the same `step()`.
+
+Why this task was chosen:
+- The recent execution logs were already extending low-power IRQ coverage in `emulation-gba-machine`, first for timer replacement and then for direct PPU HBlank replacement while HALTed.
+- The next adjacent seam was the same replacement pattern, but with the later wake source arriving through the machine's HBlank DMA-completion IRQ path instead of the direct PPU IRQ path.
+- This stays inside the active GBA machine milestone work, exercises real timing behavior instead of cleanup-only work, and reuses the existing architecture without inventing a new boundary.
+
+Workspace state at session start:
+- The worktree was already dirty from the prior uncommitted cleanup session:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`
+  - `session_logs/2026-04-03-09-57-10.txt.txt`
+- I kept that prior cleanup state and layered this session's regression on top of it.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added a HALT regression where:
+  - a serial IRQ starts the low-power delivery countdown,
+  - the pending serial request is cleared before the next HBlank begins,
+  - an HBlank-triggered DMA channel completes later within that same halted `step()`,
+  - the DMA completion IRQ becomes the new wake source instead of resuming mainline execution,
+  - the machine debits the post-HBlank cycles already spent in that coarse step from the newly armed IRQ delay,
+  - and the machine later enters the BIOS IRQ vector from the DMA completion request.
+
+Behavior locked in:
+- HALT wake handling can swap from a cleared pending serial wake source to an HBlank-triggered DMA completion IRQ within the same machine step.
+- The replacement wake source is the DMA completion interrupt, not the original serial request and not a direct HBlank IRQ.
+- The newly armed IRQ delay consumes the cycles that elapsed after the HBlank trigger edge before `step()` returned, matching the machine's existing late non-CPU event timing rules.
+
+Why this helps:
+- It covers the next missing low-power seam immediately adjacent to the prior timer and direct-HBlank regressions.
+- It validates that PPU-timed DMA activation and low-power IRQ delay bookkeeping cooperate correctly when a wake source changes mid-step.
+- This reduces regression risk for future machine work that depends on DMA-triggered hardware events waking HALT without accidentally resuming normal execution too early.
+
+Verification:
+- Targeted test `cargo test -p emulation-gba-machine halted_machine_rearms_with_an_hblank_dma_completion_irq_when_a_pending_serial_irq_is_cleared_before_hblank_begins_in_the_same_step` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` still reflected the preserved prior cleanup plus this new regression in `machine_system_control_integration_tests.rs`.
+- This session added one new HALT regression test on top of that existing uncommitted cleanup state; no production Rust files changed.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue low-power machine coverage with the sibling seam where a cleared pending wake source is replaced later in the same HALT step by a VBlank-triggered DMA completion IRQ, or extend the same pattern to STOP if HALT coverage is considered sufficient first.
