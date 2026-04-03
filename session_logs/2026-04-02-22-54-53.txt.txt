@@ -1,0 +1,38 @@
+Session: 2026-04-02 22:54:53
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Lock in `STOP` wake behavior when a serviceable wake IRQ has already armed the ARM7TDMI delivery countdown and `IME` is then cleared before IRQ service.
+
+Why this task was chosen:
+- The last two sessions finished the core `STOP` countdown-first wake behavior and made wake-source coverage consistent for direct IRQ entry.
+- The remaining untested seam was what happens after a `STOP` wake source has already armed IRQ delivery but loses serviceability because `IME` is cleared mid-countdown.
+- Adding explicit regression coverage for keypad, serial, and baseline Game Pak wake was the smallest concrete task that tightened the machine-level wake contract without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added three `STOP` integration tests covering keypad, serial, and Game Pak wake sources when `IME` is cleared after the wake IRQ has already armed the delivery countdown.
+- Added a shared test helper plus per-source wake-arming helpers so the new coverage asserts the same countdown-then-mainline-resume contract across all three wake sources.
+
+Why this helps:
+- The low-power wake seam now checks both sides of the same hardware transition: countdown-first IRQ entry while serviceable, and immediate mainline resume once that same wake becomes non-serviceable because `IME` is cleared.
+- This reduces regression risk in `emulation-gba-machine` around low-power wake, interrupt-delay synchronization, and future refactors of ARM7TDMI delivery bookkeeping.
+- The work stays inside the existing GBA machine boundary and follows the documented layer rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 115 insertions across 1 tracked file.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Extend the same low-power wake coverage to the `HALT` side if mid-countdown `IME` transitions are still implicit there, or move to the next nearby machine-level timing gap once further low-power tests stop buying meaningful protection.

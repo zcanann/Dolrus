@@ -464,6 +464,15 @@ fn stopped_machine_enters_the_irq_vector_when_a_keypad_wake_interrupt_is_service
 }
 
 #[test]
+fn stopped_machine_resumes_mainline_execution_when_a_keypad_wake_irq_loses_ime_during_the_delivery_countdown() {
+    assert_stopped_machine_resumes_mainline_execution_when_serviceable_wake_irq_loses_ime_mid_countdown(
+        &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
+        GbaInterruptKind::Keypad.bit_mask(),
+        arm_keypad_wake_interrupt,
+    );
+}
+
+#[test]
 fn stopped_machine_resumes_mainline_execution_when_a_serial_wake_interrupt_is_pending_but_ime_is_clear() {
     let mut machine = build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None);
 
@@ -542,6 +551,15 @@ fn stopped_machine_enters_the_irq_vector_when_a_serial_wake_interrupt_is_service
 }
 
 #[test]
+fn stopped_machine_resumes_mainline_execution_when_a_serial_wake_irq_loses_ime_during_the_delivery_countdown() {
+    assert_stopped_machine_resumes_mainline_execution_when_serviceable_wake_irq_loses_ime_mid_countdown(
+        &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
+        GbaInterruptKind::Serial.bit_mask(),
+        arm_serial_wake_interrupt,
+    );
+}
+
+#[test]
 fn stopped_machine_resumes_mainline_execution_when_a_game_pak_wake_interrupt_is_pending_but_ime_is_clear() {
     let mut machine = build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None);
 
@@ -617,6 +635,15 @@ fn stopped_machine_enters_the_irq_vector_when_a_game_pak_wake_interrupt_is_servi
 
     assert_eq!(irq_vector_step_outcome.executed_arm7tdmi_instruction_count(), 1);
     assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x33);
+}
+
+#[test]
+fn stopped_machine_resumes_mainline_execution_when_a_game_pak_wake_irq_loses_ime_during_the_delivery_countdown() {
+    assert_stopped_machine_resumes_mainline_execution_when_serviceable_wake_irq_loses_ime_mid_countdown(
+        &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
+        GbaInterruptKind::GamePak.bit_mask(),
+        arm_game_pak_wake_interrupt,
+    );
 }
 
 #[test]
@@ -754,6 +781,94 @@ fn enter_stop_state(machine: &mut GbaMachine) {
 
     assert_eq!(executed_instruction_count, 2);
     assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+}
+
+fn assert_stopped_machine_resumes_mainline_execution_when_serviceable_wake_irq_loses_ime_mid_countdown(
+    machine: &mut GbaMachine,
+    wake_interrupt_mask: u16,
+    arm_wake_interrupt: fn(&mut GbaMachine),
+) {
+    enter_stop_state(machine);
+    arm_wake_interrupt(machine);
+
+    let delayed_stop_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(delayed_stop_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(6));
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0);
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 0))
+        .unwrap();
+
+    let resumed_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(resumed_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x11);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0000_0014
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::System
+    );
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.master_interrupt_enable(), 0);
+            assert_eq!(register_bank.interrupt_request(), wake_interrupt_mask);
+            Ok(())
+        })
+        .unwrap();
+}
+
+fn arm_keypad_wake_interrupt(machine: &mut GbaMachine) {
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Keypad.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(machine.write_key_control(0x4001).unwrap(), 0x4001);
+    assert!(machine.press_key(GbaKey::A).unwrap());
+}
+
+fn arm_serial_wake_interrupt(machine: &mut GbaMachine) {
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Serial.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    arm_serial_joybus_receive_interrupt(machine);
+}
+
+fn arm_game_pak_wake_interrupt(machine: &mut GbaMachine) {
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::GamePak.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine.request_game_pak_interrupt().unwrap();
 }
 
 fn arm_serial_joybus_receive_interrupt(machine: &mut GbaMachine) {
