@@ -1,0 +1,44 @@
+Session: 2026-04-03 11:31:27
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add the next highest-leverage HALT same-step IRQ-rearm regressions in `emulation-gba-machine`: cover the shared scanline-160 edge where simultaneous `VBlank + VCounter` IRQs overlap with `VBlank` DMA completion service after a stale pending configured-delay Game Pak IRQ or serial IRQ is cleared in the same machine step.
+
+Why this task was chosen:
+- The current milestone focus is still GBA bring-up inside the existing machine/timing stack, and the recent logs were intentionally walking the HALT same-step IRQ-rearm seam in `emulation-gba-machine`.
+- The immediately previous session log explicitly called out the remaining multi-source case at the shared scanline-160 boundary, most likely where simultaneous `VBlank + VCounter` overlaps with `VBlank` DMA completion service.
+- This was the next smallest missing regression in the active seam and stayed entirely within the existing machine-layer architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_same_step_irq_rearm_integration_tests.rs`.
+- Added `halted_machine_rearms_with_simultaneous_vblank_vcounter_and_vblank_dma_completion_irqs_when_a_pending_game_pak_irq_with_configured_delay_is_cleared_before_the_shared_scanline_edge_arrives_in_the_same_step`.
+- Added `halted_machine_rearms_with_simultaneous_vblank_vcounter_and_vblank_dma_completion_irqs_when_a_pending_serial_irq_is_cleared_before_the_shared_scanline_edge_arrives_in_the_same_step`.
+
+Behavior locked in:
+- During HALT, a configured-delay Game Pak IRQ can begin the IRQ-entry countdown, lose `IF`, and then be replaced within the same machine step by the shared scanline-160 edge that raises `VBlank` and `VCounter` while also servicing a `VBlank` DMA completion IRQ.
+- During HALT, a serial IRQ can likewise begin the direct IRQ-entry countdown, lose `IF`, and then be replaced within the same machine step by that same combined `VBlank + VCounter + DMA` event bundle.
+- In both cases, the stale pending source is discarded, all three replacement interrupt bits become visible together, the normal direct IRQ countdown is rearmed once, and the machine still reaches the IRQ vector correctly after the remaining direct-delay budget elapses.
+
+Why this helps:
+- It closes the remaining shared scanline-160 multi-source replacement gap left open after the earlier direct simultaneous `VBlank + VCounter` and standalone `VBlank` DMA completion HALT regressions.
+- It reduces regression risk around stale IRQ-delay state surviving a PPU edge that also activates DMA completion service, which is a realistic composite timing path for future porting work.
+- The change stays inside `emulation-gba-machine`, which matches the current milestone and the dependency placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine simultaneous_vblank_vcounter_and_vblank_dma_completion -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` showed one Rust test file changed with 201 insertions.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the adjacent low-power seam with the matching `STOP` wake replacement coverage for the same shared scanline-160 `VBlank + VCounter + VBlank DMA completion` path, unless a more urgent machine-level regression appears in the same timing area first.
