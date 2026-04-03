@@ -1,0 +1,53 @@
+Session: 2026-04-03 14:28:08
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add low-power same-step replacement coverage for keypad IRQ requests raised by `write_key_control(...)` on already-pressed keys in `emulation-gba-machine`.
+
+Why this task was chosen:
+- The recent sessions had already covered low-power same-step replacement for timer overflow, shared PPU edge plus DMA paths, configured Game Pak delays, audio-DMA completion, serial local-transfer completion, immediate JoyBus receive requests, and host keypad edge requests.
+- Repo state still had one keypad-local machine seam outside `machine.step(...)`: `write_key_control(...)` immediately reevaluates already-pressed keys, can request a keypad IRQ without a fresh press edge, and synchronizes ARM7TDMI IRQ delivery immediately.
+- That path already had normal-mode regression coverage in `machine_interrupt_integration_tests.rs` and `machine_display_input_integration_tests.rs`, but not the low-power replacement coverage that the recent machine work has been systematically adding.
+- Covering that seam stays inside `emulation-gba-machine`, matches the dependency guardrails, and strengthens deterministic low-power wake behavior without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_key_control_replacement_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit regression coverage proving that after a stale Timer0 IRQ is cleared while delivery remains gated, a same-step keypad IRQ raised by rewriting `KEYCNT` over an already-pressed key is latched correctly instead of being lost.
+- HALT also has the mirrored `IME=0` regression for that same `KEYCNT`-rewrite replacement path.
+- STOP now has explicit regressions proving that after a stale keypad wake IRQ is cleared, a same-step `KEYCNT` rewrite over the still-pressed key latches a fresh keypad IRQ correctly while delivery remains gated by CPU IRQ masking or `IME=0`.
+
+Implementation notes:
+- Added `press_key_a_without_keypad_interrupt_configuration(...)` so the HALT-side tests can prime an already-pressed key without introducing an unrelated keypad IRQ edge.
+- Added `request_keypad_interrupt_via_key_control_preserving_current_ime(...)` so the replacement request is exercised through the real `write_key_control(...)` path without widening production visibility.
+- The new regression module mirrors the recent same-step replacement modules and asserts that the `KEYCNT` rewrite leaves `IF` pending while `arm7tdmi_irq_entry_delay_remaining_cycles` stays cleared under CPU IRQ masking or `IME=0`, then proves delivery rearms correctly once the interrupt becomes serviceable again.
+
+Why this helps:
+- It closes the remaining obvious keypad reconfiguration seam in the low-power replacement family by covering the immediate `KEYCNT`-rewrite request path in addition to fresh key press/repress behavior.
+- It protects against regressions where clearing a stale low-power wake/request under delivery gating could cause a same-step keypad reconfiguration interrupt to disappear or incorrectly preserve a stale countdown.
+- The work remains within `emulation-gba-machine`, consistent with the current GBA bring-up focus and the dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_key_control_replacement_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_key_control_replacement_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power replacement seam with the remaining bulk-input path (`set_pressed_keys(...)`) if it still lacks direct replacement coverage, or factor shared setup across the growing keypad replacement modules if this family expands further.
