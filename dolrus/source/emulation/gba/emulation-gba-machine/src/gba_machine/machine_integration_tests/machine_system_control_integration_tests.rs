@@ -507,11 +507,25 @@ fn stopped_machine_enters_the_irq_vector_when_a_serial_wake_interrupt_is_service
         .unwrap();
     arm_serial_joybus_receive_interrupt(&mut machine);
 
-    let (executed_instruction_count, _serviced_dma_transfer_count) = step_machine_until_executed_arm7tdmi_instruction_count(&mut machine, 1);
+    let delayed_stop_step_outcome = machine.step(1).unwrap();
 
-    assert_eq!(executed_instruction_count, 1);
+    assert_eq!(delayed_stop_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(6));
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x00);
+
+    let irq_entry_step_outcome = machine.step(6).unwrap();
+
+    assert_eq!(irq_entry_step_outcome.executed_arm7tdmi_instruction_count(), 0);
     assert_eq!(machine.arm7tdmi_low_power_state, None);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x33);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0000_0020
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x00);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
@@ -520,6 +534,11 @@ fn stopped_machine_enters_the_irq_vector_when_a_serial_wake_interrupt_is_service
             .unwrap(),
         ArmPrivilegeMode::Irq
     );
+
+    let irq_vector_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(irq_vector_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x33);
 }
 
 #[test]
@@ -566,11 +585,25 @@ fn stopped_machine_enters_the_irq_vector_when_a_game_pak_wake_interrupt_is_servi
         .unwrap();
     machine.request_game_pak_interrupt().unwrap();
 
-    let (executed_instruction_count, _serviced_dma_transfer_count) = step_machine_until_executed_arm7tdmi_instruction_count(&mut machine, 1);
+    let delayed_stop_step_outcome = machine.step(1).unwrap();
 
-    assert_eq!(executed_instruction_count, 1);
+    assert_eq!(delayed_stop_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(6));
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x00);
+
+    let irq_entry_step_outcome = machine.step(6).unwrap();
+
+    assert_eq!(irq_entry_step_outcome.executed_arm7tdmi_instruction_count(), 0);
     assert_eq!(machine.arm7tdmi_low_power_state, None);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x33);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0000_0020
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x00);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
@@ -579,6 +612,11 @@ fn stopped_machine_enters_the_irq_vector_when_a_game_pak_wake_interrupt_is_servi
             .unwrap(),
         ArmPrivilegeMode::Irq
     );
+
+    let irq_vector_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(irq_vector_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x33);
 }
 
 #[test]

@@ -1,0 +1,38 @@
+Session: 2026-04-02 22:50:03
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Tighten `STOP` low-power wake coverage so the remaining serviceable serial and baseline Game Pak wake paths explicitly assert countdown-first IRQ entry behavior before the IRQ vector instruction runs.
+
+Why this task was chosen:
+- The two most recent sessions had already fixed the `HALT` and `STOP` wake implementation seams, but the test coverage was still asymmetric.
+- `STOP` keypad wake and configured-extra Game Pak wake already asserted the delayed wake contract, while serial and baseline Game Pak wake still only asserted eventual IRQ vector entry.
+- Extending those tests was the smallest concrete task that locked in the newly-correct timing behavior and reduced regression risk without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Reworked the `STOP` serial wake integration test to assert the intermediate stopped state, the default 7-cycle IRQ-entry countdown, the delayed IRQ entry on the following step, and only then the IRQ vector instruction execution.
+- Reworked the baseline `STOP` Game Pak wake integration test to assert the same countdown-first path, matching the stronger coverage already present for keypad wake and configured-extra Game Pak delay.
+
+Why this helps:
+- All currently supported `STOP` wake sources that can enter IRQ service now check the same low-power timing contract instead of relying on a looser eventual-vector assertion.
+- This keeps the timing seam inside `emulation-gba-machine` and strengthens future refactors around low-power wake, IRQ delay, and wake-source-specific behavior.
+- The work stays within the current GBA machine bring-up path and follows the existing layer boundaries.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 44 insertions and 6 deletions across 1 tracked file.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Decide whether the next useful low-power seam is IME-clear wake timing parity across the remaining wake sources, or whether the better leverage has shifted to a different machine-level timing gap now that `STOP` serviceable wake coverage is consistent.
