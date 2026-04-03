@@ -1,0 +1,44 @@
+Session: 2026-04-03 10:51:13
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add the next highest-leverage GBA machine low-power regression in the active HALT IRQ-delivery seam: cover the same-step handoff from a configured-delay Game Pak IRQ to a direct HBlank IRQ.
+
+Why this task was chosen:
+- The recent session chain had already covered configured-delay Game Pak -> Timer same-step replacement and serial -> HBlank/VBlank same-step replacement.
+- The remaining representative gap in `machine_system_control_integration_tests.rs` was the same-step HALT path where deferred Game Pak delay bookkeeping is discarded and HBlank becomes pending before the step ends.
+- That case exercises the same synchronization seam as the serial-origin HBlank test, but with the only IRQ source that carries unique configured-delay state.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `halted_machine_rearms_with_an_hblank_irq_when_a_pending_game_pak_irq_with_configured_delay_is_cleared_before_hblank_begins_in_the_same_step`.
+
+Behavior locked in:
+- During HALT, if a configured-delay Game Pak IRQ starts the IRQ-entry countdown, loses IF, and HBlank becomes pending before the same step completes, the machine stays halted and rearms with HBlank.
+- The replacement HBlank path uses the normal direct IRQ countdown budget instead of inheriting stale configured Game Pak delay state.
+- The rearmed HBlank path still reaches the IRQ vector correctly after the direct countdown elapses.
+
+Why this helps:
+- It extends the active HALT same-step replacement seam from timer delivery into PPU-timed delivery, which is a distinct source of interrupt scheduling.
+- It reduces regression risk around stale deferred Game Pak delay state surviving past IF clear while the machine is still in low power.
+- It stays inside `emulation-gba-machine`, which matches the current milestone focus and the dependency placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine halted_machine_rearms_with_an_hblank_irq_when_a_pending_game_pak_irq_with_configured_delay_is_cleared_before_hblank_begins_in_the_same_step` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported one changed Rust test file with 86 insertions.
+- The diff only adds the new HALT same-step configured Game Pak -> HBlank regression.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same seam with the matching configured-delay Game Pak -> VBlank same-step HALT regression, or check whether the HBlank DMA-completion variant also needs the configured-delay Game Pak origin case.
