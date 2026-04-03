@@ -345,6 +345,19 @@ fn halted_machine_stays_in_low_power_and_rearms_with_a_configured_game_pak_irq_w
 }
 
 #[test]
+fn halted_machine_stays_in_low_power_and_rearms_with_a_pending_timer_irq_when_a_pending_game_pak_irq_with_configured_delay_loses_if_during_the_delivery_countdown()
+ {
+    assert_halted_machine_stays_in_low_power_and_rearms_when_pending_irq_loses_if_mid_countdown(
+        &mut build_bios_halt_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
+        GbaInterruptKind::GamePak.bit_mask(),
+        GbaInterruptKind::Timer0.bit_mask(),
+        6,
+        arm_configured_game_pak_interrupt,
+        arm_timer0_interrupt,
+    );
+}
+
+#[test]
 fn halted_machine_rearms_with_a_timer1_irq_when_a_pending_serial_irq_is_cleared_before_a_timer1_overflow_arrives_in_the_same_step() {
     let mut machine = build_bios_halt_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, Some(ARM_OPCODE_MOV_R2_IMMEDIATE_0X33));
 
@@ -1226,18 +1239,6 @@ fn stopped_machine_stays_in_low_power_and_rearms_with_a_serial_wake_irq_when_a_k
         6,
         arm_keypad_wake_interrupt,
         arm_serial_wake_interrupt,
-    );
-}
-
-#[test]
-fn stopped_machine_stays_in_low_power_and_rearms_with_a_keypad_wake_irq_when_a_serial_wake_irq_loses_if_during_the_delivery_countdown() {
-    assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_mid_countdown(
-        &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
-        GbaInterruptKind::Serial.bit_mask(),
-        GbaInterruptKind::Keypad.bit_mask(),
-        6,
-        arm_serial_wake_interrupt,
-        arm_keypad_wake_interrupt,
     );
 }
 

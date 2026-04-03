@@ -1,0 +1,49 @@
+Session: 2026-04-03 10:42:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add the next highest-leverage adjacent GBA machine low-power regression in the active HALT/STOP IRQ-delivery seam: cover the inverse HALT IF-clear handoff from a configured-delay Game Pak IRQ to a direct timer IRQ.
+
+Why this task was chosen:
+- The recent session chain had already expanded STOP wake replacement coverage and then removed one mirrored direct-source duplicate, leaving the low-power IRQ-delivery seam as the active bring-up area.
+- In HALT, `machine_system_control_integration_tests.rs` already covered timer -> configured-delay Game Pak replacement when IF is cleared mid-countdown, but not the inverse configured-delay Game Pak -> timer handoff.
+- That inverse direction is the representative case that proves a newly armed direct IRQ does not inherit stale deferred Game Pak delay state, so it is a higher-leverage gap than adding more mirrored direct STOP cases.
+
+Workspace state at session start:
+- The worktree was not clean.
+- An uncommitted controlled-burn edit already removed the mirrored STOP direct replacement test `stopped_machine_stays_in_low_power_and_rearms_with_a_keypad_wake_irq_when_a_serial_wake_irq_loses_if_during_the_delivery_countdown`.
+- The previous session log `session_logs/2026-04-03-10-38-22.txt.txt` was also still untracked.
+- I kept both because the removed STOP test was already documented and verified in the prior session log, and the remaining keypad -> serial case still covers the generic cross-source direct rearm path.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `halted_machine_stays_in_low_power_and_rearms_with_a_pending_timer_irq_when_a_pending_game_pak_irq_with_configured_delay_loses_if_during_the_delivery_countdown`.
+
+Behavior locked in:
+- During HALT, if a configured-delay Game Pak IRQ begins the delivery countdown, loses IF mid-countdown, and a Timer0 IRQ is then raised, the machine stays halted and rearms with the direct timer countdown.
+- The replacement direct timer path uses the normal 7-cycle IRQ entry delay budget rather than inheriting the previously latched configured Game Pak delay.
+- Together with the pre-existing timer -> configured-delay Game Pak regression, HALT now has representative coverage in both directions across the only wake source that carries unique deferred-delay state.
+
+Why this helps:
+- It closes the inverse half of the HALT replacement seam next to the recently exercised STOP and Game Pak replacement work.
+- It reduces regression risk in `arm7tdmi_irq_delivery.rs`, where Game Pak deferred-delay bookkeeping is the only special-case IRQ-delay state that can bleed across source replacement if mishandled.
+- It keeps work inside `emulation-gba-machine`, matching the current milestone focus and the dependency placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine halted_machine_stays_in_low_power_and_rearms_with_a_pending_timer_irq_when_a_pending_game_pak_irq_with_configured_delay_loses_if_during_the_delivery_countdown` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported one changed Rust test file with 13 insertions and 12 deletions.
+- The net diff consisted of:
+  - the pre-existing removal of the mirrored STOP direct replacement test, and
+  - the new HALT configured Game Pak -> timer replacement regression added this session.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power seam by checking for the next non-mirrored HALT/STOP replacement case where Game Pak deferred-delay state can hand off to or from another IRQ source without inheriting stale countdown bookkeeping.

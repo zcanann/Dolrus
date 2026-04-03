@@ -1,0 +1,44 @@
+Session: 2026-04-03 10:38:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Remove the highest-leverage unnecessary test in the active GBA machine low-power seam without changing the machine architecture.
+
+Why this task was chosen:
+- The recent sessions expanded STOP wake-source replacement coverage in `emulation-gba-machine`, especially around IF-clear handoff behavior.
+- In `machine_system_control_integration_tests.rs`, the direct wake-source replacement between keypad and serial had grown a mirrored pair of tests that exercised the same generic direct-wake countdown path in opposite directions.
+- Keeping both directions adds maintenance and execution cost inside the machine-layer seam while source-specific interrupt generation is already covered elsewhere; one cross-source direct replacement test is enough to keep the low-power handoff behavior locked in.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Removed the inverse duplicate STOP direct wake replacement regression:
+  - deleted `stopped_machine_stays_in_low_power_and_rearms_with_a_keypad_wake_irq_when_a_serial_wake_irq_loses_if_during_the_delivery_countdown`.
+
+Behavior locked in:
+- STOP wake-source replacement across different direct wake sources is still covered by the retained keypad-to-serial regression.
+- Same-source direct wake rearming remains covered separately for keypad and serial.
+- Configured-delay Game Pak replacement paths remain covered in both directions because they exercise unique deferred-delay behavior that direct wake sources do not.
+
+Why this helps:
+- It trims mirrored low-value coverage from the machine-layer STOP seam while preserving the behavior categories that matter architecturally: direct wake rearming, cross-source direct replacement, and configured-delay Game Pak replacement.
+- It keeps `emulation-gba-machine` focused on machine-level low-power policy instead of carrying redundant source-permutation tests that belong more to interrupt-source seams than to the STOP state machine itself.
+- It reduces churn around the current bring-up area without inventing new crate boundaries or APIs.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine stopped_machine_stays_in_low_power_and_rearms_with_a_serial_wake_irq_when_a_keypad_wake_irq_loses_if_during_the_delivery_countdown` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported one changed file with 12 deletions in `machine_system_control_integration_tests.rs`.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the controlled burn in `machine_system_control_integration_tests.rs` by checking for any other mirrored low-power source-permutation tests whose behavior is already covered by a retained representative case plus the source-specific interrupt tests elsewhere in the GBA stack.
