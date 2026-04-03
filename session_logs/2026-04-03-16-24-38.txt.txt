@@ -1,0 +1,62 @@
+Session: 2026-04-03 16:24:38
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend the generic linked-session inflight serial validation seam so multiplayer mode-switch and disappearance failures are explicitly covered for a third attached GBA.
+
+Why this task was chosen:
+- The most recent handoff had already split generic serial inflight validation into a focused test module and pushed linked normal transfer failures to explicit 3-machine coverage.
+- In that same seam, multiplayer still only proved 2-machine mode-switch and disappearance failures even though `serial_inflight_transfer_validation.rs` validates all attached machines generically.
+- Tightening that gap is a small, high-leverage unit because it strengthens multi-GBA session ownership guarantees in `emulation/emulation-session/*` without inventing new architecture or leaving the current milestone.
+
+Workspace state at session start:
+- The worktree was already dirty with carried-forward changes from the prior session:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`
+- `D dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_unsupported_serial_activity_tests.rs`
+- `?? session_logs/2026-04-03-16-20-32.txt.txt`
+- I kept those changes and continued from that seam rather than discarding them.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`.
+- Added `step_rejects_third_machine_mode_switches_while_a_linked_multiplayer_transfer_is_in_progress`.
+- Added `step_rejects_third_machine_partially_cleared_linked_multiplayer_transfers_before_the_session_owner_completes_them`.
+- Added `step_rejects_fully_cleared_three_machine_linked_multiplayer_transfers_before_the_session_owner_completes_them`.
+- Added `build_three_machine_multiplayer_inflight_session` to keep the new cases focused on the generic multiplayer inflight seam.
+
+Behavior locked in:
+- A third attached GBA switching from `Multiplayer` to `JoyBus` during a session-owned linked transfer is now explicitly rejected by the regression surface, not just the 2-machine case.
+- The generic inflight validator now explicitly proves that clearing only the third machine's multiplayer transfer is treated as partial disappearance across 3 attached GBAs.
+- The generic inflight validator now explicitly proves that clearing all 3 attached machines' multiplayer transfers is treated as full disappearance before the session owner completes the transfer.
+
+Implementation notes:
+- This was test-only work; no runtime behavior changed.
+- The change stayed in `emulation-session-orchestrator`, which is the correct placement for multi-device coordination contracts under `docs/architecture/dependency-rules.md`.
+- I deliberately extended the generic serial inflight validation module instead of the multiplayer-specific coordination module because the missing coverage was for validator behavior shared across linked serial modes.
+
+Why this helps:
+- It brings multiplayer closer to parity with the recent 3-machine linked normal transfer coverage in the same validation seam.
+- It reduces the chance that future session-layer refactors preserve 2-machine multiplayer ownership checks while silently regressing the third attached GBA.
+- It gives later GBA link and Game Boy Player work a stronger multi-machine regression harness around session-owned inflight transfer integrity.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_serial_inflight_validation_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`
+- `D dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_unsupported_serial_activity_tests.rs`
+- `?? session_logs/2026-04-03-16-20-32.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same 3-machine multiplayer hardening in the remaining start-validation or coordination paths that still assume 2-machine-only guest drift, but only if those gaps remain after reviewing the now-focused serial inflight and unsupported-activity modules together.

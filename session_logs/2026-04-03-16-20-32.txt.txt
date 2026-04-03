@@ -1,0 +1,58 @@
+Session: 2026-04-03 16:20:32
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Clean up the linked-session serial validation test surface in `emulation-session-orchestrator` and extend the remaining 3-machine linked normal validation coverage in the same seam.
+
+Why this task was chosen:
+- The two most recent session logs had already pushed linked-session normal coordination and inflight validation deeper into 3-machine coverage, but the broad serial validation seam still kept mode-switch and disappearance checks in a mixed catch-all file with only 2-machine linked normal coverage.
+- That made the test layout less clear than the rest of the orchestrator suite and left one of the remaining linked normal validation paths from the recent handoff still unproven for a third attached GBA.
+- This was a high-leverage cleanup because it stayed in the same recently touched emulation-layer seam, improved file responsibility boundaries per `docs/architecture/dependency-rules.md`, and directly strengthened multi-machine serial validation that future GBA link work depends on.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`.
+- Deleted `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_validation_tests.rs`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_unsupported_serial_activity_tests.rs`.
+
+Behavior locked in:
+- Linked-session inflight serial ownership checks now live in a dedicated test module instead of sharing a file with unsupported UART/GPIO activity checks.
+- Unsupported serial activity checks now live in their own focused module, which matches the actual implementation seam more closely.
+- The orchestrator test surface now explicitly proves that a third attached GBA cannot switch from `Normal32` to `JoyBus` during an in-flight linked normal transfer without the session rejecting it.
+- The orchestrator test surface now explicitly proves that a third attached GBA cannot clear its in-flight linked `Normal8` transfer without the session rejecting partial disappearance across 3 attached machines.
+- The orchestrator test surface now explicitly proves that fully clearing all 3 attached machines during an in-flight linked `Normal8` transfer is treated as disappearance before session-owned completion.
+
+Implementation notes:
+- This was test-only work; no runtime behavior changed.
+- The file split followed the repo's file/module guidance by separating unsupported-activity checks from inflight transfer ownership validation instead of keeping unrelated concerns in one catch-all test file.
+- I kept the new 3-machine builders local to the inflight validation test file because they only support that focused seam.
+- The changes stayed in `emulation/emulation-session/*`, which remains the correct placement for multi-device coordination validation under the dependency rules.
+
+Why this helps:
+- It makes the remaining linked-session serial validation surface easier to extend without growing another mixed-responsibility test file.
+- It closes one of the last obvious 2-machine-only gaps in the linked normal validation seam that recent sessions had already been pushing toward 3-machine coverage.
+- It gives future multi-GBA link work a cleaner and more targeted regression harness in the session orchestrator layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_serial_inflight_validation_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_unsupported_serial_activity_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests.rs`
+- `D dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_unsupported_serial_activity_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Extend the same focused 3-machine validation mindset to the remaining linked-session multiplayer validation paths that still only exercise 2-machine mode-switch or disappearance behavior, or extract shared multi-machine serial session builders if those patterns start repeating across several orchestrator test modules.
