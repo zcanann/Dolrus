@@ -1,0 +1,50 @@
+Session: 2026-04-03 14:17:07
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add low-power same-step replacement coverage for immediate JoyBus serial receive IRQ requests in `emulation-gba-machine`.
+
+Why this task was chosen:
+- The recent sessions had already added low-power same-step replacement coverage for timer overflow, shared PPU edge plus DMA paths, configured Game Pak delays, audio-DMA completion, serial local-transfer completion, and fresh-request replacement behavior.
+- Repo state still had one distinct serial interrupt seam outside `machine.step(...)`: `execute_serial_joybus_command(...)` raises JoyBus receive IRQs immediately and synchronizes the ARM7TDMI IRQ-delay state directly, rather than flowing through the local transfer completion helper.
+- Covering that seam stays inside the active `emulation-gba-machine` milestone focus, locks in deterministic low-power interrupt behavior, and avoids inventing any new architecture or crossing crate boundaries.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_serial_joybus_replacement_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit regression coverage proving that after a stale Timer0 wake request is cleared while CPU IRQ delivery is still gated, a later same-step JoyBus serial receive IRQ is latched correctly instead of being lost.
+- HALT also has the mirrored `IME=0` regression for that same-step JoyBus serial receive replacement path.
+- STOP now has explicit regressions proving that after a stale keypad wake request is cleared, a later same-step JoyBus serial receive IRQ is latched correctly while delivery remains gated by CPU IRQ masking or `IME=0`.
+
+Implementation notes:
+- The new tests reuse `request_serial_interrupt_preserving_current_ime(...)` so the replacement IRQ is requested through the existing JoyBus command surface instead of widening any visibility.
+- Each regression asserts that the immediate JoyBus request leaves `IF` pending while `arm7tdmi_irq_entry_delay_remaining_cycles` stays cleared under CPU IRQ masking or `IME=0`, which is the key replacement behavior for this seam.
+- The tests then reuse the existing CPU-unmask and IME-reenable helpers to prove the serial IRQ delay rearms correctly once delivery becomes serviceable again.
+
+Why this helps:
+- It closes the remaining obvious low-power replacement gap within the serial interrupt family by covering the immediate JoyBus receive path in addition to the already-covered local transfer completion path.
+- It protects against regressions where clearing a stale wake IRQ under delivery gating could cause a later JoyBus receive IRQ to disappear or incorrectly keep a stale countdown alive.
+- The work remains in `emulation-gba-machine`, matching the dependency rules and the current GBA bring-up focus on deterministic machine behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_serial_joybus_replacement_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_serial_joybus_replacement_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power replacement seam with the next still-indirect wake or request path that rearms IRQ delivery outside `machine.step(...)`, or factor shared setup across the growing serial replacement regression modules if the family expands further.
