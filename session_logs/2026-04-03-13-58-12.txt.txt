@@ -1,0 +1,54 @@
+Session: 2026-04-03 13:58:12
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add low-power same-step replacement coverage for the configured Game Pak delayed-IRQ path in `emulation-gba-machine`.
+
+Why this task was chosen:
+- The recent execution logs had already covered same-step low-power replacement for timer and shared PPU/DMA sources after stale post-wake IRQs are cleared while delivery is still gated.
+- Repo state showed the remaining high-risk source in this seam was the configured Game Pak IRQ path, because it carries extra rearm state through `active_game_pak_irq_entry_delay_cycles` and `pending_game_pak_irq_entry_delay_cycles`.
+- This stays inside the active `emulation-gba-machine` milestone seam, adds behavior-locking regression coverage instead of meta-work, and does not require new architecture or crate movement.
+
+Workspace state at session start:
+- The worktree was not clean.
+- I kept the prior session's uncommitted same-step HALT IRQ rearm test split and the pending `session_logs/2026-04-03-13-45-00.txt.txt` log, because they were coherent with the current hotspot and did not conflict with this task.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_game_pak_replacement_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has an explicit regression proving that after a stale Timer0 wake request is cleared while CPU IRQ delivery is still gated, a later same-step CPU-driven configured Game Pak request is latched with its deferred delay instead of being lost.
+- HALT now also has the mirrored `IME=0` regression for that same-step configured Game Pak replacement path.
+- STOP now has explicit regressions proving that after a stale keypad wake request is cleared, a later same-step CPU-driven configured Game Pak request is latched correctly while delivery remains gated by CPU IRQ masking or `IME=0`.
+
+Implementation notes:
+- The new tests do not widen module visibility. They carry the small e-Reader cartridge/setup helpers locally because the existing Game Pak request helpers live under a different nested test module tree.
+- The tests use custom BIOS programs so the resumed CPU itself triggers the replacement Game Pak IRQ inside a coarse `machine.step(...)`, rather than mutating the pending interrupt state only between steps.
+- The first test draft failed for harness reasons, not product behavior: the HALT builder needed `POSTFLG=1`, STOP wake needed the bounded instruction-step helper, and the HALT CPU-masked path needed a local post-unmask assertion that tolerates zero or one executed instruction on the rearm step.
+
+Why this helps:
+- It closes the low-power same-step replacement gap for the only remaining source in this seam that also carries deferred IRQ-delay bookkeeping.
+- It protects against regressions where a same-step configured Game Pak request might fail to latch its deferred delay after a stale post-wake IRQ is cleared under CPU gating.
+- The coverage stays in `emulation-gba-machine`, which matches the dependency rules and keeps the current GBA bring-up focus on deterministic machine behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_game_pak_replacement_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_same_step_irq_rearm_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_same_step_irq_rearm_integration_tests/`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_game_pak_replacement_integration_tests.rs`
+- `?? session_logs/2026-04-03-13-45-00.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power seam with the next uncovered same-step replacement source that still relies on inference, or factor shared low-power replacement setup now that timer, shared PPU/DMA, and configured Game Pak cases all exist.

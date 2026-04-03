@@ -1,0 +1,49 @@
+Session: 2026-04-03 13:45:00
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Split the monolithic `machine_halt_same_step_irq_rearm_integration_tests.rs` module into smaller responsibility-focused files in the active `emulation-gba-machine` low-power IRQ test seam.
+
+Why this task was chosen:
+- The two most recent session logs stayed in `emulation-gba-machine` system-control integration tests and explicitly noted that shared setup should be factored if the regression family kept expanding.
+- Repo state showed `machine_halt_same_step_irq_rearm_integration_tests.rs` had grown to the largest file in the current hotspot at roughly 55 KB, which now makes the same-step IRQ coverage harder to scan and extend safely.
+- This is a direct CODE CLEANUP RUNBOOK fit: split a monolithic file in a recent touched area without inventing new architecture or changing crate boundaries.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Replaced `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_same_step_irq_rearm_integration_tests.rs` with a wrapper module that only declares submodules.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_same_step_irq_rearm_integration_tests/machine_halt_same_step_irq_rearm_test_support.rs`.
+- Added event-focused test modules for timer, HBlank, HBlank DMA, VBlank, VBlank DMA, VCounter, shared VBlank+VCounter, and shared VBlank+VCounter+VBlank-DMA same-step rearm coverage.
+
+Behavior locked in:
+- No production behavior changed.
+- The existing 16 same-step halt rearm regressions still cover the same combinations and assertions as before; they are now grouped by event family instead of living in one file.
+
+Implementation notes:
+- The first compile after the split failed because the nested test modules needed one more `super::` hop to reach `machine_test_support`, `machine_system_control_test_support`, and `arm7tdmi_low_power_state`.
+- I corrected those import paths and kept the new family-local support file narrowly scoped to shared machine construction and repeated IRQ rearm assertions.
+
+Why this helps:
+- It reduces the main hotspot from one large file into focused modules that match the actual event seams already being tested.
+- Future same-step rearm additions can now land in the relevant event file instead of extending a 55 KB catch-all.
+- The wrapper file now follows the repo’s file-organization preference more closely by acting as a module index rather than holding all implementations directly.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_halt_same_step_irq_rearm_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_same_step_irq_rearm_integration_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_halt_same_step_irq_rearm_integration_tests/`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Apply the same cleanup approach to the next oversized system-control integration test file in this seam, or factor shared PPU-edge setup between the newer low-power replacement modules if that family keeps growing.
