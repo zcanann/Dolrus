@@ -882,6 +882,277 @@ pub(super) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_st
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_game_pak_irq_delay_cycles));
 }
 
+pub(super) fn assert_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming_without_request_preparation(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,
+    request_game_pak_irq: RequestGamePakIrq,
+    clear_interrupt_request: ClearInterruptRequest,
+    write_interrupt_enable_mask: WriteInterruptEnableMask,
+    initial_enabled_interrupt_mask: u16,
+    post_request_interrupt_enable_mask: Option<u16>,
+    game_pak_delay_configuration_value: Option<u8>,
+    expected_game_pak_irq_delay_cycles: u32,
+) {
+    assert_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming(
+        build_game_pak_test_machine,
+        no_request_preparation,
+        configure_game_pak_irq_delay,
+        request_game_pak_irq,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        initial_enabled_interrupt_mask,
+        post_request_interrupt_enable_mask,
+        game_pak_delay_configuration_value,
+        expected_game_pak_irq_delay_cycles,
+    );
+}
+
+pub(super) fn assert_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared_without_request_preparation(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,
+    request_game_pak_irq: RequestGamePakIrq,
+    clear_interrupt_request: ClearInterruptRequest,
+    write_interrupt_enable_mask: WriteInterruptEnableMask,
+    initial_enabled_interrupt_mask: u16,
+    post_request_interrupt_enable_mask: Option<u16>,
+    game_pak_delay_configuration_value: Option<u8>,
+    expected_game_pak_irq_delay_cycles: u32,
+    test_program_address: u32,
+) {
+    assert_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared(
+        build_game_pak_test_machine,
+        no_request_preparation,
+        configure_game_pak_irq_delay,
+        request_game_pak_irq,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        initial_enabled_interrupt_mask,
+        post_request_interrupt_enable_mask,
+        game_pak_delay_configuration_value,
+        expected_game_pak_irq_delay_cycles,
+        test_program_address,
+    );
+}
+
+pub(super) fn assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_either_competing_ppu_request_is_cleared_without_request_preparation(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,
+    request_game_pak_irq: RequestGamePakIrq,
+    clear_interrupt_request: ClearInterruptRequest,
+    write_interrupt_enable_mask: WriteInterruptEnableMask,
+    initial_enabled_interrupt_mask: u16,
+    post_request_interrupt_enable_mask: Option<u16>,
+    game_pak_delay_configuration_value: Option<u8>,
+) {
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_either_competing_ppu_request_is_cleared(
+        build_game_pak_test_machine,
+        no_request_preparation,
+        configure_game_pak_irq_delay,
+        request_game_pak_irq,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        initial_enabled_interrupt_mask,
+        post_request_interrupt_enable_mask,
+        game_pak_delay_configuration_value,
+    );
+}
+
+pub(super) fn assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_simultaneous_ppu_irq_service_but_before_either_request_is_cleared_without_request_preparation(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,
+    request_game_pak_irq: RequestGamePakIrq,
+    clear_interrupt_request: ClearInterruptRequest,
+    write_interrupt_enable_mask: WriteInterruptEnableMask,
+    initial_enabled_interrupt_mask: u16,
+    post_request_interrupt_enable_mask: Option<u16>,
+    game_pak_delay_configuration_value: Option<u8>,
+    test_program_address: u32,
+) {
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_simultaneous_ppu_irq_service_but_before_either_request_is_cleared(
+        build_game_pak_test_machine,
+        no_request_preparation,
+        configure_game_pak_irq_delay,
+        request_game_pak_irq,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        initial_enabled_interrupt_mask,
+        post_request_interrupt_enable_mask,
+        game_pak_delay_configuration_value,
+        test_program_address,
+    );
+}
+
+pub(super) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_either_competing_ppu_request_is_cleared_without_request_preparation(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,
+    request_initial_game_pak_irq: RequestGamePakIrq,
+    request_fresh_game_pak_irq: RequestGamePakIrq,
+    clear_interrupt_request: ClearInterruptRequest,
+    write_interrupt_enable_mask: WriteInterruptEnableMask,
+    initial_enabled_interrupt_mask: u16,
+    post_request_interrupt_enable_mask: Option<u16>,
+    game_pak_delay_configuration_value: Option<u8>,
+    expected_game_pak_irq_delay_cycles: u32,
+) {
+    assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_either_competing_ppu_request_is_cleared(
+        build_game_pak_test_machine,
+        no_request_preparation,
+        configure_game_pak_irq_delay,
+        request_initial_game_pak_irq,
+        request_fresh_game_pak_irq,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        initial_enabled_interrupt_mask,
+        post_request_interrupt_enable_mask,
+        game_pak_delay_configuration_value,
+        expected_game_pak_irq_delay_cycles,
+    );
+}
+
+pub(super) fn assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared_without_request_preparation(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,
+    request_game_pak_irq: RequestGamePakIrq,
+    clear_interrupt_request: ClearInterruptRequest,
+    write_interrupt_enable_mask: WriteInterruptEnableMask,
+    initial_enabled_interrupt_mask: u16,
+    reenabled_interrupt_mask: u16,
+    game_pak_delay_configuration_value: Option<u8>,
+    expected_game_pak_irq_delay_cycles: u32,
+) {
+    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared(
+        build_game_pak_test_machine,
+        no_request_preparation,
+        configure_game_pak_irq_delay,
+        request_game_pak_irq,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        initial_enabled_interrupt_mask,
+        reenabled_interrupt_mask,
+        game_pak_delay_configuration_value,
+        expected_game_pak_irq_delay_cycles,
+    );
+}
+
+pub(super) fn assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared_without_request_preparation(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,
+    request_game_pak_irq: RequestGamePakIrq,
+    clear_interrupt_request: ClearInterruptRequest,
+    write_interrupt_enable_mask: WriteInterruptEnableMask,
+    initial_enabled_interrupt_mask: u16,
+    reenabled_interrupt_mask: u16,
+    game_pak_delay_configuration_value: Option<u8>,
+) {
+    assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared(
+        build_game_pak_test_machine,
+        no_request_preparation,
+        configure_game_pak_irq_delay,
+        request_game_pak_irq,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        initial_enabled_interrupt_mask,
+        reenabled_interrupt_mask,
+        game_pak_delay_configuration_value,
+    );
+}
+
+pub(super) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared_without_request_preparation(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,
+    request_initial_game_pak_irq: RequestGamePakIrq,
+    request_fresh_game_pak_irq: RequestGamePakIrq,
+    clear_interrupt_request: ClearInterruptRequest,
+    write_interrupt_enable_mask: WriteInterruptEnableMask,
+    initial_enabled_interrupt_mask: u16,
+    reenabled_interrupt_mask: u16,
+    game_pak_delay_configuration_value: Option<u8>,
+    expected_game_pak_irq_delay_cycles: u32,
+) {
+    assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared(
+        build_game_pak_test_machine,
+        no_request_preparation,
+        configure_game_pak_irq_delay,
+        request_initial_game_pak_irq,
+        request_fresh_game_pak_irq,
+        clear_interrupt_request,
+        write_interrupt_enable_mask,
+        initial_enabled_interrupt_mask,
+        reenabled_interrupt_mask,
+        game_pak_delay_configuration_value,
+        expected_game_pak_irq_delay_cycles,
+    );
+}
+
+pub(super) fn assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_once_both_competing_ppu_requests_are_cleared_without_request_preparation(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,
+    request_game_pak_irq: RequestGamePakIrq,
+    clear_interrupt_request: ClearInterruptRequest,
+    write_master_interrupt_enable: WriteMasterInterruptEnable,
+    initial_enabled_interrupt_mask: u16,
+    game_pak_delay_configuration_value: Option<u8>,
+    expected_game_pak_irq_delay_cycles: u32,
+) {
+    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_once_both_competing_ppu_requests_are_cleared(
+        build_game_pak_test_machine,
+        no_request_preparation,
+        configure_game_pak_irq_delay,
+        request_game_pak_irq,
+        clear_interrupt_request,
+        write_master_interrupt_enable,
+        initial_enabled_interrupt_mask,
+        game_pak_delay_configuration_value,
+        expected_game_pak_irq_delay_cycles,
+    );
+}
+
+pub(super) fn assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_ime_is_restored_once_both_competing_ppu_requests_are_cleared_without_request_preparation(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,
+    request_game_pak_irq: RequestGamePakIrq,
+    clear_interrupt_request: ClearInterruptRequest,
+    write_master_interrupt_enable: WriteMasterInterruptEnable,
+    initial_enabled_interrupt_mask: u16,
+    game_pak_delay_configuration_value: Option<u8>,
+) {
+    assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_ime_is_restored_once_both_competing_ppu_requests_are_cleared(
+        build_game_pak_test_machine,
+        no_request_preparation,
+        configure_game_pak_irq_delay,
+        request_game_pak_irq,
+        clear_interrupt_request,
+        write_master_interrupt_enable,
+        initial_enabled_interrupt_mask,
+        game_pak_delay_configuration_value,
+    );
+}
+
+pub(super) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_ime_is_restored_once_both_competing_ppu_requests_are_cleared_without_request_preparation(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,
+    request_initial_game_pak_irq: RequestGamePakIrq,
+    request_fresh_game_pak_irq: RequestGamePakIrq,
+    clear_interrupt_request: ClearInterruptRequest,
+    write_master_interrupt_enable: WriteMasterInterruptEnable,
+    initial_enabled_interrupt_mask: u16,
+    game_pak_delay_configuration_value: Option<u8>,
+    expected_game_pak_irq_delay_cycles: u32,
+) {
+    assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_ime_is_restored_once_both_competing_ppu_requests_are_cleared(
+        build_game_pak_test_machine,
+        no_request_preparation,
+        configure_game_pak_irq_delay,
+        request_initial_game_pak_irq,
+        request_fresh_game_pak_irq,
+        clear_interrupt_request,
+        write_master_interrupt_enable,
+        initial_enabled_interrupt_mask,
+        game_pak_delay_configuration_value,
+        expected_game_pak_irq_delay_cycles,
+    );
+}
+
 fn configure_game_pak_irq_delay_if_needed(
     machine: &mut GbaMachine,
     configure_game_pak_irq_delay: Option<ConfigureGamePakIrqDelay>,

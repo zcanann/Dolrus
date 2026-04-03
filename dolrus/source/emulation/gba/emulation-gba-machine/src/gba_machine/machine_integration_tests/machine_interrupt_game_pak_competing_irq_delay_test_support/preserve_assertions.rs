@@ -13,40 +13,10 @@ pub(crate) fn assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_al
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
 ) {
-    assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time_with_game_pak_irq_delay(
-        test_harness,
-        active_interrupt_kind,
-        configure_active_irq,
-        default_game_pak_delay_configuration_value(test_harness),
-        test_harness.default_expected_game_pak_irq_delay_cycles,
-    );
-}
-
-pub(crate) fn assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared(
-    test_harness: GamePakCompetingIrqDelayTestHarness,
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared_with_game_pak_irq_delay(
-        test_harness,
-        active_interrupt_kind,
-        configure_active_irq,
-        default_game_pak_delay_configuration_value(test_harness),
-        test_harness.default_expected_game_pak_irq_delay_cycles,
-    );
-}
-
-pub(crate) fn assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_already_enabled_at_request_time_with_game_pak_irq_delay(
-    test_harness: GamePakCompetingIrqDelayTestHarness,
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-    game_pak_delay_configuration_value: Option<u8>,
-    expected_led_scaled_delay_cycles: u32,
-) {
     let mut machine = build_game_pak_test_machine(test_harness);
     configure_active_irq(&mut machine, active_interrupt_kind.bit_mask() | GbaInterruptKind::GamePak.bit_mask());
     prepare_instruction_execution(&mut machine);
-    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, game_pak_delay_configuration_value);
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, default_game_pak_delay_configuration_value(test_harness));
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(ACTIVE_IRQ_DELAY_CYCLES);
 
     request_game_pak_irq(test_harness, &mut machine);
@@ -70,20 +40,21 @@ pub(crate) fn assert_game_pak_irq_delay_survives_irq_service_when_game_pak_is_al
 
     clear_interrupt_request(test_harness, &mut machine, active_interrupt_kind);
 
-    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_led_scaled_delay_cycles));
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.default_expected_game_pak_irq_delay_cycles)
+    );
 }
 
-pub(crate) fn assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared_with_game_pak_irq_delay(
+pub(crate) fn assert_game_pak_irq_delay_survives_irq_service_until_the_active_request_is_cleared(
     test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
-    game_pak_delay_configuration_value: Option<u8>,
-    expected_led_scaled_delay_cycles: u32,
 ) {
     let mut machine = build_game_pak_test_machine(test_harness);
     configure_active_irq(&mut machine, active_interrupt_kind.bit_mask());
     prepare_instruction_execution(&mut machine);
-    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, game_pak_delay_configuration_value);
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, default_game_pak_delay_configuration_value(test_harness));
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(ACTIVE_IRQ_DELAY_CYCLES);
 
     request_game_pak_irq(test_harness, &mut machine);
@@ -110,5 +81,8 @@ pub(crate) fn assert_game_pak_irq_delay_survives_irq_service_until_the_active_re
 
     clear_interrupt_request(test_harness, &mut machine, active_interrupt_kind);
 
-    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_led_scaled_delay_cycles));
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.default_expected_game_pak_irq_delay_cycles)
+    );
 }

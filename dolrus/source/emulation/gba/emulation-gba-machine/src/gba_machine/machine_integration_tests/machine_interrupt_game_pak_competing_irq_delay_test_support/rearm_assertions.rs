@@ -11,81 +11,9 @@ pub(crate) fn assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_bef
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
 ) {
-    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared_with_game_pak_irq_delay(
-        test_harness,
-        active_interrupt_kind,
-        configure_active_irq,
-        default_game_pak_delay_configuration_value(test_harness),
-        test_harness.default_expected_game_pak_irq_delay_cycles,
-    );
-}
-
-pub(crate) fn assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared(
-    test_harness: GamePakCompetingIrqDelayTestHarness,
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared_with_game_pak_irq_delay(
-        test_harness,
-        active_interrupt_kind,
-        configure_active_irq,
-        default_game_pak_delay_configuration_value(test_harness),
-        test_harness.default_expected_game_pak_irq_delay_cycles,
-    );
-}
-
-pub(crate) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_the_active_request_is_cleared(
-    test_harness: GamePakCompetingIrqDelayTestHarness,
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_the_active_request_is_cleared_with_game_pak_irq_delay(
-        test_harness,
-        active_interrupt_kind,
-        configure_active_irq,
-        default_game_pak_delay_configuration_value(test_harness),
-        test_harness.default_expected_game_pak_irq_delay_cycles,
-    );
-}
-
-pub(crate) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_ime_is_restored(
-    test_harness: GamePakCompetingIrqDelayTestHarness,
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_ime_is_restored_with_game_pak_irq_delay(
-        test_harness,
-        active_interrupt_kind,
-        configure_active_irq,
-        default_game_pak_delay_configuration_value(test_harness),
-        test_harness.default_expected_game_pak_irq_delay_cycles,
-    );
-}
-
-pub(crate) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_game_pak_becomes_enabled_after_the_active_request_is_cleared(
-    test_harness: GamePakCompetingIrqDelayTestHarness,
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-) {
-    assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_game_pak_becomes_enabled_after_the_active_request_is_cleared_with_game_pak_irq_delay(
-        test_harness,
-        active_interrupt_kind,
-        configure_active_irq,
-        default_game_pak_delay_configuration_value(test_harness),
-        test_harness.default_expected_game_pak_irq_delay_cycles,
-    );
-}
-
-pub(crate) fn assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_before_the_active_request_is_cleared_with_game_pak_irq_delay(
-    test_harness: GamePakCompetingIrqDelayTestHarness,
-    active_interrupt_kind: GbaInterruptKind,
-    configure_active_irq: ConfigureActiveIrq,
-    game_pak_delay_configuration_value: Option<u8>,
-    expected_led_scaled_delay_cycles: u32,
-) {
     let mut machine = build_game_pak_test_machine(test_harness);
     configure_active_irq(&mut machine, active_interrupt_kind.bit_mask());
-    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, game_pak_delay_configuration_value);
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, default_game_pak_delay_configuration_value(test_harness));
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(ACTIVE_IRQ_DELAY_CYCLES);
 
     request_game_pak_irq(test_harness, &mut machine);
@@ -99,19 +27,20 @@ pub(crate) fn assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_bef
 
     clear_interrupt_request(test_harness, &mut machine, active_interrupt_kind);
 
-    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_led_scaled_delay_cycles));
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.default_expected_game_pak_irq_delay_cycles)
+    );
 }
 
-pub(crate) fn assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared_with_game_pak_irq_delay(
+pub(crate) fn assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_after_the_active_request_is_cleared(
     test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
-    game_pak_delay_configuration_value: Option<u8>,
-    expected_led_scaled_delay_cycles: u32,
 ) {
     let mut machine = build_game_pak_test_machine(test_harness);
     configure_active_irq(&mut machine, active_interrupt_kind.bit_mask() | GbaInterruptKind::GamePak.bit_mask());
-    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, game_pak_delay_configuration_value);
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, default_game_pak_delay_configuration_value(test_harness));
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(ACTIVE_IRQ_DELAY_CYCLES);
 
     request_game_pak_irq(test_harness, &mut machine);
@@ -128,20 +57,21 @@ pub(crate) fn assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_servic
 
     write_master_interrupt_enable(test_harness, &mut machine, 1);
 
-    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_led_scaled_delay_cycles));
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.default_expected_game_pak_irq_delay_cycles)
+    );
 }
 
-pub(crate) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_the_active_request_is_cleared_with_game_pak_irq_delay(
+pub(crate) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_the_active_request_is_cleared(
     test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
-    game_pak_delay_configuration_value: Option<u8>,
-    expected_game_pak_irq_delay_cycles: u32,
 ) {
     let mut machine = build_game_pak_test_machine(test_harness);
     prepare_fresh_game_pak_irq_if_needed(test_harness, &mut machine);
     configure_active_irq(&mut machine, active_interrupt_kind.bit_mask());
-    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, game_pak_delay_configuration_value);
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, default_game_pak_delay_configuration_value(test_harness));
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(ACTIVE_IRQ_DELAY_CYCLES);
 
     request_fresh_game_pak_irq(test_harness, &mut machine);
@@ -179,20 +109,21 @@ pub(crate) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_st
 
     clear_interrupt_request(test_harness, &mut machine, active_interrupt_kind);
 
-    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_game_pak_irq_delay_cycles));
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.default_expected_game_pak_irq_delay_cycles)
+    );
 }
 
-pub(crate) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_game_pak_becomes_enabled_after_the_active_request_is_cleared_with_game_pak_irq_delay(
+pub(crate) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_game_pak_becomes_enabled_after_the_active_request_is_cleared(
     test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
-    game_pak_delay_configuration_value: Option<u8>,
-    expected_game_pak_irq_delay_cycles: u32,
 ) {
     let mut machine = build_game_pak_test_machine(test_harness);
     prepare_fresh_game_pak_irq_if_needed(test_harness, &mut machine);
     configure_active_irq(&mut machine, active_interrupt_kind.bit_mask());
-    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, game_pak_delay_configuration_value);
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, default_game_pak_delay_configuration_value(test_harness));
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(ACTIVE_IRQ_DELAY_CYCLES);
 
     request_fresh_game_pak_irq(test_harness, &mut machine);
@@ -252,20 +183,21 @@ pub(crate) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_st
         active_interrupt_kind.bit_mask() | GbaInterruptKind::GamePak.bit_mask(),
     );
 
-    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_game_pak_irq_delay_cycles));
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.default_expected_game_pak_irq_delay_cycles)
+    );
 }
 
-pub(crate) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_ime_is_restored_with_game_pak_irq_delay(
+pub(crate) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_ime_is_restored(
     test_harness: GamePakCompetingIrqDelayTestHarness,
     active_interrupt_kind: GbaInterruptKind,
     configure_active_irq: ConfigureActiveIrq,
-    game_pak_delay_configuration_value: Option<u8>,
-    expected_game_pak_irq_delay_cycles: u32,
 ) {
     let mut machine = build_game_pak_test_machine(test_harness);
     prepare_fresh_game_pak_irq_if_needed(test_harness, &mut machine);
     configure_active_irq(&mut machine, active_interrupt_kind.bit_mask() | GbaInterruptKind::GamePak.bit_mask());
-    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, game_pak_delay_configuration_value);
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, default_game_pak_delay_configuration_value(test_harness));
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(ACTIVE_IRQ_DELAY_CYCLES);
 
     request_fresh_game_pak_irq(test_harness, &mut machine);
@@ -310,5 +242,8 @@ pub(crate) fn assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_st
 
     write_master_interrupt_enable(test_harness, &mut machine, 1);
 
-    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(expected_game_pak_irq_delay_cycles));
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.default_expected_game_pak_irq_delay_cycles)
+    );
 }

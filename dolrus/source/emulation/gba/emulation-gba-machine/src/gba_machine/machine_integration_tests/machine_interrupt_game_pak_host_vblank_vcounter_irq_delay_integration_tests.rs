@@ -5,17 +5,17 @@ use super::machine_interrupt_game_pak_host_request_irq_delay_test_support::{
 };
 use super::machine_interrupt_game_pak_vblank_vcounter_irq_delay_test_support::{
     VBLANK_VCOUNTER_GAME_PAK_INTERRUPT_MASK, VBLANK_VCOUNTER_INTERRUPT_MASK,
-    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_simultaneous_ppu_irq_service_but_before_either_request_is_cleared,
-    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_either_competing_ppu_request_is_cleared,
-    assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared,
-    assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_ime_is_restored_once_both_competing_ppu_requests_are_cleared,
-    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared,
-    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_once_both_competing_ppu_requests_are_cleared,
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_simultaneous_ppu_irq_service_but_before_either_request_is_cleared_without_request_preparation,
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_either_competing_ppu_request_is_cleared_without_request_preparation,
+    assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared_without_request_preparation,
+    assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_ime_is_restored_once_both_competing_ppu_requests_are_cleared_without_request_preparation,
+    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared_without_request_preparation,
+    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_once_both_competing_ppu_requests_are_cleared_without_request_preparation,
     assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_either_competing_ppu_request_is_cleared,
     assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared,
     assert_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_request_is_cleared_but_before_ime_is_restored_once_both_competing_ppu_requests_are_cleared,
-    assert_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared,
-    assert_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming, no_request_preparation,
+    assert_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared_without_request_preparation,
+    assert_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming_without_request_preparation,
 };
 
 const DEFAULT_LED_LOW_VALUE: u8 = 6;
@@ -24,9 +24,8 @@ const TEST_PROGRAM_ADDRESS: u32 = 0x0200_0570;
 
 #[test]
 fn host_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming() {
-    assert_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming(
+    assert_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before_rearming_without_request_preparation(
         build_host_game_pak_test_machine,
-        no_request_preparation,
         Some(configure_led_scaled_game_pak_delay),
         request_game_pak_irq_through_host_scan_enable,
         clear_interrupt_request,
@@ -40,9 +39,8 @@ fn host_game_pak_irq_delay_waits_for_both_competing_ppu_requests_to_clear_before
 
 #[test]
 fn host_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared() {
-    assert_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared(
+    assert_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requests_are_cleared_without_request_preparation(
         build_host_game_pak_test_machine,
-        no_request_preparation,
         Some(configure_led_scaled_game_pak_delay),
         request_game_pak_irq_through_host_scan_enable,
         clear_interrupt_request,
@@ -57,9 +55,8 @@ fn host_game_pak_irq_delay_survives_simultaneous_ppu_irq_service_until_both_requ
 
 #[test]
 fn host_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_either_competing_ppu_request_is_cleared() {
-    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_either_competing_ppu_request_is_cleared(
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_before_either_competing_ppu_request_is_cleared_without_request_preparation(
         build_host_game_pak_test_machine,
-        no_request_preparation,
         Some(configure_led_scaled_game_pak_delay),
         request_game_pak_irq_through_host_scan_enable,
         clear_interrupt_request,
@@ -72,9 +69,8 @@ fn host_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_bef
 
 #[test]
 fn host_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_simultaneous_ppu_irq_service_but_before_either_request_is_cleared() {
-    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_simultaneous_ppu_irq_service_but_before_either_request_is_cleared(
+    assert_game_pak_irq_delay_is_discarded_when_the_game_pak_request_is_cleared_after_simultaneous_ppu_irq_service_but_before_either_request_is_cleared_without_request_preparation(
         build_host_game_pak_test_machine,
-        no_request_preparation,
         Some(configure_led_scaled_game_pak_delay),
         request_game_pak_irq_through_host_scan_enable,
         clear_interrupt_request,
@@ -105,9 +101,8 @@ fn host_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_game_pak_
 
 #[test]
 fn host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared() {
-    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared(
+    assert_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared_without_request_preparation(
         build_host_game_pak_test_machine,
-        no_request_preparation,
         Some(configure_led_scaled_game_pak_delay),
         request_game_pak_irq_through_host_scan_enable,
         clear_interrupt_request,
@@ -122,9 +117,8 @@ fn host_game_pak_irq_delay_rearms_when_game_pak_becomes_enabled_once_both_compet
 #[test]
 fn host_game_pak_irq_delay_is_discarded_when_the_stale_game_pak_request_is_cleared_before_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared()
  {
-    assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared(
+    assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_game_pak_becomes_enabled_once_both_competing_ppu_requests_are_cleared_without_request_preparation(
         build_host_game_pak_test_machine,
-        no_request_preparation,
         Some(configure_led_scaled_game_pak_delay),
         request_game_pak_irq_through_host_scan_enable,
         clear_interrupt_request,
@@ -155,9 +149,8 @@ fn host_game_pak_irq_delay_rearms_with_a_fresh_request_after_the_stale_game_pak_
 
 #[test]
 fn host_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_once_both_competing_ppu_requests_are_cleared() {
-    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_once_both_competing_ppu_requests_are_cleared(
+    assert_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_once_both_competing_ppu_requests_are_cleared_without_request_preparation(
         build_host_game_pak_test_machine,
-        no_request_preparation,
         Some(configure_led_scaled_game_pak_delay),
         request_game_pak_irq_through_host_scan_enable,
         clear_interrupt_request,
@@ -170,9 +163,8 @@ fn host_game_pak_irq_delay_rearms_when_ime_restores_game_pak_serviceability_once
 
 #[test]
 fn host_game_pak_irq_delay_is_discarded_when_the_stale_game_pak_request_is_cleared_before_ime_is_restored_once_both_competing_ppu_requests_are_cleared() {
-    assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_ime_is_restored_once_both_competing_ppu_requests_are_cleared(
+    assert_game_pak_irq_delay_is_discarded_when_the_stale_request_is_cleared_before_ime_is_restored_once_both_competing_ppu_requests_are_cleared_without_request_preparation(
         build_host_game_pak_test_machine,
-        no_request_preparation,
         Some(configure_led_scaled_game_pak_delay),
         request_game_pak_irq_through_host_scan_enable,
         clear_interrupt_request,

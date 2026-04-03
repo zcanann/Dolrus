@@ -1,0 +1,46 @@
+Session: 2026-04-02 21:54:43
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak IRQ-delay seam under the mixed `VBlank + VCounter` helper surface.
+
+Why this task was chosen:
+- The two most recent session logs stayed in the Game Pak IRQ-delay test seam, first closing the delayed-`IE` mixed-PPU coverage gap and then trimming redundant competing-request wrappers.
+- Repo state showed the competing-request cleanup still uncommitted, which made the adjacent mixed `VBlank + VCounter` helper surface the next highest-leverage place to reduce redundant test-only API plumbing without changing emulator behavior.
+- The mixed helper still forced many direct/CPU/host callers to thread `no_request_preparation` through assertions that do not need request preparation, while the scanline-advance suites still legitimately depend on that seam. Narrow wrapper entry points were the smallest cleanup that removed dead call-site noise without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was not clean.
+- The prior session's uncommitted competing-request helper cleanup was still present in 6 tracked `emulation-gba-machine` files.
+- `session_logs/2026-04-02-21-45-34.txt.txt` existed as an untracked file and matched the most recent recorded session.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_vblank_vcounter_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_vblank_vcounter_irq_delay_integration_tests.rs`.
+- Restored the shared mixed-PPU helper's explicit `prepare_request` seam for the scanline-advance suites that truly need it.
+- Added dedicated `*_without_request_preparation` wrapper assertions in the mixed `VBlank + VCounter` helper for cases where request preparation is always a no-op.
+- Repointed the direct mixed-PPU suite entirely to the no-preparation wrappers.
+- Repointed the CPU and host mixed-PPU suites to the no-preparation wrappers for the non-fresh-request cases while leaving the fresh-request cases on the original helper API.
+
+Why this helps:
+- The shared helper now preserves the one real extension seam the scanline-advance tests depend on, instead of forcing a broader signature collapse that would have broken those callers.
+- The direct/CPU/host mixed `VBlank + VCounter` suites no longer thread a dummy no-op callback through the assertions that never consume it, which reduces test boilerplate in the active seam.
+- Future mixed-PPU Game Pak IRQ-delay additions can choose between the narrow no-preparation wrappers and the full preparation-aware helpers based on actual behavior needs, instead of copying the no-op callback pattern by default.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 474 insertions and 289 deletions across 10 tracked files.
+- That diff includes the uncommitted competing-request cleanup inherited from the prior session plus this mixed-PPU wrapper cleanup.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- Continue controlled cleanup in the same IRQ-delay seam by checking whether the new mixed-PPU no-preparation wrapper pattern should also be applied to the scan-enable or repeated-request helper surfaces where direct callers still pass obvious no-op scaffolding.

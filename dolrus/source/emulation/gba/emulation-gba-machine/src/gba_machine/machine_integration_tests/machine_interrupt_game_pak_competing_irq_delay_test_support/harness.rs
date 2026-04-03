@@ -156,3 +156,13 @@ pub(super) fn prepare_fresh_game_pak_irq_if_needed(
 pub(super) fn default_game_pak_delay_configuration_value(test_harness: GamePakCompetingIrqDelayTestHarness) -> Option<u8> {
     test_harness.default_game_pak_delay_configuration_value
 }
+
+pub(crate) fn with_game_pak_irq_delay_override(
+    mut test_harness: GamePakCompetingIrqDelayTestHarness,
+    game_pak_delay_configuration_value: Option<u8>,
+    expected_game_pak_irq_delay_cycles: u32,
+) -> GamePakCompetingIrqDelayTestHarness {
+    test_harness.default_game_pak_delay_configuration_value = game_pak_delay_configuration_value;
+    test_harness.default_expected_game_pak_irq_delay_cycles = expected_game_pak_irq_delay_cycles;
+    test_harness
+}

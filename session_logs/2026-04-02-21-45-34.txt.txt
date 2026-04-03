@@ -1,0 +1,44 @@
+Session: 2026-04-02 21:45:34
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Remove redundant competing-request Game Pak IRQ-delay test support surface under `emulation-gba-machine`.
+
+Why this task was chosen:
+- The recent sessions concentrated Game Pak IRQ-delay coverage in `emulation-gba-machine`, making that area the highest-leverage place to trim duplicate test scaffolding without touching emulator behavior.
+- The competing-request support layer had paired assertion entry points where the default variants only forwarded the harness defaults into `*_with_game_pak_irq_delay` implementations.
+- Only the CPU timer and CPU serial suites still needed non-default delay values, so replacing the wrapper API with a harness override was the smallest coherent burn that reduced maintenance friction and test-surface sprawl.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/harness.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/preserve_assertions.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_competing_irq_delay_test_support/rearm_assertions.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_serial_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_timer_irq_delay_integration_tests.rs`.
+- Added a harness-level override helper for the few suites that need non-default Game Pak delay scaling.
+- Removed the redundant `*_with_game_pak_irq_delay` competing-request assertion entry points and folded the default-path behavior into the primary assertion functions.
+- Repointed the CPU timer and CPU serial suites to use the normal assertion APIs with an overridden harness instead of calling separate wrapper functions.
+
+Why this helps:
+- The competing-request test support now exposes one assertion shape per behavior instead of parallel wrapper APIs that only differed in how they supplied defaults.
+- Future Game Pak IRQ-delay work can reuse the harness override directly, which reduces copy-paste expansion in already large integration suites.
+- This removes unnecessary test-only API surface in the active GBA machine seam without changing layer boundaries or emulator semantics.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 149 insertions and 208 deletions across 6 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- Continue controlled-burn cleanup in the same test seam by trimming other redundant helper surfaces, likely in the mixed `VBlank + VCounter` support where no-op preparation wiring is still threaded through many call sites.
