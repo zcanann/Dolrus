@@ -1,0 +1,39 @@
+Session: 2026-04-02 22:07:43
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Continue the active `emulation-gba-machine` Game Pak IRQ-delay seam by collapsing duplicated repeated-request setup paths inside the shared repeated-request test support.
+
+Why this task was chosen:
+- The two most recent session logs both stayed in the Game Pak IRQ-delay integration-test seam and explicitly pointed at remaining repeated-request helper cleanup as the next likely task.
+- Repo state was clean, the recent commit history was concentrated in the same seam, and this refactor stayed inside the current milestone without introducing new architecture.
+- The repeated-request support still open-coded the same "arm first request", "defer until IE/IME", and "latch mid-countdown" setup sequences across multiple assertions, which added friction for future coverage in the active porting seam.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_repeated_irq_delay_test_support.rs`.
+- Added shared helpers to build machines with common interrupt configurations, request the initial/repeated/mid-countdown Game Pak IRQs, and materialize the repeated "first armed", "first deferred", and "first latched" states.
+- Repointed the repeated-request assertions to those helpers so they no longer duplicate the same setup sequence inline.
+- Kept the public helper surface stable for the direct/CPU/host repeated integration suites; the change was behavior-neutral internal cleanup within the shared support file.
+
+Why this helps:
+- The repeated-request helper now expresses the real behavior differences between assertions instead of retyping the same setup steps in each case.
+- Future repeated-request Game Pak IRQ-delay coverage can reuse the shared deferred and latched machine states instead of copying another setup sequence.
+- The active test seam is easier to extend without accidentally drifting one repeated assertion away from the others during future porting work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 100 insertions and 169 deletions across 1 tracked file.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- Continue controlled cleanup in the same IRQ-delay seam by checking whether the direct/CPU/host repeated integration suites still carry duplicated repeated-request configuration constants that should move behind shared test-support defaults, or move to the next adjacent behavior seam once that helper surface stops shrinking.
