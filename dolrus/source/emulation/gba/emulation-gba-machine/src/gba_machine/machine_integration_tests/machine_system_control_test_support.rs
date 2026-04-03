@@ -256,6 +256,21 @@ pub(super) fn clear_interrupt_request(
         .unwrap();
 }
 
+pub(super) fn clear_interrupt_request_via_cpu_store(
+    machine: &mut GbaMachine,
+    interrupt_mask: u16,
+) {
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IF_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                u32::from(interrupt_mask),
+            )
+        })
+        .unwrap();
+}
+
 pub(super) fn assert_pending_interrupt_state_when_ime_is_clear(
     machine: &GbaMachine,
     pending_interrupt_mask: u16,
@@ -266,6 +281,21 @@ pub(super) fn assert_pending_interrupt_state_when_ime_is_clear(
             assert_eq!(register_bank.master_interrupt_enable(), 0);
             assert_eq!(register_bank.interrupt_enable(), pending_interrupt_mask);
             assert_eq!(register_bank.interrupt_request(), pending_interrupt_mask);
+            Ok(())
+        })
+        .unwrap();
+}
+
+pub(super) fn assert_interrupt_request_is_clear_when_ime_is_clear(
+    machine: &GbaMachine,
+    enabled_interrupt_mask: u16,
+) {
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.master_interrupt_enable(), 0);
+            assert_eq!(register_bank.interrupt_enable() & enabled_interrupt_mask, enabled_interrupt_mask);
+            assert_eq!(register_bank.interrupt_request() & enabled_interrupt_mask, 0);
             Ok(())
         })
         .unwrap();

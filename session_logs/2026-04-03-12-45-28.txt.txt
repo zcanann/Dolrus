@@ -1,0 +1,47 @@
+Session: 2026-04-03 12:45:28
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add machine-level coverage for clearing `IF` after a HALT/STOP wake that resumed under `IME=0`, before `IME` is re-enabled through the CPU MMIO path.
+
+Why this task was chosen:
+- The two most recent logs stayed focused on the same `emulation-gba-machine` low-power IRQ seam: wake-under-mask transitions, then later deferred delivery when CPU IRQ masking or `IME` masking is removed.
+- The next adjacent gap in that seam was the matching discard path: once low-power wake resumes mainline execution with a pending IRQ preserved under `IME=0`, clearing `IF` before `IME` is re-enabled should discard the stale request and any preserved Game Pak delay instead of rearming later.
+- This is the next smallest enabling task because it locks in a cleanup transition on the exact same machine-level interrupt-delivery path without inventing new architecture or leaving stale delayed state behavior implicit.
+
+Workspace state at session start:
+- The worktree was clean before this change.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_ime_reenable_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit machine-level regressions proving that a timer IRQ or configured-delay Game Pak IRQ preserved after waking under `IME=0` is discarded if `IF` is cleared before `IME` is re-enabled via the CPU MMIO store path.
+- STOP now has explicit machine-level regressions proving that keypad and configured-delay Game Pak wake sources are also discarded if their pending request is cleared before `IME` is re-enabled.
+- Configured-delay Game Pak coverage confirms that clearing `IF` also clears the preserved additional delay, so re-enabling `IME` does not resurrect stale Game Pak delay state.
+
+Why this helps:
+- It closes the next `IME`/`IF` state transition in the active low-power IRQ seam rather than leaving stale-request cleanup to indirect lower-level tests.
+- It gives future ARM7TDMI and machine-level interrupt work an explicit regression that preserved post-wake pending state is only valid while the original request remains asserted.
+- The change stays entirely inside `emulation-gba-machine`, matching the dependency rules and the current GBA bring-up focus.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_if_clear_ime_reenable_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_ime_reenable_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power IRQ seam with the next adjacent cleanup or replacement transition, likely another post-wake `IF` interaction for the CPU-mask path or a fresh-request replacement case after stale low-power pending state is discarded.
