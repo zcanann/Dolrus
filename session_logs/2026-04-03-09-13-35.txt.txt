@@ -1,0 +1,44 @@
+Session: 2026-04-03 09:13:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend `STOP` low-power countdown coverage to the configured-delay Game Pak wake path.
+
+Why this task was chosen:
+- The two most recent sessions completed the nearby `IME`-loss and `IE`-loss low-power seams.
+- `HALT` already covered the configured-delay Game Pak countdown when serviceability changes mid-countdown, but `STOP` only covered the direct Game Pak wake path.
+- Adding the missing `STOP` configured-delay cases was the next smallest machine-level task that tightened GBA wake timing behavior without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Generalized the `STOP` low-power countdown helpers so they can assert either the default 7-cycle IRQ entry delay or the extended configured Game Pak delay.
+- Added a `STOP` regression test for configured-delay Game Pak wake IRQ countdown cancellation when `IME` is cleared after the countdown arms.
+- Added a `STOP` regression test for configured-delay Game Pak wake IRQ countdown suspension and rearm when `IE` is cleared after the countdown arms.
+
+Behavior locked in:
+- `STOP` now has explicit coverage for the deferred Game Pak wake path, not just the direct wake path.
+- Clearing `IME` after a configured-delay Game Pak wake countdown arms resumes mainline execution, drops the active countdown, and leaves the request latched.
+- Clearing `IE` after a configured-delay Game Pak wake countdown arms keeps the machine in `STOP`, clears the active countdown, preserves the pending request, and rearms the same configured delay once `IE` is restored.
+
+Why this helps:
+- It closes the remaining asymmetry between `HALT` and `STOP` around deferred Game Pak wake timing.
+- The GBA machine tests now protect the extended Game Pak IRQ delay path across both low-power modes and both recent serviceability-loss transitions (`IME` and `IE`).
+- The work stays inside `emulation-gba-machine` and follows the documented dependency and placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 42 insertions and 3 deletions across 1 tracked file.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- If low-power countdown coverage is now saturated, move to the next adjacent GBA machine timing seam that directly affects future device integration rather than continuing to expand equivalent variants.
