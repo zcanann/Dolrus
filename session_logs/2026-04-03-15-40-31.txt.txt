@@ -1,0 +1,57 @@
+Session: 2026-04-03 15:40:31
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Close the remaining machine-level Normal8 serial integration gap so the `emulation-gba-machine` seam is covered symmetrically with existing controller, Normal32, and multiplayer serial behavior.
+
+Why this task was chosen:
+- The two most recent session logs finished the JoyBus reporting audit through driver, formatter, CLI, and owner-reporting seams, and explicitly suggested shifting back to deeper GBA hardware bring-up rather than continuing app-layer reporting work.
+- Repo state showed a concrete asymmetry in the GBA serial path: controller-level and machine-level coverage already proved Normal32 and multiplayer transfer handling, but the machine seam still lacked direct Normal8 assertions for typed active-transfer reporting, typed completion, secondary activation, and local step-driven countdown progress.
+- This stays inside the existing GBA hardware/machine milestone and strengthens a real emulation seam that later linked-session coordination depends on.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`.
+
+Behavior locked in:
+- The serial controller now has explicit regression coverage for secondary Normal8 activation using the primary transfer timing.
+- The GBA machine serial seam now proves that Normal8 transfers:
+- expose typed `active_serial_transfer()` metadata before completion,
+- complete through `finish_serial_transfer(...)` with the correct register-visible data and serial IRQ request,
+- clear the typed active transfer through the machine-owned completion seam,
+- support secondary normal activation through `activate_secondary_normal_transfer(...)`,
+- advance through `step(...)` using local serial timing, and
+- report post-ready leftover cycles when a coarse machine step overruns the Normal8 completion edge.
+
+Implementation notes:
+- Kept the work in Rust test code only; no runtime behavior changes were required.
+- Added the new coverage next to the existing serial machine/controller tests so the normal-mode seams stay discoverable in one place.
+- Imported `GBA_IO_REGISTER_SIODATA8_OFFSET` in the machine integration test file so the Normal8 completion assertion checks the correct IO register surface instead of reusing the Normal32 data path.
+
+Why this helps:
+- It closes the last obvious Normal8 coverage asymmetry at the machine seam, which is where linked-session serial coordination and runtime ownership depend on stable typed state.
+- It reduces the risk that future machine-level serial refactors regress Normal8 behavior while still passing Normal32 and multiplayer tests.
+- It keeps work aligned with the dependency rules because the change stays inside GBA emulation crates and does not invent new cross-layer architecture.
+
+Verification:
+- `cargo test -p emulation-gba-serial activates_secondary_normal_8_transfers_with_primary_cycle_count -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine normal_8 -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine secondary_normal_8 -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same serial-seam hardening one layer higher in linked-session coordination only if you find a missing Normal8-specific invariant there; otherwise the next high-leverage task likely shifts to another hardware seam with similar machine/controller asymmetry rather than more JoyBus/reporting work.

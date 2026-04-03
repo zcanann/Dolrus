@@ -896,6 +896,34 @@ fn local_serial_step_cycles_record_remaining_cycles_after_transfer_becomes_ready
 }
 
 #[test]
+fn activates_secondary_normal_8_transfers_with_primary_cycle_count() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut serial_controller = GbaSerialController::new();
+    serial_controller
+        .write_mode_control(&mut register_bank, 0x0000)
+        .unwrap();
+    serial_controller
+        .write_normal_8_data(&mut register_bank, 0x7A)
+        .unwrap();
+    serial_controller
+        .write_serial_control(&mut register_bank, 0x4000)
+        .unwrap();
+
+    serial_controller
+        .activate_secondary_normal_transfer(&mut register_bank, 64)
+        .unwrap();
+
+    assert_eq!(
+        serial_controller.active_transfer(&register_bank).unwrap(),
+        Some(GbaSerialTransferRequest::Normal8 {
+            send_data: 0x7A,
+            remaining_cycle_count: 64,
+            total_cycle_count: 64,
+        })
+    );
+}
+
+#[test]
 fn activates_secondary_normal_32_transfers_with_primary_cycle_count() {
     let mut register_bank = GbaIoRegisterBank::new();
     let mut serial_controller = GbaSerialController::new();
