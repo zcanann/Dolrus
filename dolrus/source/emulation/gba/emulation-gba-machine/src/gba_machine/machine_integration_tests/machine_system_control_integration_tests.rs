@@ -1254,6 +1254,18 @@ fn stopped_machine_stays_in_low_power_and_rearms_with_a_serial_wake_irq_when_a_c
 }
 
 #[test]
+fn stopped_machine_stays_in_low_power_and_rearms_with_a_keypad_wake_irq_when_a_configured_delay_game_pak_wake_irq_loses_if_during_the_delivery_countdown() {
+    assert_stopped_machine_stays_in_low_power_and_rearms_when_wake_irq_loses_if_mid_countdown(
+        &mut build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, None),
+        GbaInterruptKind::GamePak.bit_mask(),
+        GbaInterruptKind::Keypad.bit_mask(),
+        6,
+        arm_configured_game_pak_interrupt,
+        arm_keypad_wake_interrupt,
+    );
+}
+
+#[test]
 fn stopped_machine_preserves_the_configured_game_pak_irq_delay_before_entering_the_irq_vector() {
     let mut machine = build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, Some(ARM_OPCODE_MOV_R2_IMMEDIATE_0X33));
 
