@@ -1,0 +1,42 @@
+Session: 2026-04-02 19:03:32
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak competing-IRQ delay seam.
+
+Why this task was chosen:
+- The README, dependency rules, and GBA porting order still point to deterministic GBA emulation work inside the emulation layer as the current milestone-safe path.
+- The two most recent logs showed the current seam remained Game Pak competing-IRQ delay behavior around `arm7tdmi_irq_delivery`, with timer, serial, keypad, and DMA discard-path coverage already added.
+- Reviewing the remaining wrapper files showed that the single-IRQ PPU families still lagged behind the other competing-IRQ families: their CPU/direct/host wrappers covered rearm and survive paths, but not the two stale-delay discard paths.
+- HBlank was the smallest high-value next slice because it is the tightest recurring PPU edge in this seam and could be filled without inventing new architecture or broadening the change outside `emulation-gba-machine`.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_hblank_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_hblank_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_hblank_irq_delay_integration_tests.rs`.
+- Added the missing HBlank competing-IRQ discard assertions for all three request paths:
+  - Clearing `IF.GamePak` before the active HBlank request clears.
+  - Clearing `IF.GamePak` after HBlank IRQ service but before the active HBlank request bit is acknowledged.
+
+Why this helps:
+- The HBlank wrappers now match the competing-IRQ discard-path coverage already present for timer, serial, keypad, and DMA families.
+- That reduces the chance that future `arm7tdmi_irq_delivery` timing changes accidentally preserve or rearm a cleared Game Pak delay through a PPU-owned HBlank countdown.
+- The change stays entirely inside `emulation-gba-machine` deterministic integration tests, which matches the current milestone and the dependency placement guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 66 insertions and 3 deletions across 3 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Add the same missing discard-path coverage to the remaining single-IRQ PPU families (`vblank` and `vcounter`) across CPU, direct, and host request paths.
