@@ -198,6 +198,10 @@ pub(super) fn build_serial_mode_control_write_test_bios(mode_control_value: u16)
     build_serial_halfword_write_test_bios(0x34, mode_control_value)
 }
 
+pub(super) fn build_serial_multiplayer_send_data_write_test_bios(send_data: u16) -> Vec<u8> {
+    build_serial_halfword_write_test_bios(0x2A, send_data)
+}
+
 pub(super) fn build_serial_normal_8_data_write_test_bios(send_data: u8) -> Vec<u8> {
     build_serial_halfword_write_test_bios(0x2A, u16::from(send_data))
 }

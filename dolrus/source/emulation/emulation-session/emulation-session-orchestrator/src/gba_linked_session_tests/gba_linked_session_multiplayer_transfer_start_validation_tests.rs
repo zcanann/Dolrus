@@ -349,6 +349,140 @@ fn step_rejects_third_machine_mode_switches_after_multiplayer_coordination_was_p
 }
 
 #[test]
+fn step_rejects_third_machine_prepared_multiplayer_send_data_mutated_by_guest_execution_before_coordination() {
+    std::thread::Builder::new()
+        .name("emulation-session-multiplayer-third-machine-send-data-mutation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(157);
+            let mutated_send_data_bios = build_serial_multiplayer_send_data_write_test_bios(0x4444);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&mutated_send_data_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+            configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+            configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
+            session.activate_secondary_multiplayer_transfer(1).unwrap();
+            session.activate_secondary_multiplayer_transfer(2).unwrap();
+
+            let expected_cycle_count = active_multiplayer_cycle_count(session.machine(2).unwrap());
+            let expected_request = GbaSerialTransferRequest::Multiplayer {
+                connected_device_count: 2,
+                device_id: 2,
+                send_data: 0x3333,
+                remaining_cycle_count: expected_cycle_count,
+                total_cycle_count: expected_cycle_count,
+            };
+            let mutated_request = GbaSerialTransferRequest::Multiplayer {
+                connected_device_count: 2,
+                device_id: 2,
+                send_data: 0x4444,
+                remaining_cycle_count: expected_cycle_count,
+                total_cycle_count: expected_cycle_count,
+            };
+
+            let step_error = session.step(64).unwrap_err();
+
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session observed machine 2 mutate its prepared Multiplayer transfer from {:?} to {:?} before the session owner coordinated it",
+                    expected_request, mutated_request
+                )
+            );
+            assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), Some(mutated_request));
+            assert_eq!(
+                session
+                    .machine(2)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .multiplayer_send_data(),
+                0x4444
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn step_rejects_third_machine_prepared_multiplayer_transfer_timing_reconfigured_by_guest_execution_before_coordination() {
+    std::thread::Builder::new()
+        .name("emulation-session-multiplayer-third-machine-cycle-mutation-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(158);
+            let reconfigured_timing_bios = build_serial_control_write_test_bios(0x2003);
+            let branch_to_self_bios = build_branch_to_self_test_bios();
+            let mut session = GbaLinkedSession::from_program_load_requests(
+                session_id,
+                &[
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&branch_to_self_bios),
+                    GbaProgramLoadRequest::new().with_bios_bytes(&reconfigured_timing_bios),
+                ],
+            )
+            .unwrap();
+
+            configure_multiplayer_port(&mut session, 0, 0x1111, 0x2082);
+            configure_multiplayer_port(&mut session, 1, 0x2222, 0x2002);
+            configure_multiplayer_port(&mut session, 2, 0x3333, 0x2002);
+            session.activate_secondary_multiplayer_transfer(1).unwrap();
+            session.activate_secondary_multiplayer_transfer(2).unwrap();
+
+            let expected_transfer_cycle_count = session
+                .machine(2)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .configured_transfer_cycle_count()
+                .unwrap();
+
+            let step_error = session.step(64).unwrap_err();
+            let mutated_transfer_cycle_count = session
+                .machine(2)
+                .unwrap()
+                .serial_port_state()
+                .unwrap()
+                .configured_transfer_cycle_count()
+                .unwrap();
+
+            assert_ne!(mutated_transfer_cycle_count, expected_transfer_cycle_count);
+            assert_eq!(
+                step_error.message(),
+                format!(
+                    "gba linked session observed machine 2 mutate its prepared Multiplayer transfer cycle count from {expected_transfer_cycle_count} to {mutated_transfer_cycle_count} before the session owner coordinated it"
+                )
+            );
+            assert_eq!(
+                active_multiplayer_cycle_count(session.machine(2).unwrap()),
+                expected_transfer_cycle_count
+            );
+            assert_eq!(
+                session
+                    .machine(2)
+                    .unwrap()
+                    .serial_port_state()
+                    .unwrap()
+                    .configured_transfer_cycle_count(),
+                Some(mutated_transfer_cycle_count)
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn step_rejects_guest_started_secondary_multiplayer_transfers_before_session_propagation() {
     std::thread::Builder::new()
         .name("emulation-session-multiplayer-secondary-start-test".to_owned())

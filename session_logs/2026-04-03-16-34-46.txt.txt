@@ -1,0 +1,53 @@
+Session: 2026-04-03 16:34:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend the multiplayer prepared-state validation regression surface so third-machine guest mutations are explicitly covered while all linked transfers are already active before session-owned coordination.
+
+Why this task was chosen:
+- The two most recent session logs had already pushed multiplayer start-validation and generic serial inflight validation toward explicit 3-machine coverage.
+- In `emulation-session-orchestrator`, the prepared multiplayer ownership validator still had untested branches for guest-driven transfer mutation and transfer-timing reconfiguration even though those checks already existed in `serial_prepared_multiplayer_validation.rs`.
+- Tightening that gap is a small, high-leverage unit because it hardens the current GBA linked-session milestone without inventing new architecture and keeps the work inside `emulation/emulation-session/*`, which matches `docs/architecture/dependency-rules.md`.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+- Added `build_serial_multiplayer_send_data_write_test_bios` to the linked-session test support BIOS helpers.
+- Added `step_rejects_third_machine_prepared_multiplayer_send_data_mutated_by_guest_execution_before_coordination`.
+- Added `step_rejects_third_machine_prepared_multiplayer_transfer_timing_reconfigured_by_guest_execution_before_coordination`.
+
+Behavior locked in:
+- A third attached GBA mutating its already-active prepared multiplayer send payload before the session owner coordinates the link is now explicitly rejected by the orchestrator regression surface.
+- A third attached GBA reconfiguring its multiplayer transfer timing while its prepared transfer is already active is now explicitly rejected before coordination proceeds.
+- The prepared multiplayer ownership seam now has explicit 3-machine regression coverage for two guest-driven mutation branches that previously existed only in implementation.
+
+Implementation notes:
+- This was test-only work; no runtime behavior changed.
+- The helper addition stayed in linked-session test support and simply reused the existing halfword-write BIOS pattern for the multiplayer send register alias.
+- The new regressions deliberately start all three transfers active before stepping so they exercise the prepared-state validator rather than the earlier start-propagation validator.
+
+Why this helps:
+- It reduces the chance that future session-layer refactors preserve mode-switch and guest-start coverage while silently regressing payload or timing validation for machine 2.
+- It keeps the recent 3-machine multiplayer hardening pass moving through the remaining ownership branches instead of leaving them as implicit implementation-only guarantees.
+- It gives later GBA link and Game Boy Player coordination work a stronger regression surface around session-owned multiplayer preparation.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_multiplayer_transfer_start_validation_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same multiplayer prepared-state validation pass through the remaining untested branches in `serial_prepared_multiplayer_validation.rs`, especially the prepared-transfer clear and local-restart paths if they are still reachable without introducing test-only architecture.
