@@ -5,13 +5,17 @@ use crate::GbaMachine;
 use super::machine_interrupt_game_pak_active_irq_test_support::configure_active_timer0_irq;
 use super::machine_interrupt_game_pak_request_irq_delay_test_support::{clear_interrupt_request, write_interrupt_enable_mask, write_master_interrupt_enable};
 
-type BuildGamePakTestMachine = fn() -> GbaMachine;
-type ConfigureGamePakIrqDelay = fn(&mut GbaMachine, u8);
-type RequestGamePakIrq = fn(&mut GbaMachine);
+pub(super) type BuildGamePakTestMachine = fn() -> GbaMachine;
+pub(super) type ConfigureGamePakIrqDelay = fn(&mut GbaMachine, u8);
+pub(super) type RequestGamePakIrq = fn(&mut GbaMachine);
 
 const ACTIVE_IRQ_DELAY_REMAINING_CYCLES: u32 = 5;
 const DEFERRED_IRQ_DELAY_REMAINING_CYCLES: u32 = 3;
 const ACTIVE_TIMER0_IRQ_DELAY_REMAINING_CYCLES: u32 = 2;
+pub(super) const REPEATED_REQUEST_INITIAL_LED_LOW_VALUE: u8 = 4;
+pub(super) const REPEATED_REQUEST_RETRY_LED_LOW_VALUE: u8 = 9;
+pub(super) const REPEATED_REQUEST_EXPECTED_LED_SCALED_DELAY_CYCLES: u32 = 15;
+pub(super) const REPEATED_REQUEST_RETRY_LED_SCALED_DELAY_CYCLES: u32 = 25;
 
 #[derive(Clone, Copy)]
 pub(super) struct RepeatedGamePakIrqDelayTestHarness {
@@ -24,6 +28,47 @@ pub(super) struct RepeatedGamePakIrqDelayTestHarness {
     pub(super) request_initial_game_pak_irq: RequestGamePakIrq,
     pub(super) request_repeated_game_pak_irq: RequestGamePakIrq,
     pub(super) request_mid_countdown_game_pak_irq: RequestGamePakIrq,
+}
+
+pub(super) fn build_led_scaled_repeated_game_pak_irq_delay_test_harness(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    configure_game_pak_irq_delay: ConfigureGamePakIrqDelay,
+    request_initial_game_pak_irq: RequestGamePakIrq,
+    request_repeated_game_pak_irq: RequestGamePakIrq,
+    request_mid_countdown_game_pak_irq: RequestGamePakIrq,
+) -> RepeatedGamePakIrqDelayTestHarness {
+    RepeatedGamePakIrqDelayTestHarness {
+        build_game_pak_test_machine,
+        configure_game_pak_irq_delay: Some(configure_game_pak_irq_delay),
+        initial_game_pak_delay_configuration_value: Some(REPEATED_REQUEST_INITIAL_LED_LOW_VALUE),
+        repeated_game_pak_delay_configuration_value: Some(REPEATED_REQUEST_RETRY_LED_LOW_VALUE),
+        expected_repeated_game_pak_irq_delay_cycles: REPEATED_REQUEST_EXPECTED_LED_SCALED_DELAY_CYCLES,
+        expected_mid_countdown_repeated_game_pak_irq_delay_cycles: REPEATED_REQUEST_RETRY_LED_SCALED_DELAY_CYCLES,
+        request_initial_game_pak_irq,
+        request_repeated_game_pak_irq,
+        request_mid_countdown_game_pak_irq,
+    }
+}
+
+pub(super) fn build_direct_repeated_game_pak_irq_delay_test_harness(
+    build_game_pak_test_machine: BuildGamePakTestMachine,
+    expected_repeated_game_pak_irq_delay_cycles: u32,
+    expected_mid_countdown_repeated_game_pak_irq_delay_cycles: u32,
+    request_initial_game_pak_irq: RequestGamePakIrq,
+    request_repeated_game_pak_irq: RequestGamePakIrq,
+    request_mid_countdown_game_pak_irq: RequestGamePakIrq,
+) -> RepeatedGamePakIrqDelayTestHarness {
+    RepeatedGamePakIrqDelayTestHarness {
+        build_game_pak_test_machine,
+        configure_game_pak_irq_delay: None,
+        initial_game_pak_delay_configuration_value: None,
+        repeated_game_pak_delay_configuration_value: None,
+        expected_repeated_game_pak_irq_delay_cycles,
+        expected_mid_countdown_repeated_game_pak_irq_delay_cycles,
+        request_initial_game_pak_irq,
+        request_repeated_game_pak_irq,
+        request_mid_countdown_game_pak_irq,
+    }
 }
 
 pub(super) fn assert_repeated_game_pak_requests_do_not_restart_an_active_irq_delay(test_harness: RepeatedGamePakIrqDelayTestHarness) {

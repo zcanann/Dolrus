@@ -1,0 +1,46 @@
+Session: 2026-04-02 22:17:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Continue the active `emulation-gba-machine` Game Pak IRQ-delay seam by finishing the repeated-request harness cleanup so the direct repeated suite uses the same shared-constructor pattern as the CPU and host suites.
+
+Why this task was chosen:
+- The repo was already dirty in the repeated-request Game Pak IRQ-delay seam from the immediately preceding sessions, so the highest-leverage next unit was to finish that seam instead of switching contexts.
+- The two most recent session logs pointed at repeated-request helper cleanup as the next likely work, and the remaining direct repeated suite still open-coded its harness while CPU and host had already moved to shared constructors.
+- This stays inside the current GBA machine integration-test seam and does not invent new architecture or cross crate boundaries.
+
+Workspace state at session start:
+- The worktree was dirty.
+- Modified files were:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_repeated_irq_delay_test_support.rs`
+- An untracked prior session log already existed:
+  - `session_logs/2026-04-02-22-12-37.txt.txt`
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_repeated_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_repeated_irq_delay_integration_tests.rs`.
+- Added `build_direct_repeated_game_pak_irq_delay_test_harness` to the shared repeated-request support so the direct suite can build its behavior-specific harness through the same seam as CPU and host.
+- Repointed the direct repeated-request tests to a small local harness-builder function that delegates to the shared constructor instead of open-coding the harness constant inline.
+- Kept the existing dirty CPU/host repeated-request constructor cleanup intact and verified the accumulated repeated-request refactor as one coherent unit.
+
+Why this helps:
+- All three repeated-request Game Pak IRQ-delay suites now build through shared support helpers, which narrows the surface that future porting work needs to touch when the repeated-request seam changes.
+- The direct suite now carries only its real behavior differences: direct-cycle expectations and the mid-countdown request path.
+- This reduces boilerplate drift risk in a test seam that has been actively evolving during the current GBA machine bring-up.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 126 insertions and 85 deletions across 4 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue shrinking Game Pak IRQ-delay harness duplication in adjacent single-request or competing-request support only if it removes real boilerplate without flattening meaningful behavior differences; otherwise move to the next GBA machine enabling seam.

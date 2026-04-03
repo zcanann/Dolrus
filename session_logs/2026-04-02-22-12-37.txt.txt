@@ -1,0 +1,41 @@
+Session: 2026-04-02 22:12:37
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Remove duplicated LED-scaled repeated-request harness defaults from the active `emulation-gba-machine` Game Pak IRQ-delay integration-test seam.
+
+Why this task was chosen:
+- The two most recent session logs stayed in the Game Pak IRQ-delay cleanup seam and explicitly called out remaining repeated-request default configuration duplication as the next likely task.
+- Repo state and recent touched files were still concentrated in `emulation-gba-machine` repeated-request tests, so the highest-leverage cleanup was to shrink duplicate harness setup rather than invent a new seam.
+- This stays within the current milestone and architecture guardrails because it only refactors GBA machine integration-test support inside the existing crate.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_repeated_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`.
+- Promoted the repeated-request harness function-pointer aliases to `pub(super)` and added a shared `build_led_scaled_repeated_game_pak_irq_delay_test_harness` constructor plus the shared LED-scaled default values.
+- Repointed the CPU and host repeated-request suites to small local harness-builder functions that delegate to the shared constructor instead of repeating the same LED configuration constants and harness fields inline.
+- Left the direct repeated-request suite unchanged because its direct-delay configuration is distinct and not part of the duplicated LED-scaled setup.
+
+Why this helps:
+- CPU and host repeated-request suites now share one default LED-scaled configuration source, so future repeated-request coverage can change the default seam in one place.
+- The repeated integration tests read more like behavior-focused callers and less like duplicated harness assembly boilerplate.
+- The cleanup reduces local test-surface drift risk without changing emulator behavior or crossing crate boundaries.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 79 insertions and 61 deletions across 3 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changes were introduced.
+
+Next likely task:
+- Continue code cleanup in the same IRQ-delay seam by checking whether the direct repeated-request suite and adjacent single-request helpers can also move behind narrower shared constructors, or stop once the remaining helpers are carrying real behavior differences instead of boilerplate defaults.
