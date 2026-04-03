@@ -7,7 +7,7 @@ use super::super::super::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerSta
 use super::machine_system_control_test_support::{
     ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, ARM_OPCODE_MOV_R2_IMMEDIATE_0X33, CONFIGURED_GAME_PAK_ADDITIONAL_IRQ_DELAY_CYCLES,
     CONFIGURED_GAME_PAK_IRQ_DELAY_CYCLE_COUNT, arm_configured_game_pak_interrupt, arm_keypad_wake_interrupt, arm_serial_joybus_receive_interrupt,
-    build_bios_stop_request_machine, clear_interrupt_request, enter_stop_state,
+    arm_serial_wake_interrupt, build_bios_stop_request_machine, clear_interrupt_request, enter_stop_state,
 };
 use crate::GbaMachine;
 
@@ -141,6 +141,19 @@ fn stopped_machine_discards_a_serial_wake_irq_countdown_once_only_shared_scanlin
         arm_serial_joybus_receive_interrupt,
         6,
         arm_keypad_wake_interrupt,
+    );
+}
+
+#[test]
+fn stopped_machine_discards_a_keypad_wake_irq_countdown_once_only_shared_scanline_non_wake_irqs_remain() {
+    let machine = build_bios_stop_request_machine(ARM_OPCODE_MOV_R2_IMMEDIATE_0X11, Some(ARM_OPCODE_MOV_R2_IMMEDIATE_0X33));
+    assert_stopped_machine_discards_a_stale_countdown_once_only_non_wake_shared_scanline_irqs_remain(
+        machine,
+        GbaInterruptKind::Keypad.bit_mask(),
+        6,
+        arm_keypad_wake_interrupt,
+        6,
+        arm_serial_wake_interrupt,
     );
 }
 

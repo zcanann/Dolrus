@@ -1,0 +1,45 @@
+Session: 2026-04-03 11:55:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Continue the current `emulation-gba-machine` `STOP` wake-gate timing seam by adding the missing keypad-origin shared-scanline stale-countdown regression adjacent to the last two sessions.
+
+Why this task was chosen:
+- The current milestone work is still concentrated in GBA machine low-power interrupt delivery, and the two most recent logs showed this exact seam was still being tightened rather than blocked.
+- Repo state was clean apart from the new work, so the highest-leverage next unit was to finish the remaining adjacent regression instead of pivoting to a broader subsystem.
+- The remaining gap from the prior log was the keypad-origin variant: after `STOP` loses its wake-qualified interrupt and only the shared scanline non-wake bundle remains, a stale direct countdown must be discarded without preventing a later fresh wake source from rearming normally.
+
+Workspace state at session start:
+- The worktree was clean before this change.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_same_step_wake_gate_integration_tests.rs`.
+- Added `stopped_machine_discards_a_keypad_wake_irq_countdown_once_only_shared_scanline_non_wake_irqs_remain`.
+- The new regression uses a keypad wake as the original `STOP` wake source, replaces it with the shared scanline non-wake bundle, verifies the stale countdown is discarded, and then rearms with a fresh serial wake to prove the machine can resume a later valid wake path after the discard.
+
+Behavior locked in:
+- A keypad-origin `STOP` IRQ-entry countdown is discarded once the only enabled pending interrupts left are the shared non-wake scanline sources (`VBlank`, `VCounter`, and DMA0 completion).
+- Discarding that stale countdown does not leave the machine in a poisoned state; a later fresh serial wake rearms with the normal direct 7-cycle IRQ-entry delay budget.
+- The shared helper now has explicit coverage across all direct `STOP` wake families in this seam: keypad, serial, and configured-delay Game Pak.
+
+Why this helps:
+- It closes the last obvious adjacent wake-source gap in the current `STOP` shared-scanline replacement coverage without adding new harness seams or architecture.
+- It gives stronger confidence that the centralized countdown-disposal logic in `arm7tdmi_irq_delivery.rs` behaves consistently regardless of which wake-qualified source originally armed the countdown.
+- It keeps the work inside `emulation/gba/emulation-gba-machine`, matching the current milestone and dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_stop_same_step_wake_gate_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_stop_same_step_wake_gate_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Either add the last small cross-source stale-countdown regression if another wake-source pairing still looks underrepresented, or move one step outward to the next machine-level low-power timing behavior that can be expressed without staging internal countdown state directly.
