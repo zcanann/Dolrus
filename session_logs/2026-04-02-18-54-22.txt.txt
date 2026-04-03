@@ -1,0 +1,48 @@
+Session: 2026-04-02 18:54:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak competing-IRQ delay seam.
+
+Why this task was chosen:
+- The README and dependency rules still point to deterministic GBA emulation work inside the emulation layer as the current milestone-safe path.
+- The two most recent logs showed the active seam remained `arm7tdmi_irq_delivery` coverage for deferred Game Pak IRQ delays while another IRQ family owns the countdown.
+- Repo state at session start already contained uncommitted serial competing-IRQ discard tests plus the prior session log. Those changes matched the same seam, so I kept them as the current baseline instead of discarding or redirecting work.
+- With timer and serial discard-path coverage in place, keypad was the next missing competing-IRQ family in the same matrix and the smallest useful enabling task.
+
+Workspace state at session start:
+- The worktree was not clean.
+- Modified files:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_serial_irq_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_serial_irq_delay_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_serial_irq_delay_integration_tests.rs`
+- Untracked file:
+  - `session_logs/2026-04-02-18-50-52.txt.txt`
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_keypad_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_keypad_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_keypad_irq_delay_integration_tests.rs`.
+- Added the missing keypad competing-IRQ discard assertions for all three request paths:
+  - Clearing `IF.GamePak` before the active keypad request clears.
+  - Clearing `IF.GamePak` after keypad IRQ service but before the active keypad request bit is acknowledged.
+
+Why this helps:
+- The Game Pak competing-IRQ matrix now covers the stale-delay discard path for timer, serial, and keypad families across CPU, direct, and host request paths.
+- That reduces the chance that future `arm7tdmi_irq_delivery` timing changes accidentally preserve or rearm a cleared Game Pak delay through a keypad-owned countdown.
+- The change stays entirely inside `emulation-gba-machine` deterministic integration tests, matching the current milestone and dependency guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 130 insertions and 5 deletions across 6 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Extend the same stale-delay discard coverage to the remaining competing-IRQ family if any wrappers are still missing it, or only then consider consolidating the repeated wrapper files if that can be done without obscuring request-path-specific expectations.
