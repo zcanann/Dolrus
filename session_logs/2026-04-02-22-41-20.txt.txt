@@ -1,0 +1,42 @@
+Session: 2026-04-02 22:41:20
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Correct the GBA machine HALT wake path so serviceable IRQs respect the existing IRQ-entry delay countdown instead of bypassing it, and lock the behavior with machine integration tests.
+
+Why this task was chosen:
+- The recent sessions had already squeezed most of the obvious value out of Game Pak IRQ-delay harness cleanup, and the next higher-leverage seam was the interaction between that delay machinery and machine-level low-power control.
+- `step.rs` was still servicing pending IRQs immediately after low-power wake, which bypassed the active delay countdown that the rest of the machine already uses for timed IRQ delivery.
+- Local mGBA source in `mgba/src/gba/gba.c` schedules the GBA IRQ event through the delay path before unhalting, which made the HALT wake shortcut a concrete behavioral gap instead of speculative cleanup.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`.
+- Reworked the HALT branch in the machine step loop so an already-armed IRQ-entry countdown is consumed while the CPU stays halted, and only then does the machine leave HALT and service the IRQ.
+- Removed the now-unused low-power resume helper from `arm7tdmi_irq_delivery.rs` after the step loop took direct ownership of the HALT wake decision.
+- Updated the existing HALT integration test for serviceable timer IRQs to assert the countdown-first behavior.
+- Added a HALT integration test that requests a Game Pak IRQ with a configured additional delay and verifies the configured countdown is preserved before the IRQ vector runs.
+
+Why this helps:
+- HALT now follows the same IRQ-delivery timing machinery as the rest of the machine instead of taking a special fast path that skipped the countdown.
+- The active Game Pak IRQ-delay seam is now covered at the machine/low-power boundary, which reduces the chance that future IRQ-delay work silently regresses when the CPU is halted.
+- This is a behavior fix inside the existing `emulation-gba-machine` boundary, not a new architecture direction.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 128 insertions and 27 deletions across 3 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Decide whether the same countdown-first wake behavior should be extended to `STOP` and to IME-clear wake scenarios, or whether that needs a more explicit timing decision first because stopped machine steps currently consume zero active cycles.
