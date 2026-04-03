@@ -1,0 +1,47 @@
+Session: 2026-04-03 12:50:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add machine-level coverage for clearing `IF` after a HALT or STOP wake that resumed under CPSR IRQ masking, before CPU IRQs are unmasked again.
+
+Why this task was chosen:
+- The two most recent logs stayed focused on the same `emulation-gba-machine` low-power interrupt-delivery seam and had just covered the `IME`-side deferred-delivery and discard transitions.
+- The matching CPU-mask discard path was still uncovered: after waking from low power with CPSR IRQs masked, clearing `IF` before unmasking should discard the preserved pending request and any preserved Game Pak delay rather than letting unmasking rearm stale work.
+- This was the next smallest enabling task in the active seam because it locks in the remaining cleanup path without inventing new architecture or moving outside the current GBA machine focus.
+
+Workspace state at session start:
+- The worktree was clean before this change.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_cpu_irq_unmask_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit machine-level regressions proving that a timer IRQ or configured-delay Game Pak IRQ preserved after waking under CPSR IRQ masking is discarded if `IF` is cleared before CPU IRQs are unmasked again.
+- STOP now has explicit machine-level regressions proving that keypad and configured-delay Game Pak wake sources are also discarded if their pending request is cleared before CPU IRQs are unmasked.
+- Configured-delay Game Pak coverage confirms that clearing `IF` in the CPU-mask path also clears the preserved additional delay, so clearing the stale request prevents later CPU unmasking from resurrecting stale Game Pak delay state.
+
+Why this helps:
+- It closes the CPU-mask-side cleanup transition adjacent to the recently added `IME`-side low-power regressions instead of leaving stale pending cleanup implicit.
+- It gives future ARM7TDMI interrupt masking work a direct machine-level regression that preserved post-wake pending state is only valid while the original request remains asserted.
+- The change stays fully inside `emulation-gba-machine`, which matches the dependency rules and the current GBA bring-up milestone.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_if_clear_cpu_irq_unmask_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_if_clear_cpu_irq_unmask_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power interrupt seam with the next adjacent post-wake transition that still lacks machine-level coverage, likely a fresh-request replacement case on the CPU-mask path after stale pending state has been discarded.

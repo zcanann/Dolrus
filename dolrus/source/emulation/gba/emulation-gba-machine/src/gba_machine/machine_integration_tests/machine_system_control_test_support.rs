@@ -322,6 +322,27 @@ pub(super) fn assert_pending_interrupt_state_when_cpu_irq_is_masked(
         .unwrap();
 }
 
+pub(super) fn assert_interrupt_request_is_clear_when_cpu_irq_is_masked(
+    machine: &GbaMachine,
+    enabled_interrupt_mask: u16,
+) {
+    assert!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .irq_disabled()
+    );
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.master_interrupt_enable(), 1);
+            assert_eq!(register_bank.interrupt_enable() & enabled_interrupt_mask, enabled_interrupt_mask);
+            assert_eq!(register_bank.interrupt_request() & enabled_interrupt_mask, 0);
+            Ok(())
+        })
+        .unwrap();
+}
+
 pub(super) fn assert_pending_interrupt_state_when_request_is_clear(
     machine: &GbaMachine,
     enabled_interrupt_mask: u16,
