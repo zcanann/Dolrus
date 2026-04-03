@@ -1,0 +1,47 @@
+Session: 2026-04-03 09:19:53
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend low-power IRQ countdown coverage to the `IF`-loss path for representative `HALT` and `STOP` wake cases.
+
+Why this task was chosen:
+- The two most recent sessions finished the adjacent `IME`-loss and `IE`-loss low-power seams.
+- General interrupt tests already covered countdown cancellation when `IF` is cleared, but the same request-liveness seam was still implicit for low-power `HALT` and `STOP`.
+- Locking this in now directly supports future device integration work, because more subsystems will begin asserting and clearing interrupt requests through `IF`.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Imported `GBA_IO_REGISTER_IF_OFFSET` and added a local helper to clear pending interrupt requests through `IF`.
+- Added register-bank assertions for the two distinct post-transition states: request cleared but enable retained, and request reasserted.
+- Added `HALT` regression tests for a default timer IRQ and a configured-delay Game Pak IRQ when the pending request is cleared after the delivery countdown has already armed, then asserted again.
+- Added `STOP` regression tests for a direct Game Pak wake IRQ and a configured-delay Game Pak wake IRQ for the same `IF`-loss and fresh-request rearm path.
+- Added shared helper coverage so the new tests assert both countdown cancellation and fresh-delay rearming instead of only the intermediate low-power stall.
+
+Behavior locked in:
+- Clearing `IF` after a low-power IRQ delivery countdown arms does not resume mainline execution from `HALT` or `STOP`.
+- The machine stays in low power, drops the active countdown, and exposes a cleared pending-request bit while keeping `IE` and `IME` intact.
+- A fresh interrupt request after that `IF` clear rearms the countdown from scratch.
+- Configured Game Pak wake requests restart with the full configured delay rather than inheriting stale countdown state from the cleared request.
+
+Why this helps:
+- This closes the remaining nearby low-power countdown seam without inventing new architecture or expanding beyond `emulation-gba-machine`.
+- The tests now make request-liveness behavior explicit for both low-power modes, which lowers regression risk once more device blocks begin toggling interrupt requests dynamically.
+- The work stays within the machine layer and follows the documented placement and dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 171 insertions and 1 deletion across 1 tracked file.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Move to the next adjacent machine/device timing seam where a wake-capable interrupt source mutates after countdown arming, instead of adding more equivalent per-source variants of the same `IF`-loss pattern.
