@@ -1,0 +1,48 @@
+Session: 2026-04-03 10:12:02
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add the next highest-leverage adjacent GBA machine regression in the active low-power timing seam: HALT wake-source replacement by a direct VBlank IRQ inside the same `step()`.
+
+Why this task was chosen:
+- The two most recent logs were both extending HALT wake-source replacement coverage in `emulation-gba-machine`, first for HBlank-triggered DMA and then for VBlank-triggered DMA.
+- The direct-HBlank sibling was already covered, but the direct-VBlank sibling was still missing, leaving an obvious adjacent gap in the same PPU-timed low-power seam.
+- This stays inside the active Phase 6 GBA machine bring-up work, strengthens behavior that later PPU and interrupt integration depend on, and does not require inventing new architecture beyond the documented machine and PPU boundaries.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added one HALT regression where:
+  - a serial IRQ starts the low-power delivery countdown,
+  - the pending serial request is cleared before VBlank begins,
+  - a direct VBlank IRQ arrives later within that same halted `step()`,
+  - the VBlank interrupt becomes the new wake source instead of resuming mainline execution,
+  - and the machine debits the post-VBlank cycles already spent in that coarse step from the freshly armed IRQ delay before entering the BIOS IRQ vector.
+
+Behavior locked in:
+- HALT wake handling can swap from a cleared pending serial wake source to a later direct VBlank IRQ within the same machine step.
+- The replacement wake source is the direct VBlank interrupt, not the original serial request.
+- The newly armed IRQ delay consumes the cycles that elapsed after the VBlank trigger edge before `step()` returned, matching the existing late non-CPU event timing model already covered for timer, HBlank, and DMA-triggered cases.
+
+Why this helps:
+- It closes the missing direct-VBlank sibling next to the already-covered direct-HBlank and VBlank-DMA regressions.
+- It validates that PPU VBlank interrupt delivery cooperates with HALT wake-source replacement and coarse-step delay bookkeeping.
+- This reduces regression risk for later machine and PPU work that depends on VBlank waking HALT correctly without resuming execution too early.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- Targeted test `cargo test -p emulation-gba-machine halted_machine_rearms_with_a_vblank_irq_when_a_pending_serial_irq_is_cleared_before_vblank_begins_in_the_same_step` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported one changed file with 81 inserted lines in `machine_system_control_integration_tests.rs`.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power coverage seam on the STOP side if a same-step wake-source replacement regression is still missing there, or extend HALT coverage to the next adjacent low-power replacement path that is still uncovered.
