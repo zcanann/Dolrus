@@ -1,0 +1,58 @@
+Session: 2026-04-03 16:55:40
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend multiplayer start-validation coverage so the remaining machine-2 topology, device-id, and cycle-count drift branches have explicit regressions.
+
+Why this task was chosen:
+- The two most recent session logs completed the machine-2 inflight countdown hardening pass in `emulation-session-orchestrator` and explicitly called for auditing the remaining multiplayer validation and coordination gaps.
+- `gba_linked_session_multiplayer_transfer_start_validation_tests.rs` still had several generic start-validation branches that only exercised machine 1 even though `multiplayer_transfer.rs` validates attached machines generically.
+- This was the smallest high-leverage follow-up that stayed inside `emulation/emulation-session/*`, matched the architecture guardrails, and tightened linked-session regression coverage without inventing new runtime architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`.
+- Added `step_rejects_third_machine_multiplayer_topology_drift_before_start_propagation`.
+- Added `step_rejects_third_machine_duplicate_multiplayer_device_ids_before_start_propagation`.
+- Added `step_rejects_third_machine_out_of_range_multiplayer_device_ids_before_start_propagation`.
+- Added `step_rejects_third_machine_diverged_multiplayer_transfer_cycle_counts_before_start_propagation`.
+- Added `step_rejects_third_machine_duplicate_multiplayer_device_ids_when_all_transfers_are_already_active_before_tracking`.
+- Added `step_rejects_third_machine_multiplayer_connected_count_drift_when_all_transfers_are_already_active_before_tracking`.
+- Added `build_three_machine_prepared_multiplayer_start_session` and `build_three_machine_active_multiplayer_start_session` to centralize the new three-machine setup.
+
+Behavior locked in:
+- A third attached GBA that reports the wrong connected-device count before multiplayer start propagation now triggers the explicit topology-drift error for machine 2.
+- A third attached GBA that duplicates another machine's multiplayer device id before start propagation now triggers the duplicate-device-id error for machine 2.
+- A third attached GBA that reports an out-of-range multiplayer device id before start propagation now triggers the out-of-range-device-id error for machine 2.
+- A third attached GBA that exposes a different configured multiplayer transfer cycle count before start propagation now triggers the cycle-count mismatch error for machine 2.
+- A third attached GBA that duplicates a multiplayer device id while all transfers are already active before tracking now triggers the already-active duplicate-device-id error for machine 2.
+- A third attached GBA that reports the wrong connected-device count while all transfers are already active before tracking now triggers the already-active connected-count drift error for machine 2.
+
+Implementation notes:
+- This was test-only work; no runtime behavior changed.
+- The new helper setup keeps the three-machine start-validation scenarios consistent across pre-propagation and already-active tracking paths.
+- The new cycle-count regression uses a direct machine-2 serial-control rewrite so the test stays on the start-propagation seam rather than the later inflight countdown seam covered in prior sessions.
+
+Why this helps:
+- It closes the remaining obvious machine-2 gaps in multiplayer start validation after the earlier prepared and inflight hardening passes.
+- It reduces the chance that future refactors preserve machine-0 and machine-1 validation while silently regressing the third attached GBA in generic start-coordination checks.
+- It keeps the linked-session multiplayer regression surface aligned across topology, device identity, and timing validation.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_multiplayer_transfer_start_validation_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Extend `gba_linked_session_multiplayer_transfer_coordination_tests.rs` so the remaining post-completion cycle-count and multiplayer serial-IRQ timing branches get explicit three-machine coverage now that the validation-side machine-2 gaps are closed.
