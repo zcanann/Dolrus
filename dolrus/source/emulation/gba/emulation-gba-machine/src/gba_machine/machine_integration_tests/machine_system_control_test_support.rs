@@ -1,3 +1,4 @@
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmPrivilegeMode};
 use emulation_gba_input::GbaKey;
 use emulation_gba_interrupts::GbaInterruptKind;
@@ -184,6 +185,18 @@ pub(super) fn clear_master_interrupt_enable(machine: &mut GbaMachine) {
     machine
         .memory_map
         .with_io_register_bank_mut(|register_bank| register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 0))
+        .unwrap();
+}
+
+pub(super) fn enable_master_interrupt_enable_via_cpu_store(machine: &mut GbaMachine) {
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IME_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                1,
+            )
+        })
         .unwrap();
 }
 

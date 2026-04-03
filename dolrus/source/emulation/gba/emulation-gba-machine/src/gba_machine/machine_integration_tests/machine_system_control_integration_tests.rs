@@ -6,6 +6,8 @@ mod machine_halt_same_step_irq_rearm_integration_tests;
 mod machine_low_power_cpu_irq_mask_integration_tests;
 #[path = "machine_system_control_integration_tests/machine_low_power_cpu_irq_unmask_integration_tests.rs"]
 mod machine_low_power_cpu_irq_unmask_integration_tests;
+#[path = "machine_system_control_integration_tests/machine_low_power_ime_reenable_integration_tests.rs"]
+mod machine_low_power_ime_reenable_integration_tests;
 #[path = "machine_system_control_integration_tests/machine_stop_basic_integration_tests.rs"]
 mod machine_stop_basic_integration_tests;
 #[path = "machine_system_control_integration_tests/machine_stop_same_step_wake_gate_integration_tests.rs"]

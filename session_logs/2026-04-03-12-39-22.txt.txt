@@ -1,0 +1,47 @@
+Session: 2026-04-03 12:39:22
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add machine-level coverage for pending IRQ delivery after a HALT or STOP wake that resumes mainline execution with `IME=0`, then later re-enables `IME` through the CPU MMIO path.
+
+Why this task was chosen:
+- The two most recent logs stayed concentrated in `emulation-gba-machine` low-power IRQ behavior, especially wake-under-mask transitions and post-wake deferred IRQ service.
+- The previous sessions separated CPSR IRQ masking from IME masking and then locked down the post-unmask CPU-mask path, but the matching IME re-enable path after low-power wake was still not explicitly covered at machine level.
+- This is the next smallest enabling task in the active GBA machine seam because it verifies that low-power wake resumes cleanly under `IME=0` while still preserving the pending IRQ state needed for later service, including configured Game Pak delay behavior.
+
+Workspace state at session start:
+- The worktree was clean before this change.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_ime_reenable_integration_tests.rs`.
+
+Behavior locked in:
+- HALT now has explicit machine-level regressions proving that a pending timer IRQ or configured-delay Game Pak IRQ that woke the CPU while `IME=0` will re-arm delayed IRQ delivery when `IME` is re-enabled through the CPU MMIO store path.
+- STOP now has explicit machine-level regressions proving that keypad and configured-delay Game Pak wake sources also re-arm and service correctly after `IME` is later re-enabled through the CPU MMIO path.
+- Configured-delay Game Pak coverage confirms that the deferred additional delay survives the low-power wake under `IME=0` and is reapplied when `IME` becomes enabled again.
+
+Why this helps:
+- It closes the matching IME-side state transition for the same low-power seam that recent sessions have been tightening, instead of leaving only the CPSR-mask path covered.
+- It gives future ARM7TDMI and machine-level interrupt work an explicit regression for CPU-side IME writes after a low-power wake, which is the adjacent behavior most likely to be touched by ongoing interrupt and BIOS bring-up work.
+- The change stays entirely inside `emulation-gba-machine`, matching the dependency rules and the current milestone focus.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_ime_reenable_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_test_support.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_ime_reenable_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same low-power interrupt seam by covering the next post-wake transition that still lacks machine-level regression coverage, likely another delayed-delivery re-arm case around IME/IE/IF interactions or a same-step replacement path that resumes from mainline after wake.
