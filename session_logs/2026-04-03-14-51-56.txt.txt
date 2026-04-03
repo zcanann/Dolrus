@@ -1,0 +1,62 @@
+Session: 2026-04-03 14:51:56
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Add missing `Normal8` host-facing serial completion IRQ-delay coverage in `emulation-gba-machine`, including the low-power same-step replacement path and the direct immediate rearm seam outside `machine.step(...)`.
+
+Why this task was chosen:
+- The two most recent sessions focused on low-power replacement coverage for host-facing serial completion seams and had already locked in `Normal32`, `Multiplayer`, and JoyBus behavior.
+- Repo state still had one untested branch of the same `finish_serial_transfer(...)` seam: `GbaSerialTransferCompletion::Normal8`.
+- That branch already matters to current linked-session coordination because `emulation-session-orchestrator` finishes linked normal 8-bit transfers through the same machine seam, so leaving it uncovered was a direct gap in the current GBA bring-up path.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_serial_completion_replacement_integration_tests.rs`.
+
+Behavior locked in:
+- `finish_serial_transfer(...)` now has explicit direct rearm coverage for all current machine-level serial completion surfaces:
+- `GbaSerialTransferCompletion::Normal8`
+- `GbaSerialTransferCompletion::Normal32`
+- `GbaSerialTransferCompletion::Multiplayer`
+- `Normal8` completions now have explicit regression coverage proving they rearm a pending ARM7TDMI IRQ delivery delay immediately without waiting for a later `machine.step(...)`.
+- `Normal8` completions also now have explicit coverage proving they consume post-completion cycles the same way as the existing `Normal32` and `Multiplayer` branches when a transfer becomes ready before the step budget is exhausted.
+- The low-power same-step serial completion replacement family now covers all three completion surfaces under both low-power recovery gates:
+- HALT replacement after clearing a stale Timer0 IRQ while CPU IRQ delivery remains gated.
+- STOP replacement after clearing a stale keypad wake IRQ while CPU IRQ delivery remains gated.
+- Those replacement regressions continue to verify both delivery-gating cases:
+- CPU IRQ masked.
+- `IME=0`.
+
+Implementation notes:
+- Expanded the local `SerialCompletionSurface` enum in the low-power serial completion module to include `Normal8` rather than creating another sibling module.
+- Reused the existing secondary normal transfer seam for `Normal8`, matching the current `Normal32` same-step replacement structure but with the 8-bit payload and timing path.
+- Added two machine interrupt regressions for the direct `Normal8` completion seam:
+- Immediate rearm without waiting for `machine.step(...)`.
+- Post-event cycle consumption after a local `Normal8` transfer reaches ready state within the current step budget.
+
+Why this helps:
+- It closes the remaining untested `finish_serial_transfer(...)` branch in the machine-level serial completion seam.
+- It protects the current linked-session `Normal8` coordination path from regressions where the branch could diverge from `Normal32` and `Multiplayer` around IRQ countdown rearming or post-completion cycle consumption.
+- The work stays inside `emulation-gba-machine`, fits the existing GBA porting order, and does not introduce any new layer or crate boundary decisions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine normal_8_serial_completion -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_serial_completion_replacement_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short` showed:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_system_control_integration_tests/machine_low_power_same_step_serial_completion_replacement_integration_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue auditing host-facing GBA serial/link seams that bypass ordinary machine stepping, especially any remaining direct session-owned coordination surfaces that still rely on shared behavior without explicit machine-level regression coverage.

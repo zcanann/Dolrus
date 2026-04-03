@@ -512,6 +512,38 @@ fn cpu_key_control_writes_rearm_a_pending_keypad_irq_delivery_delay_without_wait
 }
 
 #[test]
+fn normal_8_serial_completion_requests_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Serial.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.write_serial_normal_8_data(0x7A).unwrap(), 0x7A);
+    machine.write_serial_control(0x4082).unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    assert!(
+        machine
+            .finish_serial_transfer(GbaSerialTransferCompletion::Normal8 { received_value: 0x12 }, None)
+            .unwrap()
+    );
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Serial.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn serial_completion_requests_rearm_a_pending_irq_delivery_delay_without_waiting_for_a_machine_step() {
     let mut machine = GbaMachine::new().unwrap();
     machine
@@ -603,6 +635,51 @@ fn joybus_serial_commands_rearm_a_pending_irq_delivery_delay_without_waiting_for
     );
 
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(7));
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.interrupt_request(), GbaInterruptKind::Serial.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn normal_8_serial_completion_irqs_can_consume_cycles_that_remain_after_a_local_transfer_reaches_ready_state() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Serial.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+    machine.write_serial_mode_control(0x0000).unwrap();
+    assert_eq!(machine.write_serial_normal_8_data(0x7A).unwrap(), 0x7A);
+    machine.write_serial_control(0x4082).unwrap();
+
+    let step_outcome = machine.step(64 + POST_EVENT_EDGE_CYCLE_COUNT).unwrap();
+
+    assert!(step_outcome.serial_step_outcome().transfer_ready_to_finish());
+    assert_eq!(
+        step_outcome
+            .serial_step_outcome()
+            .transfer_ready_post_event_cycle_count(),
+        Some(POST_EVENT_EDGE_CYCLE_COUNT)
+    );
+    assert!(
+        machine
+            .finish_serial_transfer(
+                GbaSerialTransferCompletion::Normal8 { received_value: 0x12 },
+                step_outcome
+                    .serial_step_outcome()
+                    .transfer_ready_post_event_cycle_count(),
+            )
+            .unwrap()
+    );
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(4));
     machine
         .memory_map
         .with_io_register_bank(|register_bank| {

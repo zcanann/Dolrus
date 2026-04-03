@@ -15,17 +15,23 @@ use crate::GbaMachine;
 const SERIAL_COMPLETION_REPLACEMENT_INTERRUPT_MASK: u16 = GbaInterruptKind::Serial.bit_mask();
 const SERIAL_COMPLETION_REPLACEMENT_STEP_CYCLE_COUNT: u32 = 4;
 const SERIAL_COMPLETION_REPLACEMENT_TRANSFER_CYCLE_COUNT: u32 = 1;
-const SERIAL_COMPLETION_REPLACEMENT_RECEIVED_VALUE: u32 = 0x1122_3344;
-const SERIAL_COMPLETION_REPLACEMENT_SEND_VALUE: u32 = 0x5566_7788;
+const SERIAL_COMPLETION_REPLACEMENT_RECEIVED_NORMAL_8_VALUE: u8 = 0x12;
+const SERIAL_COMPLETION_REPLACEMENT_SEND_NORMAL_8_VALUE: u8 = 0x7A;
+const SERIAL_COMPLETION_REPLACEMENT_RECEIVED_NORMAL_32_VALUE: u32 = 0x1122_3344;
+const SERIAL_COMPLETION_REPLACEMENT_SEND_NORMAL_32_VALUE: u32 = 0x5566_7788;
+const SERIAL_COMPLETION_REPLACEMENT_MULTIPLAYER_RECEIVED_DATA: [u16; 4] = [0x1111, 0x2222, 0x3333, 0x4444];
+const SERIAL_COMPLETION_REPLACEMENT_MULTIPLAYER_SEND_VALUE: u16 = 0x7788;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum SerialCompletionSurface {
+    Normal8,
     Normal32,
     Multiplayer,
 }
 
-fn serial_completion_surfaces() -> [SerialCompletionSurface; 2] {
+fn serial_completion_surfaces() -> [SerialCompletionSurface; 3] {
     [
+        SerialCompletionSurface::Normal8,
         SerialCompletionSurface::Normal32,
         SerialCompletionSurface::Multiplayer,
     ]
@@ -43,12 +49,24 @@ fn configure_same_step_serial_completion_replacement(
         .unwrap();
     machine.write_serial_mode_control(0x0000).unwrap();
     match serial_completion_surface {
+        SerialCompletionSurface::Normal8 => {
+            assert_eq!(
+                machine
+                    .write_serial_normal_8_data(SERIAL_COMPLETION_REPLACEMENT_SEND_NORMAL_8_VALUE)
+                    .unwrap(),
+                SERIAL_COMPLETION_REPLACEMENT_SEND_NORMAL_8_VALUE
+            );
+            machine.write_serial_control(0x4002).unwrap();
+            machine
+                .activate_secondary_normal_transfer(SERIAL_COMPLETION_REPLACEMENT_TRANSFER_CYCLE_COUNT)
+                .unwrap();
+        }
         SerialCompletionSurface::Normal32 => {
             assert_eq!(
                 machine
-                    .write_serial_normal_32_data(SERIAL_COMPLETION_REPLACEMENT_SEND_VALUE)
+                    .write_serial_normal_32_data(SERIAL_COMPLETION_REPLACEMENT_SEND_NORMAL_32_VALUE)
                     .unwrap(),
-                SERIAL_COMPLETION_REPLACEMENT_SEND_VALUE
+                SERIAL_COMPLETION_REPLACEMENT_SEND_NORMAL_32_VALUE
             );
             assert_eq!(machine.write_serial_control(0x5002).unwrap(), 0x5006);
             machine
@@ -58,9 +76,9 @@ fn configure_same_step_serial_completion_replacement(
         SerialCompletionSurface::Multiplayer => {
             assert_eq!(
                 machine
-                    .write_serial_multiplayer_send_data(SERIAL_COMPLETION_REPLACEMENT_SEND_VALUE as u16)
+                    .write_serial_multiplayer_send_data(SERIAL_COMPLETION_REPLACEMENT_MULTIPLAYER_SEND_VALUE)
                     .unwrap(),
-                SERIAL_COMPLETION_REPLACEMENT_SEND_VALUE as u16
+                SERIAL_COMPLETION_REPLACEMENT_MULTIPLAYER_SEND_VALUE
             );
             assert_eq!(machine.write_serial_control(0x6080).unwrap(), 0x608C);
         }
@@ -72,6 +90,41 @@ fn finish_same_step_serial_completion_replacement(
     serial_completion_surface: SerialCompletionSurface,
 ) {
     match serial_completion_surface {
+        SerialCompletionSurface::Normal8 => {
+            let same_step_serial_completion_step_outcome = machine
+                .step(SERIAL_COMPLETION_REPLACEMENT_STEP_CYCLE_COUNT)
+                .unwrap();
+
+            assert!(
+                same_step_serial_completion_step_outcome
+                    .serial_step_outcome()
+                    .advanced_transfer()
+            );
+            assert!(
+                same_step_serial_completion_step_outcome
+                    .serial_step_outcome()
+                    .transfer_ready_to_finish()
+            );
+            assert_eq!(
+                same_step_serial_completion_step_outcome
+                    .serial_step_outcome()
+                    .transfer_ready_post_event_cycle_count(),
+                Some(SERIAL_COMPLETION_REPLACEMENT_STEP_CYCLE_COUNT - SERIAL_COMPLETION_REPLACEMENT_TRANSFER_CYCLE_COUNT)
+            );
+            assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+            assert!(
+                machine
+                    .finish_serial_transfer(
+                        GbaSerialTransferCompletion::Normal8 {
+                            received_value: SERIAL_COMPLETION_REPLACEMENT_RECEIVED_NORMAL_8_VALUE,
+                        },
+                        same_step_serial_completion_step_outcome
+                            .serial_step_outcome()
+                            .transfer_ready_post_event_cycle_count(),
+                    )
+                    .unwrap()
+            );
+        }
         SerialCompletionSurface::Normal32 => {
             let same_step_serial_completion_step_outcome = machine
                 .step(SERIAL_COMPLETION_REPLACEMENT_STEP_CYCLE_COUNT)
@@ -98,7 +151,7 @@ fn finish_same_step_serial_completion_replacement(
                 machine
                     .finish_serial_transfer(
                         GbaSerialTransferCompletion::Normal32 {
-                            received_value: SERIAL_COMPLETION_REPLACEMENT_RECEIVED_VALUE,
+                            received_value: SERIAL_COMPLETION_REPLACEMENT_RECEIVED_NORMAL_32_VALUE,
                         },
                         same_step_serial_completion_step_outcome
                             .serial_step_outcome()
@@ -113,7 +166,7 @@ fn finish_same_step_serial_completion_replacement(
                 machine
                     .finish_serial_transfer(
                         GbaSerialTransferCompletion::Multiplayer {
-                            received_data: [0x1111, 0x2222, 0x3333, 0x4444],
+                            received_data: SERIAL_COMPLETION_REPLACEMENT_MULTIPLAYER_RECEIVED_DATA,
                         },
                         Some(SERIAL_COMPLETION_REPLACEMENT_STEP_CYCLE_COUNT),
                     )
