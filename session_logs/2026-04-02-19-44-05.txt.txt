@@ -1,0 +1,45 @@
+Session: 2026-04-02 19:44:05
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose one coherent next task in the active `emulation-gba-machine` Game Pak IRQ-delay seam.
+
+Why this task was chosen:
+- The README objectives and dependency rules still pointed to deterministic emulation-layer work as the highest-leverage milestone-safe path.
+- The recent session logs showed the active seam remained `arm7tdmi_irq_delivery` Game Pak IRQ-delay behavior in `emulation-gba-machine`, with the last two sessions focusing on single-request helper consolidation and stale-delay discard coverage.
+- Inspecting the repeated-request helpers showed a remaining ownership-transition gap: the tests covered discarding a stale latched Game Pak delay after `IF.GamePak` was cleared while `IE` or `IME` was disabled, but they did not verify what happened if a fresh Game Pak request arrived before re-enable.
+- Adding that fresh-request replacement coverage was the smallest concrete unit that directly exercises the active delay ownership logic without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_repeated_irq_delay_test_support.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_cpu_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_host_repeated_irq_delay_integration_tests.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_game_pak_direct_repeated_irq_delay_integration_tests.rs`.
+- Extended the shared repeated-request harness with two new assertions:
+  - a fresh Game Pak request replaces a discarded latched delay before `IE` is re-enabled.
+  - a fresh Game Pak request replaces a discarded latched delay before `IME` is re-enabled.
+- Added the expected fresh mid-countdown delay field to the repeated-request harness so the direct path can assert the base IRQ delay while CPU and host paths assert the retry LED-scaled delay.
+- Wired the new ownership-transition assertions into the CPU, host, and direct repeated-request integration suites.
+
+Why this helps:
+- The repeated-request seam now checks the full stale-delay lifecycle: preserve, discard, and replacement by a fresh request while serviceability is still blocked.
+- That directly guards the `active_game_pak_irq_entry_delay_cycles` and `pending_game_pak_irq_entry_delay_cycles` ownership transitions in `arm7tdmi_irq_delivery`.
+- The work stayed inside deterministic emulation-layer integration tests under `emulation-gba-machine`, which matches the dependency placement guardrails.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git diff --stat` reported 132 insertions and 2 deletions across 4 tracked files.
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue the same `arm7tdmi_irq_delivery` seam by adding the analogous fresh-request ownership-transition coverage for the competing-request helpers, especially cases where a fresh Game Pak request arrives after the stale one is cleared but before the active non-Game-Pak request is cleared or `IME` is restored.

@@ -20,6 +20,7 @@ pub(super) struct RepeatedGamePakIrqDelayTestHarness {
     pub(super) initial_game_pak_delay_configuration_value: Option<u8>,
     pub(super) repeated_game_pak_delay_configuration_value: Option<u8>,
     pub(super) expected_repeated_game_pak_irq_delay_cycles: u32,
+    pub(super) expected_mid_countdown_repeated_game_pak_irq_delay_cycles: u32,
     pub(super) request_initial_game_pak_irq: RequestGamePakIrq,
     pub(super) request_repeated_game_pak_irq: RequestGamePakIrq,
     pub(super) request_mid_countdown_game_pak_irq: RequestGamePakIrq,
@@ -305,6 +306,80 @@ pub(super) fn assert_repeated_game_pak_requests_discard_the_first_latched_irq_de
 
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
     assert_no_interrupt_requests(&machine);
+}
+
+pub(super) fn assert_repeated_game_pak_requests_replace_a_discarded_latched_irq_delay_with_a_fresh_request_before_ie_is_reenabled(
+    test_harness: RepeatedGamePakIrqDelayTestHarness
+) {
+    let mut machine = (test_harness.build_game_pak_test_machine)();
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+    write_master_interrupt_enable(&mut machine, 1);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, test_harness.initial_game_pak_delay_configuration_value);
+    (test_harness.request_initial_game_pak_irq)(&mut machine);
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.expected_repeated_game_pak_irq_delay_cycles)
+    );
+
+    write_interrupt_enable_mask(&mut machine, 0);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    clear_interrupt_request(&mut machine, GbaInterruptKind::GamePak);
+    assert_no_interrupt_requests(&machine);
+
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, test_harness.repeated_game_pak_delay_configuration_value);
+    (test_harness.request_mid_countdown_game_pak_irq)(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_game_pak_interrupt_state(&machine, Some(0), None);
+
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.expected_mid_countdown_repeated_game_pak_irq_delay_cycles)
+    );
+}
+
+pub(super) fn assert_repeated_game_pak_requests_replace_a_discarded_latched_irq_delay_with_a_fresh_request_before_ime_is_reenabled(
+    test_harness: RepeatedGamePakIrqDelayTestHarness
+) {
+    let mut machine = (test_harness.build_game_pak_test_machine)();
+    write_interrupt_enable_mask(&mut machine, GbaInterruptKind::GamePak.bit_mask());
+    write_master_interrupt_enable(&mut machine, 1);
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, test_harness.initial_game_pak_delay_configuration_value);
+    (test_harness.request_initial_game_pak_irq)(&mut machine);
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.expected_repeated_game_pak_irq_delay_cycles)
+    );
+
+    write_master_interrupt_enable(&mut machine, 0);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+
+    clear_interrupt_request(&mut machine, GbaInterruptKind::GamePak);
+    assert_no_interrupt_requests(&machine);
+
+    configure_game_pak_irq_delay_if_needed(test_harness, &mut machine, test_harness.repeated_game_pak_delay_configuration_value);
+    (test_harness.request_mid_countdown_game_pak_irq)(&mut machine);
+
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, None);
+    assert_game_pak_interrupt_state(&machine, None, Some(0));
+
+    write_master_interrupt_enable(&mut machine, 1);
+
+    assert_eq!(
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        Some(test_harness.expected_mid_countdown_repeated_game_pak_irq_delay_cycles)
+    );
 }
 
 fn configure_game_pak_irq_delay_if_needed(
