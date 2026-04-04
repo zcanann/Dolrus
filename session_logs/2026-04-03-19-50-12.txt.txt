@@ -1,0 +1,53 @@
+Session: 2026-04-03 19:50:12
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs were closing topology gaps in linked GBA normal-transfer start-validation coverage, and the latest log called out the likely next gap: missing 2-machine `Normal32` guest-drift branches.
+- Repo state still showed the active work concentrated in `emulation-session-orchestrator` linked-session tests, so continuing that parity audit was the smallest high-leverage task that unblocks later GBA serial/link behavior work without inventing new architecture.
+- The work stays inside deterministic emulation/session validation, respects the dependency rules, and hardens ownership checks that later lower-level porting will rely on.
+
+Workspace state at session start:
+- The worktree was already dirty.
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs` had carried-over uncommitted changes from the previous session.
+- `session_logs/2026-04-03-19-46-56.txt.txt` was present as an untracked session log from the previous session.
+- Current branch: `master`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Added 2-machine prepared `Normal32` guest-execution coverage for machine 1 switching from `Normal32` to `JoyBus` after coordination was prepared.
+- Added 2-machine prepared `Normal32` guest-execution coverage for machine 1 clearing its prepared transfer before owner completion.
+- Added 2-machine prepared `Normal32` guest-execution coverage for machine 1 locally restarting its prepared transfer before owner completion.
+
+Behavior locked in:
+- In a 2-machine linked GBA `Normal32` start-validation flow, machine 1 cannot switch serial mode after `Normal32` coordination is prepared but before the session owner completes it.
+- In the same prepared `Normal32` flow, machine 1 cannot clear its prepared transfer before owner completion.
+- In the same prepared `Normal32` flow, machine 1 cannot locally restart its prepared transfer before owner completion.
+
+Implementation notes:
+- This session only expanded regression coverage; no production code changed.
+- The work stayed inside `emulation-session-orchestrator` tests and did not introduce any new crate or layer dependencies.
+- The new assertions mirror the existing 3-machine and 4-machine `Normal32` guest-execution checks so the branch family is now topology-complete for mode-switch, clear, and local-restart drift.
+
+Why this helps:
+- Prepared `Normal32` guest-execution validation now has explicit 2-machine, 3-machine, and 4-machine coverage for the same ownership-drift cases already locked in for `Normal8`.
+- That reduces the risk of linked-session coordination regressions as more GBA serial behavior is ported into lower-level crates.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+- `?? session_logs/2026-04-03-19-46-56.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No architecture or placement uncertainty was encountered.
+
+Next likely task:
+- Continue the linked normal-transfer start-validation parity audit by checking whether 2-machine `Normal32` send-data mutation coverage is still missing, or move to the next uncovered guest/start-propagation branch in the same orchestrator seam if that case is already covered elsewhere.

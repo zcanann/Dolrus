@@ -1,0 +1,51 @@
+Session: 2026-04-03 19:46:56
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the next highest-leverage cleanup task in the active linked GBA normal start-validation seam and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs left an explicit likely next step: fill the missing 2-machine `Normal8` guest-execution start-validation branches for mode-switch, clear, and local-restart drift.
+- Repo state showed the active work still concentrated in `emulation-session-orchestrator` linked-session tests, so continuing there was the smallest cleanup-oriented task that improved the current milestone without inventing new architecture.
+- Adding the missing topology coverage hardens ownership rules around prepared normal transfers, which future GBA serial and link-cable porting will rely on.
+
+Workspace state at session start:
+- The worktree was clean.
+- Current branch: `master`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Added 2-machine prepared `Normal8` guest-execution coverage for machine 1 switching from `Normal8` to `JoyBus` after coordination was prepared.
+- Added 2-machine prepared `Normal8` guest-execution coverage for machine 1 clearing its prepared transfer before owner completion.
+- Added 2-machine prepared `Normal8` guest-execution coverage for machine 1 locally restarting its prepared transfer before owner completion.
+
+Behavior locked in:
+- In a 2-machine linked GBA `Normal8` start-validation flow, machine 1 cannot switch serial mode after `Normal8` coordination is prepared but before the session owner completes it.
+- In the same prepared `Normal8` flow, machine 1 cannot clear its prepared transfer before owner completion.
+- In the same prepared `Normal8` flow, machine 1 cannot locally restart its prepared transfer before owner completion.
+
+Implementation notes:
+- This session only expanded regression coverage; no production code changed.
+- The work stayed inside `emulation-session-orchestrator` tests and respected the dependency rules by not moving code across crates or layers.
+- The new assertions mirror the existing 3-machine and 4-machine `Normal8` guest-execution checks so the branch family is now topology-complete for those drift cases.
+
+Why this helps:
+- The prepared `Normal8` guest-execution seam now has explicit 2-machine, 3-machine, and 4-machine coverage for mode switching, transfer clearing, and local restart drift.
+- That reduces the chance that linked-session ownership regressions slip in while later GBA serial behavior is ported into lower-level crates.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator guest_execution_validation_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Continue the same `Normal8` guest-execution parity audit, with the next likely gap being whether equivalent 2-machine `Normal32` mode-switch, clear, and local-restart branches still need explicit coverage.

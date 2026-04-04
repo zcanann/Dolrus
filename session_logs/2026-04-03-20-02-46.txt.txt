@@ -1,0 +1,55 @@
+Session: 2026-04-03 20:02:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs were closing linked GBA normal-transfer start-validation parity gaps, and the latest handoff explicitly suggested checking whether 2-machine `Normal32` send-data mutation coverage was still missing.
+- Repo state was still centered on `emulation-session-orchestrator` linked-session tests, so continuing the same parity audit was the smallest high-leverage task that hardened current GBA link behavior without inventing new architecture.
+- The work stayed inside deterministic emulation/session validation and respected the dependency rules by remaining in emulation-layer test/support code.
+
+Workspace state at session start:
+- The worktree was already dirty.
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs` contained carried-over uncommitted changes from the previous two sessions.
+- `session_logs/2026-04-03-19-46-56.txt.txt` and `session_logs/2026-04-03-19-50-12.txt.txt` were present as untracked session logs from prior sessions.
+- Current branch: `master`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Added a `build_serial_normal_32_data_write_test_bios` helper for CPU-driven guest mutation of `Normal32` send data in linked-session tests.
+- Corrected that helper to use the `SIODATA32_LO` offset relative to the BIOS helper base address (`0x0020` from `0x0400_0100`), not the absolute IO offset (`0x0120`), after a failed first attempt revealed the addressing mistake.
+- Added 2-machine prepared `Normal32` guest-execution coverage for machine 1 mutating its send data before owner completion.
+
+Behavior locked in:
+- In a 2-machine linked GBA `Normal32` start-validation flow, machine 1 cannot mutate its prepared send data through guest execution after coordination is prepared but before the session owner completes it.
+- The guest-execution helper now targets the actual `SIODATA32` register path, so this test exercises CPU-visible MMIO behavior rather than direct session APIs.
+
+Implementation notes:
+- The first attempt at the new helper used the wrong word-store offset because the BIOS helper base address is `0x0400_0100`; `SIODATA32_LO` therefore needed `0x0020`, not `0x0120`.
+- That incorrect helper initially produced a misleading passing step, which made it look like the `Normal32` send-data branch might be intentionally allowed. Fixing the offset restored the expected rejection behavior and confirmed the original parity gap was real.
+- The carried-over uncommitted `guest_execution_validation_tests.rs` changes from the prior sessions were kept and built upon rather than reverted.
+
+Why this helps:
+- Prepared `Normal32` guest-execution validation now has explicit 2-machine send-data mutation coverage to match the already-covered `Normal8` seam.
+- The new helper removes friction for future guest-execution `Normal32` cases, so additional topology-parity checks can reuse the same CPU-driven mutation path instead of hand-rolling new BIOS snippets.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+- `?? session_logs/2026-04-03-19-46-56.txt.txt`
+- `?? session_logs/2026-04-03-19-50-12.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Continue the same prepared `Normal32` guest-execution parity audit by adding the missing 3-machine and 4-machine send-data mutation branches, now that the shared CPU-driven `Normal32` mutation helper is in place.

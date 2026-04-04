@@ -261,6 +261,10 @@ pub(super) fn build_serial_normal_8_data_write_test_bios(send_data: u8) -> Vec<u
     build_serial_halfword_write_test_bios(0x2A, u16::from(send_data))
 }
 
+pub(super) fn build_serial_normal_32_data_write_test_bios(send_data: u32) -> Vec<u8> {
+    build_serial_word_write_test_bios(0x0020, send_data)
+}
+
 pub(super) fn build_branch_to_self_test_bios() -> Vec<u8> {
     const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
     const ARM_OPCODE_BRANCH_TO_SELF: u32 = 0xEAFF_FFFE;
@@ -306,6 +310,31 @@ fn build_serial_halfword_write_test_bios(
     register_value: u16,
 ) -> Vec<u8> {
     build_serial_halfword_write_sequence_test_bios(&[(serial_register_offset, register_value)])
+}
+
+fn build_serial_word_write_test_bios(
+    serial_register_offset: u16,
+    register_value: u32,
+) -> Vec<u8> {
+    const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
+    const GBA_SERIAL_CONTROL_WRITE_BASE_ADDRESS: u32 = 0x0400_0100;
+    const ARM_OPCODE_BRANCH_TO_SELF: u32 = 0xEAFF_FFFE;
+    let instruction_words = [
+        arm_opcode_ldr_pc_relative(0, 8),
+        arm_opcode_ldr_pc_relative(1, 8),
+        arm_opcode_str_r1_to_r0_plus_offset(serial_register_offset),
+        ARM_OPCODE_BRANCH_TO_SELF,
+        GBA_SERIAL_CONTROL_WRITE_BASE_ADDRESS,
+        register_value,
+    ];
+
+    let mut bios_bytes = vec![0u8; GBA_BIOS_BYTE_COUNT];
+    for (instruction_index, instruction_word) in instruction_words.into_iter().enumerate() {
+        let instruction_address = instruction_index * std::mem::size_of::<u32>();
+        bios_bytes[instruction_address..instruction_address + std::mem::size_of::<u32>()].copy_from_slice(&instruction_word.to_le_bytes());
+    }
+
+    bios_bytes
 }
 
 fn build_serial_halfword_write_sequence_test_bios(serial_writes: &[(u16, u16)]) -> Vec<u8> {
