@@ -736,6 +736,10 @@ impl GbaMemoryMap {
         if is_vram_address(aligned_address) && !self.vram_aligned_store_is_writable(aligned_address)? {
             return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }
+        if is_io_address(aligned_address) {
+            self.store_io_halfword_aligned(aligned_address, value)?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
 
         let [lower_byte, upper_byte] = value.to_le_bytes();
         let mut game_pak_interrupt_request = self.write_aligned_u8_with_game_pak_interrupt_reporting(aligned_address, lower_byte)?;
@@ -751,6 +755,12 @@ impl GbaMemoryMap {
         value: u32,
     ) -> Result<GbaCartridgeGamePakInterruptRequest, DolrusError> {
         if is_vram_address(aligned_address) && !self.vram_aligned_store_is_writable(aligned_address)? {
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if is_io_address(aligned_address) {
+            let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
+            self.store_io_halfword_aligned(aligned_address, u16::from_le_bytes([byte_0, byte_1]))?;
+            self.store_io_halfword_aligned(offset_address(aligned_address, 2)?, u16::from_le_bytes([byte_2, byte_3]))?;
             return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }
 
@@ -833,6 +843,15 @@ impl GbaMemoryMap {
 
         let cartridge = self.cartridge_mut()?;
         Ok(cartridge.write_eeprom_halfword(value, remaining_transfer_unit_count))
+    }
+
+    fn store_io_halfword_aligned(
+        &mut self,
+        aligned_address: u32,
+        value: u16,
+    ) -> Result<(), DolrusError> {
+        let local_address = io_local_address(aligned_address)?;
+        self.with_io_register_bank_mut(|register_bank| register_bank.write_halfword(local_address, value))
     }
 
     fn vram_byte_store_is_writable(
@@ -985,6 +1004,10 @@ fn is_game_pak_save_address(address: u32) -> bool {
     (GBA_GAME_PAK_SAVE_START_ADDRESS..=GBA_GAME_PAK_SAVE_END_ADDRESS).contains(&address)
 }
 
+fn is_io_address(address: u32) -> bool {
+    (GBA_IO_START_ADDRESS..=GBA_IO_END_ADDRESS).contains(&address)
+}
+
 fn is_game_pak_rom2_ex_address(address: u32) -> bool {
     (GBA_GAME_PAK_ROM2_EX_START_ADDRESS..=GBA_GAME_PAK_ROM2_EX_END_ADDRESS).contains(&address)
 }
@@ -1032,6 +1055,16 @@ fn touches_joybus_transmit_register_window(
 fn clear_joybus_receive_status(register_bank: &mut GbaIoRegisterBank) -> Result<(), DolrusError> {
     let joybus_status = register_bank.read_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET))?;
     register_bank.write_halfword(u32::from(GBA_IO_REGISTER_JOYSTAT_OFFSET), joybus_status & !GBA_JOYBUS_RECEIVE_STATUS_MASK)
+}
+
+fn io_local_address(aligned_address: u32) -> Result<u32, DolrusError> {
+    aligned_address
+        .checked_sub(GBA_IO_START_ADDRESS)
+        .ok_or_else(|| {
+            DolrusError::new(format!(
+                "GBA IO access at 0x{aligned_address:08X} is below the IO window start 0x{GBA_IO_START_ADDRESS:08X}"
+            ))
+        })
 }
 
 impl GbaMemoryMap {
@@ -1218,6 +1251,52 @@ mod tests {
                 .unwrap(),
             0x0000
         );
+    }
+
+    #[test]
+    fn routes_hidden_exwaitcnt_halfword_stores_through_the_io_register_bank() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .store(0x0400_0802, Arm7tdmiMemoryAccessWidth::Halfword, 0x0C00)
+            .unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0400_0802, Arm7tdmiMemoryAccessWidth::Halfword)
+                .unwrap(),
+            0x0C00
+        );
+        memory_map
+            .with_io_register_bank(|register_bank| {
+                assert_eq!(register_bank.ewram_halfword_waitstate_cycles(), 3);
+                assert_eq!(register_bank.ewram_word_waitstate_cycles(), 7);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn routes_hidden_exwaitcnt_word_stores_as_two_halfword_io_writes() {
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .store(0x0400_0800, Arm7tdmiMemoryAccessWidth::Word, 0x0C00_ABCD)
+            .unwrap();
+
+        assert_eq!(
+            memory_map
+                .load(0x0400_0800, Arm7tdmiMemoryAccessWidth::Word)
+                .unwrap(),
+            0x0C00_0020
+        );
+        memory_map
+            .with_io_register_bank(|register_bank| {
+                assert_eq!(register_bank.ewram_halfword_waitstate_cycles(), 3);
+                assert_eq!(register_bank.ewram_word_waitstate_cycles(), 7);
+                Ok(())
+            })
+            .unwrap();
     }
 
     #[test]

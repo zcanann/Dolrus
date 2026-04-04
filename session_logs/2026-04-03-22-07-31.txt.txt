@@ -1,0 +1,52 @@
+Session: 2026-04-03 22:07:31
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The last execution session fixed hidden `EXWAITCNT` byte writes at the CPU/MMIO seam, which narrowed the remaining mismatch to other access-width behavior around the same hidden waitstate registers.
+- Reviewing local mGBA showed that 32-bit IO writes are modeled as paired 16-bit register writes, not as four byte writes, and that hidden `EXWAITCNT_HI` only becomes meaningful through those halfword-oriented paths.
+- Dolrus already handled hidden `EXWAITCNT` correctly inside `emulation-gba-io` and through the machine-owned CPU path, but the lower `emulation-gba-memory` seam still fanned aligned IO halfword and word stores out as bytes. Fixing that lower seam was the smallest enabling task that prevents future bus-level or standalone-memory work from diverging from the reference again.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `4d922e95154852c1b22392051b51568432cc5f2b`.
+- Recent GBA timing work had already corrected hidden `EXWAITCNT` handling in `emulation-gba-io` and in the machine-side ARM7TDMI memory view, but not in the standalone GBA memory map store path.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+- Wrote this session log.
+
+Behavior changed:
+- Aligned IO halfword stores in `GbaMemoryMap` now route through `GbaIoRegisterBank::write_halfword` instead of being decomposed into byte stores.
+- Aligned IO word stores in `GbaMemoryMap` now route as two halfword IO writes instead of four byte writes.
+- Hidden `EXWAITCNT_HI` writes performed through the standalone memory-map seam now survive and update effective EWRAM waitstate timing just like the already-fixed machine-side CPU path.
+- Hidden `EXWAITCNT` word stores now preserve the ignored low halfword while still applying the high-halfword EWRAM timing update, matching the mGBA IO write model.
+
+Implementation notes:
+- I kept the change inside `emulation-gba-memory`, which matches the dependency rules because this is bus/access behavior in deterministic emulation, not runtime or app-layer tooling.
+- The new IO-only helper uses the existing `GbaIoRegisterBank` API rather than introducing a new cross-crate dependency or duplicating hidden-register logic in the memory layer.
+- Non-IO regions still use the previous byte fan-out path, so palette, VRAM, OAM, cartridge, and save-window behavior stays unchanged.
+
+Why this helps:
+- The GBA memory-map seam now matches the same halfword-oriented IO contract already used by the higher machine path, which removes an internal inconsistency that would otherwise keep resurfacing in future tests and ports.
+- This makes hidden waitstate behavior reliable below the machine layer, which is useful for future direct memory-map tests, detached workflows, and any later bus-level bring-up work that does not go through the full machine dispatch path.
+- The new regressions pin both the halfword and word hidden-IO cases, so later timing work can assume the lower IO write contract is stable.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-memory routes_hidden_exwaitcnt_halfword_stores_through_the_io_register_bank -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-memory routes_hidden_exwaitcnt_word_stores_as_two_halfword_io_writes -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside the GBA emulation layer and reused existing crate boundaries: bus/store semantics remain in `emulation-gba-memory`, while hidden register policy remains in `emulation-gba-io`.
+
+Next likely task:
+- Continue the waitstate/timing trace by checking for the next remaining hidden or width-sensitive IO rule that still differs from mGBA after the memory-map seam and the CPU seam both agree on `EXWAITCNT`.
