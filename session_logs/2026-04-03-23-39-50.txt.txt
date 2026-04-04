@@ -1,0 +1,50 @@
+Session: 2026-04-03 23:39:50
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage concrete removal that reduces current GBA bring-up friction without inventing new architecture.
+
+Why this task was chosen:
+- The two most recent sessions kept extending owner-local `app-headless` smoke coverage around a private `game_library/` ROM and BIOS path instead of moving core GBA behavior forward.
+- Those tests live in `app/*`, depend on repo-local media that is intentionally gitignored, and are not part of the portable architecture or the current milestone guardrails in the README.
+- Under the controlled-burn runbook, the highest-leverage next step was to delete that owner-only seam so future sessions stop spending cycles ratcheting a private smoke window and instead focus on portable emulation behavior.
+
+Workspace state at session start:
+- The worktree was already dirty.
+- Inherited changes were present in `dolrus/source/app/app-headless/src/main.rs`.
+- An untracked prior-session log was present at `session_logs/2026-04-03-23-35-50.txt.txt`.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+- Wrote this session log.
+
+Behavior changed:
+- `app-headless` no longer contains the two owner-specific real-media smoke tests that searched `game_library/gba` and `game_library/gba_bios.bin`.
+- The `app-headless` test surface now stays on synthetic, repo-portable media fixtures rather than silently depending on owner-local ROM and BIOS files.
+
+Implementation notes:
+- Removed the skip-BIOS and BIOS-backed local real-media smoke tests from `app-headless` test coverage.
+- Removed the now-dead helpers that discovered local ROM and BIOS paths from `game_library/`.
+- Removed the frame-publication parsing helpers and `BTreeSet` import that existed only to support those deleted tests.
+- This remains within the dependency rules because the change only deletes app-layer test code; it does not move behavior across layers or add new dependencies.
+
+Why this helps:
+- It deletes a private testing seam that was actively steering autonomous sessions toward app-layer smoke maintenance instead of core GBA implementation work.
+- It removes coupling to gitignored owner media from the default Rust workspace tests.
+- It keeps the remaining `app-headless` coverage focused on synthetic fixtures that are portable, deterministic, and appropriate for workspace verification.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/app/app-headless/src/main.rs`
+- `?? session_logs/2026-04-03-23-35-50.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- This work removed an app-layer test seam rather than introducing a new architecture choice.
+
+Next likely task:
+- Continue the controlled burn in recently touched GBA owner-path areas by deleting or relocating any other repo-local test harnesses that depend on private media or owner-specific workflows instead of portable emulation behavior.

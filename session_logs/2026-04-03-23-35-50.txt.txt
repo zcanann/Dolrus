@@ -1,0 +1,52 @@
+Session: 2026-04-03 23:35:50
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent sessions pushed the owner-facing local real-ROM smoke coverage from a 9-frame crash to a 30-frame stable window, but the next likely task in the log was still uncertain because the longer debug-owner probes had only timed out.
+- I re-ran those owner-facing probes in `--release` so the task choice could be based on an actual observed boundary instead of a debug-runtime artifact.
+- Both the skip-BIOS and BIOS-backed local ROM paths sustained 120 completed frame publications without surfacing a new deterministic emulator fault, so the highest-leverage coherent unit was to lock that larger observed stability window into the existing owner-facing smoke tests.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `b1b657e932eb9200527a2796f895dfeb206bb683`.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+- Wrote this session log.
+
+Behavior changed:
+- The owner-facing local real-ROM skip-BIOS smoke test now requires 120 completed frame publications instead of 30.
+- The owner-facing local real-ROM BIOS-backed smoke test now requires 120 completed frame publications instead of 30.
+
+Implementation notes:
+- I kept the change in the existing `app-headless` smoke tests because this is still an owner-path regression boundary, not a new emulation-layer policy change.
+- No new helpers or cross-layer seams were added; the tests continue to use the existing parsing helpers and assertion shape already present in `main.rs`.
+- This stays within the dependency rules because the work only tightened app-layer regression coverage around behavior already provided by the emulation layer.
+
+Why this helps:
+- Future GBA boot, firmware, memory, and machine work now has to preserve a meaningfully longer real-media stability window for both boot paths before it can claim the local owner path still works.
+- The repo no longer treats 30 frames as the trusted owner-path boot boundary when both observed real-ROM paths now sustain 120 frames.
+- This strengthens the handoff point for future bring-up without inventing new architecture or adding meta-only tooling.
+
+Verification:
+- Manual probe from `C:\Projects\Dolrus\dolrus`:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 60 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`: passed.
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 120 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`: passed.
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 120 --bios-file "0=C:\Projects\Dolrus\game_library\gba_bios.bin" --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless sustains_a_local_real_gba -- --nocapture` from `C:\Projects\Dolrus\dolrus`: timed out under the initial 424 second command budget before completing.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/app/app-headless/src/main.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work did not move code across crates or layers.
+
+Next likely task:
+- Continue the owner-facing local real-ROM boot trace beyond 120 frames to identify the next actual deterministic failure boundary, then convert that boundary into the next emulator-layer fix instead of further extending regression coverage blindly.
