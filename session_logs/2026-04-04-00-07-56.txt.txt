@@ -1,0 +1,88 @@
+Session: 2026-04-04 00:07:56
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The repo was clean at session start, so the highest-value next step was to find the next deterministic GBA runtime failure rather than do more cleanup.
+- Recent substantive GBA work had already tightened hidden `EXWAITCNT` timing and unmapped low-memory behavior, which made skip-BIOS runtime boot behavior the next practical boundary.
+- A 1000-frame skip-BIOS owner-media repro still failed in real execution with `gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x020011CC`, while the BIOS-backed run succeeded.
+- That pattern strongly suggested missing no-BIOS HLE firmware behavior rather than a pure instruction decoder hole, and `SWI 0x01 RegisterRamReset` was the smallest architecture-fitting firmware seam to land first.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `053a585e0842e603e11863b433113911f4f43571`.
+
+What changed this session:
+- Added `emulation-gba-firmware` decoding for the first no-BIOS HLE software interrupt surface:
+  - `gba_firmware_hle_software_interrupt.rs`
+  - re-export from `emulation-gba-firmware/src/lib.rs`
+- Added `emulation-gba-io` support for `RegisterRamReset` IO register effects:
+  - `gba_io_register_bank_register_ram_reset.rs`
+  - module wiring in `emulation-gba-io/src/lib.rs`
+- Added `emulation-gba-machine` HLE software interrupt state and application:
+  - `gba_machine_hle_software_interrupt.rs`
+  - `gba_machine/hle_software_interrupt.rs`
+  - module wiring in `emulation-gba-machine/src/lib.rs` and `emulation-gba-machine/src/gba_machine.rs`
+- Intercepted no-BIOS `SWI 0x01` in `gba_machine/arm7tdmi_execution.rs` for both ARM and Thumb execution.
+- Extended `gba_machine_arm7tdmi_instruction_step.rs` with the HLE execution outcome variant.
+- Added focused machine regressions in `gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs` and wired them into `arm7tdmi_execution_tests.rs`.
+- Added the minimal `emulation-arm-interpreter` dependency to `emulation-gba-machine/Cargo.toml` so the machine can reuse the existing ARM condition gate.
+
+Behavior changed:
+- When no BIOS is loaded, ARM `SWI 0x01` and Thumb `SWI 0x01` now execute through an HLE `RegisterRamReset` path instead of falling into missing BIOS exception behavior.
+- The HLE path now:
+  - clears the selected RAM regions
+  - resets the selected serial, sound, display, DMA, timer, and interrupt-visible IO state
+  - resets machine-owned serial/audio/DMA/timer state where that reset belongs in the machine layer
+  - preserves top IWRAM stack space by only clearing the documented general-purpose IWRAM region
+- BIOS-backed software interrupts are unchanged.
+
+Implementation notes:
+- I first reproed the real-media failure boundary with `app-headless` instead of guessing from recent logs.
+- The owner-media probe showed:
+  - skip-BIOS and BIOS-backed 180-frame linked runs already pass
+  - BIOS-backed 1000-frame real-media run passes
+  - skip-BIOS 1000-frame real-media run still fails
+- I decoded the failing `0x97969594` word and determined it is not a valid legal ARM opcode form, which points at earlier state corruption and made no-BIOS BIOS-service gaps the best next target.
+- The HLE application lives under `src/gba_machine/` so it can mutate `GbaMachine` private fields without violating the existing ownership structure.
+- The new condition check reuses `emulation-arm-interpreter::should_execute_arm_opcode` rather than duplicating ARM condition logic in the machine crate.
+
+Why this helps:
+- It establishes the first explicit no-BIOS HLE firmware seam that the README architecture calls for.
+- It removes one likely early-boot corruption source for skip-BIOS Game Pak execution.
+- It gives future sessions a tested pattern for adding more HLE BIOS services where real-media skip-BIOS bring-up still needs them.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails with `gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x020011CC`.
+
+Diff footprint before writing this log:
+- `M dolrus/Cargo.lock`
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/lib.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-io/src/lib.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/Cargo.toml`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_register_ram_reset.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change stayed within the existing placement guardrails:
+  - firmware crate owns SWI decode surface
+  - IO crate owns register-bank-visible reset semantics
+  - machine crate owns controller state and whole-machine memory resets
+
+Next likely task:
+- Continue the same real-media skip-BIOS bring-up by identifying the next missing HLE BIOS service or other no-BIOS boot behavior that still corrupts execution before `0x020011CC`.

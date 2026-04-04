@@ -1,8 +1,10 @@
 mod gba_firmware;
+mod gba_firmware_hle_software_interrupt;
 mod gba_firmware_image_kind;
 
 #[cfg(test)]
 mod gba_firmware_tests;
 
 pub use gba_firmware::{GBA_DEBUG_BIOS_CHECKSUM, GBA_DS_BIOS_CHECKSUM, GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM, GbaFirmware};
+pub use gba_firmware_hle_software_interrupt::GbaFirmwareHleSoftwareInterrupt;
 pub use gba_firmware_image_kind::GbaFirmwareImageKind;

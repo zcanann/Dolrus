@@ -1,6 +1,8 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_thumb_opcode};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
+use emulation_arm_interpreter::should_execute_arm_opcode;
+use emulation_gba_firmware::GbaFirmwareHleSoftwareInterrupt;
 
 use super::GbaMachine;
 use super::arm7tdmi_timing::{
@@ -8,6 +10,7 @@ use super::arm7tdmi_timing::{
     thumb_instruction_multiply_wait_cycle_count, thumb_instruction_register_shift_wait_cycle_count,
 };
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
+use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
 const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
@@ -35,13 +38,18 @@ impl GbaMachine {
         } else {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
+        let bios_loaded = self.memory_map.bios_loaded()?;
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        let (instruction_step, game_pak_prefetch_state) = self.with_arm7tdmi_execution_context(|register_file, memory| {
+        let (instruction_step, game_pak_prefetch_state, pending_hle_software_interrupt) = self.with_arm7tdmi_execution_context(|register_file, memory| {
             let execution_mode = register_file.program_status_register().execution_mode();
             let instruction_address = instruction_address_for_execution(register_file, execution_mode)?;
             memory.begin_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state);
 
-            let (opcode_bits, execution_outcome): (u32, GbaMachineArm7tdmiInstructionExecutionOutcome) = match execution_mode {
+            let (opcode_bits, execution_outcome, pending_hle_software_interrupt): (
+                u32,
+                GbaMachineArm7tdmiInstructionExecutionOutcome,
+                Option<GbaMachineHleSoftwareInterrupt>,
+            ) = match execution_mode {
                 ArmExecutionMode::Arm => {
                     let opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
                     let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
@@ -50,13 +58,18 @@ impl GbaMachine {
                     if arm_opcode_is_block_data_transfer(opcode_bits) {
                         memory.buffer_block_transfer_prefetch_overlap();
                     }
-                    let execution_outcome = try_execute_arm7tdmi_arm_opcode(register_file, memory, opcode_bits)?
-                        .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
-                        .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
+                    let pending_hle_software_interrupt = decode_hle_arm_software_interrupt(bios_loaded, register_file, opcode_bits)?;
+                    let execution_outcome = if let Some(pending_hle_software_interrupt) = pending_hle_software_interrupt {
+                        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(pending_hle_software_interrupt)
+                    } else {
+                        try_execute_arm7tdmi_arm_opcode(register_file, memory, opcode_bits)?
+                            .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
+                            .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?
+                    };
                     if wait_cycle_count != 0 {
                         memory.record_prefetchable_wait_cycles(wait_cycle_count)?;
                     }
-                    (opcode_bits, execution_outcome)
+                    (opcode_bits, execution_outcome, pending_hle_software_interrupt)
                 }
                 ArmExecutionMode::Thumb => {
                     let opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?;
@@ -68,13 +81,18 @@ impl GbaMachine {
                     if thumb_opcode_is_block_data_transfer(opcode_bits as u16) {
                         memory.buffer_block_transfer_prefetch_overlap();
                     }
-                    let execution_outcome = try_execute_arm7tdmi_thumb_opcode(register_file, memory, opcode_bits as u16)?
-                        .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
-                        .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
+                    let pending_hle_software_interrupt = decode_hle_thumb_software_interrupt(bios_loaded, register_file, opcode_bits as u16);
+                    let execution_outcome = if let Some(pending_hle_software_interrupt) = pending_hle_software_interrupt {
+                        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(pending_hle_software_interrupt)
+                    } else {
+                        try_execute_arm7tdmi_thumb_opcode(register_file, memory, opcode_bits as u16)?
+                            .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
+                            .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?
+                    };
                     if wait_cycle_count != 0 {
                         memory.record_prefetchable_wait_cycles(wait_cycle_count)?;
                     }
-                    (opcode_bits, execution_outcome)
+                    (opcode_bits, execution_outcome, pending_hle_software_interrupt)
                 }
             };
 
@@ -106,12 +124,53 @@ impl GbaMachine {
                     audio_mmio_replay_plan,
                 ),
                 timing_outcome.game_pak_prefetch_state(),
+                pending_hle_software_interrupt,
             ))
         })?;
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+        if let Some(pending_hle_software_interrupt) = pending_hle_software_interrupt {
+            self.apply_hle_software_interrupt(pending_hle_software_interrupt)?;
+        }
 
         Ok(instruction_step)
+    }
+}
+
+fn decode_hle_arm_software_interrupt(
+    bios_loaded: bool,
+    register_file: &ArmRegisterFile,
+    opcode_bits: u32,
+) -> Result<Option<GbaMachineHleSoftwareInterrupt>, DolrusError> {
+    if bios_loaded || !should_execute_arm_opcode(opcode_bits, register_file.program_status_register()) {
+        return Ok(None);
+    }
+
+    Ok(GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(opcode_bits)
+        .map(|software_interrupt| map_firmware_hle_software_interrupt(software_interrupt, register_file)))
+}
+
+fn decode_hle_thumb_software_interrupt(
+    bios_loaded: bool,
+    register_file: &ArmRegisterFile,
+    opcode_bits: u16,
+) -> Option<GbaMachineHleSoftwareInterrupt> {
+    if bios_loaded {
+        return None;
+    }
+
+    GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(opcode_bits)
+        .map(|software_interrupt| map_firmware_hle_software_interrupt(software_interrupt, register_file))
+}
+
+fn map_firmware_hle_software_interrupt(
+    software_interrupt: GbaFirmwareHleSoftwareInterrupt,
+    register_file: &ArmRegisterFile,
+) -> GbaMachineHleSoftwareInterrupt {
+    match software_interrupt {
+        GbaFirmwareHleSoftwareInterrupt::RegisterRamReset => GbaMachineHleSoftwareInterrupt::RegisterRamReset {
+            reset_flags: register_file.read_register(0).unwrap_or(0) as u8,
+        },
     }
 }
 

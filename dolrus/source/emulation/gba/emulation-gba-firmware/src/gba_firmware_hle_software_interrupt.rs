@@ -1,0 +1,54 @@
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaFirmwareHleSoftwareInterrupt {
+    RegisterRamReset,
+}
+
+impl GbaFirmwareHleSoftwareInterrupt {
+    pub const fn decode_arm_opcode(opcode: u32) -> Option<Self> {
+        if opcode & 0x0F00_0000 != 0x0F00_0000 {
+            return None;
+        }
+
+        Self::decode_immediate(opcode & 0x00FF_FFFF)
+    }
+
+    pub const fn decode_thumb_opcode(opcode: u16) -> Option<Self> {
+        if opcode & 0xFF00 != 0xDF00 {
+            return None;
+        }
+
+        Self::decode_immediate((opcode & 0x00FF) as u32)
+    }
+
+    const fn decode_immediate(immediate: u32) -> Option<Self> {
+        match immediate {
+            0x01 => Some(Self::RegisterRamReset),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GbaFirmwareHleSoftwareInterrupt;
+
+    #[test]
+    fn decodes_register_ram_reset_from_arm_and_thumb_software_interrupts() {
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0001),
+            Some(GbaFirmwareHleSoftwareInterrupt::RegisterRamReset)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF01),
+            Some(GbaFirmwareHleSoftwareInterrupt::RegisterRamReset)
+        );
+    }
+
+    #[test]
+    fn ignores_non_matching_and_unsupported_software_interrupt_opcodes() {
+        assert_eq!(GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xE3A0_0001), None);
+        assert_eq!(GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_000F), None);
+        assert_eq!(GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0x2001), None);
+        assert_eq!(GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0F), None);
+    }
+}

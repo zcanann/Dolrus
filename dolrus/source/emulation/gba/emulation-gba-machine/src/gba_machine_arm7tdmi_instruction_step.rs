@@ -5,10 +5,12 @@ use emulation_arm_arm7tdmi::{
 use emulation_arm_core::ArmExecutionMode;
 
 use crate::gba_machine::audio_mmio_replay::GbaMachineInstructionAudioMmioReplayPlan;
+use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum GbaMachineArm7tdmiInstructionExecutionOutcome {
     Arm(Arm7tdmiArmOpcodeExecutionOutcome),
+    HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt),
     Thumb(Arm7tdmiThumbOpcodeExecutionOutcome),
 }
 
@@ -42,6 +44,7 @@ impl GbaMachineArm7tdmiInstructionExecutionOutcome {
     pub(crate) const fn writes_program_counter(&self) -> bool {
         match self {
             Self::Arm(execution_outcome) => execution_outcome.writes_program_counter(),
+            Self::HleSoftwareInterrupt(_) => false,
             Self::Thumb(execution_outcome) => execution_outcome.writes_program_counter(),
         }
     }
@@ -56,6 +59,7 @@ impl GbaMachineArm7tdmiInstructionExecutionOutcome {
                         Arm7tdmiArmBlockDataTransferExecutionOutcome::LoadMultiple { .. } | Arm7tdmiArmBlockDataTransferExecutionOutcome::StoreMultiple { .. },
                     )
             ),
+            Self::HleSoftwareInterrupt(_) => false,
             Self::Thumb(execution_outcome) => matches!(
                 execution_outcome,
                 Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(_)
@@ -94,6 +98,7 @@ impl GbaMachineArm7tdmiInstructionExecutionOutcome {
                     )),
                 }
             }
+            Self::HleSoftwareInterrupt(_) => None,
             _ => None,
         }
     }

@@ -203,6 +203,7 @@ dependencies = [
  "common-types",
  "emulation-arm-arm7tdmi",
  "emulation-arm-core",
+ "emulation-arm-interpreter",
  "emulation-gba-audio",
  "emulation-gba-cartridge",
  "emulation-gba-dma",

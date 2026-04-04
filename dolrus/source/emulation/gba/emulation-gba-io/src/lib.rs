@@ -6,6 +6,7 @@ mod gba_display_control;
 mod gba_io_register;
 mod gba_io_register_bank;
 mod gba_io_register_bank_access;
+mod gba_io_register_bank_register_ram_reset;
 mod gba_io_register_bank_reset;
 mod gba_io_register_bank_write_rules;
 mod gba_mosaic_control;

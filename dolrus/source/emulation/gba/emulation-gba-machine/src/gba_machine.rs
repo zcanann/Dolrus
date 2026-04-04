@@ -10,6 +10,7 @@ mod dma_audio_binding;
 mod dma_destination_store;
 mod dma_service;
 mod game_pak;
+mod hle_software_interrupt;
 mod keypad;
 mod mmio_addressing;
 mod mmio_ownership;
