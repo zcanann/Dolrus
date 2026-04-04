@@ -15,6 +15,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     HuffUnComp,
     Lz77UnCompVram,
     Lz77UnCompWram,
+    MidiKey2Freq,
     ObjAffineSet,
     RegisterRamReset,
     RlUnCompVram,
@@ -56,6 +57,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x13 => Some(Self::HuffUnComp),
             0x11 => Some(Self::Lz77UnCompWram),
             0x12 => Some(Self::Lz77UnCompVram),
+            0x1F => Some(Self::MidiKey2Freq),
             0x0F => Some(Self::ObjAffineSet),
             0x14 => Some(Self::RlUnCompWram),
             0x15 => Some(Self::RlUnCompVram),
@@ -151,6 +153,14 @@ mod tests {
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0D),
             Some(GbaFirmwareHleSoftwareInterrupt::GetBiosChecksum)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_001F),
+            Some(GbaFirmwareHleSoftwareInterrupt::MidiKey2Freq)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF1F),
+            Some(GbaFirmwareHleSoftwareInterrupt::MidiKey2Freq)
         );
     }
 

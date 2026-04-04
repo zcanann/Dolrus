@@ -60,6 +60,11 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
         destination_address: u32,
         source_address: u32,
     },
+    MidiKey2Freq {
+        fractional_key: u32,
+        key_argument_address: u32,
+        pitch: u32,
+    },
     ObjAffineSet {
         destination_address: u32,
         destination_stride: u32,

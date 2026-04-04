@@ -1,0 +1,81 @@
+Session: 2026-04-04 10:55:16
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The two latest execution-oriented sessions had already closed the obvious no-BIOS helper families except for the remaining small register/data helper `MidiKey2Freq`.
+- The latest cleanup session had also split the HLE SWI seam into smaller files, which made this helper a clean, low-risk follow-up inside the existing firmware-to-machine HLE boundary.
+- This stayed inside the current GBA porting order and dependency rules because the change remained entirely under `emulation/gba/*` and extended an already established skip-BIOS helper seam rather than inventing new architecture.
+
+Workspace state at session start:
+- The worktree was not clean.
+- The current base commit was `77f34389d5de3d584fd1a1130b9f123c5aaf5efb`.
+- Pre-existing uncommitted changes from the prior session were present:
+  - `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+  - `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/arithmetic_helpers.rs`
+  - `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/affine_helpers.rs`
+  - `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/decompression_helpers.rs`
+  - `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/memory_access_helpers.rs`
+  - `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/memory_transfer_helpers.rs`
+  - `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/register_reset_helpers.rs`
+  - `?? session_logs/2026-04-04-10-47-36.txt.txt`
+- I kept those changes and continued from that HLE split rather than reverting them.
+
+What changed this session:
+- Extended `emulation-gba-firmware` HLE SWI decode to recognize `SWI 0x1F MidiKey2Freq` from both ARM and Thumb software interrupts.
+- Extended `emulation-gba-machine` HLE payload mapping with a `MidiKey2Freq` variant that captures:
+  - the source argument pointer from `r0`
+  - the pitch value from `r1`
+  - the fractional key value from `r2`
+- Implemented machine-side `MidiKey2Freq` execution in `hle_software_interrupt/arithmetic_helpers.rs` that:
+  - reads the key word from `r0 + 4`
+  - evaluates the same `key / exp2((180 - pitch - fractional / 256) / 12)` frequency formula used by mGBA
+  - writes the computed frequency back to `r0`
+  - leaves `r1`, `r2`, and `r3` untouched
+- Updated the HLE dispatch entrypoint to route the new helper into the machine-side arithmetic helper file.
+- Added focused no-BIOS regression coverage for:
+  - ARM `MidiKey2Freq` using ROM-backed source data and integer-octave pitch
+  - Thumb `MidiKey2Freq` using RAM-backed source data and fractional pitch
+
+Behavior changed:
+- When no BIOS is loaded, `SWI 0x1F` now executes through HLE instead of falling through to BIOS exception behavior.
+- The helper now performs the BIOS-visible key-word read and frequency conversion directly in the machine layer while preserving normal ARM/Thumb instruction fallthrough.
+
+Why this helps:
+- It closes the last small BIOS helper explicitly called out in the prior session log as still fitting the current HLE seam.
+- The change uses the already-split arithmetic helper seam rather than expanding the machine layer in an ad hoc way.
+- Even if the real owner-ROM skip-BIOS failure did not move, this removes another concrete BIOS dependency from the search space before switching to targeted tracing at the real failure boundary.
+
+Verification:
+- `cargo test -p emulation-gba-firmware gba_firmware_hle_software_interrupt -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails with `gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x020011CC`.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/arithmetic_helpers.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/affine_helpers.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/decompression_helpers.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/memory_access_helpers.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/memory_transfer_helpers.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/register_reset_helpers.rs`
+- `A session_logs/2026-04-04-10-47-36.txt.txt`
+- `A session_logs/2026-04-04-10-55-16.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The implementation remained inside the existing `emulation-gba-firmware` decode plus `emulation-gba-machine` execution split.
+
+Next likely task:
+- The owner-ROM skip-BIOS repro still stops at the same unsupported ARM word from `0x020011CC`, so guessing helper families is no longer the highest-leverage move.
+- The next smallest enabling task should be a narrow probe or comparison around the real path leading into `0x020011CC` so the next implementation lands on the actual missing behavior instead of another speculative BIOS helper.

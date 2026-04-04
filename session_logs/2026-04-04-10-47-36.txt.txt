@@ -1,0 +1,57 @@
+Session: 2026-04-04 10:47:36
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next cleanup task from the recent GBA firmware-to-machine HLE work and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The two latest sessions kept extending the same `emulation-gba-machine` no-BIOS SWI implementation seam with more BIOS helper behavior.
+- That seam had grown into a single 51 KB `hle_software_interrupt.rs` file containing arithmetic helpers, affine transforms, decompression logic, memory-transfer helpers, register-reset behavior, and shared memory-access utilities.
+- The README milestone and GBA porting order still point at GBA core bring-up, and the recent logs said the next likely step would either add more helper behavior or instrument the failing skip-BIOS path. Splitting this file first was the highest-leverage cleanup because it reduces the risk of piling the next helper into an increasingly monolithic implementation without changing architecture or behavior.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `77f34389d5de3d584fd1a1130b9f123c5aaf5efb`.
+
+What changed this session:
+- Refactored `emulation-gba-machine` no-BIOS SWI execution out of the single `src/gba_machine/hle_software_interrupt.rs` file into responsibility-focused modules under `src/gba_machine/hle_software_interrupt/`.
+- Kept `src/gba_machine/hle_software_interrupt.rs` as the dispatch entrypoint plus module declarations only.
+- Added `arithmetic_helpers.rs` for `Div`, `Sqrt`, `ArcTan`, `ArcTan2`, and `GetBiosChecksum`.
+- Added `affine_helpers.rs` for `BgAffineSet` and `ObjAffineSet`.
+- Added `memory_transfer_helpers.rs` for `CpuSet`, `CpuFastSet`, and `BitUnPack`.
+- Added `decompression_helpers.rs` for `HuffUnComp`, `Lz77UnComp*`, `RlUnComp*`, and `Diff*UnFilter`.
+- Added `memory_access_helpers.rs` for the shared transfer-address, endian-read, signed-store, and decompressed-byte helpers used across the split modules.
+- Added `register_reset_helpers.rs` for `RegisterRamReset` and its memory-clear helpers.
+
+Behavior changed:
+- No intended emulator behavior changed.
+- This was a structural cleanup only: the firmware-decode to machine-execution HLE seam, register effects, memory writes, and existing tests stayed the same.
+
+Why this helps:
+- Future skip-BIOS helper work can now land in narrower files that match the helper category being ported.
+- The HLE seam stays entirely inside `emulation/gba/*`, which preserves the dependency and placement rules while making the machine layer easier to review and extend.
+- The next likely helper or probe work no longer needs to thread through a single catch-all file, which reduces regression risk in the same hotspot touched by the last several sessions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/arithmetic_helpers.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/affine_helpers.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/decompression_helpers.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/memory_access_helpers.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/memory_transfer_helpers.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/register_reset_helpers.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The parent `hle_software_interrupt.rs` file now acts as the narrow dispatch boundary while the actual helper behavior lives in descriptive files.
+
+Next likely task:
+- With the HLE seam split by helper category, the next smallest follow-up should be either:
+- port the remaining small arithmetic/data helper that still fits this seam cleanly, or
+- add a narrow probe around the real skip-BIOS failure path before `0x020011CC` without having to touch unrelated decompression or reset logic.

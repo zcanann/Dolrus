@@ -223,6 +223,11 @@ fn map_firmware_hle_software_interrupt(
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
         },
+        GbaFirmwareHleSoftwareInterrupt::MidiKey2Freq => GbaMachineHleSoftwareInterrupt::MidiKey2Freq {
+            key_argument_address: register_file.read_register(0).unwrap_or(0),
+            pitch: register_file.read_register(1).unwrap_or(0),
+            fractional_key: register_file.read_register(2).unwrap_or(0),
+        },
         GbaFirmwareHleSoftwareInterrupt::ObjAffineSet => GbaMachineHleSoftwareInterrupt::ObjAffineSet {
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),

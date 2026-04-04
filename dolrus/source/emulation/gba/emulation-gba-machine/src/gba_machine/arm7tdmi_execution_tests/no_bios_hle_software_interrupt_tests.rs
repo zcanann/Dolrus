@@ -21,6 +21,7 @@ const ARM_DIFF_8BIT_UNFILTER_WRAM_OPCODE: u32 = 0xEF00_0016;
 const ARM_DIFF_16BIT_UNFILTER_OPCODE: u32 = 0xEF00_0018;
 const ARM_HUFF_UNCOMP_OPCODE: u32 = 0xEF00_0013;
 const ARM_LZ77_UNCOMP_WRAM_OPCODE: u32 = 0xEF00_0011;
+const ARM_MIDI_KEY_2_FREQ_OPCODE: u32 = 0xEF00_001F;
 const ARM_OBJ_AFFINE_SET_OPCODE: u32 = 0xEF00_000F;
 const ARM_ARC_TAN2_OPCODE: u32 = 0xEF00_000A;
 const ARM_RL_UNCOMP_WRAM_OPCODE: u32 = 0xEF00_0014;
@@ -34,6 +35,7 @@ const THUMB_DIFF_8BIT_UNFILTER_VRAM_OPCODE: u16 = 0xDF17;
 const THUMB_GET_BIOS_CHECKSUM_OPCODE: u16 = 0xDF0D;
 const THUMB_HUFF_UNCOMP_OPCODE: u16 = 0xDF13;
 const THUMB_LZ77_UNCOMP_VRAM_OPCODE: u16 = 0xDF12;
+const THUMB_MIDI_KEY_2_FREQ_OPCODE: u16 = 0xDF1F;
 const THUMB_RL_UNCOMP_VRAM_OPCODE: u16 = 0xDF15;
 const ARM_FALLTHROUGH_MOV_R1_OPCODE: u32 = 0xE3A0_1007;
 const ARM_FALLTHROUGH_MOV_R4_OPCODE: u32 = 0xE3A0_4009;
@@ -422,6 +424,111 @@ fn thumb_skip_bios_get_bios_checksum_sets_expected_registers_and_keeps_thumb_fal
     assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), GBA_OFFICIAL_BIOS_CHECKSUM);
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 1);
     assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), GBA_FIRMWARE_BIOS_BYTE_COUNT as u32);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        instruction_address + 6
+    );
+
+    let fallthrough_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(fallthrough_step.instruction_address(), instruction_address + 2);
+    assert_eq!(fallthrough_step.opcode_bits(), u32::from(THUMB_FALLTHROUGH_MOVS_R1_OPCODE));
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 5);
+}
+
+#[test]
+fn arm_skip_bios_midi_key_2_freq_reads_the_key_argument_and_keeps_arm_fallthrough_execution() {
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_MIDI_KEY_2_FREQ_OPCODE.to_le_bytes());
+    rom_bytes[0x0004..0x0008].copy_from_slice(&ARM_FALLTHROUGH_MOV_R4_OPCODE.to_le_bytes());
+    rom_bytes[0x0104..0x0108].copy_from_slice(&0x0000_8000u32.to_le_bytes());
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0800_0100)?;
+            register_file.write_register(1, 192)?;
+            register_file.write_register(2, 0)?;
+            register_file.write_register(3, 0xCAFE_BABE)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(instruction_step.opcode_bits(), ARM_MIDI_KEY_2_FREQ_OPCODE);
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::MidiKey2Freq {
+            key_argument_address: 0x0800_0100,
+            pitch: 192,
+            fractional_key: 0,
+        })
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0001_0000);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 192);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 0xCAFE_BABE);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_000C
+    );
+
+    let fallthrough_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(fallthrough_step.instruction_address(), 0x0800_0004);
+    assert_eq!(fallthrough_step.opcode_bits(), ARM_FALLTHROUGH_MOV_R4_OPCODE);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 9);
+}
+
+#[test]
+fn thumb_skip_bios_midi_key_2_freq_uses_fractional_pitch_and_keeps_thumb_fallthrough_execution() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    let key_argument_address = 0x0200_0040;
+    write_halfword(&mut machine, instruction_address, THUMB_MIDI_KEY_2_FREQ_OPCODE);
+    write_halfword(&mut machine, instruction_address + 2, THUMB_FALLTHROUGH_MOVS_R1_OPCODE);
+    write_word(&mut machine, key_argument_address + 4, 0x0000_6000);
+    let expected_frequency = midi_key_2_freq_expected(0x0000_6000, 180, 128);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, key_argument_address)?;
+            register_file.write_register(1, 180)?;
+            register_file.write_register(2, 128)?;
+            register_file.write_register(3, 0x1234_5678)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.opcode_bits(), u32::from(THUMB_MIDI_KEY_2_FREQ_OPCODE));
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::MidiKey2Freq {
+            key_argument_address,
+            pitch: 180,
+            fractional_key: 128,
+        })
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), expected_frequency);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 180);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 128);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 0x1234_5678);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
@@ -1323,4 +1430,13 @@ fn read_halfword(
         .memory_map
         .load(address, Arm7tdmiMemoryAccessWidth::Halfword)
         .unwrap() as u16
+}
+
+fn midi_key_2_freq_expected(
+    key: u32,
+    pitch: u32,
+    fractional_key: u32,
+) -> u32 {
+    let exponent = (180.0_f32 - pitch as f32 - (fractional_key as f32 / 256.0_f32)) / 12.0_f32;
+    (key as f32 / exponent.exp2()) as u32
 }
