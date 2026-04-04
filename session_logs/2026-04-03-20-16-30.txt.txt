@@ -1,0 +1,51 @@
+Session: 2026-04-03 20:16:30
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent session logs completed the prepared `Normal32` send-data mutation matrix and explicitly pointed at remaining owner-side `Normal32` timing, clear, or restart guest-execution branches.
+- Repo state confirmed production validation for those branches already exists in the shared prepared-normal ownership/request validation path, but the owner-side regressions were still missing from `guest_execution_validation_tests.rs`.
+- Adding those tests was the smallest high-leverage task that hardened current linked GBA serial coordination behavior without inventing new architecture or moving outside the current milestone.
+
+Workspace state at session start:
+- Current branch: `master`.
+- The worktree was clean.
+- Active linked-session validation work remained centered in `emulation-session-orchestrator` normal-transfer start validation coverage.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Added owner-side prepared `Normal32` guest-execution coverage for transfer timing reconfiguration before owner completion.
+- Added owner-side prepared `Normal32` guest-execution coverage for clearing the transfer before owner completion.
+- Added owner-side prepared `Normal32` guest-execution coverage for locally restarting the transfer before owner completion.
+
+Behavior locked in:
+- In a 2-machine linked GBA `Normal32` start-validation flow, machine 0 cannot reconfigure its prepared transfer timing through guest execution after coordination is prepared but before completion.
+- In the same flow, machine 0 cannot clear its prepared transfer through guest execution before completion.
+- In the same flow, machine 0 cannot locally restart its prepared transfer through guest execution before completion.
+
+Implementation notes:
+- This session only expanded orchestrator regression coverage; no production code changed.
+- The timing regression uses a guest-visible `SIOCNT` write to `0x5080`, which preserves the active transfer while mutating the configured transfer timing, matching the serial-controller behavior already covered elsewhere.
+- The clear and restart regressions reuse the existing CPU-driven serial write-sequence helpers so the failures still come from guest MMIO behavior instead of direct session mutation.
+
+Why this helps:
+- Prepared `Normal32` guest-execution validation now covers the remaining owner-side mutation branches called out in the recent handoff instead of only owner-side send-data drift.
+- That reduces the chance that future linked serial work regresses the session owner path differently from secondary-machine paths in the same start-validation seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No architecture or placement uncertainty was encountered.
+
+Next likely task:
+- Continue the owner-side start-validation parity audit by adding the missing owner-side `Normal32` mode-switch regression, or move to the next uncovered owner-side branch in the same linked normal-transfer validation surface.
