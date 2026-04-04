@@ -163,6 +163,11 @@ fn map_firmware_hle_software_interrupt(
     register_file: &ArmRegisterFile,
 ) -> GbaMachineHleSoftwareInterrupt {
     match software_interrupt {
+        GbaFirmwareHleSoftwareInterrupt::BgAffineSet => GbaMachineHleSoftwareInterrupt::BgAffineSet {
+            source_address: register_file.read_register(0).unwrap_or(0),
+            destination_address: register_file.read_register(1).unwrap_or(0),
+            transform_count: register_file.read_register(2).unwrap_or(0),
+        },
         GbaFirmwareHleSoftwareInterrupt::BitUnPack => GbaMachineHleSoftwareInterrupt::BitUnPack {
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
@@ -201,6 +206,12 @@ fn map_firmware_hle_software_interrupt(
         GbaFirmwareHleSoftwareInterrupt::Lz77UnCompWram => GbaMachineHleSoftwareInterrupt::Lz77UnCompWram {
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
+        },
+        GbaFirmwareHleSoftwareInterrupt::ObjAffineSet => GbaMachineHleSoftwareInterrupt::ObjAffineSet {
+            source_address: register_file.read_register(0).unwrap_or(0),
+            destination_address: register_file.read_register(1).unwrap_or(0),
+            transform_count: register_file.read_register(2).unwrap_or(0),
+            destination_stride: register_file.read_register(3).unwrap_or(0),
         },
         GbaFirmwareHleSoftwareInterrupt::RegisterRamReset => GbaMachineHleSoftwareInterrupt::RegisterRamReset {
             reset_flags: register_file.read_register(0).unwrap_or(0) as u8,

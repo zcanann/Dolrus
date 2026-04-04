@@ -1,0 +1,66 @@
+Session: 2026-04-04 10:19:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent sessions closed the BIOS RAM-transform/decompression helpers through the differential unfilter family, but the skip-BIOS owner-ROM repro still died at the same invalid ARM word `0x97969594` from `0x020011CC`.
+- Among the remaining unported GBA BIOS helpers in the current firmware-to-machine HLE seam, `BgAffineSet` and `ObjAffineSet` were the last helpers that actively transform caller-provided memory buffers.
+- That made them the next smallest plausible corruption source to remove before jumping to arithmetic-only SWIs or broader instrumentation.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `9ad630ef76232f3b43f823a0a1573c136ce0de9b`.
+
+What changed this session:
+- Extended `emulation-gba-firmware` HLE SWI decode to recognize:
+  - `SWI 0x0E BgAffineSet`
+  - `SWI 0x0F ObjAffineSet`
+- Extended `emulation-gba-machine` HLE payload mapping with machine-side variants for both helpers:
+  - `BgAffineSet` sourced from `r0`/`r1`/`r2`
+  - `ObjAffineSet` sourced from `r0`/`r1`/`r2`/`r3`
+- Added machine-side affine helper execution that:
+  - reads mGBA-style signed fixed-point source parameters from memory
+  - computes affine coefficients using the BIOS angle encoding
+  - writes BG affine matrices plus translation vectors to the destination buffer
+  - writes OBJ affine matrices using the caller-provided destination stride
+  - preserves the existing split where firmware owns SWI decode and machine owns deterministic memory mutation
+- Added focused no-BIOS regression coverage for:
+  - ARM `BgAffineSet`
+  - ARM `ObjAffineSet`
+
+Behavior changed:
+- When no BIOS is loaded, `SWI 0x0E` and `0x0F` now execute through HLE instead of falling through to BIOS exception handling.
+- The affine helpers now mutate destination memory in skip-BIOS mode with mGBA-style fixed-point results while preserving normal instruction fallthrough.
+- Unlike the decompression helpers, these HLE paths intentionally do not rewrite the argument registers after execution.
+
+Why this helps:
+- This removes the last remaining memory-transforming BIOS helper pair from the current practical skip-BIOS HLE surface.
+- It keeps the work inside deterministic GBA emulation code under `emulation/gba/*`, which matches the placement rules and the current milestone.
+- It narrows the remaining skip-BIOS corruption search away from the obvious affine-memory seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails with `gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x020011CC`.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The change remained entirely inside `emulation/gba/*`.
+
+Next likely task:
+- Stop guessing remaining BIOS gaps purely by helper category and identify the next concrete skip-BIOS divergence on the real owner-ROM path before `0x020011CC`.
+- The most likely follow-up is either:
+  - port the next actually-used arithmetic/helper SWIs (`Div`, `DivArm`, `Sqrt`, `ArcTan`, `ArcTan2`, `GetBiosChecksum`, `MidiKey2Freq`) if the real path depends on them, or
+  - add a narrow comparison/probe around the failing owner-ROM path to expose which remaining BIOS-visible behavior diverges before EWRAM becomes invalid code.

@@ -1,5 +1,10 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum GbaMachineHleSoftwareInterrupt {
+    BgAffineSet {
+        destination_address: u32,
+        source_address: u32,
+        transform_count: u32,
+    },
     BitUnPack {
         destination_address: u32,
         info_address: u32,
@@ -38,6 +43,12 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
     Lz77UnCompWram {
         destination_address: u32,
         source_address: u32,
+    },
+    ObjAffineSet {
+        destination_address: u32,
+        destination_stride: u32,
+        source_address: u32,
+        transform_count: u32,
     },
     RegisterRamReset {
         reset_flags: u8,

@@ -1,5 +1,6 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaFirmwareHleSoftwareInterrupt {
+    BgAffineSet,
     BitUnPack,
     CpuFastSet,
     CpuSet,
@@ -9,6 +10,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     HuffUnComp,
     Lz77UnCompVram,
     Lz77UnCompWram,
+    ObjAffineSet,
     RegisterRamReset,
     RlUnCompVram,
     RlUnCompWram,
@@ -33,6 +35,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
 
     const fn decode_immediate(immediate: u32) -> Option<Self> {
         match immediate {
+            0x0E => Some(Self::BgAffineSet),
             0x10 => Some(Self::BitUnPack),
             0x0B => Some(Self::CpuSet),
             0x0C => Some(Self::CpuFastSet),
@@ -42,6 +45,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x13 => Some(Self::HuffUnComp),
             0x11 => Some(Self::Lz77UnCompWram),
             0x12 => Some(Self::Lz77UnCompVram),
+            0x0F => Some(Self::ObjAffineSet),
             0x14 => Some(Self::RlUnCompWram),
             0x15 => Some(Self::RlUnCompVram),
             0x01 => Some(Self::RegisterRamReset),
@@ -87,7 +91,23 @@ mod tests {
     }
 
     #[test]
-    fn decodes_bit_unpack_from_arm_and_thumb_software_interrupts() {
+    fn decodes_affine_and_bit_unpack_helpers_from_arm_and_thumb_software_interrupts() {
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_000E),
+            Some(GbaFirmwareHleSoftwareInterrupt::BgAffineSet)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0E),
+            Some(GbaFirmwareHleSoftwareInterrupt::BgAffineSet)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_000F),
+            Some(GbaFirmwareHleSoftwareInterrupt::ObjAffineSet)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0F),
+            Some(GbaFirmwareHleSoftwareInterrupt::ObjAffineSet)
+        );
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0010),
             Some(GbaFirmwareHleSoftwareInterrupt::BitUnPack)
@@ -169,8 +189,8 @@ mod tests {
     #[test]
     fn ignores_non_matching_and_unsupported_software_interrupt_opcodes() {
         assert_eq!(GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xE3A0_0001), None);
-        assert_eq!(GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_000F), None);
+        assert_eq!(GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_00FF), None);
         assert_eq!(GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0x2001), None);
-        assert_eq!(GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0F), None);
+        assert_eq!(GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDFFF), None);
     }
 }
