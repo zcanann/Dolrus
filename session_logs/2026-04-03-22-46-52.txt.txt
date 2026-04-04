@@ -1,0 +1,49 @@
+Session: 2026-04-03 22:46:52
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent sessions finished the hidden `EXWAITCNT` execution seam for ARM halfword/word writes and ARM/Thumb ignored byte writes, so the next honest question was whether Thumb word stores still respected the same width-sensitive hidden-register rule.
+- Repo state showed that hidden `EXWAITCNT` word-store behavior was already pinned through the CPU-memory seam and through ARM execution, but there was no execution-level regression for the separate Thumb `STR` decode/execute path.
+- This stayed inside the active GBA memory/MMIO/timing milestone and fit the dependency rules because the work is deterministic GBA machine behavior in `emulation/gba/*`.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `d6a2e22f14d83b3f191ba2540b856bfd4379d604`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/hidden_exwaitcnt_execution_timing_tests.rs`.
+- Wrote this session log.
+
+Behavior added:
+- Thumb word stores to hidden `EXWAITCNT_LO` now have execution-level regressions proving that the hidden low halfword remains mirrored as `0x0020`.
+- The same regressions pin that the hidden high halfword still updates from `0x0D00` to `0x0C00` when written through a Thumb `STR`.
+- The following EWRAM Thumb fetch is now explicitly locked to remain at the default 3 cycles for the baseline case and to slow to 4 cycles after the rewritten hidden waitstate takes effect.
+
+Implementation notes:
+- I kept the work in the existing `hidden_exwaitcnt_execution_timing_tests.rs` seam because it already owns the execution-visible hidden waitstate regressions and keeps `arm7tdmi_execution_tests.rs` declaration-only.
+- The new Thumb helper uses the native Thumb `STR` instruction path instead of reusing the ARM helper so the regression actually covers the distinct Thumb decode/execute path that was previously unpinned.
+- The assertions mirror the existing ARM word-store regression so future refactors can compare both execution modes against the same hidden-register contract.
+
+Why this helps:
+- Future timing refactors now have symmetric execution coverage for hidden `EXWAITCNT` word stores across both ARM and Thumb instruction paths instead of relying on the generic CPU-memory seam alone.
+- This reduces the risk that a Thumb-only store path regresses hidden waitstate behavior while ARM execution and lower-level memory tests remain green.
+- With this added, the recent hidden `EXWAITCNT` execution work is effectively closed and later investigation can move to the next mGBA-backed timing mismatch instead of filling obvious coverage holes in the same seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine hidden_exwaitcnt_execution_timing_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/hidden_exwaitcnt_execution_timing_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed within the existing GBA machine execution-test boundary and did not introduce any new cross-layer dependency.
+
+Next likely task:
+- Move beyond hidden `EXWAITCNT` to the next BIOS-backed or mGBA-backed GBA timing mismatch now that both ARM and Thumb width-sensitive execution paths are pinned for this hidden waitstate-control seam.
