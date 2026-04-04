@@ -1208,98 +1208,6 @@ mod tests {
     }
 
     #[test]
-    fn routes_the_mmio_window_through_the_gba_io_register_bank() {
-        let mut memory_map = GbaMemoryMap::new().unwrap();
-
-        assert_eq!(
-            memory_map
-                .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
-                .unwrap(),
-            0x0080
-        );
-
-        memory_map
-            .store(0x0400_0000 + u32::from(GBA_IO_REGISTER_IE_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword, 0xFFFF)
-            .unwrap();
-
-        assert_eq!(
-            memory_map
-                .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_IE_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
-                .unwrap(),
-            0x3FFF
-        );
-    }
-
-    #[test]
-    fn routes_hidden_mmio_addresses_through_the_gba_io_register_bank_without_bus_failures() {
-        let mut memory_map = GbaMemoryMap::new().unwrap();
-
-        assert_eq!(
-            memory_map
-                .load(0x0400_0410, Arm7tdmiMemoryAccessWidth::Halfword)
-                .unwrap(),
-            0x0000
-        );
-
-        memory_map
-            .store(0x0400_0410, Arm7tdmiMemoryAccessWidth::Halfword, 0xBEEF)
-            .unwrap();
-
-        assert_eq!(
-            memory_map
-                .load(0x0400_0410, Arm7tdmiMemoryAccessWidth::Halfword)
-                .unwrap(),
-            0x0000
-        );
-    }
-
-    #[test]
-    fn routes_hidden_exwaitcnt_halfword_stores_through_the_io_register_bank() {
-        let mut memory_map = GbaMemoryMap::new().unwrap();
-
-        memory_map
-            .store(0x0400_0802, Arm7tdmiMemoryAccessWidth::Halfword, 0x0C00)
-            .unwrap();
-
-        assert_eq!(
-            memory_map
-                .load(0x0400_0802, Arm7tdmiMemoryAccessWidth::Halfword)
-                .unwrap(),
-            0x0C00
-        );
-        memory_map
-            .with_io_register_bank(|register_bank| {
-                assert_eq!(register_bank.ewram_halfword_waitstate_cycles(), 3);
-                assert_eq!(register_bank.ewram_word_waitstate_cycles(), 7);
-                Ok(())
-            })
-            .unwrap();
-    }
-
-    #[test]
-    fn routes_hidden_exwaitcnt_word_stores_as_two_halfword_io_writes() {
-        let mut memory_map = GbaMemoryMap::new().unwrap();
-
-        memory_map
-            .store(0x0400_0800, Arm7tdmiMemoryAccessWidth::Word, 0x0C00_ABCD)
-            .unwrap();
-
-        assert_eq!(
-            memory_map
-                .load(0x0400_0800, Arm7tdmiMemoryAccessWidth::Word)
-                .unwrap(),
-            0x0C00_0020
-        );
-        memory_map
-            .with_io_register_bank(|register_bank| {
-                assert_eq!(register_bank.ewram_halfword_waitstate_cycles(), 3);
-                assert_eq!(register_bank.ewram_word_waitstate_cycles(), 7);
-                Ok(())
-            })
-            .unwrap();
-    }
-
-    #[test]
     fn routes_palette_ram_through_the_mirrored_window_and_repeats_byte_stores_across_halfwords() {
         let mut memory_map = GbaMemoryMap::new().unwrap();
 
@@ -1489,26 +1397,6 @@ mod tests {
         assert_eq!(
             read_error.message(),
             "gba object attribute byte offset 0x00000400 is out of range; valid offsets are 0x00000000..0x000003FF"
-        );
-    }
-
-    #[test]
-    fn preserves_read_only_mmio_registers_when_accessed_through_the_memory_map() {
-        let mut memory_map = GbaMemoryMap::new().unwrap();
-
-        memory_map
-            .store(
-                0x0400_0000 + u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET),
-                Arm7tdmiMemoryAccessWidth::Halfword,
-                0x0000,
-            )
-            .unwrap();
-
-        assert_eq!(
-            memory_map
-                .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
-                .unwrap(),
-            0x03FF
         );
     }
 

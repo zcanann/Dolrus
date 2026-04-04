@@ -1,18 +1,19 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_input::GbaKey;
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
-    GBA_IO_REGISTER_BG3X_HI_OFFSET, GBA_IO_REGISTER_BG3X_LO_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET,
-    GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET,
-    GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaAffineBackgroundId,
-    GbaAffineBackgroundReferenceAxis,
+    GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_BG3X_HI_OFFSET, GBA_IO_REGISTER_BG3X_LO_OFFSET,
+    GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET,
+    GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
+    GBA_IO_REGISTER_WAITCNT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundReferenceAxis,
 };
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode};
 use emulation_gba_timers::GbaTimerId;
 
-use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
+use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, arm7tdmi_timing::GbaMachineArm7tdmiFetchKind};
 use super::machine_test_support::{
     GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, assert_no_pending_dma, configure_dma_registers, initialize_arm7tdmi_instruction_execution, read_halfword,
     read_io_halfword, service_dma_owned_mmio_halfword_write, step_machine_until_executed_arm7tdmi_instruction_count, write_halfword, write_word,
@@ -554,6 +555,81 @@ fn waitstate_control_dma_writes_are_reported_as_audio_replay_safe_dma_work() {
     assert_eq!(service_summary.serviced_transfer_count(), 1);
     assert!(service_summary.audio_mmio_timed_replay_safe());
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_WAITCNT_OFFSET), 0x0414);
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn hidden_exwaitcnt_hi_dma_writes_are_reported_as_audio_replay_safe_dma_work_and_change_following_ewram_fetch_timing() {
+    let mut machine = GbaMachine::new().unwrap();
+    let source_address = 0x0200_013C;
+    let destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET);
+
+    write_halfword(&mut machine, source_address, 0x0C00);
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, source_address, destination_address, 1, 0x8000);
+
+    let service_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(service_summary.serviced_transfer_count(), 1);
+    assert!(service_summary.audio_mmio_timed_replay_safe());
+    assert_eq!(read_io_halfword(&machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0x0C00);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.ewram_halfword_waitstate_cycles(), 3);
+            assert_eq!(register_bank.ewram_word_waitstate_cycles(), 7);
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_execution_context(|_register_file, memory| {
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0200_0000, ArmExecutionMode::Arm, None);
+            assert_eq!(memory.load(0x0200_0000, Arm7tdmiMemoryAccessWidth::Word)?, 0x0000_0000);
+            let timing_outcome = memory.finish_instruction_cycle_counting()?;
+
+            assert_eq!(timing_outcome.total_cycle_count(), 8);
+            Ok(())
+        })
+        .unwrap();
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn hidden_exwaitcnt_word_dma_writes_ignore_the_low_halfword_but_are_audio_replay_safe_dma_work() {
+    let mut machine = GbaMachine::new().unwrap();
+    let source_address = 0x0200_0144;
+    let destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET);
+
+    write_word(&mut machine, source_address, 0x0C00_ABCD);
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma0, source_address, destination_address, 1, 0x8400);
+
+    let service_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+
+    assert_eq!(service_summary.serviced_transfer_count(), 1);
+    assert!(service_summary.audio_mmio_timed_replay_safe());
+    assert_eq!(read_io_halfword(&machine, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET), 0x0020);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0x0C00);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.ewram_halfword_waitstate_cycles(), 3);
+            assert_eq!(register_bank.ewram_word_waitstate_cycles(), 7);
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_execution_context(|_register_file, memory| {
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0200_0000, ArmExecutionMode::Arm, None);
+            assert_eq!(memory.load(0x0200_0000, Arm7tdmiMemoryAccessWidth::Word)?, 0x0000_0000);
+            let timing_outcome = memory.finish_instruction_cycle_counting()?;
+
+            assert_eq!(timing_outcome.total_cycle_count(), 8);
+            Ok(())
+        })
+        .unwrap();
     assert_no_pending_dma(&machine);
 }
 

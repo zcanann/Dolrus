@@ -6,6 +6,9 @@ mod gba_memory_region;
 mod gba_video_ram;
 mod gba_vram_access_policy;
 
+#[cfg(test)]
+mod gba_memory_map_mmio_tests;
+
 pub use gba_detached_memory::GbaDetachedMemory;
 pub use gba_memory_map::GbaCartridgeGamePakInterruptRequest;
 pub use gba_memory_map::GbaMemoryMap;

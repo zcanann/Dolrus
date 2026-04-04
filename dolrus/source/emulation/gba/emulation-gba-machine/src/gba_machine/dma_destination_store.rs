@@ -4,8 +4,8 @@ use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_input::GbaInputController;
 use emulation_gba_io::{
-    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
-    GbaIoRegisterBank,
+    GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET,
+    GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank,
 };
 use emulation_gba_memory::GbaDetachedMemory;
 use emulation_gba_ppu::GbaPpuController;
@@ -233,11 +233,17 @@ fn machine_owned_mmio_kind_is_audio_mmio_timed_replay_safe(machine_owned_mmio_ki
 }
 
 fn detached_io_halfword_destination_is_audio_mmio_timed_replay_safe(register_offset: u16) -> bool {
-    // Detached IRQ control and WAITCNT still affect future CPU-visible behavior, but they do not
-    // change the timer/audio state that timed replay reconstructs for the completed instruction.
+    // Detached IRQ control plus visible/hidden waitstate control still affect future CPU-visible
+    // behavior, but they do not change the timer/audio state that timed replay reconstructs for
+    // the completed instruction.
     matches!(
         register_offset,
-        GBA_IO_REGISTER_IE_OFFSET | GBA_IO_REGISTER_IF_OFFSET | GBA_IO_REGISTER_IME_OFFSET | GBA_IO_REGISTER_WAITCNT_OFFSET
+        GBA_IO_REGISTER_IE_OFFSET
+            | GBA_IO_REGISTER_IF_OFFSET
+            | GBA_IO_REGISTER_IME_OFFSET
+            | GBA_IO_REGISTER_WAITCNT_OFFSET
+            | GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET
+            | GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET
     )
 }
 

@@ -1,0 +1,52 @@
+Session: 2026-04-03 22:22:48
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next concrete cleanup task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The last two sessions expanded the hidden `EXWAITCNT` regressions in `emulation-gba-memory`, and the recent hotspot for follow-on GBA timing work was the MMIO routing seam inside `gba_memory_map.rs`.
+- `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs` had grown into a 1,805-line mixed implementation-and-tests file. The highest-leverage cleanup that stayed within the current milestone was to pull the recently expanded MMIO regression cluster out of that monolith without changing crate boundaries or behavior.
+- This keeps future GBA memory and timing work closer to the implementation seam while isolating the width-sensitive MMIO tests that were being touched repeatedly.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `c9f627157bd43a7c6711a2643f319ce1965583c5`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/lib.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_mmio_tests.rs`.
+- Wrote this session log.
+
+Behavior preserved:
+- The MMIO routing regressions for visible IO register access, hidden IO addresses, hidden `EXWAITCNT` halfword stores, hidden `EXWAITCNT` word stores, and read-only MMIO register preservation all still run unchanged.
+- No production GBA memory behavior changed; this was a file-responsibility cleanup only.
+
+Implementation notes:
+- I kept the new test file inside `emulation-gba-memory`, which matches the dependency rules because these are deterministic memory-map regressions for the GBA emulation layer, not runtime or app-layer tooling.
+- `lib.rs` remains declaration-focused and now wires in a dedicated `gba_memory_map_mmio_tests` module under `#[cfg(test)]`.
+- `gba_memory_map.rs` dropped the extracted MMIO regression block and is back down to 1,710 lines, while the new focused test file is 98 lines. The remaining broader `gba_memory_map::tests` module is still large enough to justify more cleanup later, but this session stopped after the most recently touched and highest-risk cluster.
+
+Why this helps:
+- Future MMIO and waitstate work can now land in a focused regression file instead of repeatedly expanding the already-large memory-map implementation file.
+- The cleanup makes the memory-map source easier to navigate when porting later bus or timing behavior from mGBA references.
+- The extracted tests clearly mark the CPU-visible MMIO seam that recent sessions have been refining, which lowers the chance of losing those regressions inside unrelated cartridge or VRAM coverage.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-memory` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-memory/src/lib.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_mmio_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The cleanup stayed inside the existing GBA emulation layer and did not introduce any new cross-crate dependency or visibility change beyond an internal test-module declaration.
+
+Next likely task:
+- Continue the code cleanup runbook in `emulation-gba-memory` by splitting the remaining large `gba_memory_map::tests` module along hardware seams such as cartridge/save-window behavior or detached DMA memory-view behavior, unless a more urgent GBA timing port in a recently touched area overtakes that cleanup.

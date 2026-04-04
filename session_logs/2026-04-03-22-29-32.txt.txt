@@ -1,0 +1,58 @@
+Session: 2026-04-03 22:29:32
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The most recent execution session finished pinning CPU-visible hidden `EXWAITCNT` word-store behavior, and the adjacent repo state showed DMA/MMIO integration tests already treating visible `WAITCNT` as a replay-safe detached IO write.
+- The next smallest enabling step was to extend that same hidden waitstate-control behavior through the DMA integration seam, because DMA can also target the hidden `EXWAITCNT` registers and those writes affect future CPU-visible EWRAM timing.
+- This stayed inside the active GBA memory/MMIO/timing milestone and fit the dependency rules by keeping deterministic console behavior in `emulation/gba/*`.
+
+Workspace state at session start:
+- The worktree was not clean.
+- I kept the uncommitted prior `emulation-gba-memory` cleanup from the earlier 2026-04-03 22:22:48 session because it did not conflict with this execution task and remained valid repo state to carry forward.
+- The current base commit was `c9f627157bd43a7c6711a2643f319ce1965583c5`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`.
+- Wrote this session log.
+
+Behavior added:
+- Hidden `EXWAITCNT` DMA halfword writes are now covered as audio-MMIO replay-safe detached IO work.
+- Hidden `EXWAITCNT` DMA word writes are now covered as replay-safe detached IO work while preserving the existing rule that the hidden low halfword stays mirrored at `0x0020`.
+- Both new DMA regressions pin that the resulting hidden waitstate update changes the following ARM EWRAM word fetch from the default 6 cycles to 8 cycles.
+
+Implementation notes:
+- I promoted `GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET` and `GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET` to the public `emulation-gba-io` surface because the machine layer needs to reference those real hardware-visible MMIO offsets. I did not expose the internal mirrored storage offsets.
+- In `dma_destination_store.rs`, detached hidden `EXWAITCNT` halfwords are now classified alongside visible `WAITCNT` and IRQ control as audio replay-safe detached IO destinations, since they change future CPU-visible timing without mutating timer/audio state needed by timed replay reconstruction.
+- The new integration tests live in `emulation-gba-machine`, which matches the dependency rules because they exercise deterministic GBA machine behavior across DMA, MMIO routing, and ARM timing.
+
+Why this helps:
+- Future DMA-driven timing work can rely on hidden `EXWAITCNT` updates behaving consistently with direct CPU-visible MMIO stores instead of leaving a seam where DMA and CPU paths diverge.
+- The new regressions guard both the replay-safety bookkeeping and the actual follow-on EWRAM timing effect, which makes later timing or BIOS bring-up work less likely to regress silently.
+- Exposing the hidden hardware offsets from `emulation-gba-io` gives the machine layer a proper shared source of truth instead of duplicating raw constants.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine hidden_exwaitcnt -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-memory/src/lib.rs`
+- `?? dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_mmio_tests.rs`
+- `?? session_logs/2026-04-03-22-22-48.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed within existing GBA IO and machine boundaries and did not introduce any new cross-layer dependency.
+
+Next likely task:
+- Continue outward from hidden waitstate-control behavior by checking whether DMA writes to other detached but CPU-visible hidden IO registers need the same replay-safety treatment, or move to the next mGBA-backed timing mismatch once the hidden waitstate-control seam is fully stable.
