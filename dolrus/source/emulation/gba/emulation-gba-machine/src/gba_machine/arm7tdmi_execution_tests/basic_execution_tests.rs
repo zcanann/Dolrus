@@ -423,21 +423,34 @@ fn unsupported_arm_opcode_errors_track_hle_work_ram_writes_for_a_recent_branch_t
 #[test]
 fn unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_windows() {
     let mut machine = GbaMachine::new().unwrap();
+    let source_store_instruction_address = 0x0200_0114;
+    let source_load_instruction_address = 0x0200_0118;
     let store_instruction_address = 0x0200_0120;
     let unsupported_instruction_address = store_instruction_address + 4;
-    write_word(&mut machine, store_instruction_address, 0xE1C1_00B0);
+    let source_address = 0x0200_0300;
+    write_word(&mut machine, source_store_instruction_address, 0xE580_2000);
+    write_word(&mut machine, source_load_instruction_address, 0xE590_3000);
+    write_word(&mut machine, source_load_instruction_address + 4, 0xE1A0_0000);
+    write_word(&mut machine, store_instruction_address, 0xE1C1_30B0);
     write_word(&mut machine, unsupported_instruction_address, 0x9796_9594);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
-            register_file.write_register(0, 0x0000_002E)?;
+            register_file.write_register(0, source_address)?;
             register_file.write_register(1, 0x0300_7E72)?;
-            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, store_instruction_address + 8)
+            register_file.write_register(2, 0x0000_002E)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, source_store_instruction_address + 8)
         })
         .unwrap();
 
+    let source_store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let source_load_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let noop_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
     let store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
     let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
 
+    assert_eq!(source_store_instruction_step.instruction_address(), source_store_instruction_address);
+    assert_eq!(source_load_instruction_step.instruction_address(), source_load_instruction_address);
+    assert_eq!(noop_instruction_step.instruction_address(), source_load_instruction_address + 4);
     assert_eq!(store_instruction_step.instruction_address(), store_instruction_address);
     assert!(
         execution_error
@@ -457,7 +470,22 @@ fn unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_wind
     assert!(
         execution_error
             .message()
+            .contains("watched stack producer source loads:")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("Arm 0x02000118: load32 0x02000300 -> 0x0000002E")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("source write: Arm 0x02000114: store16 0x02000300 <- 0x0000002E")
+    );
+    assert!(
+        execution_error
+            .message()
             .contains("Arm 0x02000120 producer for 0x03007E72 (current=0x02000120):")
     );
-    assert!(execution_error.message().contains("=> 0x02000120: 0xE1C100B0"));
+    assert!(execution_error.message().contains("=> 0x02000120: 0xE1C130B0"));
 }

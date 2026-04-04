@@ -1,0 +1,77 @@
+Session: 2026-04-04 16:11:00
+Base commit: 85ee511
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-16-02-13.txt.txt
+- session_logs/2026-04-04-15-53-58.txt.txt
+
+Milestone context:
+- This remains Phase 1 / early GBA bring-up work inside `emulation/gba/emulation-gba-machine`.
+- The live owner-ROM blocker is still the skip-BIOS IRQ-thunk failure ending at `address 0xE8BD500E is not mapped to a bus device`.
+- The previous session had already narrowed the next defensible seam to the load inputs feeding the watched stack producers at `0x03000BB4` / `0x03000BB8`.
+
+Why this task was chosen:
+- The existing diagnostics could show which instructions last wrote the watched stack halfwords, but they still did not preserve the load-side provenance that fed those stores.
+- That left the owner-ROM investigation blocked on another manual pass through a live repro, because the relevant source loads were evicted from `recent data loads:` before the final crash.
+- The next smallest enabling task was therefore to persist the latest data load per instruction and surface the source-load chain for watched-stack producer instruction windows directly in the decorated execution error.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Added `GbaMachineArm7tdmiTrackedDataLoadHistory` to preserve the latest load for each instruction address.
+  - Wired tracked load recording through the ARM7TDMI memory diagnostics view alongside the existing recent load history.
+  - Added a new `watched stack producer source loads:` section to decorated execution errors.
+  - For each watched-stack producer group, the new section now:
+    - finds tracked loads from the same nearby instruction window,
+    - prints those loads,
+    - and reports the latest tracked work-RAM write feeding each load source when that source lives in work RAM.
+  - Refactored the producer-window formatting slightly to reuse a shared surrounding-instruction-window helper.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+  - Expanded the watched-stack producer diagnostics regression so it executes:
+    - a source work-RAM write,
+    - a later load from that source,
+    - a watched-stack halfword store,
+    - and then an unsupported opcode,
+    proving the decorated error includes both the new source-load section and the source-write chain.
+- Added a focused unit test in `arm7tdmi_execution_diagnostics.rs` proving tracked data loads keep the latest value per instruction.
+
+Observed impact on the live owner-ROM repro:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result: the final failure is unchanged, but the missing load-side evidence now survives into the crash report.
+- The new `watched stack producer source loads:` section exposed the concrete upstream seam:
+  - `Arm 0x03000BB4: load16 0x00000BB0 -> 0x00000000`
+  - `Arm 0x03000BB8: load16 0x00000BB2 -> 0x00000000`
+  - `Arm 0x03000C30: load32 0x00000BB4 -> 0x00000000`
+- Those loads are now clearly shown as reading non-work-RAM addresses, so the previously suspected stack-backed source at this seam was incomplete.
+
+Interpretation:
+- This session intentionally stopped at one coherent diagnostics unit.
+- The owner-ROM failure is now more tightly localized:
+  - the watched stack stores at `0x03000BBC` / `0x03000BC0` are being fed by zero-valued loads from low BIOS-space addresses `0x00000BB0` / `0x00000BB2`,
+  - not by a missing tracked write to the watched stack itself.
+- That means the next smallest defensible task is to inspect why guest code reaches those low-address loads in skip-BIOS mode:
+  - recover the register inputs and effective-address computation for `0x03000BB4` / `0x03000BB8`,
+  - explain why the base pointer resolves into `0x00000BB0` instead of the expected live scratch/state region,
+  - and only then decide whether the bug is in skip-BIOS setup, exception return state, or ARM execution semantics.
+- No ADR was needed because this work stayed within the existing GBA machine diagnostics boundary and followed the dependency rules.
+
+Verification:
+- `cargo test -p emulation-gba-machine tracked_data_load_history_keeps_the_latest_load_for_each_instruction -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_windows -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before commit:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `A session_logs/2026-04-04-16-11-00.txt.txt`
+
+Suggested next task:
+- Stay on the owner-ROM IRQ-thunk seam and move from load provenance to register/input provenance:
+  - capture the base/register state feeding `0x03000BB4` and `0x03000BB8`,
+  - explain the path that produces effective addresses `0x00000BB0` / `0x00000BB2`,
+  - and validate whether that bad pointer originates in skip-BIOS exception state setup or in earlier guest-visible state corruption.

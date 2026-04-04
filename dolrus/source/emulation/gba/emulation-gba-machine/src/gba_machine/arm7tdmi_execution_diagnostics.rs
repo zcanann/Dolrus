@@ -11,6 +11,7 @@ const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT: usize = ARM7TDMI_REC
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_SLOT_COUNT: usize = 5;
 const ARM7TDMI_RECENT_HLE_SOFTWARE_INTERRUPT_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_DATA_LOAD_HISTORY_LIMIT: usize = 16;
+const ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT: usize = 256;
 const ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 24;
 const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
@@ -40,6 +41,7 @@ const GBA_IWRAM_BYTE_COUNT: u32 = 0x0000_8000;
 pub(crate) struct GbaMachineArm7tdmiExecutionDiagnostics {
     recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory,
     recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory,
+    tracked_data_load_history: GbaMachineArm7tdmiTrackedDataLoadHistory,
     recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory,
     recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
     recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
@@ -53,6 +55,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         Self {
             recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory::new(),
             recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory::new(),
+            tracked_data_load_history: GbaMachineArm7tdmiTrackedDataLoadHistory::new(),
             recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory::new(),
             recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory::new(),
             recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory::new(),
@@ -65,6 +68,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
     pub(crate) fn clear(&mut self) {
         self.recent_control_transfer_history.clear();
         self.recent_data_load_history.clear();
+        self.tracked_data_load_history.clear();
         self.recent_general_register_write_history.clear();
         self.recent_hle_software_interrupt_history.clear();
         self.recent_program_status_register_history.clear();
@@ -76,6 +80,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
     pub(crate) fn memory_view(&mut self) -> GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
         GbaMachineArm7tdmiMemoryDiagnosticsView {
             recent_data_load_history: &mut self.recent_data_load_history,
+            tracked_data_load_history: &mut self.tracked_data_load_history,
             recent_work_ram_write_history: &mut self.recent_work_ram_write_history,
             tracked_work_ram_write_history: &mut self.tracked_work_ram_write_history,
         }
@@ -182,6 +187,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
 
 pub(crate) struct GbaMachineArm7tdmiMemoryDiagnosticsView<'diagnostics> {
     recent_data_load_history: &'diagnostics mut GbaMachineArm7tdmiRecentDataLoadHistory,
+    tracked_data_load_history: &'diagnostics mut GbaMachineArm7tdmiTrackedDataLoadHistory,
     recent_work_ram_write_history: &'diagnostics mut GbaMachineArm7tdmiRecentWorkRamWriteHistory,
     tracked_work_ram_write_history: &'diagnostics mut GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
 }
@@ -196,6 +202,8 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
         value: u32,
     ) {
         self.recent_data_load_history
+            .record_load(execution_mode, instruction_address, access_width, address, value);
+        self.tracked_data_load_history
             .record_load(execution_mode, instruction_address, access_width, address, value);
     }
 
@@ -570,6 +578,63 @@ impl GbaMachineArm7tdmiRecentDataLoadHistory {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct GbaMachineArm7tdmiTrackedDataLoadHistory {
+    entries: VecDeque<GbaMachineArm7tdmiRecentDataLoad>,
+}
+
+impl GbaMachineArm7tdmiTrackedDataLoadHistory {
+    pub(crate) fn new() -> Self {
+        Self {
+            entries: VecDeque::with_capacity(ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT),
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub(crate) fn record_load(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+    ) {
+        let recorded_load = GbaMachineArm7tdmiRecentDataLoad {
+            execution_mode,
+            instruction_address,
+            access_width,
+            address,
+            value,
+        };
+
+        if let Some(existing_entry_index) = self
+            .entries
+            .iter()
+            .position(|entry| entry.execution_mode == execution_mode && entry.instruction_address == instruction_address)
+        {
+            self.entries.remove(existing_entry_index);
+        } else if self.entries.len() == ARM7TDMI_TRACKED_DATA_LOAD_HISTORY_LIMIT {
+            self.entries.pop_front();
+        }
+
+        self.entries.push_back(recorded_load);
+    }
+
+    fn latest_load_for_instruction(
+        &self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+    ) -> Option<&GbaMachineArm7tdmiRecentDataLoad> {
+        self.entries
+            .iter()
+            .rev()
+            .find(|entry| entry.execution_mode == execution_mode && entry.instruction_address == instruction_address)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiRecentGeneralRegisterWrite {
     execution_mode: ArmExecutionMode,
@@ -909,7 +974,7 @@ impl GbaMachine {
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
@@ -937,6 +1002,7 @@ impl GbaMachine {
                 .tracked_work_ram_write_history
                 .format_for_watched_stack_addresses(),
             self.format_arm7tdmi_watched_stack_producer_instruction_windows(),
+            self.format_arm7tdmi_watched_stack_producer_source_loads(),
             self.arm7tdmi_execution_diagnostics
                 .recent_hle_software_interrupt_history
                 .format_for_error(),
@@ -984,6 +1050,28 @@ fn format_recent_data_load(data_load: &GbaMachineArm7tdmiRecentDataLoad) -> Stri
         format_work_ram_endpoint_address(data_load.address),
         data_load.value,
     )
+}
+
+fn format_watched_stack_address_list(watched_stack_addresses: &[u32]) -> String {
+    watched_stack_addresses
+        .iter()
+        .map(|watched_stack_address| format!("0x{watched_stack_address:08X}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn surrounding_instruction_window_addresses(
+    execution_mode: ArmExecutionMode,
+    center_instruction_address: u32,
+    slot_count: usize,
+) -> Vec<u32> {
+    let instruction_width_bytes = execution_mode.instruction_width_bytes();
+    let half_window_slot_count = (slot_count / 2) as u32;
+    let first_window_address = center_instruction_address.wrapping_sub(half_window_slot_count.wrapping_mul(instruction_width_bytes));
+
+    (0..slot_count as u32)
+        .map(|slot_index| first_window_address.wrapping_add(slot_index.wrapping_mul(instruction_width_bytes)))
+        .collect()
 }
 
 fn format_recent_general_register_write(register_write: &GbaMachineArm7tdmiRecentGeneralRegisterWrite) -> String {
@@ -1284,16 +1372,12 @@ impl GbaMachine {
         tracked_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
         watched_stack_addresses: &[u32],
     ) -> String {
-        let watched_stack_address_list = watched_stack_addresses
-            .iter()
-            .map(|watched_stack_address| format!("0x{watched_stack_address:08X}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let instruction_width_bytes = tracked_write.execution_mode.instruction_width_bytes();
-        let half_window_slot_count = (ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT / 2) as u32;
-        let first_window_address = tracked_write
-            .instruction_address
-            .wrapping_sub(half_window_slot_count.wrapping_mul(instruction_width_bytes));
+        let watched_stack_address_list = format_watched_stack_address_list(watched_stack_addresses);
+        let instruction_window_addresses = surrounding_instruction_window_addresses(
+            tracked_write.execution_mode,
+            tracked_write.instruction_address,
+            ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT,
+        );
         let opcode_width_hex_digits = match tracked_write.execution_mode {
             ArmExecutionMode::Arm => 8,
             ArmExecutionMode::Thumb => 4,
@@ -1308,8 +1392,7 @@ impl GbaMachine {
             ),
             tracked_write.instruction_address,
         );
-        for slot_index in 0..ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT as u32 {
-            let slot_address = first_window_address.wrapping_add(slot_index.wrapping_mul(instruction_width_bytes));
+        for slot_address in instruction_window_addresses {
             let slot_prefix = if slot_address == tracked_write.instruction_address { "=>" } else { "  " };
             match self.load_arm7tdmi_diagnostic_opcode(slot_address, tracked_write.execution_mode) {
                 Some(opcode_bits) => {
@@ -1322,6 +1405,82 @@ impl GbaMachine {
         }
 
         formatted_window
+    }
+
+    fn format_arm7tdmi_watched_stack_producer_source_loads(&self) -> String {
+        let watched_stack_latest_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .watched_stack_latest_writes_grouped_by_instruction();
+        if watched_stack_latest_writes.is_empty() {
+            return "watched stack producer source loads: none".to_owned();
+        }
+
+        let mut formatted_source_loads = String::from("watched stack producer source loads:");
+        for (tracked_write, watched_stack_addresses) in watched_stack_latest_writes {
+            formatted_source_loads.push('\n');
+            formatted_source_loads.push_str(&self.format_arm7tdmi_watched_stack_producer_source_load_group(&tracked_write, &watched_stack_addresses));
+        }
+
+        formatted_source_loads
+    }
+
+    fn format_arm7tdmi_watched_stack_producer_source_load_group(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
+        watched_stack_addresses: &[u32],
+    ) -> String {
+        let watched_stack_address_list = format_watched_stack_address_list(watched_stack_addresses);
+        let producer_context = format_instruction_context(
+            tracked_write.execution_mode,
+            tracked_write.instruction_address,
+            tracked_write.software_interrupt,
+        );
+        let tracked_loads = surrounding_instruction_window_addresses(
+            tracked_write.execution_mode,
+            tracked_write.instruction_address,
+            ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT,
+        )
+        .into_iter()
+        .filter_map(|instruction_address| {
+            self.arm7tdmi_execution_diagnostics
+                .tracked_data_load_history
+                .latest_load_for_instruction(tracked_write.execution_mode, instruction_address)
+        })
+        .copied()
+        .collect::<Vec<_>>();
+
+        let mut formatted_group = format!("  {producer_context} producer for {watched_stack_address_list}:");
+        if tracked_loads.is_empty() {
+            formatted_group.push_str("\n    none");
+            return formatted_group;
+        }
+
+        for tracked_load in tracked_loads {
+            formatted_group.push_str(&format!("\n    {}", format_recent_data_load(&tracked_load)));
+            formatted_group.push_str(&format!("\n      source {}", self.format_arm7tdmi_data_load_source_write(&tracked_load)));
+        }
+
+        formatted_group
+    }
+
+    fn format_arm7tdmi_data_load_source_write(
+        &self,
+        tracked_load: &GbaMachineArm7tdmiRecentDataLoad,
+    ) -> String {
+        let Some((_, canonical_address)) = canonical_work_ram_address(tracked_load.address) else {
+            return "write: not tracked (non-work-RAM source)".to_owned();
+        };
+
+        let Some(last_write) = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .latest_write_for_canonical_address(canonical_address)
+        else {
+            return "write: none".to_owned();
+        };
+
+        format!("write: {}", format_recent_work_ram_write(last_write))
     }
 
     fn load_arm7tdmi_diagnostic_opcode(
@@ -1397,7 +1556,8 @@ mod tests {
     use super::{
         ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory,
         GbaMachineArm7tdmiRecentDataLoadHistory, GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
-        GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+        GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedDataLoadHistory,
+        GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
     };
     use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
@@ -1596,6 +1756,33 @@ mod tests {
         assert!(!formatted_history.contains("0x02000004: load32 0x02001004"));
         assert!(formatted_history.contains("0x02000008: load32 0x02001008"));
         assert!(formatted_history.contains("0x02000044: load32 0x02001044"));
+    }
+
+    #[test]
+    fn tracked_data_load_history_keeps_the_latest_load_for_each_instruction() {
+        let mut tracked_data_load_history = GbaMachineArm7tdmiTrackedDataLoadHistory::new();
+
+        tracked_data_load_history.record_load(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_0BB4,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E64,
+            0x0000_7E70,
+        );
+        tracked_data_load_history.record_load(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_0BB4,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E64,
+            0x0000_0000,
+        );
+
+        let latest_load = tracked_data_load_history
+            .latest_load_for_instruction(emulation_arm_core::ArmExecutionMode::Arm, 0x0300_0BB4)
+            .unwrap();
+
+        assert_eq!(latest_load.address, 0x0300_7E64);
+        assert_eq!(latest_load.value, 0x0000_0000);
     }
 
     #[test]
