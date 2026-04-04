@@ -1,0 +1,55 @@
+Session: 2026-04-03 23:12:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent sessions closed the hidden `EXWAITCNT` seam and then removed the skip-BIOS low-memory crash that used to abort the owner-facing local ROM path at 9 completed frames.
+- I re-probed the same real-media path before changing code. The skip-BIOS path now completed 24 frames and then 30 frames successfully with the same local ROM that previously exposed the crash.
+- Attempts to push that same path to 60 and 120 completed frames did not reveal a new deterministic emulation fault in the available time; both runs hit command timeouts under the current debug-test runtime instead.
+- Given that boundary, the highest-leverage coherent unit was to strengthen the existing owner-facing regression from the obsolete 12-frame crash window to the observed 30-frame stable window, and to pin the publication shape more tightly so future bring-up work does not silently regress it.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `e7c81fe06dd2575d76892ed84c67f0ebc4f8f1ca`.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+- Wrote this session log.
+
+Behavior changed:
+- The local real-ROM skip-BIOS smoke test now requires 30 completed frame publications instead of 12.
+- That smoke test now asserts the observed publication cadence more explicitly: the first frame is a partial positive-scanline handoff, all later frames are full 160-scanline publications, and the boot sequence produces at least three distinct frame digests across the 30-frame window.
+
+Implementation notes:
+- I kept the work in the existing `app-headless` owner-path smoke test because this was an owner-facing regression boundary, not a new emulation-layer policy change.
+- The added assertions use existing parsing helpers in `main.rs` and `BTreeSet`, so no new helper seams or cross-layer dependencies were introduced.
+- This stays within the dependency rules: the test exercises app-layer reporting for deterministic emulation behavior, but it does not move emulation logic into `app/*`.
+
+Why this helps:
+- The repo no longer treats 12 frames as the trusted skip-BIOS stability window when manual probing now shows 30 completed frames are stable on the real-media owner path.
+- Future GBA boot, firmware, and memory work will now have to preserve a meaningfully longer real-ROM smoke window before claiming the skip-BIOS path still works.
+- The stricter scanline and digest assertions make it harder for a future regression to keep the frame count passing while quietly degrading publication cadence during boot.
+
+Verification:
+- Manual probe from `C:\Projects\Dolrus\dolrus`:
+  - `cargo run -q -p app-headless -- gba-linked-run --completed-frame-publications 24 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`: passed.
+  - `cargo run -q -p app-headless -- gba-linked-run --completed-frame-publications 30 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`: passed.
+  - `cargo run -q -p app-headless -- gba-linked-run --completed-frame-publications 30 --bios-file "0=C:\Projects\Dolrus\game_library\gba_bios.bin" --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`: passed.
+  - `cargo run -q -p app-headless -- gba-linked-run --completed-frame-publications 60 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`: timed out without exposing a new deterministic emulator error in the allotted command time.
+  - `cargo run -q -p app-headless -- gba-linked-run --completed-frame-publications 120 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`: timed out without exposing a new deterministic emulator error in the allotted command time.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_headless_app_with_arguments_sustains_a_local_real_gba_skip_bios_boot_for_multiple_frames_when_game_library_media_exists -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/app/app-headless/src/main.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The work stayed in the existing app-layer smoke test seam and did not change crate placement or dependency direction.
+
+Next likely task:
+- Continue the owner-path boot trace beyond 30 frames with a cheaper targeted harness or more selective output path so the next real skip-BIOS boot failure can be exposed without spending most of the budget in debug-runtime execution time.

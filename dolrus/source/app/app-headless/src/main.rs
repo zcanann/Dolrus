@@ -239,7 +239,7 @@ mod tests {
                 let Some(cartridge_rom_file_path) = find_local_real_gba_rom_file_path() else {
                     return;
                 };
-                let expected_frame_count = 12usize;
+                let expected_frame_count = 30usize;
                 let cartridge_source_path_fragment = format!("cartridge-source-path={:?}", cartridge_rom_file_path.display().to_string());
                 let arguments = vec![
                     "gba-linked-run".to_owned(),
@@ -263,6 +263,14 @@ mod tests {
                     .lines()
                     .find(|formatted_line| formatted_line.starts_with("final-media session=0 console=0 kind=GameBoyAdvance"))
                     .unwrap();
+                let frame_scanline_counts = frame_publication_lines
+                    .iter()
+                    .filter_map(|frame_publication_line| parse_frame_publication_scanline_count(frame_publication_line))
+                    .collect::<Vec<_>>();
+                let distinct_frame_digests = frame_publication_lines
+                    .iter()
+                    .filter_map(|frame_publication_line| parse_frame_publication_digest(frame_publication_line))
+                    .collect::<BTreeSet<_>>();
                 let final_frame_index = frame_publication_lines
                     .last()
                     .and_then(|frame_publication_line| parse_frame_publication_index(frame_publication_line))
@@ -279,10 +287,20 @@ mod tests {
                 assert!(final_media_line.contains("firmware=none"));
                 assert!(!final_media_line.contains("cartridge=none"));
                 assert_eq!(frame_publication_lines.len(), expected_frame_count);
-                assert!(frame_publication_lines.iter().all(|frame_publication_line| {
-                    parse_frame_publication_scanline_count(frame_publication_line).is_some_and(|scanline_count| scanline_count > 0)
-                }));
+                assert_eq!(frame_scanline_counts.len(), expected_frame_count);
+                assert!(
+                    frame_scanline_counts
+                        .first()
+                        .is_some_and(|scanline_count| *scanline_count > 0 && *scanline_count < 160)
+                );
+                assert!(
+                    frame_scanline_counts
+                        .iter()
+                        .skip(1)
+                        .all(|scanline_count| *scanline_count == 160)
+                );
                 assert_eq!(final_frame_index, (expected_frame_count - 1) as u32);
+                assert!(distinct_frame_digests.len() >= 3);
             })
             .unwrap()
             .join()
