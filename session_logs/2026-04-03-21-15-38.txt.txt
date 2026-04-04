@@ -1,0 +1,50 @@
+Session: 2026-04-03 21:15:38
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The recent linked-session multiplayer correctness seam is materially tighter now, and the owner note in older session logs explicitly asked for progress toward boot/run/render testing on real games.
+- I probed the existing owner-facing `app-headless` path with actual media from `game_library/gba` and found that a real ROM already runs far enough under skip-BIOS to publish a frame, while BIOS boot currently trips a concrete missing-MMIO blocker.
+- The smallest useful unit was therefore to lock in a real-media smoke test through the current headless path, without inventing new architecture or pretending BIOS boot is already ready.
+
+Workspace state at session start:
+- The worktree was clean.
+- Recent committed work was concentrated in `emulation-session-orchestrator` linked multiplayer coordination hardening.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+- Wrote this session log.
+
+Behavior locked in:
+- `app-headless` now has a real-media smoke test that, when a local `game_library/gba/*.gba` ROM exists, drives the owner-facing `gba-linked-run` CLI path to one completed frame publication.
+- The smoke test proves the current real-ROM path emits a `SkipBios` load report, carries the actual cartridge source path through reporting, publishes a frame-publication batch, and captures a non-zero scanline count.
+- The test stays no-op in environments without local `game_library` media, so workspace verification remains stable outside this workstation-style setup.
+
+Implementation notes:
+- I added a small test-only helper that walks from `env!(\"CARGO_MANIFEST_DIR\")` back to the repository root and selects the first `.gba` file under `game_library/gba`.
+- The test parses the frame-publication line just enough to assert `scanlines > 0`, which keeps the smoke check real-media-backed without freezing an unstable exact digest or exact scanline count.
+- During local probing, `cargo run -q -p app-headless -- gba-linked-run --completed-frame-publications 1 --detailed-report --bios-file 0=C:\\Projects\\Dolrus\\game_library\\gba_bios.bin --cartridge-rom-file \"0=C:\\Projects\\Dolrus\\game_library\\gba\\007 - Everything or Nothing (U) (M3).gba\"` failed with `address 0x04000410 is not mapped to a bus device`. I did not paper over that with a brittle test; I kept this session on the proven skip-BIOS seam and recorded the blocker here.
+
+Why this helps:
+- The repository now has an owner-facing regression that exercises actual on-disk GBA media instead of only synthetic ROM bytes or temporary test files.
+- This gives future real-game bring-up work a stable first canary in the current headless execution path while preserving CI/workspace portability.
+- The BIOS-boot probe produced a concrete next technical target (`0x04000410` MMIO coverage) rather than a vague “real media does not work yet” note.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_headless_app_with_arguments_runs_a_local_real_gba_rom_when_game_library_media_exists -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/app/app-headless/src/main.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed in `app-headless` test code, which matches the dependency rules for owner-facing execution/reporting verification.
+
+Next likely task:
+- Turn the BIOS-boot real-media probe into the next enabling implementation task by tracing and filling the missing GBA MMIO/device coverage behind `0x04000410`, then extend the real-media smoke path from `SkipBios` into BIOS-backed boot.
