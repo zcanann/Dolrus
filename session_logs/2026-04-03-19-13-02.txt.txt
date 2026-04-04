@@ -1,0 +1,50 @@
+Session: 2026-04-03 19:13:02
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state after the recent normal in-flight validation expansion.
+
+Why this task was chosen:
+- The active seam in the recent logs was still linked GBA normal-transfer in-flight validation inside `emulation-session-orchestrator`.
+- Comparing `gba_linked_session_normal_transfer_inflight_validation_tests.rs` against the equivalent multiplayer in-flight coverage and the validator symmetry showed an obvious remaining parity gap: `Normal32` still lacked the 3-machine guest branch coverage that already existed for the 4-machine guest path.
+- Closing that gap is a small, reachable regression task in the current milestone and hardens existing coordination behavior without introducing architecture or production-code changes.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`.
+- Added 3-machine `Normal32` in-flight coverage for secondary send-data mutation after zero-cycle propagation.
+- Added 3-machine `Normal32` in-flight coverage for transfer-cycle reconfiguration after zero-cycle propagation.
+- Added 3-machine `Normal32` in-flight coverage for local transfer restart after zero-cycle propagation.
+- Added a local 3-machine zero-cycle propagation builder for `Normal32` in-flight tests.
+
+Behavior locked in:
+- After a zero-cycle linked `Normal32` propagation, machine 2 is now explicitly covered for send-data mutation drift before owner completion.
+- The same seam now explicitly rejects machine 2 reconfiguring `Normal32` transfer timing while the already-active transfer remains in flight.
+- The same seam now explicitly rejects machine 2 locally restarting an in-flight `Normal32` transfer before the session owner completes it.
+
+Implementation notes:
+- No production code changed; this session intentionally added regression coverage only.
+- The work stayed inside `emulation-session-orchestrator` tests and did not change crate or layer boundaries.
+- I kept the additions in the existing in-flight validation file because this unit was specifically about closing the remaining `Normal32` guest-parity gap in the active test seam.
+
+Why this helps:
+- Normal in-flight validation now has better topology parity across `Normal8` and `Normal32`, reducing the chance that a 3-machine guest drift path slips through while linked GBA work continues.
+- The new helper builder lowers the cost of any further 3-machine `Normal32` additions in the same seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Continue the linked-session normal in-flight parity audit for any remaining reachable 3-machine or 4-machine gaps, or split `gba_linked_session_normal_transfer_inflight_validation_tests.rs` once further additions start slowing down the seam.
