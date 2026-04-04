@@ -1,0 +1,56 @@
+Session: 2026-04-03 20:48:19
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent sessions stayed in linked GBA serial start-validation coverage, and that seam still had a clear asymmetry in multiplayer topology and identity regressions.
+- The smallest behavior-focused next step was to finish the missing 3-machine and 4-machine multiplayer topology/identity cases around start propagation and already-active tracking, which improves determinism coverage without inventing new architecture or changing placement.
+
+Workspace state at session start:
+- Current branch: `master`.
+- The worktree was clean.
+- Recent touched areas remained centered in `emulation-session-orchestrator` linked GBA serial validation tests.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests.rs`.
+- Added a 3-machine connected-device-count drift regression for multiplayer start propagation.
+- Restored the missing `#[test]` attribute on the existing partially-started multiplayer start-propagation regression after patching.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`.
+- Added a 4-machine duplicate-device-id regression for already-active multiplayer tracking.
+- Added a 3-machine connected-device-count drift regression for already-active multiplayer tracking.
+- Restored the missing `#[test]` attribute on the existing 3-machine out-of-range-device-id regression after patching.
+
+Behavior locked in:
+- Multiplayer start propagation now explicitly rejects 3-machine connected-device-count drift before propagation, not just the 2-machine and 4-machine variants.
+- Already-active multiplayer tracking now explicitly rejects 4-machine duplicate device ids, aligning 4-machine identity coverage with the smaller topologies.
+- Already-active multiplayer tracking now explicitly rejects 3-machine connected-device-count drift, aligning topology validation across 2-machine, 3-machine, and 4-machine cases.
+
+Implementation notes:
+- This session changed Rust test code only; no production orchestrator behavior changed.
+- I briefly attempted to add 4-machine out-of-range multiplayer device-id regressions in both start-preparation states, but the underlying hardware field did not preserve an out-of-range value for a 4-machine topology. Those impossible tests were removed after the targeted run showed the device id remained `0` instead of taking `4`.
+- During patching, two existing functions temporarily lost `#[test]`; both attributes were restored before final verification.
+
+Why this helps:
+- The multiplayer start-validation seam now documents more of the expected topology invariants for both prepared-start and already-active coordination states.
+- Future refactors in linked-session multiplayer validation have less room to regress on machine-count-specific identity bookkeeping because the missing 3-machine and 4-machine cases are now pinned by tests.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_multiplayer_transfer_start_validation_tests` from `C:\Projects\Dolrus\dolrus`: passed after removing the impossible 4-machine out-of-range cases and restoring two dropped `#[test]` attributes.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency-rule or placement uncertainty was encountered.
+- The failed 4-machine out-of-range test attempt suggests the current multiplayer device-id representation is already saturated for a 4-machine topology, so only smaller attached-machine counts can exercise out-of-range identity validation.
+
+Next likely task:
+- Continue finishing multiplayer start-validation asymmetries by checking whether any remaining 4-machine topology/identity variants are still missing outside this start-preparation seam, or move to the next linked-session validation gap where coverage still differs between normal and multiplayer coordination paths.

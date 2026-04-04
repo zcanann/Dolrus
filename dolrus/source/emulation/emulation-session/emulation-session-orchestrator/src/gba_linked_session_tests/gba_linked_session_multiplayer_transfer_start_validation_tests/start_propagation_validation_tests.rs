@@ -41,6 +41,29 @@ fn step_rejects_fourth_machine_multiplayer_topology_drift_before_start_propagati
 }
 
 #[test]
+fn step_rejects_third_machine_multiplayer_topology_drift_before_start_propagation() {
+    let mut session = build_three_machine_prepared_multiplayer_start_session(SessionId(227));
+
+    session.set_serial_connected_device_count(2, 1).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session expected connected device count 2 for 3 attached machines before propagating a multiplayer transfer start, but machine 2 reported 1"
+    );
+    assert_eq!(
+        session
+            .machine(2)
+            .unwrap()
+            .serial_port_state()
+            .unwrap()
+            .connected_device_count(),
+        1
+    );
+}
+
+#[test]
 fn step_rejects_secondary_started_multiplayer_transfers_before_machine_0() {
     let session_id = SessionId(122);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
