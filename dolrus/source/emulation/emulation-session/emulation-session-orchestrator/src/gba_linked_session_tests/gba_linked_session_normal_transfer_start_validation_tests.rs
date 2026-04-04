@@ -49,6 +49,32 @@ fn step_rejects_secondary_started_normal_transfers_before_machine_state_advances
 }
 
 #[test]
+fn step_rejects_fourth_machine_started_normal_transfers_before_machine_0_state_advances() {
+    let mut session = build_four_machine_prepared_normal_8_start_session(SessionId(181));
+
+    session.write_serial_control(0, 0x4000).unwrap();
+    session.write_serial_control(3, 0x4082).unwrap();
+
+    let step_error = session.step(64).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session cannot propagate a linked Normal8 transfer because machine 3 became active before machine 0"
+    );
+    assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(
+        session.machine(3).unwrap().active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Normal8 {
+            send_data: 0x44,
+            remaining_cycle_count: 64,
+            total_cycle_count: 64,
+        })
+    );
+}
+
+#[test]
 fn step_rejects_partially_started_normal_transfers_before_start_propagation() {
     let session_id = SessionId(141);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();
@@ -81,6 +107,38 @@ fn step_rejects_partially_started_normal_transfers_before_start_propagation() {
         })
     );
     assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
+}
+
+#[test]
+fn step_rejects_fourth_machine_partially_started_normal_transfers_before_start_propagation() {
+    let mut session = build_four_machine_prepared_normal_8_start_session(SessionId(182));
+
+    session.activate_secondary_normal_transfer(3, 64).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session observed 2 active Normal8 transfers across 4 attached machines; expected either only machine 0 to be active before propagation or all machines to be active after propagation"
+    );
+    assert_eq!(
+        session.machine(0).unwrap().active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Normal8 {
+            send_data: 0x11,
+            remaining_cycle_count: 64,
+            total_cycle_count: 64,
+        })
+    );
+    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(session.machine(2).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(
+        session.machine(3).unwrap().active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Normal8 {
+            send_data: 0x44,
+            remaining_cycle_count: 64,
+            total_cycle_count: 64,
+        })
+    );
 }
 
 #[test]
@@ -125,6 +183,41 @@ fn step_rejects_diverged_normal_remaining_cycle_counts_when_all_transfers_are_al
 }
 
 #[test]
+fn step_rejects_fourth_machine_diverged_normal_remaining_cycle_counts_when_all_transfers_are_already_active_before_tracking() {
+    let mut session = build_four_machine_active_normal_8_start_session(SessionId(183));
+
+    let expected_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8);
+
+    assert!(!session.advance_serial_transfer_cycles(3, 1).unwrap());
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        format!(
+            "gba linked session expected machine 3 to expose Normal8 remaining cycle count {expected_remaining_cycle_count}, but found {}",
+            expected_remaining_cycle_count - 1
+        )
+    );
+    assert_eq!(
+        active_normal_remaining_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal8),
+        expected_remaining_cycle_count
+    );
+    assert_eq!(
+        active_normal_remaining_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal8),
+        expected_remaining_cycle_count
+    );
+    assert_eq!(
+        active_normal_remaining_cycle_count(session.machine(2).unwrap(), GbaSerialMode::Normal8),
+        expected_remaining_cycle_count
+    );
+    assert_eq!(
+        active_normal_remaining_cycle_count(session.machine(3).unwrap(), GbaSerialMode::Normal8),
+        expected_remaining_cycle_count - 1
+    );
+}
+
+#[test]
 fn step_rejects_diverged_normal_transfer_cycle_counts_when_all_transfers_are_already_active_before_tracking() {
     let session_id = SessionId(143);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
@@ -141,6 +234,32 @@ fn step_rejects_diverged_normal_transfer_cycle_counts_when_all_transfers_are_alr
     );
     assert_eq!(active_normal_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32), 256);
     assert_eq!(active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32), 2048);
+}
+
+#[test]
+fn step_rejects_fourth_machine_diverged_normal_transfer_cycle_counts_when_all_transfers_are_already_active_before_tracking() {
+    let mut session = build_four_machine_prepared_normal_32_start_session(SessionId(184));
+
+    let primary_transfer_cycle_count = active_normal_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32);
+
+    session
+        .activate_secondary_normal_transfer(1, primary_transfer_cycle_count)
+        .unwrap();
+    session
+        .activate_secondary_normal_transfer(2, primary_transfer_cycle_count)
+        .unwrap();
+    session.activate_secondary_normal_transfer(3, 2048).unwrap();
+
+    let step_error = session.step(0).unwrap_err();
+
+    assert_eq!(
+        step_error.message(),
+        "gba linked session expected machine 3 to expose Normal32 transfer cycle count 256, but found 2048"
+    );
+    assert_eq!(active_normal_cycle_count(session.machine(0).unwrap(), GbaSerialMode::Normal32), 256);
+    assert_eq!(active_normal_cycle_count(session.machine(1).unwrap(), GbaSerialMode::Normal32), 256);
+    assert_eq!(active_normal_cycle_count(session.machine(2).unwrap(), GbaSerialMode::Normal32), 256);
+    assert_eq!(active_normal_cycle_count(session.machine(3).unwrap(), GbaSerialMode::Normal32), 2048);
 }
 
 #[test]
@@ -236,6 +355,38 @@ fn step_rejects_prepared_normal_8_send_data_mutated_by_guest_execution_before_co
         .unwrap()
         .join()
         .unwrap();
+}
+
+fn build_four_machine_prepared_normal_8_start_session(session_id: SessionId) -> GbaLinkedSession {
+    let mut session = GbaLinkedSession::new(session_id, 4).unwrap();
+
+    configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
+    configure_normal_8_port(&mut session, 1, 0x22, 0x4000);
+    configure_normal_8_port(&mut session, 2, 0x33, 0x4000);
+    configure_normal_8_port(&mut session, 3, 0x44, 0x4000);
+
+    session
+}
+
+fn build_four_machine_active_normal_8_start_session(session_id: SessionId) -> GbaLinkedSession {
+    let mut session = build_four_machine_prepared_normal_8_start_session(session_id);
+
+    session.activate_secondary_normal_transfer(1, 64).unwrap();
+    session.activate_secondary_normal_transfer(2, 64).unwrap();
+    session.activate_secondary_normal_transfer(3, 64).unwrap();
+
+    session
+}
+
+fn build_four_machine_prepared_normal_32_start_session(session_id: SessionId) -> GbaLinkedSession {
+    let mut session = GbaLinkedSession::new(session_id, 4).unwrap();
+
+    configure_normal_32_port(&mut session, 0, 0x1122_3344, 0x5082);
+    configure_normal_32_port(&mut session, 1, 0x5566_7788, 0x5000);
+    configure_normal_32_port(&mut session, 2, 0x99AA_BBCC, 0x5000);
+    configure_normal_32_port(&mut session, 3, 0xDDEE_FF00, 0x5000);
+
+    session
 }
 
 #[test]

@@ -1,0 +1,52 @@
+Session: 2026-04-03 18:24:42
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Continue the linked-session start-validation audit by closing the remaining max-topology Normal transfer seams that still stopped short of the supported 4-machine ceiling.
+
+Why this task was chosen:
+- The two most recent session logs explicitly left linked-session start validation as the next highest-leverage seam, with multiplayer coverage largely audited and normal start validation still noticeably thinner.
+- Repo state showed `gba_linked_session_normal_transfer_start_validation_tests.rs` only covered 2-machine and one 3-machine Normal start-validation paths, while adjacent in-flight validation files already exercised real 4-machine machine-3 paths.
+- Tightening Normal start validation is a small enabling step inside `emulation/emulation-session/*` that matches the dependency rules and reduces the chance of machine-index drift before more linked GBA behavior lands.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`.
+- Added 4-machine machine-3 coverage for the "secondary became active before machine 0" Normal8 start-propagation rejection.
+- Added 4-machine machine-3 coverage for partially started Normal8 transfers before start propagation.
+- Added 4-machine machine-3 coverage for already-active Normal8 remaining-cycle drift before session tracking.
+- Added 4-machine machine-3 coverage for already-active Normal32 transfer-cycle divergence before session tracking.
+- Added local 4-machine Normal start-session helpers so this max-topology setup remains local to the test file.
+
+Behavior locked in:
+- At the supported 4-machine ceiling, Normal start validation now rejects machine 3 becoming the first active machine before machine 0 owns propagation.
+- The same seam now proves machine 3 cannot hide inside a partially started 4-machine Normal8 topology before propagation begins.
+- While coordinating already-active 4-machine Normal transfers, the validator now rejects machine 3 reporting a stale Normal8 remaining cycle count.
+- The same already-active path now rejects machine 3 carrying a divergent Normal32 transfer cycle count while the other attached machines match machine 0.
+
+Implementation notes:
+- No production code changed; this session was intentionally test-only.
+- The work stayed inside `emulation-session-orchestrator` test coverage and did not change crate or layer boundaries.
+- I kept the helpers local to the Normal start-validation file instead of lifting them into shared support because they currently describe this file's specific setup shape rather than a broadly reused test primitive.
+
+Why this helps:
+- Future linked-session work now has a max-topology regression net around the remaining Normal start-preparation seams, not only multiplayer and in-flight paths.
+- This closes another concrete machine-3 gap without inventing new architecture or broadening scope beyond one coherent validation seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changed.
+
+Next likely task:
+- Continue the Normal start-validation audit in the remaining prepared guest-execution seams that still stop at 2 machines, or move to the next linked-session gap if those paths do not expose a real 4-machine machine-3 distinction.
