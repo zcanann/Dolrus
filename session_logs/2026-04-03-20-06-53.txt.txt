@@ -1,0 +1,49 @@
+Session: 2026-04-03 20:06:53
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The latest session log explicitly called out the remaining prepared `Normal32` send-data mutation gap after the 2-machine case landed.
+- Repo state confirmed the shared BIOS helper existed and only the 3-machine and 4-machine topology branches were still missing in `guest_execution_validation_tests.rs`.
+- Expanding that regression seam was the smallest high-leverage task that hardens current linked GBA serial coordination behavior without inventing new architecture.
+
+Workspace state at session start:
+- Current branch: `master`.
+- The worktree was clean.
+- The active linked-session validation work remained centered in `emulation-session-orchestrator` test coverage.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Added 3-machine prepared `Normal32` guest-execution coverage for machine 2 mutating its send data before the session owner completed it.
+- Added 4-machine prepared `Normal32` guest-execution coverage for machine 3 mutating its send data before the session owner completed it.
+
+Behavior locked in:
+- In a 3-machine linked GBA `Normal32` start-validation flow, machine 2 cannot mutate its prepared send data through guest execution after coordination is prepared but before owner completion.
+- In a 4-machine linked GBA `Normal32` start-validation flow, machine 3 cannot mutate its prepared send data through guest execution after coordination is prepared but before owner completion.
+
+Implementation notes:
+- This session only expanded orchestrator regression coverage; no production code changed.
+- The new tests reuse the CPU-driven `build_serial_normal_32_data_write_test_bios` helper added in the previous session so the validation still exercises MMIO-visible guest behavior rather than direct session mutation.
+- The assertions mirror the established `Normal8` and existing 2-machine `Normal32` patterns to keep the topology matrix consistent.
+
+Why this helps:
+- Prepared `Normal32` guest-execution send-data mutation coverage is now topology-complete for the 2-machine, 3-machine, and 4-machine linked-session cases.
+- That closes the remaining parity gap called out in the handoff and reduces the chance that later GBA serial/link work regresses owner-coordinated start validation differently by topology.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No architecture or placement uncertainty was encountered.
+
+Next likely task:
+- Continue the linked normal-transfer start-validation parity audit by checking whether any prepared `Normal32` guest-execution owner-side mutation branches are still missing, or move to the next uncovered topology-sensitive validation seam in the same orchestrator test surface.
