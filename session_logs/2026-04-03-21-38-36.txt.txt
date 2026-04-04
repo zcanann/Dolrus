@@ -1,0 +1,49 @@
+Session: 2026-04-03 21:38:36
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The recent handoff had already locked in a BIOS-backed one-frame local real-media smoke test after removing the hidden-MMIO boot blocker.
+- The next highest-leverage step was to push that same owner-facing BIOS path farther without inventing new architecture, so the smallest coherent unit was a stronger automated canary for sustained BIOS-backed boot rather than another manual repro.
+- A direct `app-headless` run confirmed the path now publishes well past the first frame, which made stronger coverage the clearest immediate win.
+
+Workspace state at session start:
+- The worktree was clean.
+- The latest committed GBA work already allowed a BIOS-backed local ROM to boot and publish at least one frame through `app-headless`.
+
+What changed this session:
+- Updated `dolrus/source/app/app-headless/src/main.rs`.
+- Wrote this session log.
+
+Behavior locked in:
+- `app-headless` now has a second BIOS-backed local real-media smoke test that requests 30 completed frame publications instead of 1 when local `game_library/` BIOS and ROM media exist.
+- The new test verifies the owner-facing BIOS boot path completes, reports the requested frame count, emits 30 `frame-publication` lines, advances the final frame index to 29, and keeps all published scanline counts positive.
+- The test also requires at least two distinct frame digests across those first 30 frames, which preserves the fact that the BIOS-backed boot sequence progresses beyond the initial steady frame state instead of only asserting that the process stays alive.
+
+Implementation notes:
+- I kept the change inside `app-headless` test code so it stays in the owner-facing execution seam and does not force speculative changes into GBA machine crates.
+- Small parsing helpers were added for `frame=` and `digest=0x...` fields so the assertions can stay diff-friendly and line-based like the rest of the headless formatter coverage.
+- The local real-media guard remains unchanged: the test no-ops when `game_library/gba_bios.bin` or a local `.gba` file is not present.
+
+Why this helps:
+- The repository now locks in a longer BIOS-backed boot window on the exact owner-facing path that recently became usable.
+- Future GBA timing, firmware, cartridge, and machine changes now have a local regression canary that is stricter than “one frame published” but still architecture-safe and lightweight.
+- This gives the next session a stronger baseline before tracing deeper BIOS-backed execution differences.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p app-headless run_headless_app_with_arguments_sustains_a_local_real_gba_bios_boot_for_multiple_frames_when_game_library_media_exists -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/app/app-headless/src/main.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed in `app-headless` test code, which matches the dependency rules for owner-facing verification work.
+
+Next likely task:
+- Use this new 30-frame BIOS-backed canary to trace the next concrete behavior gap in sustained real-ROM boot, likely by comparing later-frame output or execution state once the boot sequence moves beyond the current early steady visuals.

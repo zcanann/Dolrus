@@ -202,6 +202,7 @@ fn run_gba_linked_session_command(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -322,6 +323,59 @@ mod tests {
                 assert!(final_media_line.contains("firmware="));
                 assert!(!final_media_line.contains("firmware=none"));
                 assert!(captured_scanline_count > 0);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_sustains_a_local_real_gba_bios_boot_for_multiple_frames_when_game_library_media_exists() {
+        std::thread::Builder::new()
+            .name("app-headless-main-real-media-bios-multi-frame-smoke-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let Some(cartridge_rom_file_path) = find_local_real_gba_rom_file_path() else {
+                    return;
+                };
+                let Some(bios_file_path) = find_local_real_gba_bios_file_path() else {
+                    return;
+                };
+                let expected_frame_count = 30usize;
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--completed-frame-publications".to_owned(),
+                    expected_frame_count.to_string(),
+                    "--detailed-report".to_owned(),
+                    "--bios-file".to_owned(),
+                    format!("0={}", bios_file_path.display()),
+                    "--cartridge-rom-file".to_owned(),
+                    format!("0={}", cartridge_rom_file_path.display()),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let frame_publication_lines = formatted_output
+                    .lines()
+                    .filter(|formatted_line| formatted_line.starts_with("frame-publication session=0 "))
+                    .collect::<Vec<_>>();
+                let distinct_frame_digests = frame_publication_lines
+                    .iter()
+                    .filter_map(|frame_publication_line| parse_frame_publication_digest(frame_publication_line))
+                    .collect::<BTreeSet<_>>();
+                let final_frame_index = frame_publication_lines
+                    .last()
+                    .and_then(|frame_publication_line| parse_frame_publication_index(frame_publication_line))
+                    .unwrap();
+
+                assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains(&format!("Published frames: {expected_frame_count}.")));
+                assert_eq!(frame_publication_lines.len(), expected_frame_count);
+                assert!(frame_publication_lines.iter().all(|frame_publication_line| {
+                    parse_frame_publication_scanline_count(frame_publication_line).is_some_and(|scanline_count| scanline_count > 0)
+                }));
+                assert_eq!(final_frame_index, (expected_frame_count - 1) as u32);
+                assert!(distinct_frame_digests.len() >= 2);
             })
             .unwrap()
             .join()
@@ -1196,6 +1250,20 @@ mod tests {
             .split_whitespace()
             .find_map(|field| field.strip_prefix("scanlines="))
             .and_then(|scanline_count| scanline_count.parse::<u16>().ok())
+    }
+
+    fn parse_frame_publication_index(frame_publication_line: &str) -> Option<u32> {
+        frame_publication_line
+            .split_whitespace()
+            .find_map(|field| field.strip_prefix("frame="))
+            .and_then(|frame_index| frame_index.parse::<u32>().ok())
+    }
+
+    fn parse_frame_publication_digest(frame_publication_line: &str) -> Option<u64> {
+        frame_publication_line
+            .split_whitespace()
+            .find_map(|field| field.strip_prefix("digest=0x"))
+            .and_then(|digest| u64::from_str_radix(digest, 16).ok())
     }
 
     fn format_joybus_packet_hex(command: GbaGameBoyPlayerJoybusCommand) -> String {
