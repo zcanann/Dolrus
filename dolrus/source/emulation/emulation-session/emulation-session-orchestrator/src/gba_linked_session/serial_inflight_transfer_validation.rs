@@ -1,7 +1,10 @@
 use common_errors::DolrusError;
 use emulation_gba_serial::GbaSerialPortState;
 
-use super::{GbaLinkedSession, GbaTrackedInflightTransfer};
+use super::{
+    GbaLinkedSession, GbaTrackedInflightTransfer,
+    serial_transfer_identity_stability::{GbaSerialTransferStabilityContext, validate_transfer_identity_stability},
+};
 
 impl GbaLinkedSession {
     pub(super) fn validate_tracked_inflight_transfer_state(
@@ -12,6 +15,13 @@ impl GbaLinkedSession {
             return Ok(());
         };
         let tracked_inflight_transfer_mode = tracked_inflight_transfers[0].request.mode();
+        let transfer_stability_context = GbaSerialTransferStabilityContext {
+            generation_validation_phase: None,
+            owner_completion_verb: "completed it",
+            timing_validation_phase: Some("validating session-owned transfer state".to_owned()),
+            transfer_label: format!("in-flight {tracked_inflight_transfer_mode:?}"),
+            transfer_timing_label: format!("{tracked_inflight_transfer_mode:?}"),
+        };
 
         for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
             if serial_port_state.mode() != tracked_inflight_transfer_mode {
@@ -47,28 +57,16 @@ impl GbaLinkedSession {
                     )));
                 }
 
-                if serial_port_state.active_transfer_generation() != Some(tracked_inflight_transfer.generation) {
+                if let Err(validation_error) = validate_transfer_identity_stability(
+                    machine_index,
+                    tracked_inflight_transfer.generation,
+                    serial_port_state.active_transfer_generation(),
+                    tracked_inflight_transfer.configured_transfer_cycle_count,
+                    serial_port_state.configured_transfer_cycle_count(),
+                    &transfer_stability_context,
+                ) {
                     self.tracked_inflight_transfers = None;
-                    return Err(DolrusError::new(format!(
-                        "gba linked session observed machine {machine_index} locally restart its in-flight {:?} transfer before the session owner completed it",
-                        tracked_inflight_transfer_mode
-                    )));
-                }
-
-                let current_configured_transfer_cycle_count = serial_port_state
-                    .configured_transfer_cycle_count()
-                    .ok_or_else(|| {
-                        DolrusError::new(format!(
-                            "gba linked session expected machine {machine_index} to expose {:?} transfer timing while validating session-owned transfer state",
-                            tracked_inflight_transfer_mode
-                        ))
-                    })?;
-                if current_configured_transfer_cycle_count != tracked_inflight_transfer.configured_transfer_cycle_count {
-                    self.tracked_inflight_transfers = None;
-                    return Err(DolrusError::new(format!(
-                        "gba linked session observed machine {machine_index} mutate its in-flight {:?} transfer cycle count from {} to {} before the session owner completed it",
-                        tracked_inflight_transfer_mode, tracked_inflight_transfer.configured_transfer_cycle_count, current_configured_transfer_cycle_count
-                    )));
+                    return Err(validation_error);
                 }
 
                 if let Some(expected_multiplayer_ready) = tracked_inflight_transfer.multiplayer_ready {

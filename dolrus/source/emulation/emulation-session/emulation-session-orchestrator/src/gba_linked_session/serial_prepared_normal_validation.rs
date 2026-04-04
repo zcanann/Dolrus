@@ -2,7 +2,13 @@ use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachineStepOutcome;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferRequest};
 
-use super::GbaLinkedSession;
+use super::{
+    GbaLinkedSession,
+    serial_prepared_transfer_ownership::{
+        GbaPreparedTransferOwnershipContext, GbaPreparedTransferOwnershipState, validate_prepared_transfer_ownership_state,
+        validate_prepared_transfer_state_lengths,
+    },
+};
 
 impl GbaLinkedSession {
     pub(super) fn validate_prepared_normal_transfer_state(
@@ -11,15 +17,9 @@ impl GbaLinkedSession {
         prepared_serial_port_states: &[GbaSerialPortState],
         machine_step_outcomes: &[GbaMachineStepOutcome],
     ) -> Result<(), DolrusError> {
+        let ownership_context = GbaPreparedTransferOwnershipContext::normal(transfer_mode);
         let current_serial_port_states = self.collect_serial_port_states()?;
-        if prepared_serial_port_states.len() != current_serial_port_states.len() {
-            return Err(DolrusError::new(format!(
-                "gba linked session prepared {} {:?} serial states but found {} while validating pre-completion ownership",
-                prepared_serial_port_states.len(),
-                transfer_mode,
-                current_serial_port_states.len()
-            )));
-        }
+        validate_prepared_transfer_state_lengths(prepared_serial_port_states.len(), current_serial_port_states.len(), &ownership_context)?;
         if machine_step_outcomes.len() != current_serial_port_states.len() {
             return Err(DolrusError::new(format!(
                 "gba linked session expected {} machine step outcomes while validating prepared {:?} coordination, but found {}",
@@ -35,17 +35,11 @@ impl GbaLinkedSession {
             .zip(machine_step_outcomes.iter())
             .enumerate()
         {
-            if current_serial_port_state.mode() != prepared_serial_port_state.mode() {
-                return Err(DolrusError::new(format!(
-                    "gba linked session observed machine {machine_index} switch serial mode from {:?} to {:?} after {:?} coordination was prepared but before the session owner completed it",
-                    prepared_serial_port_state.mode(),
-                    current_serial_port_state.mode(),
-                    transfer_mode
-                )));
-            }
-
-            match (prepared_serial_port_state.active_transfer(), current_serial_port_state.active_transfer()) {
-                (Some(prepared_active_transfer), Some(current_active_transfer)) => {
+            match validate_prepared_transfer_ownership_state(machine_index, prepared_serial_port_state, current_serial_port_state, &ownership_context)? {
+                GbaPreparedTransferOwnershipState::Matched {
+                    prepared_active_transfer,
+                    current_active_transfer,
+                } => {
                     self.validate_prepared_normal_transfer_request(
                         machine_index,
                         transfer_mode,
@@ -56,19 +50,19 @@ impl GbaLinkedSession {
                         machine_step_outcome,
                     )?;
                 }
-                (Some(_), None) => {
+                GbaPreparedTransferOwnershipState::Cleared => {
                     return Err(DolrusError::new(format!(
                         "gba linked session observed machine {machine_index} clear its prepared {:?} transfer before the session owner completed it",
                         transfer_mode
                     )));
                 }
-                (None, Some(current_active_transfer)) => {
+                GbaPreparedTransferOwnershipState::UnexpectedlyStarted { current_active_transfer } => {
                     return Err(DolrusError::new(format!(
                         "gba linked session observed machine {machine_index} locally start a {:?} transfer before the session owner propagated it",
                         current_active_transfer.mode()
                     )));
                 }
-                (None, None) => {
+                GbaPreparedTransferOwnershipState::Missing => {
                     return Err(DolrusError::new(format!(
                         "gba linked session expected machine {machine_index} to expose a prepared {:?} transfer while validating pre-completion ownership",
                         transfer_mode
@@ -90,52 +84,6 @@ impl GbaLinkedSession {
         current_serial_port_state: &GbaSerialPortState,
         machine_step_outcome: &GbaMachineStepOutcome,
     ) -> Result<(), DolrusError> {
-        let prepared_transfer_generation = prepared_serial_port_state
-            .active_transfer_generation()
-            .ok_or_else(|| {
-                DolrusError::new(format!(
-                    "gba linked session expected machine {machine_index} to expose a transfer generation while preparing {:?} coordination state",
-                    transfer_mode
-                ))
-            })?;
-        let current_transfer_generation = current_serial_port_state
-            .active_transfer_generation()
-            .ok_or_else(|| {
-                DolrusError::new(format!(
-                    "gba linked session expected machine {machine_index} to expose a transfer generation while validating prepared {:?} coordination state",
-                    transfer_mode
-                ))
-            })?;
-        if current_transfer_generation != prepared_transfer_generation {
-            return Err(DolrusError::new(format!(
-                "gba linked session observed machine {machine_index} locally restart its prepared {:?} transfer before the session owner completed it",
-                transfer_mode
-            )));
-        }
-
-        let prepared_transfer_cycle_count = prepared_serial_port_state
-            .configured_transfer_cycle_count()
-            .ok_or_else(|| {
-                DolrusError::new(format!(
-                    "gba linked session expected machine {machine_index} to expose {:?} transfer timing while preparing coordination state",
-                    transfer_mode
-                ))
-            })?;
-        let current_transfer_cycle_count = current_serial_port_state
-            .configured_transfer_cycle_count()
-            .ok_or_else(|| {
-                DolrusError::new(format!(
-                    "gba linked session expected machine {machine_index} to expose {:?} transfer timing while validating prepared coordination state",
-                    transfer_mode
-                ))
-            })?;
-        if current_transfer_cycle_count != prepared_transfer_cycle_count {
-            return Err(DolrusError::new(format!(
-                "gba linked session observed machine {machine_index} mutate its prepared {:?} transfer cycle count from {prepared_transfer_cycle_count} to {current_transfer_cycle_count} before the session owner completed it",
-                transfer_mode
-            )));
-        }
-
         match (prepared_active_transfer, current_active_transfer) {
             (
                 GbaSerialTransferRequest::Normal8 {

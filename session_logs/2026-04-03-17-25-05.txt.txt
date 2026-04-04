@@ -1,0 +1,63 @@
+Session: 2026-04-03 17:25:05
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Reduce drift-prone duplication in the linked GBA session orchestrator by extracting the shared prepared-transfer ownership checks used by normal and multiplayer serial coordination.
+
+Why this task was chosen:
+- The two most recent sessions both tightened linked multiplayer validation inside `emulation-session-orchestrator`, and the next likely task in the latest log explicitly called out remaining helper duplication in the same seam.
+- `serial_prepared_normal_validation.rs` and `serial_prepared_multiplayer_validation.rs` were separately implementing the same prepared-state ownership checks for serial mode drift, transfer generation drift, transfer timing drift, and unexpected local transfer starts.
+- Cleaning up that overlap is high leverage for current GBA link bring-up because future serial/link work will keep touching these validators, and one helper surface reduces the chance of normal/multiplayer behavior drifting apart.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+- Registered a new `serial_prepared_transfer_ownership` module in the linked-session orchestrator seam.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_transfer_ownership.rs`.
+- Introduced `GbaPreparedTransferOwnershipContext` to capture the wording and phase differences between multiplayer pre-coordination validation and normal pre-completion validation without moving those concerns into `lib.rs` or `mod.rs`.
+- Added shared helpers for:
+- prepared/current serial-state count validation,
+- serial mode drift checks,
+- active-transfer presence classification,
+- transfer generation stability checks,
+- configured transfer cycle-count stability checks.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_multiplayer_validation.rs`.
+- Routed multiplayer prepared-state validation through the shared ownership helper while preserving the existing multiplayer-specific mutation, clear, and local-start error contracts.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_normal_validation.rs`.
+- Routed normal prepared-state validation through the shared ownership helper and kept the mode-specific Normal8/Normal32 send-data and progress checks local to the normal transfer validator.
+
+Behavior locked in:
+- No public behavior changed.
+- Multiplayer prepared-state validation still treats `None`/`None` as acceptable before coordination, while normal prepared-state validation still treats that state as an error.
+- Existing mode-switch, transfer-restart, transfer-timing, clear, and local-start error messages remained unchanged.
+
+Implementation notes:
+- The cleanup stayed inside `emulation/emulation-session/*`, which matches the deterministic emulation placement rules in `docs/architecture/dependency-rules.md`.
+- This was a structural cleanup for an active GBA link seam, not new architecture.
+- The new helper intentionally exposes only the transfer-presence result that the callers still need, so the shared module does not widen the internal API surface unnecessarily.
+
+Why this helps:
+- Future linked serial changes now have one ownership-validation seam to update instead of parallel normal and multiplayer copies.
+- The normal validator can stay focused on mode-specific payload/progress rules, while the shared helper owns the generic session-ownership checks.
+- This reduces future cleanup cost in the current milestone's active GBA serial/session bring-up path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_multiplayer_validation.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_normal_validation.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_transfer_ownership.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changed.
+
+Next likely task:
+- Check whether the in-flight transfer tracker and the prepared ownership validators can share a smaller internal comparison helper for generation/timing stability without collapsing their intentionally different lifecycle error wording.

@@ -1,0 +1,71 @@
+Session: 2026-04-03 17:30:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Continue the active GBA linked-session orchestrator cleanup by extracting the remaining shared generation/cycle-count stability validation used by prepared-transfer ownership checks and in-flight transfer tracking.
+
+Why this task was chosen:
+- The two most recent session logs both targeted duplication inside `emulation-session-orchestrator` for linked GBA serial coordination, and the latest log explicitly called out the remaining generation/timing comparison overlap between prepared ownership validation and in-flight transfer tracking.
+- This seam is still in the current GBA serial/link bring-up path, so reducing drift here is higher leverage than switching to unrelated meta-work.
+- The task stays inside deterministic emulation orchestration and does not require inventing architecture beyond the placement rules in `docs/architecture/dependency-rules.md`.
+
+Workspace state at session start:
+- The worktree was not clean.
+- Inherited changes were already present in:
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_multiplayer_validation.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_normal_validation.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_transfer_ownership.rs`
+- `session_logs/2026-04-03-17-25-05.txt.txt`
+- I kept those inherited changes and extended the same linked-session seam instead of switching to an unrelated task.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+- Registered a new `serial_transfer_identity_stability` module for shared linked-transfer generation/timing comparisons.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_transfer_identity_stability.rs`.
+- Introduced `GbaSerialTransferStabilityContext` plus `validate_transfer_identity_stability(...)` to centralize:
+- transfer-generation stability checks,
+- configured transfer cycle-count stability checks,
+- lifecycle-specific missing-identity error wording where needed.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_transfer_ownership.rs`.
+- Routed prepared ownership validation through the new helper while keeping prepared-state collection and prepared-side missing-generation/timing messages local.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`.
+- Routed in-flight transfer tracking validation through the same helper while preserving the existing tracked-transfer clearing behavior and multiplayer ready-state checks.
+
+Behavior locked in:
+- No public behavior changed.
+- Prepared multiplayer and prepared normal validation still emit their existing prepared-state length, mode-switch, clear, local-start, restart, and cycle-count mutation errors.
+- In-flight linked transfer validation still treats missing current generations as local restarts, still requires timing metadata while validating session-owned transfer state, and still clears tracked ownership on validation failures.
+- Multiplayer ready-state validation remains local to the in-flight validator and was not folded into the shared helper.
+
+Implementation notes:
+- The helper lives in `emulation/emulation-session/*`, which matches the deterministic emulation placement rules from `docs/architecture/dependency-rules.md`.
+- I deliberately kept the helper narrow: it only owns generation/timing stability comparisons and the wording knobs needed by prepared and in-flight callers.
+- Prepared request-shape checks, send-data checks, remaining-cycle-count progress checks, and multiplayer ready-state checks remain in their existing specialized modules.
+
+Why this helps:
+- Future linked serial bring-up work now has one comparison seam for transfer generation and configured timing stability instead of separate prepared/in-flight copies.
+- The prepared ownership helper and in-flight tracker can keep their different lifecycle behavior and error contracts without duplicating the same low-level comparisons.
+- This reduces the chance that later GBA serial/link changes tighten one lifecycle path but forget the other.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_multiplayer_validation.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_normal_validation.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_transfer_ownership.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_transfer_identity_stability.rs`
+- `?? session_logs/2026-04-03-17-25-05.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changed.
+
+Next likely task:
+- Audit whether the remaining request-shape and countdown-progress validation in prepared normal transfers can be split into smaller shared helpers without weakening the mode-specific error contracts or obscuring the owner-step semantics.
