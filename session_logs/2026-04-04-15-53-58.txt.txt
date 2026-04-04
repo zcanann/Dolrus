@@ -1,0 +1,72 @@
+Session: 2026-04-04 15:53:58
+Base commit: 0ae2f33
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-15-41-36.txt.txt
+- session_logs/2026-04-04-15-31-48.txt.txt
+
+Milestone context:
+- This remains Phase 1 / early GBA bring-up work inside `emulation/gba/emulation-gba-machine`.
+- The live owner-ROM blocker is still the no-BIOS IRQ thunk path that later branches through `Thumb 0xE8BD500E` after the callback literal at `0x0300083C` becomes zero.
+- The recent logs had already narrowed the next defensible seam to the guest copy-loop and the stack-backed halfword source that feeds it, so the highest-leverage next unit was to capture persistent producer evidence instead of guessing at generic ARM semantics.
+
+Why this task was chosen:
+- The current diagnostics already proved that the guest copy loop around `0x03000C44..0x03000C64` can zero the mirrored callback literal slot, but the remaining unknown was who last wrote the stack values feeding that loop.
+- The owner-ROM repro was repeatedly showing `Arm 0x03000C4C: load16 0x03007E6A -> 0x00000000`, yet the bounded recent-write history could evict the relevant producer before the crash.
+- The smallest useful enabling task was therefore to keep persistent tracked writes for the exact watched stack slots around `0x03007E60..0x03007E70` and surface them in the execution error output.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Added a fixed watched-stack address set for:
+    - `0x03007E60`
+    - `0x03007E62`
+    - `0x03007E64`
+    - `0x03007E68`
+    - `0x03007E6A`
+    - `0x03007E6C`
+    - `0x03007E70`
+  - Extended `GbaMachineArm7tdmiTrackedWorkRamWriteHistory` so the latest write for each watched stack slot survives normal tracked-history eviction.
+  - Added formatting for the watched-stack section and wired it into `decorate_arm7tdmi_execution_error`.
+  - Added focused tests covering both formatting and eviction survival.
+
+Additional investigation performed:
+- Re-ran the live owner-ROM repro:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Confirmed the failure is still:
+  `Dolrus headless run failed: address 0xE8BD500E is not mapped to a bus device`
+- Used the new watched-stack diagnostics from that repro to recover the relevant producer writes:
+  - `0x03007E60: Arm 0x03000804: store16 0x03007E60 <- 0x000011C4`
+  - `0x03007E62: Arm 0x03000804: store16 0x03007E62 <- 0x000002FC`
+  - `0x03007E64: Arm 0x03002570: store16 0x03007E64 <- 0x00007E70`
+  - `0x03007E68: Arm 0x03002570: store16 0x03007E68 <- 0x000029FC`
+  - `0x03007E6A: Arm 0x03000BBC: store16 0x03007E6A <- 0x00000000`
+  - `0x03007E6C: Arm 0x03000C08: store16 0x03007E6C <- 0x00000000`
+  - `0x03007E70: Arm 0x03000BC0: store16 0x03007E70 <- 0x00000000`
+
+Interpretation:
+- This session intentionally stopped at one coherent diagnostics unit.
+- The key new evidence is that the zero halfword loaded from `0x03007E6A` is not unexplained stack garbage or a missing writeback in the diagnostics window; guest code explicitly writes that zero at `Arm 0x03000BBC`.
+- The neighboring producer sites at `0x03002570`, `0x03000BC0`, and `0x03000C08` are now concrete investigation targets for the next session.
+- That means the next smallest defensible task is to decode and inspect those producer instructions and their inputs before changing ARM core semantics or the IRQ thunk itself.
+- No ADR was needed because this work stayed within the existing machine diagnostics boundary described by the dependency rules.
+
+Verification:
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before commit:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `A session_logs/2026-04-04-15-53-58.txt.txt`
+
+Suggested next task:
+- Stay on the owner-ROM IRQ-thunk seam and inspect the concrete guest producers now identified by the new diagnostics:
+  - `0x03000BBC`
+  - `0x03000BC0`
+  - `0x03000C08`
+  - `0x03002570`
+- The immediate goal should be to explain why those guest writes leave `0x03007E6A` and its neighboring stack slots in the failing state that later zeroes the callback literal at `0x0300083C`.

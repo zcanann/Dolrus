@@ -17,6 +17,15 @@ const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 256;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
+const ARM7TDMI_WATCHED_STACK_ADDRESSES: [u32; 7] = [
+    0x0300_7E60,
+    0x0300_7E62,
+    0x0300_7E64,
+    0x0300_7E68,
+    0x0300_7E6A,
+    0x0300_7E6C,
+    0x0300_7E70,
+];
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
 const GBA_EWRAM_END_ADDRESS: u32 = 0x02FF_FFFF;
 const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
@@ -735,17 +744,20 @@ impl GbaMachineArm7tdmiRecentWorkRamWriteHistory {
 #[derive(Debug)]
 pub(crate) struct GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
     entries: VecDeque<GbaMachineArm7tdmiRecentWorkRamWrite>,
+    watched_stack_last_writes: [Option<GbaMachineArm7tdmiRecentWorkRamWrite>; ARM7TDMI_WATCHED_STACK_ADDRESSES.len()],
 }
 
 impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
     pub(crate) fn new() -> Self {
         Self {
             entries: VecDeque::with_capacity(ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT),
+            watched_stack_last_writes: [None; ARM7TDMI_WATCHED_STACK_ADDRESSES.len()],
         }
     }
 
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
+        self.watched_stack_last_writes.fill(None);
     }
 
     pub(crate) fn record_write(
@@ -794,6 +806,10 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
             value,
         };
 
+        if let Some(watched_stack_address_index) = watched_stack_address_index(canonical_address) {
+            self.watched_stack_last_writes[watched_stack_address_index] = Some(recorded_write);
+        }
+
         if let Some(existing_entry_index) = self
             .entries
             .iter()
@@ -837,6 +853,20 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         formatted_history
     }
 
+    fn format_for_watched_stack_addresses(&self) -> String {
+        let mut formatted_history = String::from("tracked work RAM writes for watched stack addresses:");
+        for (watched_stack_address_index, watched_stack_address) in ARM7TDMI_WATCHED_STACK_ADDRESSES.into_iter().enumerate() {
+            formatted_history.push_str(&format!("\n  0x{watched_stack_address:08X}: "));
+            if let Some(last_write) = self.watched_stack_last_writes[watched_stack_address_index].as_ref() {
+                formatted_history.push_str(&format_recent_work_ram_write(last_write));
+            } else {
+                formatted_history.push_str("none");
+            }
+        }
+
+        formatted_history
+    }
+
     fn latest_write_for_canonical_address(
         &self,
         canonical_address: u32,
@@ -854,7 +884,7 @@ impl GbaMachine {
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
@@ -878,6 +908,9 @@ impl GbaMachine {
                         .arm7tdmi_execution_diagnostics
                         .recent_control_transfer_history
                 ),
+            self.arm7tdmi_execution_diagnostics
+                .tracked_work_ram_write_history
+                .format_for_watched_stack_addresses(),
             self.arm7tdmi_execution_diagnostics
                 .recent_hle_software_interrupt_history
                 .format_for_error(),
@@ -1261,14 +1294,20 @@ fn canonical_work_ram_address(address: u32) -> Option<(GbaMachineArm7tdmiWorkRam
     None
 }
 
+fn watched_stack_address_index(canonical_address: u32) -> Option<usize> {
+    ARM7TDMI_WATCHED_STACK_ADDRESSES
+        .iter()
+        .position(|watched_stack_address| *watched_stack_address == canonical_address)
+}
+
 #[cfg(test)]
 mod tests {
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
     use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
 
     use super::{
-        GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentDataLoadHistory,
-        GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
+        ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT, GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory,
+        GbaMachineArm7tdmiRecentDataLoadHistory, GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
         GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
     };
     use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
@@ -1654,6 +1693,59 @@ mod tests {
         let formatted_history = tracked_work_ram_write_history.format_for_recent_control_transfer_addresses(&recent_control_transfer_history);
 
         assert!(formatted_history.contains("target Arm 0x02000200: Arm 0x08000000 HLE CpuSet: store32 0x02000200 <- 0x97969594"));
+    }
+
+    #[test]
+    fn tracked_work_ram_write_history_formats_watched_stack_addresses() {
+        let mut tracked_work_ram_write_history = GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new();
+
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_0804,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E62,
+            0x0000_02FC,
+        );
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            0x0800_1000,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E6A,
+            0x0000_0300,
+        );
+
+        let formatted_history = tracked_work_ram_write_history.format_for_watched_stack_addresses();
+
+        assert!(formatted_history.contains("tracked work RAM writes for watched stack addresses:"));
+        assert!(formatted_history.contains("0x03007E60: none"));
+        assert!(formatted_history.contains("0x03007E62: Arm 0x03000804: store16 0x03007E62 <- 0x000002FC"));
+        assert!(formatted_history.contains("0x03007E6A: Thumb 0x08001000: store16 0x03007E6A <- 0x00000300"));
+    }
+
+    #[test]
+    fn watched_stack_addresses_survive_tracked_history_eviction() {
+        let mut tracked_work_ram_write_history = GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new();
+
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_0804,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E6A,
+            0x0000_0300,
+        );
+        for write_index in 0..ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT as u32 {
+            tracked_work_ram_write_history.record_write(
+                emulation_arm_core::ArmExecutionMode::Arm,
+                0x0200_0000 + write_index * 4,
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0200_1000 + write_index * 4,
+                0xABCD_0000 + write_index,
+            );
+        }
+
+        let formatted_history = tracked_work_ram_write_history.format_for_watched_stack_addresses();
+
+        assert!(formatted_history.contains("0x03007E6A: Arm 0x03000804: store16 0x03007E6A <- 0x00000300"));
     }
 
     #[test]
