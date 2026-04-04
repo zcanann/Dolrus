@@ -1,0 +1,101 @@
+Session: 2026-04-04 14:04:06
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The last two logs had already narrowed the owner-ROM skip-BIOS failure to an indirect call sequence ending at `Arm 0x0300080C: 0xE12FFF10 -> Thumb 0xE8BD500E`, but the diagnostics still did not show:
+- which non-fetch load produced the bad branch operand
+- which earlier instruction last rewrote the general-purpose registers feeding that load
+- Changing emulation behavior before seeing that producer chain would have been speculative and architecture-risky.
+- The smallest enabling task was therefore to extend ARM7TDMI execution diagnostics with recent data-load and general-register-write history inside `emulation-gba-machine`.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs` to add:
+- `arm7tdmi_recent_data_load_history`
+- `arm7tdmi_recent_general_register_write_history`
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` to add:
+- `GbaMachineArm7tdmiRecentDataLoadHistory`
+- `GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory`
+- formatting helpers for:
+- `recent data loads:`
+- `recent general register writes:`
+- diagnostics unit tests covering:
+- recent data-load retention
+- HLE-aware register-write formatting
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs` so non-fetch ARM7TDMI loads are recorded with:
+- execution mode
+- instruction address
+- access width
+- source address
+- loaded value
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs` so each completed instruction now snapshots general registers before execution and records post-instruction deltas for `r0..r14`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs` so boot/reset paths clear the new diagnostics histories together with the existing execution diagnostics.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` to assert:
+- generic execution errors include the new sections
+- a focused `LDR` path surfaces `recent data loads:`
+- a focused `MOV r1, #0` path surfaces `recent general register writes:`
+
+Behavior changed:
+- ARM7TDMI execution failures now include:
+- `recent data loads:`
+- `recent general register writes:`
+- Normal emulation behavior was not intentionally changed; this session only added error/reporting instrumentation and test coverage.
+
+Why this helps:
+- The owner-ROM repro now exposes the exact producer chain for the bad indirect call:
+- `Arm 0x030007F8: 0xE59F103C` loads `r1` from `0x0300083C`
+- that literal-pool load returns `0x00000000`
+- `Arm 0x03000800: 0xE5910000` then loads `r0` from address `0x00000000`
+- that second load returns `0xE8BD500F`
+- `Arm 0x0300080C: 0xE12FFF10` finally branches through that bogus value
+- This materially narrows the next task away from generic `BX r0` or IRQ-return speculation and toward the earlier setup for the literal-pool/callback base at `0x0300083C`.
+
+Relevant owner-ROM repro output after this change:
+- `Dolrus headless run failed: address 0xE8BD500E is not mapped to a bus device`
+- `recent data loads:`
+- `Arm 0x030007F8: load32 0x0300083C -> 0x00000000`
+- `Arm 0x03000800: load32 0x00000000 -> 0xE8BD500F`
+- `recent general register writes:`
+- `Arm 0x030007F8: 0xE59F103C r1 0x00000010 -> 0x00000000`
+- `Arm 0x03000800: 0xE5910000 r0 0x00000001 -> 0xE8BD500F`
+- `link-register word window (current=0x03000810):`
+- `0x03000800: 0xE5910000`
+- `0x03000804: 0xE92D4000`
+- `0x03000808: 0xE28FE000`
+- `0x0300080C: 0xE12FFF10`
+
+Interpretation of the new repro:
+- The immediate blocker is no longer just “bad branch target”.
+- The concrete mismatch is that the literal-pool read at `0x0300083C` yields zero, which zeroes `r1`, and the following dereference of address `0` yields the bogus callback target `0xE8BD500F`.
+- The next implementation task should inspect why the expected value at `0x0300083C` is absent in Dolrus for this no-BIOS IRQ path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine basic_execution_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails at the same final invalid branch, but now identifies the literal-pool read at `0x0300083C` and the two specific loads that feed it.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `A session_logs/2026-04-04-14-04-06.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundaries changed.
+- The work stayed inside `emulation-gba-machine` diagnostics and test plumbing, consistent with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Inspect the producer/setup path for the literal pool entry at `0x0300083C`, because that value is now concretely missing at the point where `Arm 0x030007F8: 0xE59F103C` expects it.
+- In practice, the highest-leverage follow-up is to compare what should populate that slot in the no-BIOS IRQ path, then add focused coverage or the smallest behavior fix that makes `r1` load the expected callback base instead of zero.

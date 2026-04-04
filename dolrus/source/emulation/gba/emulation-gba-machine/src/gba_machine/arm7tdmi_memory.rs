@@ -12,7 +12,9 @@ use emulation_gba_timers::GbaTimerController;
 
 use super::{
     GbaMachine,
-    arm7tdmi_execution_diagnostics::{GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory},
+    arm7tdmi_execution_diagnostics::{
+        GbaMachineArm7tdmiRecentDataLoadHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+    },
     arm7tdmi_irq_delivery::{request_game_pak_interrupt_from_register_bank, synchronize_arm7tdmi_irq_entry_delay_from_register_bank},
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_timing::{
@@ -40,6 +42,7 @@ pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
     arm7tdmi_irq_entry_delay_remaining_cycles: &'machine mut Option<u32>,
     arm7tdmi_low_power_state: &'machine mut Option<GbaMachineArm7tdmiLowPowerState>,
+    arm7tdmi_recent_data_load_history: &'machine mut GbaMachineArm7tdmiRecentDataLoadHistory,
     arm7tdmi_recent_work_ram_write_history: &'machine mut GbaMachineArm7tdmiRecentWorkRamWriteHistory,
     arm7tdmi_tracked_work_ram_write_history: &'machine mut GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
     active_game_pak_irq_entry_delay_cycles: &'machine mut Option<u32>,
@@ -75,6 +78,7 @@ impl GbaMachine {
             audio_dma_bindings: &mut self.audio_dma_bindings,
             arm7tdmi_irq_entry_delay_remaining_cycles: &mut self.arm7tdmi_irq_entry_delay_remaining_cycles,
             arm7tdmi_low_power_state: &mut self.arm7tdmi_low_power_state,
+            arm7tdmi_recent_data_load_history: &mut self.arm7tdmi_recent_data_load_history,
             arm7tdmi_recent_work_ram_write_history: &mut self.arm7tdmi_recent_work_ram_write_history,
             arm7tdmi_tracked_work_ram_write_history: &mut self.arm7tdmi_tracked_work_ram_write_history,
             active_game_pak_irq_entry_delay_cycles: &mut self.active_game_pak_irq_entry_delay_cycles,
@@ -111,6 +115,7 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
             self.memory_map.load(address, access_width)
         }?;
         self.record_load_timing(address, access_width)?;
+        self.record_recent_data_load(address, access_width, loaded_value);
         Ok(loaded_value)
     }
 
@@ -492,6 +497,27 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             .record_write(execution_mode, instruction_address, access_width, address, value);
         self.arm7tdmi_tracked_work_ram_write_history
             .record_write(execution_mode, instruction_address, access_width, address, value);
+    }
+
+    fn record_recent_data_load(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+    ) {
+        if self.current_load_matches_instruction_fetch(address, access_width) {
+            return;
+        }
+
+        let Some(instruction_address) = self.current_instruction_address else {
+            return;
+        };
+        let Some(execution_mode) = self.current_instruction_execution_mode else {
+            return;
+        };
+
+        self.arm7tdmi_recent_data_load_history
+            .record_load(execution_mode, instruction_address, access_width, address, value);
     }
 
     fn request_game_pak_interrupt_from_memory_side_effect(

@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_thumb_opcode};
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
+use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 use emulation_arm_interpreter::should_execute_arm_opcode;
 use emulation_gba_firmware::GbaFirmwareHleSoftwareInterrupt;
 
@@ -38,6 +38,7 @@ impl GbaMachine {
         } else {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
+        let previous_general_register_values = general_register_values_for_diagnostics(&self.arm7tdmi_register_file)?;
         let previous_program_status_register = self.arm7tdmi_register_file.program_status_register();
         let previous_saved_program_status_register = self.arm7tdmi_register_file.saved_program_status_register().ok();
         let bios_loaded = self.memory_map.bios_loaded()?;
@@ -173,6 +174,16 @@ impl GbaMachine {
                 current_program_status_register.bits(),
                 previous_saved_program_status_register.map(|saved_program_status_register| saved_program_status_register.bits()),
                 current_saved_program_status_register.map(|saved_program_status_register| saved_program_status_register.bits()),
+            );
+        let current_general_register_values = general_register_values_for_diagnostics(&self.arm7tdmi_register_file)?;
+        self.arm7tdmi_recent_general_register_write_history
+            .record_register_changes(
+                instruction_step.execution_mode(),
+                instruction_step.instruction_address(),
+                instruction_step.opcode_bits(),
+                instruction_step.hle_software_interrupt(),
+                &previous_general_register_values,
+                &current_general_register_values,
             );
 
         Ok(instruction_step)
@@ -311,6 +322,15 @@ fn instruction_address_for_execution(
     let pipeline_bias = execution_mode.instruction_width_bytes().wrapping_mul(2);
 
     Ok(biased_program_counter.wrapping_sub(pipeline_bias))
+}
+
+fn general_register_values_for_diagnostics(register_file: &ArmRegisterFile) -> Result<[u32; ARM_GENERAL_REGISTER_COUNT], DolrusError> {
+    let mut general_register_values = [0; ARM_GENERAL_REGISTER_COUNT];
+    for (register_index, register_value) in general_register_values.iter_mut().enumerate() {
+        *register_value = register_file.read_register(register_index)?;
+    }
+
+    Ok(general_register_values)
 }
 
 fn advance_program_counter_for_sequential_execution(

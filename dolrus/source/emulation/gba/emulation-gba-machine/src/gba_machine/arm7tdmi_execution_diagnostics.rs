@@ -10,6 +10,8 @@ const ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT: usize = ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT;
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_SLOT_COUNT: usize = 5;
 const ARM7TDMI_RECENT_HLE_SOFTWARE_INTERRUPT_HISTORY_LIMIT: usize = 8;
+const ARM7TDMI_RECENT_DATA_LOAD_HISTORY_LIMIT: usize = 16;
+const ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT: usize = 24;
 const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 256;
@@ -319,6 +321,140 @@ impl GbaMachineArm7tdmiRecentProgramStatusRegisterHistory {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiRecentDataLoad {
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    address: u32,
+    value: u32,
+}
+
+#[derive(Debug)]
+pub(crate) struct GbaMachineArm7tdmiRecentDataLoadHistory {
+    entries: VecDeque<GbaMachineArm7tdmiRecentDataLoad>,
+}
+
+impl GbaMachineArm7tdmiRecentDataLoadHistory {
+    pub(crate) fn new() -> Self {
+        Self {
+            entries: VecDeque::with_capacity(ARM7TDMI_RECENT_DATA_LOAD_HISTORY_LIMIT),
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub(crate) fn record_load(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+    ) {
+        if self.entries.len() == ARM7TDMI_RECENT_DATA_LOAD_HISTORY_LIMIT {
+            self.entries.pop_front();
+        }
+
+        self.entries.push_back(GbaMachineArm7tdmiRecentDataLoad {
+            execution_mode,
+            instruction_address,
+            access_width,
+            address,
+            value,
+        });
+    }
+
+    fn format_for_error(&self) -> String {
+        if self.entries.is_empty() {
+            return "recent data loads: none".to_owned();
+        }
+
+        let mut formatted_history = String::from("recent data loads:");
+        for data_load in &self.entries {
+            formatted_history.push_str(&format!("\n  {}", format_recent_data_load(data_load)));
+        }
+
+        formatted_history
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiRecentGeneralRegisterWrite {
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    opcode_bits: u32,
+    software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
+    register_index: usize,
+    previous_value: u32,
+    current_value: u32,
+}
+
+#[derive(Debug)]
+pub(crate) struct GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory {
+    entries: VecDeque<GbaMachineArm7tdmiRecentGeneralRegisterWrite>,
+}
+
+impl GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory {
+    pub(crate) fn new() -> Self {
+        Self {
+            entries: VecDeque::with_capacity(ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT),
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub(crate) fn record_register_changes(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        opcode_bits: u32,
+        software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
+        previous_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        current_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+    ) {
+        for register_index in 0..ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+            let previous_value = previous_general_register_values[register_index];
+            let current_value = current_general_register_values[register_index];
+            if previous_value == current_value {
+                continue;
+            }
+
+            if self.entries.len() == ARM7TDMI_RECENT_GENERAL_REGISTER_WRITE_HISTORY_LIMIT {
+                self.entries.pop_front();
+            }
+
+            self.entries
+                .push_back(GbaMachineArm7tdmiRecentGeneralRegisterWrite {
+                    execution_mode,
+                    instruction_address,
+                    opcode_bits,
+                    software_interrupt,
+                    register_index,
+                    previous_value,
+                    current_value,
+                });
+        }
+    }
+
+    fn format_for_error(&self) -> String {
+        if self.entries.is_empty() {
+            return "recent general register writes: none".to_owned();
+        }
+
+        let mut formatted_history = String::from("recent general register writes:");
+        for register_write in &self.entries {
+            formatted_history.push_str(&format!("\n  {}", format_recent_general_register_write(register_write)));
+        }
+
+        formatted_history
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum GbaMachineArm7tdmiWorkRamRegion {
     Ewram,
     Iwram,
@@ -539,12 +675,15 @@ impl GbaMachine {
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
             self.format_arm7tdmi_stack_word_window(),
             self.arm7tdmi_recent_program_status_register_history
+                .format_for_error(),
+            self.arm7tdmi_recent_data_load_history.format_for_error(),
+            self.arm7tdmi_recent_general_register_write_history
                 .format_for_error(),
             self.arm7tdmi_recent_work_ram_write_history.format_for_error(),
             self.arm7tdmi_tracked_work_ram_write_history
@@ -579,6 +718,42 @@ fn format_work_ram_endpoint_address(bus_address: u32) -> String {
     format!("0x{bus_address:08X} ({region_label}=0x{canonical_address:08X})")
 }
 
+fn format_recent_data_load(data_load: &GbaMachineArm7tdmiRecentDataLoad) -> String {
+    let width_label = match data_load.access_width {
+        Arm7tdmiMemoryAccessWidth::Byte => "load8",
+        Arm7tdmiMemoryAccessWidth::Halfword => "load16",
+        Arm7tdmiMemoryAccessWidth::Word => "load32",
+    };
+
+    format!(
+        "{:?} 0x{:08X}: {width_label} {} -> 0x{:08X}",
+        data_load.execution_mode,
+        data_load.instruction_address,
+        format_work_ram_endpoint_address(data_load.address),
+        data_load.value,
+    )
+}
+
+fn format_recent_general_register_write(register_write: &GbaMachineArm7tdmiRecentGeneralRegisterWrite) -> String {
+    let opcode_width_hex_digits = match register_write.execution_mode {
+        ArmExecutionMode::Arm => 8,
+        ArmExecutionMode::Thumb => 4,
+    };
+
+    format!(
+        "{}: 0x{:0opcode_width_hex_digits$X} r{} 0x{:08X} -> 0x{:08X}",
+        format_instruction_context(
+            register_write.execution_mode,
+            register_write.instruction_address,
+            register_write.software_interrupt,
+        ),
+        register_write.opcode_bits,
+        register_write.register_index,
+        register_write.previous_value,
+        register_write.current_value,
+    )
+}
+
 fn format_recent_work_ram_write(work_ram_write: &GbaMachineArm7tdmiRecentWorkRamWrite) -> String {
     let width_label = match work_ram_write.access_width {
         Arm7tdmiMemoryAccessWidth::Byte => "store8",
@@ -595,20 +770,32 @@ fn format_recent_work_ram_write(work_ram_write: &GbaMachineArm7tdmiRecentWorkRam
         format!(" ({region_label}=0x{:08X})", work_ram_write.canonical_address)
     };
 
-    let write_context = match work_ram_write.software_interrupt {
-        Some(software_interrupt) => format!(
-            "{:?} 0x{:08X} HLE {}",
+    format!(
+        "{}: {width_label} 0x{:08X}{canonical_suffix} <- 0x{:08X}",
+        format_instruction_context(
             work_ram_write.execution_mode,
             work_ram_write.instruction_address,
+            work_ram_write.software_interrupt,
+        ),
+        work_ram_write.bus_address,
+        work_ram_write.value,
+    )
+}
+
+fn format_instruction_context(
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
+) -> String {
+    match software_interrupt {
+        Some(software_interrupt) => format!(
+            "{:?} 0x{:08X} HLE {}",
+            execution_mode,
+            instruction_address,
             hle_software_interrupt_label(software_interrupt),
         ),
-        None => format!("{:?} 0x{:08X}", work_ram_write.execution_mode, work_ram_write.instruction_address),
-    };
-
-    format!(
-        "{write_context}: {width_label} 0x{:08X}{canonical_suffix} <- 0x{:08X}",
-        work_ram_write.bus_address, work_ram_write.value,
-    )
+        None => format!("{:?} 0x{:08X}", execution_mode, instruction_address),
+    }
 }
 
 fn hle_software_interrupt_label(software_interrupt: GbaMachineHleSoftwareInterrupt) -> &'static str {
@@ -883,10 +1070,11 @@ fn canonical_work_ram_address(address: u32) -> Option<(GbaMachineArm7tdmiWorkRam
 #[cfg(test)]
 mod tests {
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
-    use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
+    use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
 
     use super::{
-        GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
+        GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentDataLoadHistory,
+        GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
         GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
     };
     use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
@@ -1064,6 +1252,51 @@ mod tests {
             recent_program_status_register_history.format_for_error(),
             "recent program status register changes: none"
         );
+    }
+
+    #[test]
+    fn recent_data_load_history_keeps_only_the_most_recent_entries() {
+        let mut recent_data_load_history = GbaMachineArm7tdmiRecentDataLoadHistory::new();
+
+        for instruction_index in 0..18u32 {
+            recent_data_load_history.record_load(
+                emulation_arm_core::ArmExecutionMode::Arm,
+                0x0200_0000 + instruction_index * 4,
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x0200_1000 + instruction_index * 4,
+                0xA0A0_0000 + instruction_index,
+            );
+        }
+
+        let formatted_history = recent_data_load_history.format_for_error();
+
+        assert!(!formatted_history.contains("0x02000000: load32 0x02001000"));
+        assert!(!formatted_history.contains("0x02000004: load32 0x02001004"));
+        assert!(formatted_history.contains("0x02000008: load32 0x02001008"));
+        assert!(formatted_history.contains("0x02000044: load32 0x02001044"));
+    }
+
+    #[test]
+    fn recent_general_register_write_history_formats_hle_contexts() {
+        let mut recent_general_register_write_history = GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory::new();
+
+        recent_general_register_write_history.record_register_changes(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0800_0000,
+            0xEF00_000B,
+            Some(GbaMachineHleSoftwareInterrupt::CpuSet {
+                source_address: 0x0800_0100,
+                destination_address: 0x0200_0200,
+                control: 0x0400_0001,
+            }),
+            &[0; ARM_GENERAL_REGISTER_COUNT],
+            &[0x1234_5678, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        );
+
+        let formatted_history = recent_general_register_write_history.format_for_error();
+
+        assert!(formatted_history.contains("recent general register writes:"));
+        assert!(formatted_history.contains("Arm 0x08000000 HLE CpuSet: 0xEF00000B r0 0x00000000 -> 0x12345678"));
     }
 
     #[test]

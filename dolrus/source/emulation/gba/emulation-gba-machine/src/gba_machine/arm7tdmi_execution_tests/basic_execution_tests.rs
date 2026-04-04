@@ -154,6 +154,12 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_trans
             .message()
             .contains("recent program status register changes:")
     );
+    assert!(execution_error.message().contains("recent data loads:"));
+    assert!(
+        execution_error
+            .message()
+            .contains("recent general register writes:")
+    );
     assert!(execution_error.message().contains("recent work RAM writes:"));
     assert!(
         execution_error
@@ -244,6 +250,64 @@ fn unsupported_arm_opcode_errors_include_recent_program_status_register_history(
         execution_error
             .message()
             .contains("cpsr 0x0000001F -> 0x6000001F")
+    );
+}
+
+#[test]
+fn unsupported_arm_opcode_errors_include_recent_data_load_history() {
+    let mut machine = GbaMachine::new().unwrap();
+    let load_instruction_address = 0x0200_0050;
+    let loaded_value_address = 0x0200_0300;
+    let unsupported_instruction_address = load_instruction_address + 4;
+    write_word(&mut machine, load_instruction_address, 0xE590_1000);
+    write_word(&mut machine, loaded_value_address, 0x1357_9BDF);
+    write_word(&mut machine, unsupported_instruction_address, 0x9796_9594);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, loaded_value_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, load_instruction_address + 8)
+        })
+        .unwrap();
+
+    let load_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+
+    assert_eq!(load_instruction_step.instruction_address(), load_instruction_address);
+    assert!(execution_error.message().contains("recent data loads:"));
+    assert!(
+        execution_error
+            .message()
+            .contains("Arm 0x02000050: load32 0x02000300 -> 0x13579BDF")
+    );
+}
+
+#[test]
+fn unsupported_arm_opcode_errors_include_recent_general_register_write_history() {
+    let mut machine = GbaMachine::new().unwrap();
+    let move_instruction_address = 0x0200_0054;
+    let unsupported_instruction_address = move_instruction_address + 4;
+    write_word(&mut machine, move_instruction_address, 0xE3A0_1000);
+    write_word(&mut machine, unsupported_instruction_address, 0x9796_9594);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0x0300_7E60)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, move_instruction_address + 8)
+        })
+        .unwrap();
+
+    let move_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+
+    assert_eq!(move_instruction_step.instruction_address(), move_instruction_address);
+    assert!(
+        execution_error
+            .message()
+            .contains("recent general register writes:")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("Arm 0x02000054: 0xE3A01000 r1 0x03007E60 -> 0x00000000")
     );
 }
 

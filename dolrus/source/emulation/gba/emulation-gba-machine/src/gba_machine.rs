@@ -46,8 +46,9 @@ use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
 use self::arm7tdmi_execution_diagnostics::{
-    GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory, GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
-    GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+    GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentDataLoadHistory, GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory,
+    GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory, GbaMachineArm7tdmiRecentProgramStatusRegisterHistory, GbaMachineArm7tdmiRecentWorkRamWriteHistory,
+    GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
 };
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
@@ -65,6 +66,8 @@ pub struct GbaMachine {
     arm7tdmi_irq_entry_delay_remaining_cycles: Option<u32>,
     arm7tdmi_low_power_state: Option<GbaMachineArm7tdmiLowPowerState>,
     arm7tdmi_recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory,
+    arm7tdmi_recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory,
+    arm7tdmi_recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory,
     arm7tdmi_recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
     arm7tdmi_recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
     arm7tdmi_recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory,
@@ -98,6 +101,8 @@ impl GbaMachine {
             arm7tdmi_irq_entry_delay_remaining_cycles: None,
             arm7tdmi_low_power_state: None,
             arm7tdmi_recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory::new(),
+            arm7tdmi_recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory::new(),
+            arm7tdmi_recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory::new(),
             arm7tdmi_recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory::new(),
             arm7tdmi_recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory::new(),
             arm7tdmi_recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory::new(),
