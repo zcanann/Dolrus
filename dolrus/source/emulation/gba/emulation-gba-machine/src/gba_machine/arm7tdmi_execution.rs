@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_thumb_opcode};
-use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
-use emulation_arm_interpreter::should_execute_arm_opcode;
+use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmRegisterFile, ArmProgramStatusRegister};
+use emulation_arm_interpreter::{ArmExceptionKind, should_execute_arm_opcode};
 use emulation_gba_firmware::GbaFirmwareHleSoftwareInterrupt;
 
 use super::GbaMachine;
@@ -148,6 +148,11 @@ impl GbaMachine {
             }
         }
         if let Some(pending_hle_software_interrupt) = instruction_step.hle_software_interrupt() {
+            synthesize_hle_software_interrupt_exception_state(
+                &mut self.arm7tdmi_register_file,
+                previous_program_status_register,
+                previous_general_register_values[ARM_PROGRAM_COUNTER_REGISTER_INDEX],
+            )?;
             self.arm7tdmi_recent_hle_software_interrupt_history
                 .record_software_interrupt(
                     instruction_step.execution_mode(),
@@ -331,6 +336,32 @@ fn general_register_values_for_diagnostics(register_file: &ArmRegisterFile) -> R
     }
 
     Ok(general_register_values)
+}
+
+fn synthesize_hle_software_interrupt_exception_state(
+    register_file: &mut ArmRegisterFile,
+    caller_program_status_register: ArmProgramStatusRegister,
+    caller_program_counter: u32,
+) -> Result<(), DolrusError> {
+    let current_program_status_register = register_file.program_status_register();
+    let current_privilege_mode = current_program_status_register.try_privilege_mode()?;
+    if current_privilege_mode == ArmPrivilegeMode::Supervisor {
+        register_file.set_saved_program_status_register(caller_program_status_register)?;
+        return register_file.write_register(
+            ARM_LINK_REGISTER_INDEX,
+            ArmExceptionKind::SoftwareInterrupt
+                .return_link_register_value(caller_program_counter, caller_program_status_register.execution_mode()),
+        );
+    }
+
+    register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)?;
+    register_file.set_saved_program_status_register(caller_program_status_register)?;
+    register_file.write_register(
+        ARM_LINK_REGISTER_INDEX,
+        ArmExceptionKind::SoftwareInterrupt
+            .return_link_register_value(caller_program_counter, caller_program_status_register.execution_mode()),
+    )?;
+    register_file.apply_cpsr(current_program_status_register)
 }
 
 fn advance_program_counter_for_sequential_execution(

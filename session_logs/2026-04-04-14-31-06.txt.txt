@@ -1,0 +1,54 @@
+Session: 2026-04-04 14:31:06
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete cleanup task from repo state and current milestone needs, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent logs showed the last two sessions adding fixed watched-address diagnostics for one owner-ROM IRQ-thunk investigation inside `emulation-gba-machine`.
+- Those hardcoded addresses were specific to a single repro, not a reusable emulator boundary, and they had already started expanding the core machine error path and unit coverage without advancing general GBA bring-up.
+- The highest-leverage controlled-burn task was therefore to remove the owner-ROM-specific watched-address bookkeeping while preserving the generic recent-control-transfer write tracking that still helps CPU bring-up.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Removed the hardcoded watched-address list from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- Removed the dedicated `watched_entries` storage from `GbaMachineArm7tdmiTrackedWorkRamWriteHistory`.
+- Removed the watched-address formatting branch from `decorate_arm7tdmi_execution_error`.
+- Deleted the watched-address-specific unit tests from the diagnostics module.
+- Trimmed the execution-error assertion in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` so it no longer requires the removed owner-ROM-specific section.
+
+Behavior changed:
+- ARM7TDMI execution errors no longer print a `tracked work RAM writes for watched addresses:` section for the fixed addresses `0x03000838`, `0x0300083C`, `0x03000188`, and `0x03FFFFFC`.
+- Generic diagnostics remain in place, including:
+- register snapshot
+- fetch/link-register/stack windows
+- recent program-status/data-load/register-write/work-RAM-write history
+- tracked work RAM writes for recent control-transfer addresses
+- recent HLE software interrupts
+- recent control transfers and target windows
+
+Why this helps:
+- It removes owner-ROM-specific debug state from the deterministic core machine crate.
+- It cuts back recent churn in a hot code path and shrinks test surface without changing crate boundaries or generic diagnostic capability.
+- It keeps `emulation-gba-machine` closer to architecture work that benefits broad GBA bring-up instead of baking one repro’s fixed addresses into shared core diagnostics.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `A session_logs/2026-04-04-14-31-06.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundaries changed.
+- The work stayed inside `emulation-gba-machine`, consistent with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Continue controlled burn in `emulation-gba-machine` by identifying other repro-specific or over-specialized diagnostics/tests that are no longer paying for their complexity.
+- If cleanup value drops below implementation value, switch back to a small behavior fix on the actual ARM7TDMI execution bug with a focused regression instead of adding more debug-only machinery.

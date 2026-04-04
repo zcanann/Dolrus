@@ -1,0 +1,44 @@
+Execution runbook session: synthesized no-BIOS HLE SWI supervisor exception metadata
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two latest session logs.
+- Recent work had already ruled out the obvious `strh` decode/execution path and misaligned ARM block-transfer writeback as the cause of the owner-ROM failure.
+- Owner-ROM repro still fails in the no-BIOS IRQ path after repeated `VBlankIntrWait` HLE calls, eventually branching through a null callback pointer and executing `bx 0xE8BD500F -> Thumb 0xE8BD500E`.
+
+Why this task:
+- The current no-BIOS HLE software-interrupt path applied firmware behavior directly but skipped the software-interrupt exception side effects that a real `SWI` leaves behind.
+- That meant supervisor-bank LR/SPSR state was never populated for any no-BIOS HLE BIOS call.
+- This was a bounded, architecture-safe fidelity gap that could be tightened without guessing at the broader owner-ROM IRQ fix.
+
+Changes made:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+- Before applying a decoded no-BIOS HLE software interrupt, the machine now synthesizes the supervisor-bank exception metadata that a real `SWI` would produce:
+  - populate SVC LR with the correct return address for ARM vs Thumb callers,
+  - populate SVC SPSR with the caller CPSR,
+  - preserve the current visible execution mode/register bank after the HLE call returns.
+- Added focused regressions in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_arithmetic_tests.rs` covering both ARM and Thumb no-BIOS HLE SWIs:
+  - supervisor SP remains intact,
+  - supervisor LR is updated to the expected software-interrupt return address,
+  - supervisor SPSR captures the caller CPSR flags/mode.
+
+Verification:
+- Focused test sweep:
+  - `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt -- --nocapture`
+  - Passed.
+- Full runbook verification from `dolrus/`:
+  - `cargo test --workspace`
+  - Passed.
+
+Owner-ROM repro check:
+- Re-ran:
+  - `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result is unchanged:
+  - still fails at `address 0xE8BD500E is not mapped to a bus device`.
+- Useful narrowed signal:
+  - this fidelity fix did not resolve the owner-ROM crash,
+  - the crash still routes through the same no-BIOS IRQ thunk,
+  - the earlier self-corruption around `0x03000C54` / `0x03000C5C` remains the sharper next lead.
+
+Recommended next step:
+- Stay on the owner-ROM IRQ/thunk path and identify why the game-side IRQ trampoline reaches `0x0300083C == 0` and why the earlier loop at `0x03000C44..0x03000C68` stores through an aliased code address.
+- The next highest-leverage unit is likely a tighter machine-level regression around the game-installed no-BIOS IRQ trampoline or the stack/mode state it consumes, not another broad HLE rewrite.

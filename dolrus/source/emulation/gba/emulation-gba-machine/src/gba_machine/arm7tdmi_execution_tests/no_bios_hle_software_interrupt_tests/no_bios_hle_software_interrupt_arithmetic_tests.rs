@@ -1,4 +1,5 @@
 use super::no_bios_hle_software_interrupt_test_support::*;
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmPrivilegeMode};
 
 #[test]
 fn arm_skip_bios_div_updates_r0_r1_and_r3_and_keeps_arm_fallthrough_execution() {
@@ -361,4 +362,122 @@ fn thumb_skip_bios_midi_key_2_freq_uses_fractional_pitch_and_keeps_thumb_fallthr
     assert_eq!(fallthrough_step.instruction_address(), instruction_address + 2);
     assert_eq!(fallthrough_step.opcode_bits(), u32::from(THUMB_FALLTHROUGH_MOVS_R1_OPCODE));
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 5);
+}
+
+#[test]
+fn arm_skip_bios_hle_software_interrupt_populates_supervisor_lr_and_spsr() {
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x0000..0x0004].copy_from_slice(&ARM_DIV_OPCODE.to_le_bytes());
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut caller_program_status_register = register_file.program_status_register();
+            caller_program_status_register.set_zero(true);
+            caller_program_status_register.set_carry(true);
+            register_file.apply_cpsr(caller_program_status_register)?;
+            register_file.write_register(0, 42)?;
+            register_file.write_register(1, 5)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)?;
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7EE0)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, 0xDEAD_BEEF)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(instruction_step.opcode_bits(), ARM_DIV_OPCODE);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::System
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_000C
+    );
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)?;
+            assert_eq!(register_file.read_register(ARM_STACK_POINTER_REGISTER_INDEX)?, 0x0300_7EE0);
+            assert_eq!(register_file.read_register(ARM_LINK_REGISTER_INDEX)?, 0x0800_0004);
+            let saved_program_status_register = register_file.saved_program_status_register()?;
+            assert_eq!(saved_program_status_register.execution_mode(), ArmExecutionMode::Arm);
+            assert_eq!(saved_program_status_register.try_privilege_mode()?, ArmPrivilegeMode::System);
+            assert!(saved_program_status_register.zero());
+            assert!(saved_program_status_register.carry());
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)
+        })
+        .unwrap();
+}
+
+#[test]
+fn thumb_skip_bios_hle_software_interrupt_populates_supervisor_lr_and_spsr() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    write_halfword(&mut machine, instruction_address, THUMB_DIV_ARM_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut caller_program_status_register = register_file.program_status_register();
+            caller_program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            caller_program_status_register.set_negative(true);
+            caller_program_status_register.set_overflow(true);
+            register_file.apply_cpsr(caller_program_status_register)?;
+            register_file.write_register(0, 3)?;
+            register_file.write_register(1, (-20i32) as u32)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)?;
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7EC0)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, 0xFEED_BEEF)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)?;
+            register_file.apply_cpsr(caller_program_status_register)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.opcode_bits(), u32::from(THUMB_DIV_ARM_OPCODE));
+    assert_eq!(machine.arm7tdmi_register_file().program_status_register().execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::System
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        instruction_address + 6
+    );
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)?;
+            assert_eq!(register_file.read_register(ARM_STACK_POINTER_REGISTER_INDEX)?, 0x0300_7EC0);
+            assert_eq!(register_file.read_register(ARM_LINK_REGISTER_INDEX)?, instruction_address + 2);
+            let saved_program_status_register = register_file.saved_program_status_register()?;
+            assert_eq!(saved_program_status_register.execution_mode(), ArmExecutionMode::Thumb);
+            assert_eq!(saved_program_status_register.try_privilege_mode()?, ArmPrivilegeMode::System);
+            assert!(saved_program_status_register.negative());
+            assert!(saved_program_status_register.overflow());
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)?;
+            register_file.apply_cpsr(saved_program_status_register)
+        })
+        .unwrap();
 }
