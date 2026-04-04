@@ -1,0 +1,66 @@
+Session: 2026-04-04 16:40:13
+Base commit: 0805935
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-16-31-27.txt.txt
+- session_logs/2026-04-04-16-11-00.txt.txt
+
+Milestone context:
+- This stayed in Phase 1 / early GBA bring-up work inside `emulation/gba/emulation-gba-machine`.
+- The live owner-ROM blocker remained the skip-BIOS IRQ-thunk failure ending at `address 0xE8BD500E is not mapped to a bus device`.
+- The previous session had already narrowed the next defensible seam to the base-register provenance for the bad low-address loads at `0x03000BB4`, `0x03000BB8`, and `0x03000C30`.
+
+Why this task was chosen:
+- The decorated failure had already proven that those loads execute with `r0 = 0x00000BB0 / 0x00000BB2 / 0x00000BB4`, but their `base register source` still printed `none`.
+- That left the owner-ROM investigation blocked on bounded history retention rather than on a clearly isolated behavior bug, because there was no stable way to see the earlier writer that fed those loads.
+- The next smallest enabling task was therefore to make tracked load provenance self-contained by snapshotting register-value sources at load time instead of querying only the later global write history.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Added a rolling `latest_general_register_value_sources` snapshot to ARM7TDMI execution diagnostics.
+  - Snapshotted that register-source array at the start of each instruction alongside the existing pre-instruction general-register values.
+  - Extended tracked/recent data-load records to persist the register-source snapshot that was current when the load happened.
+  - Switched load provenance formatting to read register sources from the per-load snapshot instead of re-querying the later bounded tracked-register history.
+  - Kept the existing tracked general-register history for direct unit coverage and other diagnostics, but made it no longer the sole source of load provenance.
+- Added a focused unit test in the same file:
+  - `tracked_data_load_history_preserves_register_value_source_snapshots_after_write_history_eviction`
+  - This proves a tracked load keeps the correct register-source provenance even after the global tracked register history has been evicted by later writes.
+
+Observed impact on the live owner-ROM repro:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- The terminal failure is still unchanged, but the missing upstream register chain now survives into the crash report.
+- The relevant new lines were:
+  - `Arm 0x03000BB4: load16 0x00000BB0 -> 0x00000000`
+  - `base register source: Arm 0x03000C30: 0xE4902004 r0 0x00000BAC -> 0x00000BB0`
+  - `Arm 0x03000BB8: load16 0x00000BB2 -> 0x00000000`
+  - `base register source: Arm 0x03000BB4: 0xE0D020B2 r0 0x00000BB0 -> 0x00000BB2`
+  - `Arm 0x03000C30: load32 0x00000BB4 -> 0x00000000`
+  - `base register source: Arm 0x03000BB8: 0xE0D050B2 r0 0x00000BB2 -> 0x00000BB4`
+
+Interpretation:
+- This session intentionally stopped at one coherent diagnostics unit.
+- The bad pointer chain is now materially narrower than before:
+  - the watched-stack producer seam is no longer just consuming an unexplained bad pointer,
+  - it is now proven to be walking `r0` forward across low BIOS-space addresses:
+    - `0x00000BAC -> 0x00000BB0 -> 0x00000BB2 -> 0x00000BB4`
+  - and the first currently visible upstream producer in the failing chain is the load at `Arm 0x03000C30`.
+- That means the next smallest defensible task is to move one step earlier than `0x03000BB4` again:
+  - explain why `Arm 0x03000C30` already starts from `r0 = 0x00000BAC`,
+  - determine whether that pointer comes from earlier guest execution or from skip-BIOS IRQ return/setup state,
+  - and only then decide whether any emulator semantics need to change.
+- No ADR was needed because this work stayed inside the existing GBA machine diagnostics boundary and followed the dependency rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine tracked_data_load_history_preserves_register_value_source_snapshots_after_write_history_eviction -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine tracked_general_register_write_history_finds_the_latest_write_before_a_sequence -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before commit:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `A session_logs/2026-04-04-16-40-13.txt.txt`
