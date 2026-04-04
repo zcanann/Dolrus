@@ -1,0 +1,83 @@
+Session: 2026-04-04 09:32:39
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The current failure boundary from the 2026-04-04 00:07:56 session was still a skip-BIOS-only real-media crash at `Arm opcode 0x97969594` from EWRAM address `0x020011CC`, while the BIOS-backed run reached 1000 frames.
+- That shape still pointed at missing no-BIOS firmware behavior that copies or initializes executable/data state before the game jumps into RAM.
+- I revalidated the real-media repro first, then scanned `007 - Everything or Nothing (U) (M3).gba` for immediate SWI callsites. The ROM contains multiple `CpuSet` and `CpuFastSet` call patterns in both ARM and Thumb code, which made the bulk-memory BIOS services the highest-leverage next seam instead of adding another small register-only SWI.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `36ab13c67f6a38f34740fd5bd675bcb3f569562a`.
+
+What changed this session:
+- Extended `emulation-gba-firmware` HLE SWI decode to recognize:
+  - `SWI 0x0B CpuSet`
+  - `SWI 0x0C CpuFastSet`
+- Extended `emulation-gba-machine` HLE SWI payload plumbing so the machine receives:
+  - source address
+  - destination address
+  - control word
+- Added machine-side HLE application for:
+  - `CpuSet` copy and fill behavior in halfword and word modes
+  - `CpuFastSet` copy and fill behavior in word mode, including 8-word block rounding
+- Added focused no-BIOS regression coverage for:
+  - ARM `CpuSet` word copy with fallthrough execution
+  - Thumb `CpuFastSet` fill with 8-word rounding and fallthrough execution
+- Kept the implementation inside the GBA machine layer so deterministic memory/register mutation stayed in `emulation/gba/*` and did not leak upward across the dependency rules.
+
+Behavior changed:
+- When no BIOS is loaded, ARM/Thumb `SWI 0x0B` and `SWI 0x0C` now execute through an HLE bulk-memory path instead of entering the missing BIOS exception vector.
+- `CpuSet` now copies or fills destination memory according to the GBA control word and preserves sequential program fallthrough.
+- `CpuFastSet` now copies or fills word data in rounded 8-word blocks and preserves sequential program fallthrough.
+- The existing no-BIOS `RegisterRamReset` behavior remains unchanged.
+
+Implementation notes:
+- I used local mGBA sources as the behavior reference:
+  - `mgba/src/gba/hle-bios.s`
+  - `mgba/src/gba/bios.c`
+- The HLE logic lives in `emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`, which fits the placement rules because it mutates machine-owned memory and register state.
+- I kept the decode surface in `emulation-gba-firmware` and the decoded payload enum in `emulation-gba-machine`, matching the same split used for `RegisterRamReset`.
+- I modeled the practical transfer behavior first, including `CpuFastSet` 8-word rounding and the `CpuSet` `r3 = 0x170` clobber, because that is the minimum useful seam for skip-BIOS bring-up.
+- I did not try to invent a broader firmware timing architecture in this session. This stayed within the existing HLE seam instead of expanding it into a more speculative BIOS-exception framework.
+
+Why this helps:
+- `CpuSet` and `CpuFastSet` are common early-boot and runtime BIOS services for staging code/data into RAM, so supporting them is materially more enabling than another register-only SWI.
+- The change gives future no-BIOS bring-up work a tested pattern for larger BIOS services that mutate memory and selected registers.
+- Even though the current owner-media failure did not move yet, this removes another major category of silent state corruption from the skip-BIOS path.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails with `gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x020011CC`.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --bios-file "0=C:\Projects\Dolrus\game_library\gba_bios.bin" --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still completes successfully through 1000 published frames.
+
+ROM evidence gathered this session:
+- `007 - Everything or Nothing (U) (M3).gba` contains multiple immediate `CpuSet`/`CpuFastSet` callsites in both ARM and Thumb code, including at least:
+  - ARM `CpuSet`: `0x0032EA09`, `0x006F5E29`
+  - ARM `CpuFastSet`: `0x000DD2D1`, `0x006B6F0F`
+  - Thumb `CpuSet`: first 12 matches included `0x000411D8`, `0x0026E967`, `0x00280B79`
+  - Thumb `CpuFastSet`: first 12 matches included `0x00025074`, `0x000411D4`, `0x00041934`
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change stayed within the dependency rules:
+  - firmware crate owns SWI opcode decoding
+  - machine crate owns machine-visible HLE payloads, register mutation, and memory mutation
+  - no runtime/platform/app layers were involved
+
+Next likely task:
+- Continue the same skip-BIOS real-media bring-up by identifying the next no-BIOS BIOS-service gap or other early RAM-corruption source before `0x020011CC`.
+- The strongest next candidates are additional no-BIOS firmware services that transform or stage RAM-resident code/data, such as decompression or related BIOS helper routines, rather than another MMIO-only fix.

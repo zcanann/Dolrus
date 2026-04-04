@@ -1,5 +1,7 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaFirmwareHleSoftwareInterrupt {
+    CpuFastSet,
+    CpuSet,
     RegisterRamReset,
 }
 
@@ -22,6 +24,8 @@ impl GbaFirmwareHleSoftwareInterrupt {
 
     const fn decode_immediate(immediate: u32) -> Option<Self> {
         match immediate {
+            0x0B => Some(Self::CpuSet),
+            0x0C => Some(Self::CpuFastSet),
             0x01 => Some(Self::RegisterRamReset),
             _ => None,
         }
@@ -41,6 +45,26 @@ mod tests {
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF01),
             Some(GbaFirmwareHleSoftwareInterrupt::RegisterRamReset)
+        );
+    }
+
+    #[test]
+    fn decodes_cpu_set_and_cpu_fast_set_from_arm_and_thumb_software_interrupts() {
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_000B),
+            Some(GbaFirmwareHleSoftwareInterrupt::CpuSet)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0B),
+            Some(GbaFirmwareHleSoftwareInterrupt::CpuSet)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_000C),
+            Some(GbaFirmwareHleSoftwareInterrupt::CpuFastSet)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0C),
+            Some(GbaFirmwareHleSoftwareInterrupt::CpuFastSet)
         );
     }
 
