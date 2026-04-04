@@ -55,3 +55,4 @@ ADR / architecture notes:
 
 Next likely task:
 - Continue in the same linked-session start-validation seam by adding the remaining missing session-owner multiplayer topology/identity regressions if any asymmetry remains, or shift to a higher-leverage real-media/headless execution seam if the owner wants progress toward boot/run verification on actual games.
+- Owner: It would be cool to make some strides towards boot/run/render tests on a real game, we do have sample games in the repo.

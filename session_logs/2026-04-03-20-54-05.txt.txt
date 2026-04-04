@@ -1,0 +1,64 @@
+Session: 2026-04-03 20:54:05
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CODE CLEANUP RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent sessions both stayed in linked GBA serial start-validation work inside `emulation-session-orchestrator`.
+- Inspecting the active production seam showed `multiplayer_transfer.rs` still mixed three separate responsibilities in one file: multiplayer step orchestration, transfer-start propagation, and transfer completion.
+- Splitting that file is a higher-leverage cleanup than only reorganizing tests because it improves the production module boundary directly in the same multiplayer coordination path that current work is exercising.
+
+Workspace state at session start:
+- Recent touched areas remained centered in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator`.
+- `lib.rs` and the crate module roots already followed the dependency-rule file/module guardrails.
+- The main structural cleanup target was `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+- Deleted `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_step.rs`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_start_propagation.rs`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_completion.rs`.
+
+Behavior locked in:
+- No behavior changes were intended or introduced.
+- `step_multiplayer_link` still propagates machine 0 multiplayer starts before cycle advancement, still computes post-completion leftover cycles the same way, and still records the same `GbaMultiplayerLinkStepOutcome`.
+- Multiplayer start propagation still validates mode, topology, cycle-count alignment, and machine-0 ownership before activating secondary machines.
+- Multiplayer completion still rejects out-of-range device ids and still only completes once every attached machine has an active ready multiplayer transfer.
+
+Implementation notes:
+- The old `multiplayer_transfer.rs` file was split into three descriptive files so each file now owns one concern:
+- `multiplayer_transfer_step.rs` for top-level stepping and completion timing derivation.
+- `multiplayer_transfer_start_propagation.rs` for prepared-start validation and secondary transfer activation.
+- `multiplayer_transfer_completion.rs` for ready-transfer completion and receive-buffer assembly.
+- After the first split, `cargo test -p emulation-session-orchestrator` failed because sibling submodules could not call private inherent methods across file boundaries. I fixed this by making the cross-file helper methods `pub(super)`.
+
+Why this helps:
+- Future multiplayer bring-up and validation work now lands in smaller files with clearer names instead of extending a single mixed-responsibility implementation file.
+- This keeps the orchestrator aligned with the dependency and file-placement guardrails without inventing new architecture.
+- The cleanup improves the production seam directly, which is more useful for continued GBA porting than purely cosmetic reshuffling.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator` from `C:\Projects\Dolrus\dolrus`: failed once on method privacy after the split, then passed after promoting the cross-file helper methods to `pub(super)`.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`
+- `D dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_completion.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_start_propagation.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_step.rs`
+- `M session_logs/2026-04-03-20-43-07.txt.txt`
+- `M session_logs/2026-04-03-20-48-19.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No dependency-rule or placement uncertainty was encountered.
+- The two modified older session logs were left untouched; this session treated them as unrelated existing worktree changes and did not revert them.
+
+Next likely task:
+- Continue the same cleanup approach in `emulation-session-orchestrator` by splitting other mixed-responsibility linked-session production files such as `serial_inflight_transfer_validation.rs` or by decomposing the largest linked-session validation test modules where further work would otherwise continue landing in monoliths.

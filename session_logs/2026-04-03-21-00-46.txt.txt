@@ -1,0 +1,63 @@
+Session: 2026-04-03 21:00:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The active uncommitted worktree already sat in `emulation-session-orchestrator` linked multiplayer coordination, with the previous session splitting `multiplayer_transfer.rs` into focused files.
+- Reviewing the current multiplayer orchestration path showed an actual behavior gap: topology validation ran before start propagation, but not when every attached machine was already in an active multiplayer transfer before the session started tracking that transfer.
+- That gap could let duplicate or out-of-range multiplayer device ids, or connected-device-count drift, reach linked coordination in the already-active path. Tightening that seam was a higher-leverage implementation task than more test-only symmetry work.
+
+Workspace state at session start:
+- The worktree was not clean.
+- Existing uncommitted changes from the prior session were still present in `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`, the deleted `multiplayer_transfer.rs`, and the three new split multiplayer transfer files.
+- Two older session logs had an appended owner note about wanting progress toward real-game boot/run/render tests. I kept those existing edits.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`.
+- Wrote this session log.
+
+Behavior locked in:
+- When all attached machines already report active multiplayer transfers before session-owned inflight tracking exists, the linked session now validates multiplayer topology before allowing coordination to continue.
+- That already-active validation now rejects connected-device-count drift, duplicate multiplayer device ids, and out-of-range multiplayer device ids in the same seam where already-active multiplayer coordination begins.
+- The validation wording stays aligned with the pre-existing already-active multiplayer start-validation suite by using the `while coordinating already-active multiplayer transfers` context.
+
+Implementation notes:
+- The change was deliberately narrow: only the `tracked_inflight_transfers == None` path in `validate_tracked_inflight_transfer_state` was extended, and only for the case where every attached machine already exposes an active `Multiplayer` transfer.
+- I avoided broadening validation for partial starts or already-tracked transfers so existing start-propagation and request-stability behavior stayed intact.
+- I first used a new error-context phrase, but `cargo test --workspace` exposed that the repository already had message-locked tests for the same seam. I aligned the context string with the existing wording instead of inventing a second phrase.
+
+Why this helps:
+- Linked multiplayer coordination no longer has a blind spot between “prepared start propagation” and “tracked inflight validation”.
+- Future linked-session work can assume the already-active multiplayer path enforces the same topology invariants as the propagation path.
+- This reduces the risk of silent receive-buffer corruption from duplicate device ids in a seam that current multiplayer completion logic would otherwise accept.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_multiplayer_transfer_inflight_validation_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_multiplayer_transfer_start_validation_tests::already_active_tracking_validation_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`
+- `D dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_completion.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_start_propagation.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_step.rs`
+- `M session_logs/2026-04-03-20-43-07.txt.txt`
+- `M session_logs/2026-04-03-20-48-19.txt.txt`
+- `?? session_logs/2026-04-03-20-54-05.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `emulation-session-orchestrator`, which matches the dependency and placement guardrails for linked multi-device orchestration behavior.
+- I kept the previous session's uncommitted multiplayer transfer file split because it is consistent with the same active seam and with the file/module rules in `dependency-rules.md`.
+
+Next likely task:
+- Continue the linked-session multiplayer seam by removing the remaining asymmetry between already-active multiplayer validation and completion, or pivot to the owner-requested real-media/headless execution path only after the linked serial coordination surface is no longer leaving obvious correctness gaps.

@@ -54,3 +54,4 @@ ADR / architecture notes:
 
 Next likely task:
 - Continue finishing multiplayer start-validation asymmetries by checking whether any remaining 4-machine topology/identity variants are still missing outside this start-preparation seam, or move to the next linked-session validation gap where coverage still differs between normal and multiplayer coordination paths.
+- Owner: It would be cool to make some strides towards boot/run/render tests on a real game, we do have sample games in the repo.

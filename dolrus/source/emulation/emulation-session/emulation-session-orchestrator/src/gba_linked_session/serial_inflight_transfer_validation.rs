@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_gba_serial::GbaSerialPortState;
+use emulation_gba_serial::{GbaSerialPortState, GbaSerialTransferRequest};
 
 use super::{
     GbaLinkedSession, GbaTrackedInflightTransfer,
@@ -14,6 +14,22 @@ impl GbaLinkedSession {
         serial_port_states: &[GbaSerialPortState],
     ) -> Result<(), DolrusError> {
         let Some(tracked_inflight_transfers) = self.tracked_inflight_transfers.clone() else {
+            let active_transfer_count = serial_port_states
+                .iter()
+                .filter(|serial_port_state| serial_port_state.active_transfer().is_some())
+                .count();
+            let all_multiplayer_transfers_active = active_transfer_count == serial_port_states.len()
+                && serial_port_states
+                    .iter()
+                    .all(|serial_port_state| matches!(serial_port_state.active_transfer(), Some(GbaSerialTransferRequest::Multiplayer { .. })));
+            if all_multiplayer_transfers_active {
+                self.validate_multiplayer_topology(
+                    serial_port_states,
+                    "while coordinating already-active multiplayer transfers",
+                    "while coordinating already-active multiplayer transfers",
+                )?;
+            }
+
             return Ok(());
         };
         let tracked_inflight_transfer_mode = tracked_inflight_transfers[0].request.mode();
