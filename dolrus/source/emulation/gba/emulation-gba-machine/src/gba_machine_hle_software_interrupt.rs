@@ -52,6 +52,10 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
         destination_address: u32,
         source_address: u32,
     },
+    IntrWait {
+        discard_existing: bool,
+        interrupt_mask: u16,
+    },
     Lz77UnCompVram {
         destination_address: u32,
         source_address: u32,
@@ -85,4 +89,5 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
     Sqrt {
         input: u32,
     },
+    VBlankIntrWait,
 }

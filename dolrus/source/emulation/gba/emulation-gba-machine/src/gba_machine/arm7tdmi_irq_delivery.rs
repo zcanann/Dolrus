@@ -224,6 +224,9 @@ pub(super) fn service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machin
 
 pub(super) fn service_pending_arm7tdmi_interrupt_request(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+    let serviceable_pending_interrupt_mask = machine
+        .memory_map
+        .with_io_register_bank(|register_bank| Ok(enabled_pending_interrupts(register_bank)))?;
     let interrupt_was_serviced = {
         let register_file = &mut machine.arm7tdmi_register_file;
         let memory_map = &machine.memory_map;
@@ -231,6 +234,9 @@ pub(super) fn service_pending_arm7tdmi_interrupt_request(machine: &mut GbaMachin
     };
 
     if interrupt_was_serviced {
+        if !machine.memory_map.bios_loaded()? && serviceable_pending_interrupt_mask != 0 {
+            machine.record_no_bios_irq_acknowledge_flags(serviceable_pending_interrupt_mask)?;
+        }
         machine.arm7tdmi_game_pak_prefetch_state = None;
         machine.arm7tdmi_next_instruction_fetch_is_sequential = false;
     }

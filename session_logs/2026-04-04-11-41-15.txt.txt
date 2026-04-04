@@ -1,0 +1,83 @@
+Session: 2026-04-04 11:41:15
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine and complete the highest-leverage next concrete GBA task from repo state, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The previous session fixed the skip-BIOS IRQ vector/trampoline path and explicitly identified the next step as re-running the owner-ROM repro rather than adding more speculative BIOS HLE.
+- Re-running the repro showed the next concrete blocker was `SWI 0x05` (`VBlankIntrWait`) falling into zero-filled BIOS space until it accidentally hit the IRQ vector at `0x00000018`.
+- The smallest architecture-compatible enabling task was therefore to port no-BIOS `IntrWait` / `VBlankIntrWait` behavior and the BIOS-compatible acknowledged-interrupt flag word they depend on, not to widen BIOS writeability or add unrelated helpers.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `491e6c6b7b1cf3c63fb8add475a1ee0b33efeaf6`.
+
+What changed this session:
+- Extended `emulation-gba-firmware` SWI decoding in `dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs` to recognize no-BIOS `IntrWait` (`0x04`) and `VBlankIntrWait` (`0x05`).
+- Added machine-side HLE variants for those SWIs in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`.
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/no_bios_interrupt_wait.rs` to model the BIOS-compatible acknowledged-interrupt flag halfword at `0x03FFFFF8` and to apply skip-BIOS `IntrWait` / `VBlankIntrWait` behavior through the existing low-power `Halt` path.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs` and `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs` to map and execute the new HLE SWIs.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs` so, when no BIOS is loaded, servicing a pending IRQ also records the acknowledged interrupt bits into the BIOS-compatible flag word at `0x03FFFFF8`.
+- Wired the new helper module through `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`.
+- Added execution tests in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs` covering:
+- `thumb_intr_wait_returns_immediately_when_the_requested_interrupt_was_already_acknowledged`
+- `thumb_vblank_intr_wait_discards_old_acknowledged_vblank_flags_and_enters_halt`
+- Added a machine integration test in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs` covering:
+- `servicing_pending_irqs_without_a_loaded_bios_records_the_acknowledged_irq_bits_for_intr_wait`
+
+Behavior changed:
+- Skip-BIOS `SWI 0x04` and `SWI 0x05` no longer fall through zero-filled BIOS space.
+- No-BIOS `IntrWait` now returns immediately when the requested interrupt was already acknowledged through the BIOS-compatible flag word.
+- No-BIOS `VBlankIntrWait` now discards previously acknowledged VBlank state and enters the existing `Halt` low-power path instead of running into the IRQ vector by accident.
+- When no BIOS is loaded, servicing an IRQ now records the acknowledged interrupt bits at `0x03FFFFF8`, which gives `IntrWait` / `VBlankIntrWait` the BIOS-compatible state they need.
+
+Why this helps:
+- It ports a concrete, currently exercised no-BIOS behavior from mGBA’s proven model into Dolrus’s machine-layer architecture without introducing a broad fake BIOS memory surface.
+- It removes the exact owner-ROM blocker that was causing `SWI 0x05` to enter unrelated IRQ code by accident.
+- It keeps the behavior in deterministic emulation crates: firmware decode stays in `emulation-gba-firmware`, while wait semantics and IRQ acknowledgement stay in `emulation-gba-machine`, which matches the dependency and placement rules.
+
+Verification:
+- `cargo test -p emulation-gba-firmware gba_firmware_hle_software_interrupt -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine machine_interrupt_integration_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails, but it now advances past the earlier `VBlankIntrWait` path and fails later in a different IWRAM routine.
+
+Relevant owner-ROM repro output after this change:
+- `gba firmware BIOS is read-only at local address 0x00000000`
+- `registers: r0=0x00000008 r1=0x00000001 r2=0x00000000 r3=0x00000006 ... r15=0x03000C5C cpsr=0x4000001F`
+- `recent control transfers:`
+- `  Arm 0x03000834: 0xE12FFF1E -> Arm 0x00000194`
+- `  Arm 0x00000198: 0xE25EF004 -> Thumb 0x080411F6`
+- `  Thumb 0x08041200: 0x4760 -> Arm 0x03000B9C`
+- `current fetch window (Arm, current=0x03000C54):`
+- `=> 0x03000C54: 0xE0C160B2`
+
+Interpretation of the new repro:
+- The owner ROM now gets through the earlier no-BIOS `VBlankIntrWait` call and returns to game code.
+- The next blocker is a separate BIOS-local write expectation reached from a later IWRAM routine, not the old `SWI 0x05` fallthrough.
+- That means this session’s wait-related HLE seam did its job and exposed the next concrete missing no-BIOS behavior.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/no_bios_interrupt_wait.rs`
+- `A session_logs/2026-04-04-11-41-15.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The work stayed inside existing firmware and machine crates, which matches `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Re-run the same owner-ROM repro from this new breakpoint and inspect the later IWRAM routine rooted at `0x03000B9C` / `0x03000C54`.
+- Determine whether the next smallest missing behavior is another targeted no-BIOS BIOS helper, a BIOS-reserved scratch/write seam, or a game-visible memory contract that the current no-BIOS path still does not model.

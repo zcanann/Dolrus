@@ -237,6 +237,10 @@ fn map_firmware_hle_software_interrupt(
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
         },
+        GbaFirmwareHleSoftwareInterrupt::IntrWait => GbaMachineHleSoftwareInterrupt::IntrWait {
+            discard_existing: register_file.read_register(0).unwrap_or(0) != 0,
+            interrupt_mask: register_file.read_register(1).unwrap_or(0) as u16,
+        },
         GbaFirmwareHleSoftwareInterrupt::Lz77UnCompVram => GbaMachineHleSoftwareInterrupt::Lz77UnCompVram {
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
@@ -270,6 +274,7 @@ fn map_firmware_hle_software_interrupt(
         GbaFirmwareHleSoftwareInterrupt::Sqrt => GbaMachineHleSoftwareInterrupt::Sqrt {
             input: register_file.read_register(0).unwrap_or(0),
         },
+        GbaFirmwareHleSoftwareInterrupt::VBlankIntrWait => GbaMachineHleSoftwareInterrupt::VBlankIntrWait,
     }
 }
 

@@ -13,6 +13,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     Diff8BitUnFilterWram,
     GetBiosChecksum,
     HuffUnComp,
+    IntrWait,
     Lz77UnCompVram,
     Lz77UnCompWram,
     MidiKey2Freq,
@@ -21,6 +22,7 @@ pub enum GbaFirmwareHleSoftwareInterrupt {
     RlUnCompVram,
     RlUnCompWram,
     Sqrt,
+    VBlankIntrWait,
 }
 
 impl GbaFirmwareHleSoftwareInterrupt {
@@ -55,6 +57,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x16 => Some(Self::Diff8BitUnFilterWram),
             0x0D => Some(Self::GetBiosChecksum),
             0x13 => Some(Self::HuffUnComp),
+            0x04 => Some(Self::IntrWait),
             0x11 => Some(Self::Lz77UnCompWram),
             0x12 => Some(Self::Lz77UnCompVram),
             0x1F => Some(Self::MidiKey2Freq),
@@ -63,6 +66,7 @@ impl GbaFirmwareHleSoftwareInterrupt {
             0x15 => Some(Self::RlUnCompVram),
             0x01 => Some(Self::RegisterRamReset),
             0x08 => Some(Self::Sqrt),
+            0x05 => Some(Self::VBlankIntrWait),
             _ => None,
         }
     }
@@ -81,6 +85,26 @@ mod tests {
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF01),
             Some(GbaFirmwareHleSoftwareInterrupt::RegisterRamReset)
+        );
+    }
+
+    #[test]
+    fn decodes_interrupt_wait_helpers_from_arm_and_thumb_software_interrupts() {
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0004),
+            Some(GbaFirmwareHleSoftwareInterrupt::IntrWait)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF04),
+            Some(GbaFirmwareHleSoftwareInterrupt::IntrWait)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0005),
+            Some(GbaFirmwareHleSoftwareInterrupt::VBlankIntrWait)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF05),
+            Some(GbaFirmwareHleSoftwareInterrupt::VBlankIntrWait)
         );
     }
 

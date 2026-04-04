@@ -1,6 +1,7 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM};
+use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
     GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET,
     GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET, GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET,
@@ -8,6 +9,7 @@ use emulation_gba_io::{
 };
 
 use super::super::GbaMachine;
+use super::super::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use super::execution_test_support::{build_test_cartridge_rom, write_halfword, write_word};
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionExecutionOutcome;
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
@@ -34,13 +36,16 @@ const THUMB_DIV_ARM_OPCODE: u16 = 0xDF07;
 const THUMB_DIFF_8BIT_UNFILTER_VRAM_OPCODE: u16 = 0xDF17;
 const THUMB_GET_BIOS_CHECKSUM_OPCODE: u16 = 0xDF0D;
 const THUMB_HUFF_UNCOMP_OPCODE: u16 = 0xDF13;
+const THUMB_INTR_WAIT_OPCODE: u16 = 0xDF04;
 const THUMB_LZ77_UNCOMP_VRAM_OPCODE: u16 = 0xDF12;
 const THUMB_MIDI_KEY_2_FREQ_OPCODE: u16 = 0xDF1F;
 const THUMB_RL_UNCOMP_VRAM_OPCODE: u16 = 0xDF15;
+const THUMB_VBLANK_INTR_WAIT_OPCODE: u16 = 0xDF05;
 const ARM_FALLTHROUGH_MOV_R1_OPCODE: u32 = 0xE3A0_1007;
 const ARM_FALLTHROUGH_MOV_R4_OPCODE: u32 = 0xE3A0_4009;
 const THUMB_FALLTHROUGH_MOVS_R1_OPCODE: u16 = 0x2105;
 const THUMB_FALLTHROUGH_MOVS_R4_OPCODE: u16 = 0x2406;
+const GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS: u32 = 0x03FF_FFF8;
 
 #[test]
 fn arm_skip_bios_register_ram_reset_uses_hle_and_falls_through_to_the_next_rom_instruction() {
@@ -179,6 +184,95 @@ fn thumb_register_ram_reset_uses_hle_without_a_loaded_bios_and_keeps_thumb_fallt
     assert_eq!(fallthrough_step.instruction_address(), instruction_address + 2);
     assert_eq!(fallthrough_step.opcode_bits(), u32::from(THUMB_FALLTHROUGH_MOVS_R1_OPCODE));
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 5);
+}
+
+#[test]
+fn thumb_intr_wait_returns_immediately_when_the_requested_interrupt_was_already_acknowledged() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0020;
+    write_halfword(&mut machine, instruction_address, THUMB_INTR_WAIT_OPCODE);
+    write_halfword(&mut machine, instruction_address + 2, THUMB_FALLTHROUGH_MOVS_R1_OPCODE);
+    write_halfword(&mut machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS, GbaInterruptKind::VBlank.bit_mask());
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, 0)?;
+            register_file.write_register(1, u32::from(GbaInterruptKind::VBlank.bit_mask()))?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.opcode_bits(), u32::from(THUMB_INTR_WAIT_OPCODE));
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::IntrWait {
+            discard_existing: false,
+            interrupt_mask: GbaInterruptKind::VBlank.bit_mask(),
+        })
+    );
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(
+        machine
+            .memory_map
+            .load(GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap() as u16,
+        0
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        instruction_address + 6
+    );
+}
+
+#[test]
+fn thumb_vblank_intr_wait_discards_old_acknowledged_vblank_flags_and_enters_halt() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0040;
+    write_halfword(&mut machine, instruction_address, THUMB_VBLANK_INTR_WAIT_OPCODE);
+    write_halfword(&mut machine, instruction_address + 2, THUMB_FALLTHROUGH_MOVS_R4_OPCODE);
+    write_halfword(&mut machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS, GbaInterruptKind::VBlank.bit_mask());
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.opcode_bits(), u32::from(THUMB_VBLANK_INTR_WAIT_OPCODE));
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::VBlankIntrWait)
+    );
+    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Halt));
+    assert_eq!(
+        machine
+            .memory_map
+            .load(GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap() as u16,
+        0
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        instruction_address + 6
+    );
 }
 
 #[test]

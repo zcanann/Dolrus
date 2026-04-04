@@ -1,5 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_gba_interrupts::GbaInterruptKind;
 
 mod affine_helpers;
 mod arithmetic_helpers;
@@ -75,6 +76,10 @@ impl GbaMachine {
                 destination_address,
                 source_address,
             } => self.apply_huff_uncomp(source_address, destination_address),
+            GbaMachineHleSoftwareInterrupt::IntrWait {
+                discard_existing,
+                interrupt_mask,
+            } => self.apply_intr_wait(discard_existing, interrupt_mask),
             GbaMachineHleSoftwareInterrupt::Lz77UnCompVram {
                 destination_address,
                 source_address,
@@ -104,6 +109,7 @@ impl GbaMachine {
                 source_address,
             } => self.apply_rl_uncomp(source_address, destination_address, Arm7tdmiMemoryAccessWidth::Byte),
             GbaMachineHleSoftwareInterrupt::Sqrt { input } => self.apply_sqrt(input),
+            GbaMachineHleSoftwareInterrupt::VBlankIntrWait => self.apply_intr_wait(true, GbaInterruptKind::VBlank.bit_mask()),
         }
     }
 }

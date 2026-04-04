@@ -6,10 +6,11 @@ use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA
 use emulation_gba_timers::GbaTimerId;
 
 use super::super::GbaMachine;
-use super::machine_test_support::{GBA_IO_START_ADDRESS, initialize_arm7tdmi_instruction_execution, write_word};
+use super::machine_test_support::{GBA_IO_START_ADDRESS, initialize_arm7tdmi_instruction_execution, read_halfword, write_word};
 
 const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
 const GBA_IRQ_VECTOR_ADDRESS: usize = 0x0000_0018;
+const GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS: u32 = 0x03FF_FFF8;
 const GBA_HLE_IRQ_HANDLER_POINTER_ADDRESS: u32 = 0x03FF_FFFC;
 const POST_EVENT_EDGE_CYCLE_COUNT: u32 = 3;
 
@@ -140,6 +141,33 @@ fn pending_irqs_without_a_loaded_bios_dispatch_through_the_hle_irq_trampoline_ha
             .try_privilege_mode()
             .unwrap(),
         ArmPrivilegeMode::System
+    );
+}
+
+#[test]
+fn servicing_pending_irqs_without_a_loaded_bios_records_the_acknowledged_irq_bits_for_intr_wait() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(
+                u32::from(GBA_IO_REGISTER_IE_OFFSET),
+                GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::VBlank.bit_mask(),
+            )?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::VBlank.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(0);
+
+    let step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(
+        read_halfword(&machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS),
+        GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::VBlank.bit_mask()
     );
 }
 
