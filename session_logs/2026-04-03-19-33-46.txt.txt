@@ -1,0 +1,63 @@
+Session: 2026-04-03 19:33:46
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state after the linked-session start-validation cleanup that was already present in the worktree.
+
+Why this task was chosen:
+- The current repo state was already dirty in the linked GBA start-validation seam inside `emulation-session-orchestrator`, so the highest-leverage move was to continue in that exact seam rather than switch subsystems.
+- The most recent EXECUTION log explicitly called out remaining `Normal8` prepared guest branch coverage gaps, especially around 3-machine guest execution drift.
+- Filling those 3-machine `Normal8` guest-execution gaps is small, milestone-safe work that hardens linked-session serial coordination without introducing new architecture or crossing crate boundaries.
+
+Workspace state at session start:
+- The worktree was not clean.
+- It already contained the linked-session test-support cleanup from the prior uncommitted session, plus the untracked log `session_logs/2026-04-03-19-27-48.txt.txt`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Added 3-machine prepared `Normal8` guest-execution coverage for guest send-data mutation before owner completion.
+- Added 3-machine prepared `Normal8` guest-execution coverage for guest switching from `Normal8` to `JoyBus` after coordination was prepared.
+- Added 3-machine prepared `Normal8` guest-execution coverage for guest clearing its prepared `Normal8` transfer before owner completion.
+- Added 3-machine prepared `Normal8` guest-execution coverage for guest locally restarting its prepared `Normal8` transfer before owner completion.
+
+Behavior locked in:
+- When three linked GBAs prepare a `Normal8` transfer start, machine 2 is now explicitly required to keep its prepared `Normal8` send data stable until the owner completes coordination.
+- The same seam now explicitly rejects machine 2 switching from `Normal8` to `JoyBus` after preparation but before owner completion.
+- The same seam now explicitly rejects machine 2 clearing or locally restarting its prepared `Normal8` transfer before owner completion.
+
+Implementation notes:
+- This session only expanded regression coverage; no production behavior changed.
+- The work stayed inside `emulation-session-orchestrator` tests and respected the dependency rules by not moving code across layers or crates.
+- I preserved the already-present linked-session shared test-support cleanup in the worktree and built on top of it instead of reverting or bypassing it.
+
+Why this helps:
+- The normal start-validation guest-execution seam now has better 3-machine parity with the surrounding multiplayer and `Normal32` coverage.
+- These tests reduce the chance that machine-2-specific `Normal8` coordination drift slips through while linked GBA orchestration work continues.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator guest_execution_validation_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests.rs`
+- `D dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/test_support.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/start_propagation_validation_tests.rs`
+- `D dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/test_support.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+- `?? session_logs/2026-04-03-19-27-48.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Continue the normal start-validation parity audit in `guest_execution_validation_tests.rs`, with the next smallest gaps likely the remaining prepared `Normal8` guest drift branches that still do not have matching topology coverage, such as explicit cycle-count reconfiguration cases.

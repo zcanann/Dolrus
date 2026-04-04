@@ -1,4 +1,4 @@
-use super::test_support::*;
+use super::super::gba_linked_session_test_support::*;
 
 #[test]
 fn step_rejects_prepared_multiplayer_transfers_cleared_by_guest_execution_before_coordination() {

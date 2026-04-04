@@ -1,4 +1,4 @@
-use super::test_support::*;
+use super::super::gba_linked_session_test_support::*;
 
 #[test]
 fn step_rejects_normal_transfer_mode_mismatches_before_machine_state_advances() {

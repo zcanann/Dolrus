@@ -1,0 +1,62 @@
+Session: 2026-04-03 19:27:48
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage cleanup in the actively touched linked GBA start-validation seam and complete one coherent unit of work.
+
+Why this task was chosen:
+- Recent sessions were adding parity coverage in `emulation-session-orchestrator` start-validation tests for linked GBA serial coordination.
+- The immediate drag in that seam was not missing behavior but duplicated test-support modules: both normal and multiplayer start-validation suites carried near-identical local `test_support.rs` builders layered on top of the existing shared linked-session test support.
+- Removing that redundant scaffolding is milestone-safe, keeps work inside the active crate, and lowers the cost of future parity additions without inventing new architecture or changing production behavior.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+- Moved the start-validation session builders for three-machine and four-machine multiplayer, normal-8, and normal-32 cases into the shared linked-session test support module.
+- Added small private builder helpers there to remove repeated port-configuration boilerplate.
+- Updated the six start-validation test files to import `gba_linked_session_test_support` directly instead of going through local support modules.
+- Updated `gba_linked_session_multiplayer_transfer_start_validation_tests.rs` and `gba_linked_session_normal_transfer_start_validation_tests.rs` to stop declaring local `test_support` modules.
+- Deleted:
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/test_support.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/test_support.rs`
+
+Behavior locked in:
+- No production behavior changed.
+- The linked GBA start-validation suites still use the same prepared and already-active session shapes; they now obtain them from one shared support surface instead of two redundant local modules.
+
+Implementation notes:
+- This was controlled-burn cleanup only: no crate boundaries moved and no new dependencies were introduced.
+- The shared support location matches the dependency and placement rules because it stays inside the existing orchestrator test surface and does not leak into runtime or platform layers.
+- The cleanup reduced module count and duplicated builder code in the active seam, which should make the remaining linked-session validation work cheaper to extend.
+
+Why this helps:
+- Future linked GBA start-validation additions now have one builder surface to extend instead of keeping normal and multiplayer local helpers in sync.
+- The deleted support modules were unnecessary code in the currently active area and were adding maintenance overhead without providing distinct behavior.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/start_propagation_validation_tests.rs`
+- `D dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_start_validation_tests/test_support.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/start_propagation_validation_tests.rs`
+- `D dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/test_support.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Continue controlled burn in the linked-session test surface by removing any remaining duplicated builders or dead helper indirection around inflight/start-validation coverage, but only where the cleanup clearly preserves current seam behavior.

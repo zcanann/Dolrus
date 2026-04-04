@@ -1,4 +1,4 @@
-use super::test_support::*;
+use super::super::gba_linked_session_test_support::*;
 
 #[test]
 fn step_rejects_diverged_normal_remaining_cycle_counts_when_all_transfers_are_already_active_before_tracking() {
