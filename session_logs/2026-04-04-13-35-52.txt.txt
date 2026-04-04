@@ -1,0 +1,86 @@
+Session: 2026-04-04 13:35:52
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The latest handoff had already narrowed the owner-ROM skip-BIOS failure to a rewritten branch at `0x03000C5C` into mirrored EWRAM `0x02FC0C64`, but the existing diagnostics still could not say whether the branch source or target addresses had ever been written earlier in execution.
+- The bounded recent work-RAM FIFO only retained the latest stack/IWRAM traffic, so it could not answer the now-critical question "what last wrote the branch opcode slot or the eventual RAM execution target?".
+- The smallest enabling task was therefore to add a tracked last-write index for work-RAM addresses and surface it specifically for recent control-transfer source/target addresses in execution errors.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `811ed60f4bb77bf5962527fc65469ecf4040562d`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs` to add tracked work-RAM write state alongside the existing recent-write history.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs` so BIOS, skip-BIOS, multiboot, and reset entry paths clear the new tracked write state together with the other execution diagnostics.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs` so CPU non-MMIO stores record both:
+- the existing bounded recent work-RAM FIFO
+- the new tracked last-write index keyed by canonical work-RAM address
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` with:
+- `GbaMachineArm7tdmiTrackedWorkRamWriteHistory`
+- per-address last-write retention for canonical EWRAM/IWRAM addresses
+- formatting under `tracked work RAM writes for recent control transfer addresses:`
+- recent control-transfer source/target endpoint extraction for work-RAM addresses
+- endpoint formatting that preserves mirrored bus addresses and canonical RAM targets
+- Added diagnostics unit coverage in `arm7tdmi_execution_diagnostics.rs` for:
+- keeping the latest tracked write per canonical work-RAM address
+- formatting tracked writes for rewritten work-RAM control-transfer endpoints
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` so:
+- generic execution-error diagnostics now assert that the new tracked-write section is present
+- a focused `STR` + branch-to-EWRAM + unsupported-opcode path proves the last tracked write for a recent RAM branch target is surfaced in the error report
+
+Behavior changed:
+- ARM7TDMI execution failures now include a `tracked work RAM writes for recent control transfer addresses:` section that reports the last known CPU write for each recent work-RAM control-transfer source/target address, or explicitly reports `none` when no tracked write exists.
+- Normal emulation behavior is unchanged; this session only added diagnostics state and tests.
+
+Why this helps:
+- The owner-ROM repro now directly answers the main unresolved question from the previous handoff:
+- `source Arm 0x03000C5C: Arm 0x03000C54: store16 0x03020C5C (iwram=0x03000C5C) <- 0x00000000`
+- `target Arm 0x02FC0C64 (ewram=0x02000C64): none`
+- That means the bad branch source is not merely observed at execution time; it was explicitly rewritten through a mirrored IWRAM store before the jump, while the target entry address still has no tracked CPU write.
+- This materially narrows the next task away from generic CPSR or skip-BIOS investigation and toward the write path at/near `0x03000C54` that patches the branch slot at `0x03000C5C`.
+
+Relevant owner-ROM repro output after this change:
+- `tracked work RAM writes for recent control transfer addresses:`
+- `  source Arm 0x03000C68: none`
+- `  target Arm 0x03000C44: none`
+- `  source Arm 0x03000C5C: Arm 0x03000C54: store16 0x03020C5C (iwram=0x03000C5C) <- 0x00000000`
+- `  target Arm 0x03000C48: none`
+- `  target Arm 0x02FC0C64 (ewram=0x02000C64): none`
+- The failure is still:
+- `Dolrus headless run failed: address 0xE8BD500E is not mapped to a bus device`
+- with the same bad branch:
+- `Arm 0x03000C5C: 0x1AFF0000 -> Arm 0x02FC0C64`
+
+Interpretation of the new repro:
+- The runtime branch opcode at `0x03000C5C` was actively rewritten via a mirrored IWRAM store, not just fetched incorrectly.
+- The tracked-write surface still does not show a CPU write populating `0x02000C64` / `0x02FC0C64` before execution reaches it.
+- The next implementation task should inspect and test the instruction path around `0x03000C54` through `0x03000C5C`, because that is now the concrete branch-rewrite seam visible in the live owner-ROM failure.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine basic_execution_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails, but now identifies the last tracked CPU write to the rewritten branch source and confirms no tracked CPU write at the branch target.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `A session_logs/2026-04-04-13-35-52.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The work stayed inside `emulation-gba-machine` diagnostics/tests and remained compatible with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Decode and test the concrete write path around `0x03000C54` through `0x03000C5C`, because the live repro now shows that path rewriting the branch slot before the jump into mirrored EWRAM.
+- In practice, the highest-leverage follow-up is to add focused execution coverage for the exact instructions that write `0x03000C5C`, then compare the intended rewritten branch target against mGBA for the same owner-ROM skip-BIOS repro.

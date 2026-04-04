@@ -12,7 +12,7 @@ use emulation_gba_timers::GbaTimerController;
 
 use super::{
     GbaMachine,
-    arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiRecentWorkRamWriteHistory,
+    arm7tdmi_execution_diagnostics::{GbaMachineArm7tdmiRecentWorkRamWriteHistory, GbaMachineArm7tdmiTrackedWorkRamWriteHistory},
     arm7tdmi_irq_delivery::{request_game_pak_interrupt_from_register_bank, synchronize_arm7tdmi_irq_entry_delay_from_register_bank},
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_timing::{
@@ -41,6 +41,7 @@ pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     arm7tdmi_irq_entry_delay_remaining_cycles: &'machine mut Option<u32>,
     arm7tdmi_low_power_state: &'machine mut Option<GbaMachineArm7tdmiLowPowerState>,
     arm7tdmi_recent_work_ram_write_history: &'machine mut GbaMachineArm7tdmiRecentWorkRamWriteHistory,
+    arm7tdmi_tracked_work_ram_write_history: &'machine mut GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
     active_game_pak_irq_entry_delay_cycles: &'machine mut Option<u32>,
     current_instruction_address: Option<u32>,
     current_instruction_execution_mode: Option<ArmExecutionMode>,
@@ -75,6 +76,7 @@ impl GbaMachine {
             arm7tdmi_irq_entry_delay_remaining_cycles: &mut self.arm7tdmi_irq_entry_delay_remaining_cycles,
             arm7tdmi_low_power_state: &mut self.arm7tdmi_low_power_state,
             arm7tdmi_recent_work_ram_write_history: &mut self.arm7tdmi_recent_work_ram_write_history,
+            arm7tdmi_tracked_work_ram_write_history: &mut self.arm7tdmi_tracked_work_ram_write_history,
             active_game_pak_irq_entry_delay_cycles: &mut self.active_game_pak_irq_entry_delay_cycles,
             current_instruction_address: None,
             current_instruction_execution_mode: None,
@@ -487,6 +489,8 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         };
 
         self.arm7tdmi_recent_work_ram_write_history
+            .record_write(execution_mode, instruction_address, access_width, address, value);
+        self.arm7tdmi_tracked_work_ram_write_history
             .record_write(execution_mode, instruction_address, access_width, address, value);
     }
 

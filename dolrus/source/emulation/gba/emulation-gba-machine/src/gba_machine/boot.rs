@@ -74,6 +74,7 @@ impl GbaMachine {
         self.arm7tdmi_recent_hle_software_interrupt_history.clear();
         self.arm7tdmi_recent_program_status_register_history.clear();
         self.arm7tdmi_recent_work_ram_write_history.clear();
+        self.arm7tdmi_tracked_work_ram_write_history.clear();
         self.active_game_pak_irq_entry_delay_cycles = None;
         self.pending_game_pak_irq_entry_delay_cycles = None;
         self.arm7tdmi_game_pak_prefetch_state = None;
@@ -139,6 +140,7 @@ impl GbaMachine {
         self.arm7tdmi_recent_hle_software_interrupt_history.clear();
         self.arm7tdmi_recent_program_status_register_history.clear();
         self.arm7tdmi_recent_work_ram_write_history.clear();
+        self.arm7tdmi_tracked_work_ram_write_history.clear();
         self.active_game_pak_irq_entry_delay_cycles = None;
         self.pending_game_pak_irq_entry_delay_cycles = None;
         self.arm7tdmi_game_pak_prefetch_state = None;
@@ -162,6 +164,7 @@ impl GbaMachine {
         self.arm7tdmi_recent_hle_software_interrupt_history.clear();
         self.arm7tdmi_recent_program_status_register_history.clear();
         self.arm7tdmi_recent_work_ram_write_history.clear();
+        self.arm7tdmi_tracked_work_ram_write_history.clear();
         self.active_game_pak_irq_entry_delay_cycles = None;
         self.pending_game_pak_irq_entry_delay_cycles = None;
         self.arm7tdmi_game_pak_prefetch_state = None;

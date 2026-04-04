@@ -158,6 +158,11 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_trans
     assert!(
         execution_error
             .message()
+            .contains("tracked work RAM writes for recent control transfer addresses:")
+    );
+    assert!(
+        execution_error
+            .message()
             .contains("recent HLE software interrupts:")
     );
     assert!(execution_error.message().contains("recent control transfers:"));
@@ -275,4 +280,38 @@ fn unsupported_arm_opcode_errors_include_recent_work_ram_write_history() {
     assert!(execution_error.message().contains("ewram=0x02000C64"));
     assert!(execution_error.message().contains("0x00005678"));
     assert!(execution_error.message().contains("0x00001234"));
+}
+
+#[test]
+fn unsupported_arm_opcode_errors_track_the_last_work_ram_write_for_a_recent_branch_target() {
+    let mut machine = GbaMachine::new().unwrap();
+    let store_instruction_address = 0x0200_0080;
+    let branch_instruction_address = store_instruction_address + 4;
+    let unsupported_instruction_address = 0x0200_0100;
+    write_word(&mut machine, store_instruction_address, 0xE581_0000);
+    write_word(&mut machine, branch_instruction_address, 0xEA00_001D);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x9796_9594)?;
+            register_file.write_register(1, unsupported_instruction_address)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, store_instruction_address + 8)
+        })
+        .unwrap();
+
+    let store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let branch_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+
+    assert_eq!(store_instruction_step.instruction_address(), store_instruction_address);
+    assert_eq!(branch_instruction_step.instruction_address(), branch_instruction_address);
+    assert!(
+        execution_error
+            .message()
+            .contains("tracked work RAM writes for recent control transfer addresses:")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("target Arm 0x02000100: Arm 0x02000080: store16 0x02000100 <- 0x00009594")
+    );
 }
