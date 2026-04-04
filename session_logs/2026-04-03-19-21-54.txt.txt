@@ -1,0 +1,50 @@
+Session: 2026-04-03 19:21:54
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the next highest-leverage task from repo state after the recent normal start-validation tracking additions.
+
+Why this task was chosen:
+- The recent sessions stayed focused on linked GBA normal-transfer validation inside `emulation-session-orchestrator`, with the active seam moving through remaining topology-parity gaps rather than introducing new production behavior.
+- Comparing `gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs` against the equivalent multiplayer guest-execution seam showed a clear remaining gap: prepared `Normal32` guest drift still had 4-machine coverage but not the corresponding 3-machine guest branch coverage.
+- Closing those 3-machine `Normal32` guest-execution branches is small, milestone-safe work that hardens current linked-session coordination behavior without crossing crate boundaries or inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Added 3-machine prepared `Normal32` coverage for guest transfer-cycle reconfiguration before owner completion.
+- Added 3-machine prepared `Normal32` coverage for guest mode switching to `JoyBus` after coordination was prepared.
+- Added 3-machine prepared `Normal32` coverage for guest clearing its prepared transfer before owner completion.
+- Added 3-machine prepared `Normal32` coverage for guest locally restarting its prepared transfer before owner completion.
+
+Behavior locked in:
+- When three linked GBAs prepare a `Normal32` start, machine 2 is now explicitly required to keep the owner-matched transfer cycle count until coordination completes.
+- The same 3-machine seam now explicitly rejects machine 2 switching from `Normal32` to `JoyBus` after preparation but before owner completion.
+- The same 3-machine seam now explicitly rejects machine 2 clearing or locally restarting its prepared `Normal32` transfer before owner completion.
+
+Implementation notes:
+- No production code changed; this session only expanded regression coverage.
+- The work stayed inside `emulation-session-orchestrator` tests and did not change crate or layer boundaries.
+- I kept the additions in the existing guest-execution validation file because this was a direct parity fill for that seam, not a structural test refactor.
+
+Why this helps:
+- Normal start-validation guest coverage now has better topology parity with the multiplayer seam and with the nearby 4-machine `Normal32` tests.
+- The new 3-machine assertions reduce the chance that machine-2-specific drift paths slip through while linked GBA coordination work continues.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Continue the normal start-validation parity audit for any remaining 3-machine guest-execution gaps, such as the `Normal8` prepared guest branch coverage that still lags the broader linked-session validation matrix.
