@@ -17,14 +17,17 @@ const ARM7TDMI_RECENT_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 16;
 const ARM7TDMI_TRACKED_WORK_RAM_WRITE_HISTORY_LIMIT: usize = 256;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
-const ARM7TDMI_WATCHED_STACK_ADDRESSES: [u32; 7] = [
+const ARM7TDMI_WATCHED_STACK_ADDRESSES: [u32; 10] = [
     0x0300_7E60,
     0x0300_7E62,
     0x0300_7E64,
+    0x0300_7E66,
     0x0300_7E68,
     0x0300_7E6A,
     0x0300_7E6C,
+    0x0300_7E6E,
     0x0300_7E70,
+    0x0300_7E72,
 ];
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
 const GBA_EWRAM_END_ADDRESS: u32 = 0x02FF_FFFF;
@@ -867,6 +870,28 @@ impl GbaMachineArm7tdmiTrackedWorkRamWriteHistory {
         formatted_history
     }
 
+    fn watched_stack_latest_writes_grouped_by_instruction(&self) -> Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)> {
+        let mut grouped_writes: Vec<(GbaMachineArm7tdmiRecentWorkRamWrite, Vec<u32>)> = Vec::new();
+
+        for (watched_stack_address_index, watched_stack_address) in ARM7TDMI_WATCHED_STACK_ADDRESSES.into_iter().enumerate() {
+            let Some(last_write) = self.watched_stack_last_writes[watched_stack_address_index] else {
+                continue;
+            };
+
+            if let Some((_, grouped_addresses)) = grouped_writes.iter_mut().find(|(grouped_write, _)| {
+                grouped_write.execution_mode == last_write.execution_mode
+                    && grouped_write.instruction_address == last_write.instruction_address
+                    && grouped_write.software_interrupt == last_write.software_interrupt
+            }) {
+                grouped_addresses.push(watched_stack_address);
+            } else {
+                grouped_writes.push((last_write, vec![watched_stack_address]));
+            }
+        }
+
+        grouped_writes
+    }
+
     fn latest_write_for_canonical_address(
         &self,
         canonical_address: u32,
@@ -884,7 +909,7 @@ impl GbaMachine {
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
@@ -911,6 +936,7 @@ impl GbaMachine {
             self.arm7tdmi_execution_diagnostics
                 .tracked_work_ram_write_history
                 .format_for_watched_stack_addresses(),
+            self.format_arm7tdmi_watched_stack_producer_instruction_windows(),
             self.arm7tdmi_execution_diagnostics
                 .recent_hle_software_interrupt_history
                 .format_for_error(),
@@ -1223,6 +1249,69 @@ impl GbaMachine {
                 "  "
             };
             match self.load_arm7tdmi_diagnostic_opcode(slot_address, control_transfer.target_execution_mode) {
+                Some(opcode_bits) => {
+                    formatted_window.push_str(&format!("\n{slot_prefix} 0x{slot_address:08X}: 0x{opcode_bits:0opcode_width_hex_digits$X}"));
+                }
+                None => {
+                    formatted_window.push_str(&format!("\n{slot_prefix} 0x{slot_address:08X}: <unavailable>"));
+                }
+            }
+        }
+
+        formatted_window
+    }
+
+    fn format_arm7tdmi_watched_stack_producer_instruction_windows(&self) -> String {
+        let watched_stack_latest_writes = self
+            .arm7tdmi_execution_diagnostics
+            .tracked_work_ram_write_history
+            .watched_stack_latest_writes_grouped_by_instruction();
+        if watched_stack_latest_writes.is_empty() {
+            return "watched stack producer instruction windows: none".to_owned();
+        }
+
+        let mut formatted_windows = String::from("watched stack producer instruction windows:");
+        for (tracked_write, watched_stack_addresses) in watched_stack_latest_writes {
+            formatted_windows.push('\n');
+            formatted_windows.push_str(&self.format_arm7tdmi_watched_stack_producer_instruction_window(&tracked_write, &watched_stack_addresses));
+        }
+
+        formatted_windows
+    }
+
+    fn format_arm7tdmi_watched_stack_producer_instruction_window(
+        &self,
+        tracked_write: &GbaMachineArm7tdmiRecentWorkRamWrite,
+        watched_stack_addresses: &[u32],
+    ) -> String {
+        let watched_stack_address_list = watched_stack_addresses
+            .iter()
+            .map(|watched_stack_address| format!("0x{watched_stack_address:08X}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let instruction_width_bytes = tracked_write.execution_mode.instruction_width_bytes();
+        let half_window_slot_count = (ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT / 2) as u32;
+        let first_window_address = tracked_write
+            .instruction_address
+            .wrapping_sub(half_window_slot_count.wrapping_mul(instruction_width_bytes));
+        let opcode_width_hex_digits = match tracked_write.execution_mode {
+            ArmExecutionMode::Arm => 8,
+            ArmExecutionMode::Thumb => 4,
+        };
+
+        let mut formatted_window = format!(
+            "  {} producer for {watched_stack_address_list} (current=0x{:08X}):",
+            format_instruction_context(
+                tracked_write.execution_mode,
+                tracked_write.instruction_address,
+                tracked_write.software_interrupt
+            ),
+            tracked_write.instruction_address,
+        );
+        for slot_index in 0..ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT as u32 {
+            let slot_address = first_window_address.wrapping_add(slot_index.wrapping_mul(instruction_width_bytes));
+            let slot_prefix = if slot_address == tracked_write.instruction_address { "=>" } else { "  " };
+            match self.load_arm7tdmi_diagnostic_opcode(slot_address, tracked_write.execution_mode) {
                 Some(opcode_bits) => {
                     formatted_window.push_str(&format!("\n{slot_prefix} 0x{slot_address:08X}: 0x{opcode_bits:0opcode_width_hex_digits$X}"));
                 }
@@ -1719,7 +1808,10 @@ mod tests {
         assert!(formatted_history.contains("tracked work RAM writes for watched stack addresses:"));
         assert!(formatted_history.contains("0x03007E60: none"));
         assert!(formatted_history.contains("0x03007E62: Arm 0x03000804: store16 0x03007E62 <- 0x000002FC"));
+        assert!(formatted_history.contains("0x03007E66: none"));
         assert!(formatted_history.contains("0x03007E6A: Thumb 0x08001000: store16 0x03007E6A <- 0x00000300"));
+        assert!(formatted_history.contains("0x03007E6E: none"));
+        assert!(formatted_history.contains("0x03007E72: none"));
     }
 
     #[test]
@@ -1746,6 +1838,41 @@ mod tests {
         let formatted_history = tracked_work_ram_write_history.format_for_watched_stack_addresses();
 
         assert!(formatted_history.contains("0x03007E6A: Arm 0x03000804: store16 0x03007E6A <- 0x00000300"));
+    }
+
+    #[test]
+    fn watched_stack_latest_writes_are_grouped_by_producer_instruction() {
+        let mut tracked_work_ram_write_history = GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new();
+
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_0BBC,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E6A,
+            0x0000_0000,
+        );
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_0BBC,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E6E,
+            0x0000_002E,
+        );
+        tracked_work_ram_write_history.record_write(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0300_2570,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0300_7E64,
+            0x0000_7E70,
+        );
+
+        let grouped_writes = tracked_work_ram_write_history.watched_stack_latest_writes_grouped_by_instruction();
+
+        assert_eq!(grouped_writes.len(), 2);
+        assert_eq!(grouped_writes[0].0.instruction_address, 0x0300_2570);
+        assert_eq!(grouped_writes[0].1, vec![0x0300_7E64]);
+        assert_eq!(grouped_writes[1].0.instruction_address, 0x0300_0BBC);
+        assert_eq!(grouped_writes[1].1, vec![0x0300_7E6A, 0x0300_7E6E]);
     }
 
     #[test]

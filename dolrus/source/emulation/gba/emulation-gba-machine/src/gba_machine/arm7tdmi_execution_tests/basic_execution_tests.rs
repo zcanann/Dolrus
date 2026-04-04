@@ -419,3 +419,45 @@ fn unsupported_arm_opcode_errors_track_hle_work_ram_writes_for_a_recent_branch_t
             .contains("target Arm 0x02000200: Arm 0x08000000 HLE CpuSet: store32 0x02000200 <- 0x97969594")
     );
 }
+
+#[test]
+fn unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_windows() {
+    let mut machine = GbaMachine::new().unwrap();
+    let store_instruction_address = 0x0200_0120;
+    let unsupported_instruction_address = store_instruction_address + 4;
+    write_word(&mut machine, store_instruction_address, 0xE1C1_00B0);
+    write_word(&mut machine, unsupported_instruction_address, 0x9796_9594);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0000_002E)?;
+            register_file.write_register(1, 0x0300_7E72)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, store_instruction_address + 8)
+        })
+        .unwrap();
+
+    let store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+
+    assert_eq!(store_instruction_step.instruction_address(), store_instruction_address);
+    assert!(
+        execution_error
+            .message()
+            .contains("tracked work RAM writes for watched stack addresses:")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("0x03007E72: Arm 0x02000120: store16 0x03007E72 <- 0x0000002E")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("watched stack producer instruction windows:")
+    );
+    assert!(
+        execution_error
+            .message()
+            .contains("Arm 0x02000120 producer for 0x03007E72 (current=0x02000120):")
+    );
+    assert!(execution_error.message().contains("=> 0x02000120: 0xE1C100B0"));
+}

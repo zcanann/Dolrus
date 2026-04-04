@@ -1,0 +1,90 @@
+Session: 2026-04-04 16:02:13
+Base commit: 23c4d3e
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-15-53-58.txt.txt
+- session_logs/2026-04-04-15-41-36.txt.txt
+
+Milestone context:
+- This remains Phase 1 / early GBA bring-up work inside `emulation/gba/emulation-gba-machine`.
+- The live owner-ROM blocker is still the skip-BIOS IRQ-thunk failure that ends at `address 0xE8BD500E is not mapped to a bus device`.
+- The previous session had already isolated the immediate investigation seam to the watched stack producers feeding the later guest copy loop and callback literal corruption.
+
+Why this task was chosen:
+- The previous diagnostics only tracked selected halfwords in the watched stack span, which left the visible word state partially unexplained.
+- In the live repro, the stack word at `0x03007E70` was `0x002E0000`, but the watched-stack report only preserved the lower-halfword producer at `0x03007E70`, not the upper-halfword producer at `0x03007E72`.
+- That meant the remaining owner-ROM investigation was still blocked on incomplete producer visibility rather than on a clearly demonstrated ARM core or no-BIOS semantic bug.
+- The next smallest enabling task was therefore to expand watched-stack coverage to the full halfword range backing the visible stack words and to surface the producer instruction windows directly in the execution error output.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Expanded the watched stack address set from 7 addresses to the full halfword range backing the displayed stack words:
+    - `0x03007E60`
+    - `0x03007E62`
+    - `0x03007E64`
+    - `0x03007E66`
+    - `0x03007E68`
+    - `0x03007E6A`
+    - `0x03007E6C`
+    - `0x03007E6E`
+    - `0x03007E70`
+    - `0x03007E72`
+  - Added grouping of watched-stack latest writes by producer instruction.
+  - Added a new `watched stack producer instruction windows:` section to decorated ARM7TDMI execution errors so the latest writing instructions are shown with surrounding opcodes.
+  - Extended diagnostics tests for the new watched addresses and producer grouping behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`.
+  - Added a regression proving that an execution error now includes the watched-stack producer instruction window for a tracked stack halfword write.
+
+Observed impact on the live owner-ROM repro:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result: the final failure is unchanged, but the producer diagnostics are substantially sharper.
+- The watched-stack report now explains the previously opaque halfwords:
+  - `0x03007E64: Arm 0x03002570: store16 0x03007E64 <- 0x00007E70`
+  - `0x03007E66: Arm 0x03002570: store16 0x03007E66 <- 0x00000300`
+  - `0x03007E68: Arm 0x03002570: store16 0x03007E68 <- 0x000029FC`
+  - `0x03007E6A: Arm 0x03000BBC: store16 0x03007E6A <- 0x00000000`
+  - `0x03007E6C: Arm 0x03000C08: store16 0x03007E6C <- 0x00000000`
+  - `0x03007E6E: Arm 0x03000C2C: store16 0x03007E6E <- 0x00000000`
+  - `0x03007E70: Arm 0x03000BC0: store16 0x03007E70 <- 0x00000000`
+  - `0x03007E72: Arm 0x03000C78: store16 0x03007E72 <- 0x0000002E`
+- The new producer windows exposed the exact instruction seam behind those writes:
+  - `0x03000BB4: 0xE0D020B2`
+  - `0x03000BB8: 0xE0D050B2`
+  - `0x03000BBC: 0xE1CD20B4`
+  - `0x03000BC0: 0xE1CD50BA`
+  - `0x03000C08: 0xE1CDC0B6`
+  - `0x03000C2C: 0xE1CDC0B8`
+  - `0x03000C78: 0x000020BC`
+
+Interpretation:
+- This session intentionally stopped at one coherent diagnostics unit.
+- The previously confusing stack word `0x03007E70 == 0x002E0000` is no longer unexplained; it is now fully accounted for by:
+  - `0x03007E70 <- 0x0000`
+  - `0x03007E72 <- 0x002E`
+- The remaining owner-ROM blocker is now more clearly upstream of the later copy loop:
+  - the function around `0x03000BB4..0x03000BC0` is loading halfwords and then storing zeroes into the watched stack slots before the callback literal is later copied and corrupted.
+- The next smallest defensible task is to inspect the data source and register inputs feeding `0x03000BB4` / `0x03000BB8`, not to guess at generic ARM semantics or add more skip-BIOS HLE changes.
+- `0x03002570` now looks less like the immediate bug seam and more like prologue/setup that seeds the earlier non-zero stack fields.
+- No ADR was needed because this work stayed inside the existing GBA machine diagnostics boundary and followed the dependency rules.
+
+Verification:
+- `cargo test -p emulation-gba-machine watched_stack -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine unsupported_arm_opcode_errors_include_watched_stack_producer_instruction_windows -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before commit:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `A session_logs/2026-04-04-16-02-13.txt.txt`
+
+Suggested next task:
+- Stay on the owner-ROM IRQ-thunk seam, but move one step earlier than the old stack-slot focus:
+  - inspect the loads at `0x03000BB4` and `0x03000BB8`,
+  - recover the source buffer / pointer state feeding those loads,
+  - determine why those source halfwords are already zero before the later guest copy loop rewrites the callback literal at `0x0300083C`.
