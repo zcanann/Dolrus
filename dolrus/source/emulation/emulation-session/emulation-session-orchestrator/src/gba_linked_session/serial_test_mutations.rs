@@ -23,6 +23,13 @@ impl GbaLinkedSession {
             .activate_secondary_multiplayer_transfer()
     }
 
+    pub(crate) fn complete_ready_multiplayer_transfer_for_test(
+        &mut self,
+        remaining_cycles_after_completion: u32,
+    ) -> Result<bool, DolrusError> {
+        self.complete_ready_multiplayer_transfer(remaining_cycles_after_completion)
+    }
+
     pub(crate) fn activate_secondary_normal_transfer(
         &mut self,
         console_index: usize,

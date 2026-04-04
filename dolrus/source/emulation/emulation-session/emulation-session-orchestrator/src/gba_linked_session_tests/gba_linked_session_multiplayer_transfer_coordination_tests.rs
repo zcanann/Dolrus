@@ -267,6 +267,108 @@ fn step_completes_multiplayer_transfers_that_are_already_ready_before_tracking()
 }
 
 #[test]
+fn completion_rejects_duplicate_multiplayer_device_ids_when_ready_transfers_are_completed() {
+    let mut session = build_three_machine_active_multiplayer_start_session(SessionId(231));
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+
+    for machine_index in 0..3 {
+        assert!(
+            session
+                .advance_serial_transfer_cycles(machine_index, total_cycle_count)
+                .unwrap()
+        );
+    }
+    assert_eq!(session.set_serial_multiplayer_device_id(2, 1).unwrap(), 1);
+
+    let completion_error = session
+        .complete_ready_multiplayer_transfer_for_test(0)
+        .unwrap_err();
+
+    assert_eq!(
+        completion_error.message(),
+        "gba linked session observed duplicate multiplayer device id 1 while completing a multiplayer transfer"
+    );
+    for machine_index in 0..3 {
+        assert!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .is_some()
+        );
+    }
+}
+
+#[test]
+fn completion_rejects_out_of_range_multiplayer_device_ids_when_ready_transfers_are_completed() {
+    let mut session = build_three_machine_active_multiplayer_start_session(SessionId(232));
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+
+    for machine_index in 0..3 {
+        assert!(
+            session
+                .advance_serial_transfer_cycles(machine_index, total_cycle_count)
+                .unwrap()
+        );
+    }
+    assert_eq!(session.set_serial_multiplayer_device_id(2, 3).unwrap(), 3);
+
+    let completion_error = session
+        .complete_ready_multiplayer_transfer_for_test(0)
+        .unwrap_err();
+
+    assert_eq!(
+        completion_error.message(),
+        "gba linked session observed multiplayer device id 3 outside the 3 attached machines while completing a multiplayer transfer"
+    );
+    for machine_index in 0..3 {
+        assert!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .is_some()
+        );
+    }
+}
+
+#[test]
+fn completion_rejects_multiplayer_connected_count_drift_when_ready_transfers_are_completed() {
+    let mut session = build_three_machine_active_multiplayer_start_session(SessionId(233));
+    let total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
+
+    for machine_index in 0..3 {
+        assert!(
+            session
+                .advance_serial_transfer_cycles(machine_index, total_cycle_count)
+                .unwrap()
+        );
+    }
+    session.set_serial_connected_device_count(2, 1).unwrap();
+
+    let completion_error = session
+        .complete_ready_multiplayer_transfer_for_test(0)
+        .unwrap_err();
+
+    assert_eq!(
+        completion_error.message(),
+        "gba linked session expected connected device count 2 for 3 attached machines while completing a multiplayer transfer, but machine 2 reported 1"
+    );
+    for machine_index in 0..3 {
+        assert!(
+            session
+                .machine(machine_index)
+                .unwrap()
+                .active_serial_transfer()
+                .unwrap()
+                .is_some()
+        );
+    }
+}
+
+#[test]
 fn step_advances_multiplayer_transfers_without_completing_them_until_every_machine_is_ready() {
     let session_id = SessionId(31);
     let mut session = GbaLinkedSession::new(session_id, 3).unwrap();

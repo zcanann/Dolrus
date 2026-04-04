@@ -8,32 +8,19 @@ impl GbaLinkedSession {
         &mut self,
         remaining_cycles_after_completion: u32,
     ) -> Result<bool, DolrusError> {
-        let machine_count = self.machines.len();
+        let serial_port_states = self.collect_serial_port_states()?;
         let mut all_transfers_active = true;
         let mut all_transfers_ready = true;
-        let mut received_data = [GBA_MULTIPLAYER_EMPTY_SLOT_VALUE; GBA_LINKED_MAX_MACHINE_COUNT];
 
-        for machine in &self.machines {
-            let Some(active_transfer) = machine.active_serial_transfer()? else {
+        for serial_port_state in &serial_port_states {
+            let Some(active_transfer) = serial_port_state.active_transfer() else {
                 all_transfers_active = false;
                 all_transfers_ready = false;
                 continue;
             };
 
             match active_transfer {
-                GbaSerialTransferRequest::Multiplayer {
-                    device_id,
-                    send_data,
-                    remaining_cycle_count,
-                    ..
-                } => {
-                    let device_index = usize::from(device_id);
-                    if device_index >= machine_count {
-                        return Err(DolrusError::new(format!(
-                            "gba linked session observed multiplayer device id {device_id} outside the {machine_count} attached machines while completing a transfer"
-                        )));
-                    }
-                    received_data[device_index] = send_data;
+                GbaSerialTransferRequest::Multiplayer { remaining_cycle_count, .. } => {
                     all_transfers_ready &= remaining_cycle_count == 0;
                 }
                 GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
@@ -47,6 +34,22 @@ impl GbaLinkedSession {
 
         if !all_transfers_active || !all_transfers_ready {
             return Ok(false);
+        }
+
+        self.validate_multiplayer_topology(
+            &serial_port_states,
+            "while completing a multiplayer transfer",
+            "while completing a multiplayer transfer",
+        )?;
+
+        let mut received_data = [GBA_MULTIPLAYER_EMPTY_SLOT_VALUE; GBA_LINKED_MAX_MACHINE_COUNT];
+        for serial_port_state in &serial_port_states {
+            let Some(GbaSerialTransferRequest::Multiplayer { device_id, send_data, .. }) = serial_port_state.active_transfer() else {
+                return Err(DolrusError::new(
+                    "gba linked session expected an active multiplayer transfer while assembling completion receive data",
+                ));
+            };
+            received_data[usize::from(device_id)] = send_data;
         }
 
         for machine in &mut self.machines {

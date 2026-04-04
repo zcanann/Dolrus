@@ -1,0 +1,54 @@
+Session: 2026-04-03 21:09:34
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent sessions both stayed in linked GBA multiplayer coordination inside `emulation-session-orchestrator`.
+- Those sessions tightened topology validation before session-owned tracking began, but the completion seam still assembled receive buffers without re-checking the same topology invariants.
+- Hardening completion was the smallest production change that removed that asymmetry without inventing new architecture or leaving the linked seam partially trusted.
+
+Workspace state at session start:
+- The worktree was clean.
+- Recent committed work was concentrated in `emulation-session-orchestrator` multiplayer transfer validation and file boundary cleanup.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_completion.rs`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_test_mutations.rs`.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+- Wrote this session log.
+
+Behavior locked in:
+- The multiplayer completion seam now snapshots current serial port states, verifies every attached machine still exposes an active ready multiplayer transfer, and re-validates connected-device-count and multiplayer-device-id topology before assembling receive data.
+- Completion now rejects duplicate multiplayer device ids, out-of-range multiplayer device ids, and connected-device-count drift with explicit `while completing a multiplayer transfer` errors instead of silently trusting the current port state.
+- Ready transfers remain active when completion validation fails; the seam now fails closed instead of partially consuming corrupted topology.
+
+Implementation notes:
+- `complete_ready_multiplayer_transfer` now works from a single serial-port-state snapshot so topology validation and receive-buffer assembly use the same observed state.
+- I added a narrow `#[cfg(test)]` helper in `serial_test_mutations.rs` to exercise the completion seam directly, rather than widening production visibility.
+- The new regressions live in `gba_linked_session_multiplayer_transfer_coordination_tests.rs` because they verify the coordination/completion seam itself, not earlier inflight-tracking behavior.
+
+Why this helps:
+- Linked multiplayer completion no longer assumes the topology is still valid just because earlier seams validated it.
+- This keeps the orchestrator robust as more dynamic session/media/topology work lands around the same linked-session surface.
+- Future porting in the linked GBA path can rely on completion rejecting invalid topology before receive-buffer fanout.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-session-orchestrator gba_linked_session_multiplayer_transfer_coordination_tests` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/multiplayer_transfer_completion.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_test_mutations.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed inside `emulation-session-orchestrator`, which matches the dependency and placement rules for deterministic multi-console coordination behavior.
+
+Next likely task:
+- Continue the same seam by checking whether linked normal-transfer completion has any comparable trust gap left, or pivot to the real-media/headless execution path now that the recent multiplayer coordination asymmetries are narrowed further.
