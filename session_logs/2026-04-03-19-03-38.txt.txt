@@ -1,0 +1,57 @@
+Session: 2026-04-03 19:03:38
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Choose the next highest-leverage unit from current repo state after the recent linked-session normal start-validation coverage expansion.
+
+Why this task was chosen:
+- The two requested session logs and the latest repo state both pointed at `gba_linked_session_normal_transfer_start_validation_tests.rs` as the active seam.
+- Inspection of the current linked-session validator showed the remaining obvious branches in that seam either already collapsed into earlier validations under current machine behavior or were not cleanly reachable through the public session step path.
+- The normal start-validation file had become large enough to slow further linked-session work, and the recent logs explicitly called out splitting it as the next enabling task once additions started getting in the way.
+- Splitting that test seam stays inside `emulation/emulation-session/*`, does not change crate boundaries, and unblocks future porting and validation passes without inventing architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Replaced `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs` with a small module root.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/start_propagation_validation_tests.rs`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/test_support.rs`.
+
+Behavior locked in:
+- No production behavior changed.
+- Existing normal start-validation coverage was preserved exactly; this session was a structural split only.
+
+Implementation notes:
+- I mirrored the existing multiplayer start-validation layout so the normal seam now uses the same focused submodule structure.
+- `start_propagation_validation_tests.rs` now holds the pre-propagation topology and activation cases.
+- `already_active_tracking_validation_tests.rs` now holds already-active and post-propagation countdown tracking failures.
+- `guest_execution_validation_tests.rs` now holds the prepared-transfer ownership drift cases caused by guest execution.
+- `test_support.rs` now owns the shared 4-machine normal session builders for the split seam.
+
+Why this helps:
+- Future linked-session work no longer has to keep extending a single monolithic normal validation file.
+- The normal and multiplayer start-validation seams now have parallel structures, which makes the next coverage or implementation pass easier to navigate and compare.
+- This is the smallest enabling change after the current normal ownership-drift audit stopped yielding another clean reachable branch.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/already_active_tracking_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/guest_execution_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/start_propagation_validation_tests.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests/test_support.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer dependency changed.
+
+Next likely task:
+- Continue the linked-session validation audit from the newly split normal start-validation seam, or move to the next reachable untested linked-session branch now that this file is no longer the bottleneck.
