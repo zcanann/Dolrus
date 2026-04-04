@@ -586,7 +586,7 @@ fn load_machine_program_rejects_replacement_while_a_linked_serial_transfer_is_ac
             let mut session = GbaLinkedSession::new(SessionId(103), 2).unwrap();
             let replacement_cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"BUSY SLOT\0\0\0", b"BSY1", Some((0x0100, b"FLASH1M_V")));
 
-            configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+            configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
 
             let load_error = session
                 .load_machine_program(1, GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&replacement_cartridge_rom_bytes))
@@ -659,7 +659,7 @@ fn update_machine_cartridge_state_rejects_scan_card_updates_while_a_linked_seria
             session
                 .load_machine_program(1, GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes))
                 .unwrap();
-            configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+            configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
 
             let queue_error = session
                 .update_machine_cartridge_state(1, None, &[&[0x12, 0x34, 0x56]])
@@ -733,7 +733,7 @@ fn update_machine_cartridge_state_rejects_save_updates_while_a_linked_serial_tra
             session
                 .load_machine_program(1, GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes))
                 .unwrap();
-            configure_normal_8_primary_port(&mut session, 0, 0x11, 0x4082);
+            configure_normal_8_port(&mut session, 0, 0x11, 0x4082);
 
             let save_error = session
                 .update_machine_cartridge_state(1, Some(&replacement_cartridge_save_bytes), &[])

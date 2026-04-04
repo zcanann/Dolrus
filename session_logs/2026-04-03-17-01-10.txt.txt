@@ -1,0 +1,56 @@
+Session: 2026-04-03 17:01:10
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Remove duplicated linked-session normal-transfer test support APIs that were implying a primary/secondary distinction the orchestrator does not actually model.
+
+Why this task was chosen:
+- The recent session history kept extending multiplayer validation coverage in `emulation-session-orchestrator`, so the most relevant controlled-burn target was the same linked-session test surface.
+- `gba_linked_session_test_support.rs` still exposed `configure_normal_8_primary_port`, `configure_normal_8_secondary_port`, `configure_normal_32_primary_port`, and `configure_normal_32_secondary_port`, but each primary/secondary pair was byte-for-byte identical.
+- That duplicated helper surface was unnecessary maintenance overhead and encoded a fake topology distinction into tests, which risks dragging future porting work toward the wrong abstraction.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`.
+- Deleted the duplicated normal-transfer helper pairs and replaced them with:
+- `configure_normal_8_port`
+- `configure_normal_32_port`
+- Updated the normal-transfer coordination, start-validation, inflight-validation, serial-inflight-validation, and program-loading tests to use the shared helpers.
+
+Behavior locked in:
+- No runtime behavior changed.
+- Normal linked-transfer tests now express only the distinctions the orchestrator actually uses: transfer mode, console index, payload, and control bits.
+- The test surface no longer suggests that normal linked transfers have separate primary/secondary setup paths beyond the control values supplied by each test.
+
+Implementation notes:
+- This was controlled-burn cleanup only; no production Rust modules changed.
+- The cleanup removed duplicated test support code and reduced the diff footprint by deleting more lines than it added.
+- The change stayed inside `emulation/emulation-session/*` test support and did not cross any architecture boundaries.
+
+Why this helps:
+- It reduces test-support noise in an area that is still actively evolving.
+- It removes a misleading API shape before more linked-session tests accumulate around it.
+- It keeps future GBA session work focused on real emulation seams instead of invented helper distinctions.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer or crate boundary changes were introduced.
+
+Next likely task:
+- Continue controlled burn in linked-session tests by removing any remaining helper APIs that duplicate behavior or encode false role distinctions, especially where 2-machine and 3-machine normal-transfer setup can be expressed through shared builders instead of hand-expanded test scaffolding.

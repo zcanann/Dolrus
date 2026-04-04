@@ -31,7 +31,7 @@ pub(super) fn configure_multiplayer_port(
         .unwrap();
 }
 
-pub(super) fn configure_normal_8_primary_port(
+pub(super) fn configure_normal_8_port(
     session: &mut GbaLinkedSession,
     console_index: usize,
     send_data: u8,
@@ -48,41 +48,7 @@ pub(super) fn configure_normal_8_primary_port(
         .unwrap();
 }
 
-pub(super) fn configure_normal_8_secondary_port(
-    session: &mut GbaLinkedSession,
-    console_index: usize,
-    send_data: u8,
-    serial_control_value: u16,
-) {
-    session
-        .write_serial_mode_control(console_index, 0x0000)
-        .unwrap();
-    session
-        .write_serial_normal_8_data(console_index, send_data)
-        .unwrap();
-    session
-        .write_serial_control(console_index, serial_control_value)
-        .unwrap();
-}
-
-pub(super) fn configure_normal_32_primary_port(
-    session: &mut GbaLinkedSession,
-    console_index: usize,
-    send_data: u32,
-    serial_control_value: u16,
-) {
-    session
-        .write_serial_mode_control(console_index, 0x0000)
-        .unwrap();
-    session
-        .write_serial_normal_32_data(console_index, send_data)
-        .unwrap();
-    session
-        .write_serial_control(console_index, serial_control_value)
-        .unwrap();
-}
-
-pub(super) fn configure_normal_32_secondary_port(
+pub(super) fn configure_normal_32_port(
     session: &mut GbaLinkedSession,
     console_index: usize,
     send_data: u32,

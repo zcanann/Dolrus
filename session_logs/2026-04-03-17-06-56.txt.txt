@@ -1,0 +1,67 @@
+Session: 2026-04-03 17:06:56
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend linked multiplayer coordination coverage so the remaining three-machine post-completion cycle-accounting and serial-IRQ timing seams have explicit regressions.
+
+Why this task was chosen:
+- The most recent EXECUTION session explicitly called out `gba_linked_session_multiplayer_transfer_coordination_tests.rs` as the next likely follow-up after the machine-2 start-validation hardening pass.
+- `docs/architecture/dependency-rules.md` keeps this work inside deterministic emulation test coverage under `emulation/emulation-session/*`, which is the right layer for linked-session coordination behavior.
+- `docs/architecture/gba-porting-order.md` prioritizes bringing up GBA seams in dependency order; tightening multiplayer coordination regressions is a small enabling task that reduces risk before more serial/link behavior is ported on top.
+
+Workspace state at session start:
+- The worktree was not clean.
+- Inherited changes were already present in:
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`
+- `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+- `session_logs/2026-04-03-17-01-10.txt.txt`
+- I kept those inherited changes intact and scoped this session to the adjacent multiplayer coordination coverage gap.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`.
+- Added `step_surfaces_post_completion_cycle_counts_for_three_machine_linked_multiplayer_transfers`.
+- Added `step_consumes_post_completion_cycles_for_three_machine_linked_multiplayer_serial_irqs`.
+- Extracted `run_linked_multiplayer_serial_irq_timing_test(...)` so the existing two-machine IRQ timing test and the new three-machine test use the same setup and assertions.
+- The helper now parameterizes thread name, session id, machine count, and port configuration, mirroring the existing normal-transfer test shape.
+
+Behavior locked in:
+- A linked three-machine multiplayer transfer now has explicit regression coverage that preserves `completed_transfer_post_event_cycle_count()` at `Some(3)` after overstepping completion by three cycles.
+- A linked three-machine multiplayer transfer with serial IRQ enabled now has explicit regression coverage that proves the post-completion cycles are consumed consistently before the delayed serial IRQ becomes visible on all attached machines.
+- Multiplayer coordination continues to expose post-completion timing through the session-level multiplayer link outcome. During this session I confirmed that the per-machine `serial_step_outcome()` does not surface transfer-ready timing for multiplayer propagation, because the linked multiplayer seam coordinates after `machine.step(...)` runs.
+
+Implementation notes:
+- This was test-only work; no production Rust modules changed.
+- I briefly added per-machine `transfer_ready_post_event_cycle_count()` assertions for multiplayer, but `cargo test --workspace` showed they were invalid for the current orchestration model. I removed those assertions and kept the three-machine regressions that match existing multiplayer behavior.
+- No layer or crate boundary changes were introduced.
+
+Why this helps:
+- It closes the remaining obvious coordination gap after the earlier machine-2 validation and inflight hardening passes.
+- It keeps multiplayer coverage aligned with the normal-transfer test surface for the same timing seams, which makes future linked-serial porting work less likely to regress only when a third attached GBA is present.
+- It documents, via tests, the current division of responsibility between session-level multiplayer coordination timing and per-machine step outcomes.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_coordination_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_coordination_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_inflight_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_normal_transfer_start_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_program_loading_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_serial_inflight_validation_tests.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_test_support.rs`
+- `?? session_logs/2026-04-03-17-01-10.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No architecture conflict was found with the dependency rules.
+
+Next likely task:
+- Continue tightening linked multiplayer coordination coverage by auditing whether the remaining already-active and already-ready coordination branches in `gba_linked_session_multiplayer_transfer_coordination_tests.rs` need explicit three-machine assertions beyond the current timing-focused regressions.
