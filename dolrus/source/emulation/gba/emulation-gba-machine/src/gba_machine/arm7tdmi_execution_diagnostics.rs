@@ -24,6 +24,184 @@ const GBA_IWRAM_START_ADDRESS: u32 = 0x0300_0000;
 const GBA_IWRAM_END_ADDRESS: u32 = 0x03FF_FFFF;
 const GBA_IWRAM_BYTE_COUNT: u32 = 0x0000_8000;
 
+#[derive(Debug)]
+pub(crate) struct GbaMachineArm7tdmiExecutionDiagnostics {
+    recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory,
+    recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory,
+    recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory,
+    recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
+    recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
+    recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory,
+    tracked_work_ram_write_history: GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+    active_hle_software_interrupt: Option<(ArmExecutionMode, u32, GbaMachineHleSoftwareInterrupt)>,
+}
+
+impl GbaMachineArm7tdmiExecutionDiagnostics {
+    pub(crate) fn new() -> Self {
+        Self {
+            recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory::new(),
+            recent_data_load_history: GbaMachineArm7tdmiRecentDataLoadHistory::new(),
+            recent_general_register_write_history: GbaMachineArm7tdmiRecentGeneralRegisterWriteHistory::new(),
+            recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory::new(),
+            recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory::new(),
+            recent_work_ram_write_history: GbaMachineArm7tdmiRecentWorkRamWriteHistory::new(),
+            tracked_work_ram_write_history: GbaMachineArm7tdmiTrackedWorkRamWriteHistory::new(),
+            active_hle_software_interrupt: None,
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.recent_control_transfer_history.clear();
+        self.recent_data_load_history.clear();
+        self.recent_general_register_write_history.clear();
+        self.recent_hle_software_interrupt_history.clear();
+        self.recent_program_status_register_history.clear();
+        self.recent_work_ram_write_history.clear();
+        self.tracked_work_ram_write_history.clear();
+        self.active_hle_software_interrupt = None;
+    }
+
+    pub(crate) fn memory_view(&mut self) -> GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
+        GbaMachineArm7tdmiMemoryDiagnosticsView {
+            recent_data_load_history: &mut self.recent_data_load_history,
+            recent_work_ram_write_history: &mut self.recent_work_ram_write_history,
+            tracked_work_ram_write_history: &mut self.tracked_work_ram_write_history,
+        }
+    }
+
+    pub(crate) fn record_control_transfer(
+        &mut self,
+        source_execution_mode: ArmExecutionMode,
+        source_instruction_address: u32,
+        source_opcode_bits: u32,
+        target_execution_mode: ArmExecutionMode,
+        target_instruction_address: u32,
+    ) {
+        self.recent_control_transfer_history.record_control_transfer(
+            source_execution_mode,
+            source_instruction_address,
+            source_opcode_bits,
+            target_execution_mode,
+            target_instruction_address,
+        );
+    }
+
+    pub(crate) fn record_software_interrupt(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: GbaMachineHleSoftwareInterrupt,
+    ) {
+        self.recent_hle_software_interrupt_history
+            .record_software_interrupt(execution_mode, instruction_address, software_interrupt);
+    }
+
+    pub(crate) fn begin_hle_software_interrupt(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        software_interrupt: GbaMachineHleSoftwareInterrupt,
+    ) {
+        self.active_hle_software_interrupt = Some((execution_mode, instruction_address, software_interrupt));
+    }
+
+    pub(crate) fn clear_active_hle_software_interrupt(&mut self) {
+        self.active_hle_software_interrupt = None;
+    }
+
+    pub(crate) fn record_program_status_register_change(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        opcode_bits: u32,
+        previous_program_status_register_bits: u32,
+        current_program_status_register_bits: u32,
+        previous_saved_program_status_register_bits: Option<u32>,
+        current_saved_program_status_register_bits: Option<u32>,
+    ) {
+        self.recent_program_status_register_history
+            .record_program_status_register_change(
+                execution_mode,
+                instruction_address,
+                opcode_bits,
+                previous_program_status_register_bits,
+                current_program_status_register_bits,
+                previous_saved_program_status_register_bits,
+                current_saved_program_status_register_bits,
+            );
+    }
+
+    pub(crate) fn record_register_changes(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        opcode_bits: u32,
+        software_interrupt: Option<GbaMachineHleSoftwareInterrupt>,
+        previous_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+        current_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
+    ) {
+        self.recent_general_register_write_history
+            .record_register_changes(
+                execution_mode,
+                instruction_address,
+                opcode_bits,
+                software_interrupt,
+                previous_general_register_values,
+                current_general_register_values,
+            );
+    }
+
+    pub(crate) fn record_active_hle_work_ram_write(
+        &mut self,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+    ) {
+        let Some((execution_mode, instruction_address, software_interrupt)) = self.active_hle_software_interrupt else {
+            return;
+        };
+
+        self.recent_work_ram_write_history
+            .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
+        self.tracked_work_ram_write_history
+            .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
+    }
+}
+
+pub(crate) struct GbaMachineArm7tdmiMemoryDiagnosticsView<'diagnostics> {
+    recent_data_load_history: &'diagnostics mut GbaMachineArm7tdmiRecentDataLoadHistory,
+    recent_work_ram_write_history: &'diagnostics mut GbaMachineArm7tdmiRecentWorkRamWriteHistory,
+    tracked_work_ram_write_history: &'diagnostics mut GbaMachineArm7tdmiTrackedWorkRamWriteHistory,
+}
+
+impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
+    pub(crate) fn record_data_load(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+    ) {
+        self.recent_data_load_history
+            .record_load(execution_mode, instruction_address, access_width, address, value);
+    }
+
+    pub(crate) fn record_work_ram_write(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+    ) {
+        self.recent_work_ram_write_history
+            .record_write(execution_mode, instruction_address, access_width, address, value);
+        self.tracked_work_ram_write_history
+            .record_write(execution_mode, instruction_address, access_width, address, value);
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiRecentControlTransfer {
     source_execution_mode: ArmExecutionMode,
@@ -681,17 +859,31 @@ impl GbaMachine {
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
             self.format_arm7tdmi_stack_word_window(),
-            self.arm7tdmi_recent_program_status_register_history
+            self.arm7tdmi_execution_diagnostics
+                .recent_program_status_register_history
                 .format_for_error(),
-            self.arm7tdmi_recent_data_load_history.format_for_error(),
-            self.arm7tdmi_recent_general_register_write_history
+            self.arm7tdmi_execution_diagnostics
+                .recent_data_load_history
                 .format_for_error(),
-            self.arm7tdmi_recent_work_ram_write_history.format_for_error(),
-            self.arm7tdmi_tracked_work_ram_write_history
-                .format_for_recent_control_transfer_addresses(&self.arm7tdmi_recent_control_transfer_history),
-            self.arm7tdmi_recent_hle_software_interrupt_history
+            self.arm7tdmi_execution_diagnostics
+                .recent_general_register_write_history
                 .format_for_error(),
-            self.arm7tdmi_recent_control_transfer_history.format_for_error(),
+            self.arm7tdmi_execution_diagnostics
+                .recent_work_ram_write_history
+                .format_for_error(),
+            self.arm7tdmi_execution_diagnostics
+                .tracked_work_ram_write_history
+                .format_for_recent_control_transfer_addresses(
+                    &self
+                        .arm7tdmi_execution_diagnostics
+                        .recent_control_transfer_history
+                ),
+            self.arm7tdmi_execution_diagnostics
+                .recent_hle_software_interrupt_history
+                .format_for_error(),
+            self.arm7tdmi_execution_diagnostics
+                .recent_control_transfer_history
+                .format_for_error(),
             self.format_arm7tdmi_recent_control_transfer_target_windows(),
         )
     }
@@ -953,7 +1145,8 @@ impl GbaMachine {
 
     fn format_arm7tdmi_recent_control_transfer_target_windows(&self) -> String {
         let recent_target_windows = self
-            .arm7tdmi_recent_control_transfer_history
+            .arm7tdmi_execution_diagnostics
+            .recent_control_transfer_history
             .recent_unique_target_transfers();
         if recent_target_windows.is_empty() {
             return "recent control transfer target windows: none".to_owned();

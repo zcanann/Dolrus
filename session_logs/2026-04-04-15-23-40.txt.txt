@@ -1,0 +1,40 @@
+Session: 2026-04-04 15:23:40
+Base commit: d4f3aca
+
+Context read:
+- AGENTS.md CODE CLEANUP RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-15-15-07.txt.txt
+- session_logs/2026-04-04-15-03-41.txt.txt
+
+Milestone context:
+- Current work remains in Phase 1/early GBA bring-up, with the active debugging seam centered on skip-BIOS ARM7TDMI execution and the no-BIOS IRQ thunk path.
+- Recent sessions added more machine-level diagnostics and narrowed the remaining owner-ROM failure; the highest-leverage cleanup was to reduce cross-file coupling in that diagnostics seam before the next behavior pass.
+
+Work completed:
+- Introduced `GbaMachineArm7tdmiExecutionDiagnostics` in `emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+  - Grouped recent control-transfer, load, register-write, HLE interrupt, CPSR/SPSR, and work-RAM histories behind one dedicated machine-owned diagnostics state.
+  - Centralized active HLE software-interrupt context in the same object.
+  - Added a small `GbaMachineArm7tdmiMemoryDiagnosticsView` so ARM7TDMI memory access code only borrows the diagnostics slices it needs.
+- Updated `emulation-gba-machine/src/gba_machine.rs` so `GbaMachine` now owns a single `arm7tdmi_execution_diagnostics` field instead of seven separate history fields plus standalone active-HLE context.
+- Updated `arm7tdmi_execution.rs`, `arm7tdmi_memory.rs`, and `hle_software_interrupt.rs` to route diagnostics recording through the new object rather than touching scattered machine fields directly.
+- Updated `boot.rs` to clear ARM7TDMI diagnostics through one call path, removing the repeated per-history reset boilerplate from BIOS boot, skip-BIOS boot, and coordinator reset.
+
+Why this cleanup:
+- The current owner-ROM/IRQ work depends heavily on machine diagnostics, but the state was spread across multiple files and directly exposed on `GbaMachine`.
+- Consolidating that state keeps the machine struct smaller, makes reset semantics explicit in one place, and lowers the cost of the next diagnostics-driven behavior pass without inventing new architecture.
+- The work stayed inside `emulation/gba/emulation-gba-machine`, consistent with `docs/architecture/dependency-rules.md`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed
+
+Interpretation:
+- This session was intentionally cleanup, not a behavior fix.
+- The refactor preserved current machine behavior while making the ARM7TDMI diagnostics seam easier to extend and reset safely in future sessions.
+- No ADR was needed.
+
+Suggested next task:
+- Return to the remaining skip-BIOS owner-ROM divergence and use the cleaned-up diagnostics seam to tighten the regression around the no-BIOS IRQ thunk / stack-backed copied data path, rather than adding broader new architecture.

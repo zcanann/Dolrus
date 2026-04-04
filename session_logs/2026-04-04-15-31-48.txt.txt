@@ -1,0 +1,67 @@
+Session: 2026-04-04 15:31:48
+Base commit: d4f3aca
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-15-23-40.txt.txt
+- session_logs/2026-04-04-15-15-07.txt.txt
+
+Workspace state at session start:
+- The worktree already contained the immediately prior uncommitted `emulation-gba-machine` diagnostics consolidation plus `session_logs/2026-04-04-15-23-40.txt.txt`.
+- I treated that dirty state as in-scope continuation work rather than unrelated drift.
+
+Milestone context:
+- This remains Phase 1 / early GBA bring-up work inside `emulation/gba/emulation-gba-machine`.
+- The live owner-ROM skip-BIOS blocker is still the no-BIOS IRQ thunk path that eventually reaches `address 0xE8BD500E is not mapped to a bus device`.
+- The recent logs had already narrowed the sharpest execution seam to the copy loop around `0x03000C44..0x03000C64` that later zeroes the callback literal at `0x0300083C`.
+
+Why this task was chosen:
+- Re-running the owner-ROM repro on the current tree still failed in the same place, but it confirmed the useful live details were the repeated `load16 0x03007E6A -> 0x00000000` reads and the later zero callback-slot path.
+- I did not have enough defensible evidence yet to change ARM7TDMI execution semantics without guessing.
+- The highest-leverage small unit was therefore to convert that live 1000-frame repro seam into a deterministic machine-level regression inside `emulation-gba-machine`, so future behavior fixes can target it directly.
+
+Work completed:
+- Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`.
+- Registered the new test module in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`.
+- Added `owner_rom_irq_thunk_copy_loop_can_zero_the_mirrored_callback_literal_slot`.
+  - The test seeds the exact owner-ROM ARM copy-loop opcodes observed in the live repro (`0x03000C44..0x03000C64`).
+  - It initializes the relevant register state to target mirrored IWRAM destination `0x0300883C` and source halfword `0x03007E6A`.
+  - It executes the first outer-loop pass and proves that the canonical callback literal slots at `0x0300083C` and `0x03000840` become zero while writeback advances through mirrored IWRAM exactly as the live repro suggests.
+
+Additional runtime confirmation:
+- Re-ran:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+- Result is still unchanged:
+  `Dolrus headless run failed: address 0xE8BD500E is not mapped to a bus device`
+- The useful narrowed details remain:
+  - repeated `Arm 0x03000C4C: load16 0x03007E6A -> 0x00000000`
+  - later `Arm 0x030007F8: load32 0x0300083C -> 0x00000000`
+  - then `Arm 0x03000800: load32 0x00000000 -> 0xE8BD500F`
+
+Interpretation:
+- This session intentionally stopped at a focused regression, not a semantics fix.
+- The new test locks the current owner-ROM culprit into a fast reproducer: the observed copy loop really can zero the mirrored callback literal slot in isolation.
+- That means the next session can work from a direct test target when deciding whether the upstream problem is bad loop inputs, wrong stack contents, or an earlier no-BIOS IRQ state contract, instead of re-deriving the seam from the full ROM run each time.
+- No ADR was needed because this work stayed within the existing machine/execution-test boundary and did not introduce new architecture.
+
+Verification:
+- `cargo test -p emulation-gba-machine owner_rom_irq_thunk_regression_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests.rs`
+- `A dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/owner_rom_irq_thunk_regression_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+
+Suggested next task:
+- Stay on the no-BIOS IRQ thunk seam and inspect the upstream producer state for the `0x03000C44..0x03000C64` copy loop now that it has a deterministic regression.
+- In practice, the next smallest defensible step is to compare the loop inputs and the misaligned IRQ-stack content that feeds `0x03007E6A` against mGBA / expected skip-BIOS behavior before changing ARM execution semantics.

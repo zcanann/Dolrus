@@ -21,14 +21,8 @@ impl GbaMachine {
         address: u32,
         value: u32,
     ) {
-        let Some((execution_mode, instruction_address, software_interrupt)) = self.arm7tdmi_active_hle_software_interrupt else {
-            return;
-        };
-
-        self.arm7tdmi_recent_work_ram_write_history
-            .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
-        self.arm7tdmi_tracked_work_ram_write_history
-            .record_hle_write(execution_mode, instruction_address, software_interrupt, access_width, address, value);
+        self.arm7tdmi_execution_diagnostics
+            .record_active_hle_work_ram_write(access_width, address, value);
     }
 
     pub(super) fn store_hle_value(

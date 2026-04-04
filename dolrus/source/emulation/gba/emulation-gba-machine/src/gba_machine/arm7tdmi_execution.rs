@@ -153,14 +153,13 @@ impl GbaMachine {
                 .program_status_register()
                 .execution_mode();
             if let Ok(target_instruction_address) = instruction_address_for_execution(&self.arm7tdmi_register_file, target_execution_mode) {
-                self.arm7tdmi_recent_control_transfer_history
-                    .record_control_transfer(
-                        instruction_step.execution_mode(),
-                        instruction_step.instruction_address(),
-                        instruction_step.opcode_bits(),
-                        target_execution_mode,
-                        target_instruction_address,
-                    );
+                self.arm7tdmi_execution_diagnostics.record_control_transfer(
+                    instruction_step.execution_mode(),
+                    instruction_step.instruction_address(),
+                    instruction_step.opcode_bits(),
+                    target_execution_mode,
+                    target_instruction_address,
+                );
             }
         } else {
             self.arm7tdmi_sequential_fetch_queue
@@ -172,24 +171,25 @@ impl GbaMachine {
                 previous_program_status_register,
                 previous_general_register_values[ARM_PROGRAM_COUNTER_REGISTER_INDEX],
             )?;
-            self.arm7tdmi_recent_hle_software_interrupt_history
-                .record_software_interrupt(
+            self.arm7tdmi_execution_diagnostics.record_software_interrupt(
+                instruction_step.execution_mode(),
+                instruction_step.instruction_address(),
+                pending_hle_software_interrupt,
+            );
+            self.arm7tdmi_execution_diagnostics
+                .begin_hle_software_interrupt(
                     instruction_step.execution_mode(),
                     instruction_step.instruction_address(),
                     pending_hle_software_interrupt,
                 );
-            self.arm7tdmi_active_hle_software_interrupt = Some((
-                instruction_step.execution_mode(),
-                instruction_step.instruction_address(),
-                pending_hle_software_interrupt,
-            ));
             let hle_result = self.apply_hle_software_interrupt(pending_hle_software_interrupt);
-            self.arm7tdmi_active_hle_software_interrupt = None;
+            self.arm7tdmi_execution_diagnostics
+                .clear_active_hle_software_interrupt();
             hle_result?;
         }
         let current_program_status_register = self.arm7tdmi_register_file.program_status_register();
         let current_saved_program_status_register = self.arm7tdmi_register_file.saved_program_status_register().ok();
-        self.arm7tdmi_recent_program_status_register_history
+        self.arm7tdmi_execution_diagnostics
             .record_program_status_register_change(
                 instruction_step.execution_mode(),
                 instruction_step.instruction_address(),
@@ -200,15 +200,14 @@ impl GbaMachine {
                 current_saved_program_status_register.map(|saved_program_status_register| saved_program_status_register.bits()),
             );
         let current_general_register_values = general_register_values_for_diagnostics(&self.arm7tdmi_register_file)?;
-        self.arm7tdmi_recent_general_register_write_history
-            .record_register_changes(
-                instruction_step.execution_mode(),
-                instruction_step.instruction_address(),
-                instruction_step.opcode_bits(),
-                instruction_step.hle_software_interrupt(),
-                &previous_general_register_values,
-                &current_general_register_values,
-            );
+        self.arm7tdmi_execution_diagnostics.record_register_changes(
+            instruction_step.execution_mode(),
+            instruction_step.instruction_address(),
+            instruction_step.opcode_bits(),
+            instruction_step.hle_software_interrupt(),
+            &previous_general_register_values,
+            &current_general_register_values,
+        );
 
         Ok(instruction_step)
     }
