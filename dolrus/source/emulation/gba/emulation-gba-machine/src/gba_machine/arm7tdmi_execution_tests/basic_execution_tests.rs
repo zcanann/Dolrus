@@ -151,6 +151,11 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_trans
     assert!(
         execution_error
             .message()
+            .contains("recent program status register changes:")
+    );
+    assert!(
+        execution_error
+            .message()
             .contains("recent HLE software interrupts:")
     );
     assert!(execution_error.message().contains("recent control transfers:"));
@@ -201,5 +206,36 @@ fn unsupported_arm_opcode_errors_include_recent_hle_software_interrupt_history()
         execution_error
             .message()
             .contains("Arm 0x02000020: Div { denominator: 3, numerator: 9 }")
+    );
+}
+
+#[test]
+fn unsupported_arm_opcode_errors_include_recent_program_status_register_history() {
+    let mut machine = GbaMachine::new().unwrap();
+    let compare_instruction_address = 0x0200_0040;
+    let unsupported_instruction_address = compare_instruction_address + 4;
+    write_word(&mut machine, compare_instruction_address, 0xE350_0000);
+    write_word(&mut machine, unsupported_instruction_address, 0x9796_9594);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, compare_instruction_address + 8)
+        })
+        .unwrap();
+
+    let compare_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let execution_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
+
+    assert_eq!(compare_instruction_step.instruction_address(), compare_instruction_address);
+    assert!(
+        execution_error
+            .message()
+            .contains("recent program status register changes:")
+    );
+    assert!(execution_error.message().contains("Arm 0x02000040: 0xE3500000"));
+    assert!(
+        execution_error
+            .message()
+            .contains("cpsr 0x0000001F -> 0x6000001F")
     );
 }

@@ -9,6 +9,7 @@ const ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT: usize = ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT;
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_SLOT_COUNT: usize = 5;
 const ARM7TDMI_RECENT_HLE_SOFTWARE_INTERRUPT_HISTORY_LIMIT: usize = 8;
+const ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT: usize = 8;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
 
@@ -181,22 +182,122 @@ impl GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiRecentProgramStatusRegisterChange {
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    opcode_bits: u32,
+    previous_program_status_register_bits: u32,
+    current_program_status_register_bits: u32,
+    previous_saved_program_status_register_bits: Option<u32>,
+    current_saved_program_status_register_bits: Option<u32>,
+}
+
+#[derive(Debug)]
+pub(crate) struct GbaMachineArm7tdmiRecentProgramStatusRegisterHistory {
+    entries: VecDeque<GbaMachineArm7tdmiRecentProgramStatusRegisterChange>,
+}
+
+impl GbaMachineArm7tdmiRecentProgramStatusRegisterHistory {
+    pub(crate) fn new() -> Self {
+        Self {
+            entries: VecDeque::with_capacity(ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT),
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub(crate) fn record_program_status_register_change(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        opcode_bits: u32,
+        previous_program_status_register_bits: u32,
+        current_program_status_register_bits: u32,
+        previous_saved_program_status_register_bits: Option<u32>,
+        current_saved_program_status_register_bits: Option<u32>,
+    ) {
+        if previous_program_status_register_bits == current_program_status_register_bits
+            && previous_saved_program_status_register_bits == current_saved_program_status_register_bits
+        {
+            return;
+        }
+
+        if self.entries.len() == ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT {
+            self.entries.pop_front();
+        }
+
+        self.entries
+            .push_back(GbaMachineArm7tdmiRecentProgramStatusRegisterChange {
+                execution_mode,
+                instruction_address,
+                opcode_bits,
+                previous_program_status_register_bits,
+                current_program_status_register_bits,
+                previous_saved_program_status_register_bits,
+                current_saved_program_status_register_bits,
+            });
+    }
+
+    fn format_for_error(&self) -> String {
+        if self.entries.is_empty() {
+            return "recent program status register changes: none".to_owned();
+        }
+
+        let mut formatted_history = String::from("recent program status register changes:");
+        for status_register_change in &self.entries {
+            let opcode_width_hex_digits = match status_register_change.execution_mode {
+                ArmExecutionMode::Arm => 8,
+                ArmExecutionMode::Thumb => 4,
+            };
+            formatted_history.push_str(&format!(
+                "\n  {:?} 0x{:08X}: 0x{:0opcode_width_hex_digits$X} cpsr 0x{:08X} -> 0x{:08X}",
+                status_register_change.execution_mode,
+                status_register_change.instruction_address,
+                status_register_change.opcode_bits,
+                status_register_change.previous_program_status_register_bits,
+                status_register_change.current_program_status_register_bits,
+            ));
+            if status_register_change.previous_saved_program_status_register_bits != status_register_change.current_saved_program_status_register_bits {
+                formatted_history.push_str(&format!(
+                    " spsr {} -> {}",
+                    format_optional_program_status_register_bits(status_register_change.previous_saved_program_status_register_bits),
+                    format_optional_program_status_register_bits(status_register_change.current_saved_program_status_register_bits),
+                ));
+            }
+        }
+
+        formatted_history
+    }
+}
+
 impl GbaMachine {
     pub(super) fn decorate_arm7tdmi_execution_error(
         &self,
         error_message: &str,
     ) -> String {
         format!(
-            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{error_message}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             format_arm7tdmi_register_snapshot(&self.arm7tdmi_register_file),
             self.format_arm7tdmi_current_fetch_window(),
             self.format_arm7tdmi_link_register_word_window(),
             self.format_arm7tdmi_stack_word_window(),
+            self.arm7tdmi_recent_program_status_register_history
+                .format_for_error(),
             self.arm7tdmi_recent_hle_software_interrupt_history
                 .format_for_error(),
             self.arm7tdmi_recent_control_transfer_history.format_for_error(),
             self.format_arm7tdmi_recent_control_transfer_target_windows(),
         )
+    }
+}
+
+fn format_optional_program_status_register_bits(program_status_register_bits: Option<u32>) -> String {
+    match program_status_register_bits {
+        Some(program_status_register_bits) => format!("0x{program_status_register_bits:08X}"),
+        None => "unavailable".to_owned(),
     }
 }
 
@@ -408,7 +509,10 @@ fn current_instruction_address_for_diagnostics(
 mod tests {
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
 
-    use super::{GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory};
+    use super::{
+        GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
+        GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
+    };
     use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
     #[test]
@@ -540,6 +644,50 @@ mod tests {
 
         assert_eq!(formatted_history.matches("VBlankIntrWait").count(), 1);
         assert!(formatted_history.contains("VBlankIntrWait (x3)"));
+    }
+
+    #[test]
+    fn recent_program_status_register_history_keeps_only_the_most_recent_entries() {
+        let mut recent_program_status_register_history = GbaMachineArm7tdmiRecentProgramStatusRegisterHistory::new();
+
+        for instruction_index in 0..10u32 {
+            recent_program_status_register_history.record_program_status_register_change(
+                emulation_arm_core::ArmExecutionMode::Arm,
+                0x0200_0000 + instruction_index * 4,
+                0xE350_0000 + instruction_index,
+                0x0000_001F,
+                0x4000_001F + instruction_index,
+                None,
+                None,
+            );
+        }
+
+        let formatted_history = recent_program_status_register_history.format_for_error();
+
+        assert!(!formatted_history.contains("0x02000000"));
+        assert!(!formatted_history.contains("0x02000004"));
+        assert!(formatted_history.contains("0x02000008"));
+        assert!(formatted_history.contains("cpsr 0x0000001F -> 0x40000028"));
+    }
+
+    #[test]
+    fn recent_program_status_register_history_ignores_unchanged_entries() {
+        let mut recent_program_status_register_history = GbaMachineArm7tdmiRecentProgramStatusRegisterHistory::new();
+
+        recent_program_status_register_history.record_program_status_register_change(
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            0x0800_0000,
+            0x0000_D000,
+            0x6000_001F,
+            0x6000_001F,
+            Some(0xA000_001F),
+            Some(0xA000_001F),
+        );
+
+        assert_eq!(
+            recent_program_status_register_history.format_for_error(),
+            "recent program status register changes: none"
+        );
     }
 
     #[test]

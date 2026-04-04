@@ -1,0 +1,80 @@
+Session: 2026-04-04 13:10:49
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The latest handoff narrowed the live skip-BIOS blocker to the conditional branch chain around `0x03000C44` / `0x03000C48` / `0x03000C5C`, but the report still did not say which instructions last changed the branch-driving CPSR state before that jump into zeroed mirrored EWRAM.
+- Jumping into a behavior fix without that flag context would still have been speculative, because the branch itself was visible but the immediately preceding CPSR evolution was not.
+- The smallest enabling task was therefore to extend ARM7TDMI execution diagnostics with bounded recent program-status-register history so failures retain the last visible CPSR/SPSR transitions that occurred before the crash.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `2caf4f49a132e7d7b85bebfc2313674066e6a0ed`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs` to add bounded recent ARM7TDMI program-status-register history to machine state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs` so BIOS, skip-BIOS, multiboot, and reset entry paths clear the new status-register history alongside the existing diagnostic histories.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs` so each successfully executed instruction records CPSR/SPSR transitions after normal execution and any machine-side HLE handling completes.
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` with:
+- `GbaMachineArm7tdmiRecentProgramStatusRegisterHistory`
+- bounded retention for recent CPSR/SPSR changes
+- formatting under `recent program status register changes:`
+- filtering for no-op entries where neither CPSR nor SPSR changed
+- Added diagnostics unit coverage in `arm7tdmi_execution_diagnostics.rs` for:
+- bounded retention of recent program-status-register changes
+- ignoring unchanged CPSR/SPSR entries
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` so:
+- generic execution-error diagnostics now assert that the new program-status-register section is present
+- a new `CMP r0, #0` + unsupported-opcode path proves recent CPSR history is surfaced in execution errors
+
+Behavior changed:
+- ARM7TDMI execution failures now include a bounded `recent program status register changes:` section that shows the last visible CPSR/SPSR transitions, including exception-return SPSR restoration when present.
+- Normal emulation behavior is unchanged; this session only touched diagnostics and tests.
+
+Why this helps:
+- The owner-ROM skip-BIOS repro now shows that the final visible CPSR churn before the bad branch chain is concentrated at `0x03000C58` and `0x03000C64`, instead of leaving the conditional branch state opaque.
+- The new report also shows the later IRQ return restoring CPSR at `0x030007F4`, which keeps the live question focused on the earlier pre-IRQ branch/flag path rather than the already visible exception-return mechanics.
+- This materially narrows the next behavior investigation to the instructions immediately preceding `Arm 0x03000C5C: 0x1AFF0000 -> Arm 0x02FC0C64`.
+
+Relevant owner-ROM repro output after this change:
+- `recent program status register changes:`
+- `  Arm 0x03000C58: 0xE2577001 cpsr 0x2000001F -> 0x6000001F`
+- `  Arm 0x03000C64: 0xE2588001 cpsr 0x6000001F -> 0xA000001F`
+- `  Arm 0x03000C58: 0xE2577001 cpsr 0xA000001F -> 0x2000001F`
+- `  Arm 0x03000C58: 0xE2577001 cpsr 0x2000001F -> 0x6000001F`
+- `  Arm 0x03000C64: 0xE2588001 cpsr 0x6000001F -> 0xA000001F`
+- `  Arm 0x03000744: 0xE2110001 cpsr 0xA0000092 -> 0x20000092`
+- `  Arm 0x030007F4: 0xE129F003 cpsr 0x20000092 -> 0x2000001F spsr 0xA000001F -> unavailable`
+- `  Arm 0x0300080C: 0xE12FFF10 cpsr 0x2000001F -> 0x2000003F`
+
+Interpretation of the new repro:
+- The branch-driving CPSR state is no longer opaque: the last visible flag changes before the bad mirrored-EWRAM branch come from the instructions at `0x03000C58` and `0x03000C64`.
+- The repeated transitions between `0x2000001F`, `0x6000001F`, and `0xA000001F` suggest the next task should inspect the arithmetic/flag semantics around those instructions, not add more skip-BIOS SWI surface.
+- The later IRQ return path still looks internally coherent in the report (`0x030007F4` restoring CPSR from SPSR), which further points at the earlier branch/flag path as the real divergence seam.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine basic_execution_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails, but now reports bounded recent CPSR/SPSR transitions before the crash.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `A session_logs/2026-04-04-13-10-49.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The work stayed inside `emulation-gba-machine` diagnostics/tests and remained error-only instrumentation.
+
+Next likely task:
+- Inspect and decode the instructions around `0x03000C58`, `0x03000C64`, and the branch at `0x03000C5C` to determine whether the ARM7TDMI arithmetic/flag behavior is wrong or whether the game should have taken the alternate path.
+- In practice, the highest-leverage follow-up is to compare the CPSR evolution for that straight-line path against mGBA for the same owner-ROM skip-BIOS repro and then add focused execution coverage for the concrete arithmetic/flag seam that diverges.

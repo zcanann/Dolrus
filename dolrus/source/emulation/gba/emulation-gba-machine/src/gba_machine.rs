@@ -45,7 +45,9 @@ use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
-use self::arm7tdmi_execution_diagnostics::{GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory};
+use self::arm7tdmi_execution_diagnostics::{
+    GbaMachineArm7tdmiRecentControlTransferHistory, GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory, GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
+};
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
@@ -62,6 +64,7 @@ pub struct GbaMachine {
     arm7tdmi_low_power_state: Option<GbaMachineArm7tdmiLowPowerState>,
     arm7tdmi_recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory,
     arm7tdmi_recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory,
+    arm7tdmi_recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory,
     active_game_pak_irq_entry_delay_cycles: Option<u32>,
     pending_game_pak_irq_entry_delay_cycles: Option<u32>,
     arm7tdmi_game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
@@ -91,6 +94,7 @@ impl GbaMachine {
             arm7tdmi_low_power_state: None,
             arm7tdmi_recent_control_transfer_history: GbaMachineArm7tdmiRecentControlTransferHistory::new(),
             arm7tdmi_recent_hle_software_interrupt_history: GbaMachineArm7tdmiRecentHleSoftwareInterruptHistory::new(),
+            arm7tdmi_recent_program_status_register_history: GbaMachineArm7tdmiRecentProgramStatusRegisterHistory::new(),
             active_game_pak_irq_entry_delay_cycles: None,
             pending_game_pak_irq_entry_delay_cycles: None,
             arm7tdmi_game_pak_prefetch_state: None,

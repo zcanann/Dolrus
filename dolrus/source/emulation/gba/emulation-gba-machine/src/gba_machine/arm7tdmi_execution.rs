@@ -38,6 +38,8 @@ impl GbaMachine {
         } else {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
+        let previous_program_status_register = self.arm7tdmi_register_file.program_status_register();
+        let previous_saved_program_status_register = self.arm7tdmi_register_file.saved_program_status_register().ok();
         let bios_loaded = self.memory_map.bios_loaded()?;
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
         let execution_result = self.with_arm7tdmi_execution_context(|register_file, memory| {
@@ -153,6 +155,18 @@ impl GbaMachine {
                 );
             self.apply_hle_software_interrupt(pending_hle_software_interrupt)?;
         }
+        let current_program_status_register = self.arm7tdmi_register_file.program_status_register();
+        let current_saved_program_status_register = self.arm7tdmi_register_file.saved_program_status_register().ok();
+        self.arm7tdmi_recent_program_status_register_history
+            .record_program_status_register_change(
+                instruction_step.execution_mode(),
+                instruction_step.instruction_address(),
+                instruction_step.opcode_bits(),
+                previous_program_status_register.bits(),
+                current_program_status_register.bits(),
+                previous_saved_program_status_register.map(|saved_program_status_register| saved_program_status_register.bits()),
+                current_saved_program_status_register.map(|saved_program_status_register| saved_program_status_register.bits()),
+            );
 
         Ok(instruction_step)
     }
