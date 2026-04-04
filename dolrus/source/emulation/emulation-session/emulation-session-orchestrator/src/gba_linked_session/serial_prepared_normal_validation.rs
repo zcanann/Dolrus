@@ -1,9 +1,10 @@
 use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachineStepOutcome;
-use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferRequest};
+use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState};
 
 use super::{
     GbaLinkedSession,
+    serial_prepared_normal_request_validation::validate_prepared_normal_transfer_request,
     serial_prepared_transfer_ownership::{
         GbaPreparedTransferOwnershipContext, GbaPreparedTransferOwnershipState, validate_prepared_transfer_ownership_state,
         validate_prepared_transfer_state_lengths,
@@ -40,13 +41,11 @@ impl GbaLinkedSession {
                     prepared_active_transfer,
                     current_active_transfer,
                 } => {
-                    self.validate_prepared_normal_transfer_request(
+                    validate_prepared_normal_transfer_request(
                         machine_index,
                         transfer_mode,
                         prepared_active_transfer,
                         current_active_transfer,
-                        prepared_serial_port_state,
-                        current_serial_port_state,
                         machine_step_outcome,
                     )?;
                 }
@@ -69,129 +68,6 @@ impl GbaLinkedSession {
                     )));
                 }
             }
-        }
-
-        Ok(())
-    }
-
-    fn validate_prepared_normal_transfer_request(
-        &self,
-        machine_index: usize,
-        transfer_mode: GbaSerialMode,
-        prepared_active_transfer: GbaSerialTransferRequest,
-        current_active_transfer: GbaSerialTransferRequest,
-        prepared_serial_port_state: &GbaSerialPortState,
-        current_serial_port_state: &GbaSerialPortState,
-        machine_step_outcome: &GbaMachineStepOutcome,
-    ) -> Result<(), DolrusError> {
-        match (prepared_active_transfer, current_active_transfer) {
-            (
-                GbaSerialTransferRequest::Normal8 {
-                    send_data: prepared_send_data,
-                    remaining_cycle_count: prepared_remaining_cycle_count,
-                    total_cycle_count: prepared_total_cycle_count,
-                },
-                GbaSerialTransferRequest::Normal8 {
-                    send_data: current_send_data,
-                    remaining_cycle_count: current_remaining_cycle_count,
-                    total_cycle_count: current_total_cycle_count,
-                },
-            ) => {
-                if current_send_data != prepared_send_data {
-                    return Err(DolrusError::new(format!(
-                        "gba linked session observed machine {machine_index} mutate its prepared Normal8 send data from {prepared_send_data} to {current_send_data} before the session owner completed it"
-                    )));
-                }
-                if current_total_cycle_count != prepared_total_cycle_count {
-                    return Err(DolrusError::new(format!(
-                        "gba linked session observed machine {machine_index} mutate its prepared Normal8 active transfer cycle count from {prepared_total_cycle_count} to {current_total_cycle_count} before the session owner completed it"
-                    )));
-                }
-
-                Self::validate_prepared_normal_transfer_progress(
-                    machine_index,
-                    GbaSerialMode::Normal8,
-                    prepared_remaining_cycle_count,
-                    current_remaining_cycle_count,
-                    machine_step_outcome,
-                )
-            }
-            (
-                GbaSerialTransferRequest::Normal32 {
-                    send_data: _,
-                    remaining_cycle_count: prepared_remaining_cycle_count,
-                    total_cycle_count: prepared_total_cycle_count,
-                },
-                GbaSerialTransferRequest::Normal32 {
-                    send_data: _,
-                    remaining_cycle_count: current_remaining_cycle_count,
-                    total_cycle_count: current_total_cycle_count,
-                },
-            ) => {
-                if current_serial_port_state.normal_32_data() != prepared_serial_port_state.normal_32_data() {
-                    return Err(DolrusError::new(format!(
-                        "gba linked session observed machine {machine_index} mutate its prepared Normal32 send data from {} to {} before the session owner completed it",
-                        prepared_serial_port_state.normal_32_data(),
-                        current_serial_port_state.normal_32_data()
-                    )));
-                }
-                if current_total_cycle_count != prepared_total_cycle_count {
-                    return Err(DolrusError::new(format!(
-                        "gba linked session observed machine {machine_index} mutate its prepared Normal32 active transfer cycle count from {prepared_total_cycle_count} to {current_total_cycle_count} before the session owner completed it"
-                    )));
-                }
-
-                Self::validate_prepared_normal_transfer_progress(
-                    machine_index,
-                    GbaSerialMode::Normal32,
-                    prepared_remaining_cycle_count,
-                    current_remaining_cycle_count,
-                    machine_step_outcome,
-                )
-            }
-            _ => Err(DolrusError::new(format!(
-                "gba linked session observed machine {machine_index} change its prepared {:?} transfer shape before the session owner completed it",
-                transfer_mode
-            ))),
-        }
-    }
-
-    fn validate_prepared_normal_transfer_progress(
-        machine_index: usize,
-        transfer_mode: GbaSerialMode,
-        prepared_remaining_cycle_count: u32,
-        current_remaining_cycle_count: u32,
-        machine_step_outcome: &GbaMachineStepOutcome,
-    ) -> Result<(), DolrusError> {
-        let serial_step_outcome = machine_step_outcome.serial_step_outcome();
-
-        if serial_step_outcome.transfer_ready_to_finish() {
-            if !serial_step_outcome.advanced_transfer() || current_remaining_cycle_count != 0 {
-                return Err(DolrusError::new(format!(
-                    "gba linked session observed machine {machine_index} expose inconsistent prepared {:?} completion progress: remaining cycle count changed from {prepared_remaining_cycle_count} to {current_remaining_cycle_count} while the local serial step reported {:?}",
-                    transfer_mode, serial_step_outcome
-                )));
-            }
-
-            return Ok(());
-        }
-
-        if serial_step_outcome.advanced_transfer() {
-            if current_remaining_cycle_count == 0 || current_remaining_cycle_count >= prepared_remaining_cycle_count {
-                return Err(DolrusError::new(format!(
-                    "gba linked session observed machine {machine_index} expose inconsistent prepared {:?} countdown progress: remaining cycle count changed from {prepared_remaining_cycle_count} to {current_remaining_cycle_count} while the local serial step reported {:?}",
-                    transfer_mode, serial_step_outcome
-                )));
-            }
-
-            return Ok(());
-        }
-
-        if current_remaining_cycle_count != prepared_remaining_cycle_count {
-            return Err(DolrusError::new(format!(
-                "gba linked session observed machine {machine_index} mutate its prepared {:?} remaining cycle count from {prepared_remaining_cycle_count} to {current_remaining_cycle_count} without the local serial step advancing it",
-                transfer_mode
-            )));
         }
 
         Ok(())

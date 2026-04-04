@@ -1,0 +1,58 @@
+Session: 2026-04-03 17:36:29
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Continue the active GBA linked-session orchestrator cleanup by extracting the remaining prepared normal-transfer request/progress validation out of the orchestration file.
+
+Why this task was chosen:
+- The two most recent session logs both targeted the same linked GBA serial coordination seam inside `emulation-session-orchestrator`.
+- The latest log explicitly called out the remaining request-shape and countdown-progress validation inside `serial_prepared_normal_validation.rs` as the next likely cleanup target.
+- This is still current milestone work in deterministic emulation orchestration, stays inside `emulation/emulation-session/*`, and reduces drift risk for ongoing GBA serial/link bring-up without inventing new architecture.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+- Registered a new `serial_prepared_normal_request_validation` module for the mode-specific prepared normal-transfer request/progress checks.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_normal_request_validation.rs`.
+- Moved the prepared normal-transfer request validation out of `serial_prepared_normal_validation.rs` into the new helper module.
+- Consolidated the duplicated Normal8 and Normal32 request validation branches around shared helpers for:
+- prepared send-data stability,
+- prepared active transfer cycle-count stability,
+- prepared remaining-cycle progress validation.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_normal_validation.rs`.
+- Left the orchestration file responsible only for collecting current state, routing ownership outcomes, and surfacing the existing lifecycle-specific errors.
+
+Behavior locked in:
+- No public behavior changed.
+- Prepared normal transfer validation still reports the same error strings for send-data mutation, transfer-shape mutation, active transfer cycle-count mutation, inconsistent completion/countdown progress, unexpected local starts, and missing prepared transfers.
+- Normal8 and Normal32 still validate only against matching request shapes before accepting local progress.
+
+Implementation notes:
+- The new helper remains in `emulation/emulation-session/*`, which matches the deterministic emulation placement rules in `docs/architecture/dependency-rules.md`.
+- I kept this as an internal module split rather than a wider API change because the logic is still specific to linked-session orchestration.
+- The new helper no longer takes `&self`; the moved validation does not need session state once ownership validation has already produced the prepared/current requests.
+
+Why this helps:
+- Future GBA normal-link changes now have a narrower seam for request/progress validation instead of editing a file that mixed orchestration with mode-specific request checks.
+- The Normal8 and Normal32 branches now share the same low-level prepared-send-data, cycle-count, and progress validators, reducing the chance that one mode tightens validation and the other drifts.
+- This leaves `serial_prepared_normal_validation.rs` aligned with the recent cleanup direction: ownership/orchestration in one place, specialized validation in dedicated helpers.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_normal_validation.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_normal_request_validation.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changed.
+
+Next likely task:
+- Audit whether the prepared multiplayer validator can share a similarly narrow mutation-comparison helper for request-payload stability, or whether the remaining overlap there is small enough that the next higher-leverage task is another linked-session behavior port rather than more cleanup.

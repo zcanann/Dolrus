@@ -12,6 +12,7 @@ mod program_loading;
 mod serial_inflight_transfer_validation;
 mod serial_port_state;
 mod serial_prepared_multiplayer_validation;
+mod serial_prepared_normal_request_validation;
 mod serial_prepared_normal_validation;
 mod serial_prepared_transfer_ownership;
 #[cfg(test)]
