@@ -1,0 +1,86 @@
+Session: 2026-04-04 12:26:54
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The latest handoff expected the new target-window diagnostics to make the failing no-BIOS IRQ path concrete enough for a behavior fix.
+- Re-running the owner-ROM repro showed the failure was still earlier than the currently rendered windows: the bad final `BX r0` was now preceded by additional garbage control transfers that were visible in history but not in the target-window section.
+- Jumping into a skip-BIOS behavior change at that point would still have been speculative, because the first obviously corrupted control-transfer target was not yet rendered with its surrounding opcodes.
+- The smallest enabling task was therefore to extend the existing error-only diagnostics again so every recent unique control-transfer target retained in history gets its own opcode window.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `8b340da572964f3e852df6f9b2d7ed701d3d142e`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so `recent control transfer target windows:` now renders every recent unique target address retained in the eight-entry transfer history instead of truncating at three targets.
+- Refactored target-window selection into `recent_unique_target_transfers()` so the selection rule is explicit and unit-testable.
+- Added a new diagnostics unit test that verifies unique target windows:
+- deduplicate repeated targets by their most recent occurrence
+- preserve the history order of those most recent occurrences
+- stay bounded by the retained transfer history
+
+Behavior changed:
+- ARM7TDMI execution failures now print opcode windows for all unique recent control-transfer targets that fit in the retained history.
+- Normal execution behavior and hot-path stepping are unchanged; this only affects error formatting.
+
+Why this helps:
+- The owner-ROM skip-BIOS repro now exposes the earlier corrupted branch chain that was previously hidden behind the three-target limit.
+- The failure is still the same invalid Thumb jump through `0xE8BD500F`, but the newly visible earlier path shows the current session should investigate the pre-IRQ branch chain around `0x03000C44` / `0x03000C48` rather than only the later IWRAM thunk.
+
+Relevant owner-ROM repro output after this change:
+- `recent control transfer target windows:`
+- `  Arm target from Arm 0x03000C68 (current=0x03000C44):`
+- `    0x03000C3C: 0xE28D4004`
+- `    0x03000C40: 0xE3A08004`
+- `  => 0x03000C44: 0xE3A07004`
+- `    0x03000C48: 0xE0025003`
+- `    0x03000C4C: 0xE19460B5`
+- `  Arm target from Arm 0x03000C5C (current=0x03000C48):`
+- `    0x03000C40: 0xE3A08004`
+- `    0x03000C44: 0xE3A07004`
+- `  => 0x03000C48: 0xE0025003`
+- `    0x03000C4C: 0xE19460B5`
+- `    0x03000C50: 0xE1A02F62`
+- `  Arm target from Arm 0x03000C5C (current=0x02FC0C64):`
+- `    0x02FC0C5C: 0x00000000`
+- `    0x02FC0C60: 0x00000000`
+- `  => 0x02FC0C64: 0x00000000`
+- `    0x02FC0C68: 0x00000000`
+- `    0x02FC0C6C: 0x00000000`
+- `  Arm target from Arm 0x02FC11C0 (current=0x012637E8):`
+- `    0x012637E0: 0x00000000`
+- `    0x012637E4: 0x00000000`
+- `  => 0x012637E8: 0x00000000`
+- `    0x012637EC: 0x00000000`
+- `    0x012637F0: 0x00000000`
+
+Interpretation of the new repro:
+- The bad final branch target is still only the visible crash point, not the earliest divergence.
+- The first clearly suspicious chain now visible is:
+- `Arm 0x03000C5C -> Arm 0x02FC0C64`
+- `Arm 0x02FC11C0 -> Arm 0x012637E8`
+- Both new targets decode to zeroed memory windows, which strongly suggests the live state was already corrupted before the later BIOS IRQ path.
+- The highest-leverage next task is now to inspect the `0x03000C44` / `0x03000C48` path and determine why execution leaves valid code for zeroed memory before the IRQ handler ever reaches `0x03000710`.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_diagnostics -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails, but now includes the earlier target windows above.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `A session_logs/2026-04-04-12-26-54.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The work stayed inside `emulation-gba-machine` diagnostics/tests and remained error-only instrumentation.
+
+Next likely task:
+- Inspect the straight-line code around `0x03000C44` and `0x03000C48` and compare the resulting control flow with mGBA for the same owner-ROM skip-BIOS repro.
+- In particular, determine why execution branches from valid IWRAM code into zeroed memory at `0x02FC0C64` before the later no-BIOS IRQ thunk is entered.

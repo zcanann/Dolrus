@@ -5,7 +5,7 @@ use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTE
 use super::GbaMachine;
 
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT: usize = 8;
-const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT: usize = 3;
+const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT: usize = ARM7TDMI_RECENT_CONTROL_TRANSFER_HISTORY_LIMIT;
 const ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_FETCH_SLOT_COUNT: usize = 5;
 const ARM7TDMI_SURROUNDING_WORD_WINDOW_SLOT_COUNT: usize = 9;
@@ -78,6 +78,29 @@ impl GbaMachineArm7tdmiRecentControlTransferHistory {
         }
 
         formatted_history
+    }
+
+    fn recent_unique_target_transfers(&self) -> Vec<GbaMachineArm7tdmiRecentControlTransfer> {
+        let mut recent_target_windows = Vec::with_capacity(ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT);
+        for control_transfer in self.entries.iter().rev() {
+            let target_window_already_recorded = recent_target_windows
+                .iter()
+                .any(|recorded_control_transfer: &GbaMachineArm7tdmiRecentControlTransfer| {
+                    recorded_control_transfer.target_execution_mode == control_transfer.target_execution_mode
+                        && recorded_control_transfer.target_instruction_address == control_transfer.target_instruction_address
+                });
+            if target_window_already_recorded {
+                continue;
+            }
+
+            recent_target_windows.push(*control_transfer);
+            if recent_target_windows.len() == ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT {
+                break;
+            }
+        }
+
+        recent_target_windows.reverse();
+        recent_target_windows
     }
 }
 
@@ -200,38 +223,17 @@ impl GbaMachine {
     }
 
     fn format_arm7tdmi_recent_control_transfer_target_windows(&self) -> String {
-        let mut recent_target_windows = Vec::with_capacity(ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT);
-        for control_transfer in self
+        let recent_target_windows = self
             .arm7tdmi_recent_control_transfer_history
-            .entries
-            .iter()
-            .rev()
-        {
-            let target_window_already_recorded = recent_target_windows
-                .iter()
-                .any(|recorded_control_transfer: &&GbaMachineArm7tdmiRecentControlTransfer| {
-                    recorded_control_transfer.target_execution_mode == control_transfer.target_execution_mode
-                        && recorded_control_transfer.target_instruction_address == control_transfer.target_instruction_address
-                });
-            if target_window_already_recorded {
-                continue;
-            }
-
-            recent_target_windows.push(control_transfer);
-            if recent_target_windows.len() == ARM7TDMI_RECENT_CONTROL_TRANSFER_TARGET_WINDOW_LIMIT {
-                break;
-            }
-        }
-
+            .recent_unique_target_transfers();
         if recent_target_windows.is_empty() {
             return "recent control transfer target windows: none".to_owned();
         }
 
-        recent_target_windows.reverse();
         let mut formatted_target_windows = String::from("recent control transfer target windows:");
         for control_transfer in recent_target_windows {
             formatted_target_windows.push('\n');
-            formatted_target_windows.push_str(&self.format_arm7tdmi_control_transfer_target_window(control_transfer));
+            formatted_target_windows.push_str(&self.format_arm7tdmi_control_transfer_target_window(&control_transfer));
         }
 
         formatted_target_windows
@@ -327,7 +329,7 @@ fn current_instruction_address_for_diagnostics(
 mod tests {
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmProgramStatusRegister, ArmRegisterFile};
 
-    use super::GbaMachineArm7tdmiRecentControlTransferHistory;
+    use super::{GbaMachineArm7tdmiRecentControlTransfer, GbaMachineArm7tdmiRecentControlTransferHistory};
 
     #[test]
     fn recent_control_transfer_history_keeps_only_the_most_recent_entries() {
@@ -349,6 +351,69 @@ mod tests {
         assert!(!formatted_history.contains("0x08000004"));
         assert!(formatted_history.contains("0x08000008"));
         assert!(formatted_history.contains("-> Thumb 0x02000012"));
+    }
+
+    #[test]
+    fn recent_control_transfer_target_windows_keep_every_recent_unique_target_in_history_order() {
+        let mut recent_control_transfer_history = GbaMachineArm7tdmiRecentControlTransferHistory::new();
+
+        recent_control_transfer_history.record_control_transfer(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0200_0000,
+            0xEA00_0001,
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0200_0100,
+        );
+        recent_control_transfer_history.record_control_transfer(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0200_0004,
+            0xEA00_0002,
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            0x0200_0200,
+        );
+        recent_control_transfer_history.record_control_transfer(
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            0x0200_0200,
+            0x0000_E000,
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0200_0100,
+        );
+        recent_control_transfer_history.record_control_transfer(
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0200_0008,
+            0xEA00_0003,
+            emulation_arm_core::ArmExecutionMode::Arm,
+            0x0200_0300,
+        );
+
+        let recent_unique_target_transfers = recent_control_transfer_history.recent_unique_target_transfers();
+
+        assert_eq!(
+            recent_unique_target_transfers,
+            vec![
+                GbaMachineArm7tdmiRecentControlTransfer {
+                    source_execution_mode: emulation_arm_core::ArmExecutionMode::Arm,
+                    source_instruction_address: 0x0200_0004,
+                    source_opcode_bits: 0xEA00_0002,
+                    target_execution_mode: emulation_arm_core::ArmExecutionMode::Thumb,
+                    target_instruction_address: 0x0200_0200,
+                },
+                GbaMachineArm7tdmiRecentControlTransfer {
+                    source_execution_mode: emulation_arm_core::ArmExecutionMode::Thumb,
+                    source_instruction_address: 0x0200_0200,
+                    source_opcode_bits: 0x0000_E000,
+                    target_execution_mode: emulation_arm_core::ArmExecutionMode::Arm,
+                    target_instruction_address: 0x0200_0100,
+                },
+                GbaMachineArm7tdmiRecentControlTransfer {
+                    source_execution_mode: emulation_arm_core::ArmExecutionMode::Arm,
+                    source_instruction_address: 0x0200_0008,
+                    source_opcode_bits: 0xEA00_0003,
+                    target_execution_mode: emulation_arm_core::ArmExecutionMode::Arm,
+                    target_instruction_address: 0x0200_0300,
+                },
+            ]
+        );
     }
 
     #[test]
