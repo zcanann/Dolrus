@@ -40,16 +40,12 @@ impl GbaMachine {
         };
         let bios_loaded = self.memory_map.bios_loaded()?;
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        let (instruction_step, game_pak_prefetch_state, pending_hle_software_interrupt) = self.with_arm7tdmi_execution_context(|register_file, memory| {
+        let (instruction_step, game_pak_prefetch_state) = self.with_arm7tdmi_execution_context(|register_file, memory| {
             let execution_mode = register_file.program_status_register().execution_mode();
             let instruction_address = instruction_address_for_execution(register_file, execution_mode)?;
             memory.begin_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state);
 
-            let (opcode_bits, execution_outcome, pending_hle_software_interrupt): (
-                u32,
-                GbaMachineArm7tdmiInstructionExecutionOutcome,
-                Option<GbaMachineHleSoftwareInterrupt>,
-            ) = match execution_mode {
+            let (opcode_bits, execution_outcome) = match execution_mode {
                 ArmExecutionMode::Arm => {
                     let opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
                     let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
@@ -69,7 +65,7 @@ impl GbaMachine {
                     if wait_cycle_count != 0 {
                         memory.record_prefetchable_wait_cycles(wait_cycle_count)?;
                     }
-                    (opcode_bits, execution_outcome, pending_hle_software_interrupt)
+                    (opcode_bits, execution_outcome)
                 }
                 ArmExecutionMode::Thumb => {
                     let opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?;
@@ -92,7 +88,7 @@ impl GbaMachine {
                     if wait_cycle_count != 0 {
                         memory.record_prefetchable_wait_cycles(wait_cycle_count)?;
                     }
-                    (opcode_bits, execution_outcome, pending_hle_software_interrupt)
+                    (opcode_bits, execution_outcome)
                 }
             };
 
@@ -124,12 +120,11 @@ impl GbaMachine {
                     audio_mmio_replay_plan,
                 ),
                 timing_outcome.game_pak_prefetch_state(),
-                pending_hle_software_interrupt,
             ))
         })?;
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
-        if let Some(pending_hle_software_interrupt) = pending_hle_software_interrupt {
+        if let Some(pending_hle_software_interrupt) = instruction_step.hle_software_interrupt() {
             self.apply_hle_software_interrupt(pending_hle_software_interrupt)?;
         }
 
@@ -182,6 +177,18 @@ fn map_firmware_hle_software_interrupt(
             source_address: register_file.read_register(0).unwrap_or(0),
             destination_address: register_file.read_register(1).unwrap_or(0),
             control: register_file.read_register(2).unwrap_or(0),
+        },
+        GbaFirmwareHleSoftwareInterrupt::Diff16BitUnFilter => GbaMachineHleSoftwareInterrupt::Diff16BitUnFilter {
+            source_address: register_file.read_register(0).unwrap_or(0),
+            destination_address: register_file.read_register(1).unwrap_or(0),
+        },
+        GbaFirmwareHleSoftwareInterrupt::Diff8BitUnFilterVram => GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterVram {
+            source_address: register_file.read_register(0).unwrap_or(0),
+            destination_address: register_file.read_register(1).unwrap_or(0),
+        },
+        GbaFirmwareHleSoftwareInterrupt::Diff8BitUnFilterWram => GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterWram {
+            source_address: register_file.read_register(0).unwrap_or(0),
+            destination_address: register_file.read_register(1).unwrap_or(0),
         },
         GbaFirmwareHleSoftwareInterrupt::HuffUnComp => GbaMachineHleSoftwareInterrupt::HuffUnComp {
             source_address: register_file.read_register(0).unwrap_or(0),

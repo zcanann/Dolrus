@@ -1,0 +1,52 @@
+Session: 2026-04-04 10:03:31
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine the highest-leverage next concrete task from the recent GBA no-BIOS HLE work and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The two most recent sessions added more no-BIOS BIOS-helper coverage in the GBA machine/firmware seam.
+- In that exact seam, `execute_next_arm7tdmi_instruction` was carrying HLE software interrupts twice:
+  - once in `GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt`
+  - once as a separate `pending_hle_software_interrupt` return value threaded through the execution closure
+- That duplicate bookkeeping was unnecessary code in a hotspot we are actively extending, and it increased the number of places each future BIOS-helper port has to keep in sync.
+- Removing that duplication fits the controlled-burn goal because it deletes redundant execution-state plumbing without changing architectural placement or inventing new APIs above `emulation/gba/*`.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `8e49461ea351121552970fc3ee7fe8c86e313e8a`.
+
+What changed this session:
+- Added an internal accessor on `GbaMachineArm7tdmiInstructionExecutionOutcome` to recover a recorded HLE software interrupt when one exists.
+- Added a matching accessor on `GbaMachineArm7tdmiInstructionStep` so post-execution handling can read the recorded HLE outcome directly.
+- Removed the separate `pending_hle_software_interrupt` value from the `execute_next_arm7tdmi_instruction` closure return path.
+- Switched post-step HLE application to use the recorded instruction step outcome as the single source of truth.
+
+Behavior changed:
+- No intended emulation behavior changed.
+- The machine still records HLE software interrupts in the instruction outcome and still applies them immediately after the instruction step is produced.
+- The difference is only that the execution path no longer stores the same HLE interrupt in two parallel carriers.
+
+Why this helps:
+- Future no-BIOS BIOS-helper ports now only need to keep the instruction outcome path coherent, instead of maintaining an additional return value through the execution closure.
+- This reduces drift risk in the exact seam currently receiving frequent changes.
+- The change stays inside deterministic emulation code under `emulation/gba/*`, which matches the dependency and placement rules.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The change remained within `emulation/gba/*` and did not add runtime, platform, or app dependencies.
+
+Next likely task:
+- Resume the skip-BIOS owner-ROM bring-up by porting the next remaining BIOS RAM-transform helpers, likely the differential unfilter family (`SWI 0x16`, `0x17`, `0x18`) mentioned in the recent logs.
+- If another controlled-burn pass is preferred first, the next likely target is reducing repeated register-to-HLE argument mapping boilerplate in the same ARM7TDMI execution seam without moving behavior across crates.

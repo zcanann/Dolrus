@@ -15,6 +15,18 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
         destination_address: u32,
         source_address: u32,
     },
+    Diff16BitUnFilter {
+        destination_address: u32,
+        source_address: u32,
+    },
+    Diff8BitUnFilterVram {
+        destination_address: u32,
+        source_address: u32,
+    },
+    Diff8BitUnFilterWram {
+        destination_address: u32,
+        source_address: u32,
+    },
     HuffUnComp {
         destination_address: u32,
         source_address: u32,

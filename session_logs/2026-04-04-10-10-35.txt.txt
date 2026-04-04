@@ -1,0 +1,76 @@
+Session: 2026-04-04 10:10:35
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The most recent execution log established the remaining skip-BIOS owner-ROM bring-up seam around BIOS RAM-transform helpers.
+- `RegisterRamReset`, `CpuSet`, `CpuFastSet`, `BitUnPack`, `LZ77UnComp*`, `HuffUnComp`, and `RLUnComp*` were already covered, while the adjacent differential unfilter family (`SWI 0x16`, `0x17`, `0x18`) remained unimplemented.
+- Porting those helpers stayed inside the current GBA bring-up order and the dependency guardrails because the work remained in deterministic GBA firmware/machine code under `emulation/gba/*`.
+
+Workspace state at session start:
+- The current base commit was `8e49461ea351121552970fc3ee7fe8c86e313e8a`.
+- The worktree was not clean:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`
+  - untracked `session_logs/2026-04-04-10-03-31.txt.txt`
+- I treated those changes as the current baseline from the immediately prior session and kept them.
+
+What changed this session:
+- Extended `emulation-gba-firmware` HLE SWI decode to recognize:
+  - `SWI 0x16 Diff8BitUnFilterWram`
+  - `SWI 0x17 Diff8BitUnFilterVram`
+  - `SWI 0x18 Diff16BitUnFilter`
+- Extended `emulation-gba-machine` HLE payload mapping with machine-side variants for those three helpers, still sourced from `r0`/`r1`.
+- Added machine-side differential unfilter execution that:
+  - aligns the header read the same way mGBA does
+  - accumulates delta-coded byte or halfword values with wrapping arithmetic
+  - writes WRAM 8-bit output directly
+  - packs the VRAM 8-bit path into halfwords
+  - writes 16-bit output as halfwords
+  - updates `r0` and `r1` through the existing HLE seam
+- Added focused no-BIOS regression coverage for:
+  - ARM `Diff8BitUnFilterWram`
+  - Thumb `Diff8BitUnFilterVram`
+  - ARM `Diff16BitUnFilter`
+
+Behavior changed:
+- When no BIOS is loaded, `SWI 0x16`, `0x17`, and `0x18` now execute through HLE instead of falling through to unsupported BIOS-exception behavior.
+- The implementation keeps the existing split intact:
+  - `emulation-gba-firmware` owns SWI decode
+  - `emulation-gba-machine` owns deterministic register and memory mutation
+
+Implementation notes:
+- I used local mGBA behavior as the reference surface, primarily `mgba/src/gba/bios.c`.
+- I kept the change within the existing firmware-to-machine HLE seam rather than expanding memory APIs or introducing new crate boundaries.
+
+Why this helps:
+- These are the remaining BIOS-side delta restore helpers adjacent to the already-ported decompression and RAM transform services.
+- Covering them removes another concrete skip-BIOS gap while keeping the porting effort in the smallest currently useful seam.
+- The work remains within the documented placement rules and current milestone focus.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails with `gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x020011CC`.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_instruction_step.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+- `?? session_logs/2026-04-04-10-03-31.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The change remained entirely inside `emulation/gba/*`.
+
+Next likely task:
+- Continue the same skip-BIOS owner-ROM bring-up by finding the next missing BIOS helper or other deterministic boot dependency required before execution reaches the unsupported ARM opcode at `0x020011CC`.
+- Because the failure boundary did not move after the unfilter family, the next step is likely outside the already-covered RAM-transform helpers and should be chosen from the immediate execution path around that EWRAM code boundary.

@@ -52,6 +52,33 @@ impl GbaMachine {
                 destination_address,
                 source_address,
             } => self.apply_cpu_set(source_address, destination_address, control),
+            GbaMachineHleSoftwareInterrupt::Diff16BitUnFilter {
+                destination_address,
+                source_address,
+            } => self.apply_diff_unfilter(
+                source_address,
+                destination_address,
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                Arm7tdmiMemoryAccessWidth::Halfword,
+            ),
+            GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterVram {
+                destination_address,
+                source_address,
+            } => self.apply_diff_unfilter(
+                source_address,
+                destination_address,
+                Arm7tdmiMemoryAccessWidth::Byte,
+                Arm7tdmiMemoryAccessWidth::Halfword,
+            ),
+            GbaMachineHleSoftwareInterrupt::Diff8BitUnFilterWram {
+                destination_address,
+                source_address,
+            } => self.apply_diff_unfilter(
+                source_address,
+                destination_address,
+                Arm7tdmiMemoryAccessWidth::Byte,
+                Arm7tdmiMemoryAccessWidth::Byte,
+            ),
             GbaMachineHleSoftwareInterrupt::HuffUnComp {
                 destination_address,
                 source_address,
@@ -323,6 +350,75 @@ impl GbaMachine {
                 bitstream <<= 1;
                 remaining_bitstream_bit_count -= 1;
             }
+        }
+
+        self.arm7tdmi_register_file.write_register(0, source_address)?;
+        self.arm7tdmi_register_file
+            .write_register(1, destination_address)
+    }
+
+    fn apply_diff_unfilter(
+        &mut self,
+        source_address: u32,
+        destination_address: u32,
+        input_access_width: Arm7tdmiMemoryAccessWidth,
+        output_access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<(), DolrusError> {
+        let mut source_address = source_address & !0x3;
+        let mut destination_address = destination_address;
+        let header = read_little_endian_word(&self.memory_map, source_address)?;
+        let mut remaining_byte_count = header >> 8;
+        let mut packed_halfword = 0u16;
+        let mut previous_value = 0u16;
+        source_address = checked_transfer_address(source_address, 4, "DiffUnFilter source")?;
+
+        while remaining_byte_count != 0 {
+            let diff_value = match input_access_width {
+                Arm7tdmiMemoryAccessWidth::Byte => u16::from(self.memory_map.read_u8(source_address)?),
+                Arm7tdmiMemoryAccessWidth::Halfword => read_little_endian_halfword(&self.memory_map, source_address)?,
+                unsupported_access_width => {
+                    return Err(DolrusError::new(format!(
+                        "gba machine DiffUnFilter input access width {:?} is unsupported",
+                        unsupported_access_width
+                    )));
+                }
+            };
+            let next_value = previous_value.wrapping_add(diff_value);
+
+            if output_access_width == Arm7tdmiMemoryAccessWidth::Halfword && input_access_width == Arm7tdmiMemoryAccessWidth::Byte {
+                packed_halfword >>= 8;
+                packed_halfword |= next_value << 8;
+                if source_address & 0x1 != 0 {
+                    self.memory_map
+                        .store(destination_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(packed_halfword))?;
+                    destination_address = checked_transfer_address(destination_address, output_access_width.byte_count(), "DiffUnFilter destination")?;
+                    remaining_byte_count = remaining_byte_count
+                        .checked_sub(output_access_width.byte_count())
+                        .ok_or_else(|| DolrusError::new("gba machine DiffUnFilter remaining byte count underflowed"))?;
+                }
+            } else if output_access_width == Arm7tdmiMemoryAccessWidth::Byte {
+                self.memory_map
+                    .write_u8(destination_address, next_value as u8)?;
+                destination_address = checked_transfer_address(destination_address, output_access_width.byte_count(), "DiffUnFilter destination")?;
+                remaining_byte_count = remaining_byte_count
+                    .checked_sub(output_access_width.byte_count())
+                    .ok_or_else(|| DolrusError::new("gba machine DiffUnFilter remaining byte count underflowed"))?;
+            } else if output_access_width == Arm7tdmiMemoryAccessWidth::Halfword {
+                self.memory_map
+                    .store(destination_address, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(next_value))?;
+                destination_address = checked_transfer_address(destination_address, output_access_width.byte_count(), "DiffUnFilter destination")?;
+                remaining_byte_count = remaining_byte_count
+                    .checked_sub(output_access_width.byte_count())
+                    .ok_or_else(|| DolrusError::new("gba machine DiffUnFilter remaining byte count underflowed"))?;
+            } else {
+                return Err(DolrusError::new(format!(
+                    "gba machine DiffUnFilter output access width {:?} is unsupported",
+                    output_access_width
+                )));
+            }
+
+            previous_value = next_value;
+            source_address = checked_transfer_address(source_address, input_access_width.byte_count(), "DiffUnFilter source")?;
         }
 
         self.arm7tdmi_register_file.write_register(0, source_address)?;

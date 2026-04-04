@@ -41,6 +41,13 @@ impl GbaMachineArm7tdmiBlockTransferTiming {
 }
 
 impl GbaMachineArm7tdmiInstructionExecutionOutcome {
+    pub(crate) const fn hle_software_interrupt(&self) -> Option<GbaMachineHleSoftwareInterrupt> {
+        match self {
+            Self::HleSoftwareInterrupt(software_interrupt) => Some(*software_interrupt),
+            _ => None,
+        }
+    }
+
     pub(crate) const fn writes_program_counter(&self) -> bool {
         match self {
             Self::Arm(execution_outcome) => execution_outcome.writes_program_counter(),
@@ -143,6 +150,10 @@ impl GbaMachineArm7tdmiInstructionStep {
 
     pub(crate) const fn audio_mmio_replay_plan(&self) -> Option<&GbaMachineInstructionAudioMmioReplayPlan> {
         self.audio_mmio_replay_plan.as_ref()
+    }
+
+    pub(crate) const fn hle_software_interrupt(&self) -> Option<GbaMachineHleSoftwareInterrupt> {
+        self.execution_outcome.hle_software_interrupt()
     }
 
     #[cfg(test)]
