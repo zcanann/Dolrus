@@ -4,6 +4,7 @@ use emulation_gba_serial::GbaSerialPortState;
 use super::{
     GbaLinkedSession, GbaTrackedInflightTransfer,
     serial_transfer_identity_stability::{GbaSerialTransferStabilityContext, validate_transfer_identity_stability},
+    serial_transfer_request_stability::{GbaSerialTransferRequestStabilityContext, validate_transfer_request_stability},
 };
 
 impl GbaLinkedSession {
@@ -21,6 +22,10 @@ impl GbaLinkedSession {
             timing_validation_phase: Some("validating session-owned transfer state".to_owned()),
             transfer_label: format!("in-flight {tracked_inflight_transfer_mode:?}"),
             transfer_timing_label: format!("{tracked_inflight_transfer_mode:?}"),
+        };
+        let request_stability_context = GbaSerialTransferRequestStabilityContext {
+            owner_completion_verb: "completed it",
+            transfer_label: format!("in-flight {tracked_inflight_transfer_mode:?}"),
         };
 
         for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
@@ -49,12 +54,14 @@ impl GbaLinkedSession {
                     ))
                 })?;
 
-                if current_active_transfer != tracked_inflight_transfer.request {
+                if let Err(validation_error) = validate_transfer_request_stability(
+                    machine_index,
+                    tracked_inflight_transfer.request,
+                    current_active_transfer,
+                    &request_stability_context,
+                ) {
                     self.tracked_inflight_transfers = None;
-                    return Err(DolrusError::new(format!(
-                        "gba linked session observed machine {machine_index} mutate its in-flight {:?} transfer from {:?} to {:?} before the session owner completed it",
-                        tracked_inflight_transfer_mode, tracked_inflight_transfer.request, current_active_transfer
-                    )));
+                    return Err(validation_error);
                 }
 
                 if let Err(validation_error) = validate_transfer_identity_stability(

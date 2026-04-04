@@ -22,6 +22,7 @@ mod serial_step_preparation;
 #[cfg(test)]
 mod serial_test_mutations;
 mod serial_transfer_identity_stability;
+mod serial_transfer_request_stability;
 mod step;
 
 use emulation_gba_loader::GbaProgramLoadReport;

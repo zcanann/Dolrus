@@ -7,6 +7,7 @@ use super::{
         GbaPreparedTransferOwnershipContext, GbaPreparedTransferOwnershipState, validate_prepared_transfer_ownership_state,
         validate_prepared_transfer_state_lengths,
     },
+    serial_transfer_request_stability::{GbaSerialTransferRequestStabilityContext, validate_transfer_request_stability},
 };
 
 impl GbaLinkedSession {
@@ -28,12 +29,15 @@ impl GbaLinkedSession {
                     prepared_active_transfer,
                     current_active_transfer,
                 } => {
-                    if current_active_transfer != prepared_active_transfer {
-                        return Err(DolrusError::new(format!(
-                            "gba linked session observed machine {machine_index} mutate its prepared Multiplayer transfer from {:?} to {:?} before the session owner coordinated it",
-                            prepared_active_transfer, current_active_transfer
-                        )));
-                    }
+                    validate_transfer_request_stability(
+                        machine_index,
+                        prepared_active_transfer,
+                        current_active_transfer,
+                        &GbaSerialTransferRequestStabilityContext {
+                            owner_completion_verb: "coordinated it",
+                            transfer_label: "prepared Multiplayer".to_owned(),
+                        },
+                    )?;
                 }
                 GbaPreparedTransferOwnershipState::Cleared => {
                     return Err(DolrusError::new(format!(

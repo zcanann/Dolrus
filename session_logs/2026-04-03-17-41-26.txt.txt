@@ -1,0 +1,58 @@
+Session: 2026-04-03 17:41:26
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Continue the active GBA linked-session orchestrator cleanup by extracting shared transfer-request mutation validation used by prepared multiplayer coordination and in-flight transfer tracking.
+
+Why this task was chosen:
+- The two most recent session logs stayed on the same linked GBA serial coordination seam inside `emulation-session-orchestrator`.
+- The latest log explicitly called out prepared multiplayer validation as the next likely audit target for a narrow shared mutation-comparison helper.
+- This remains deterministic emulation orchestration work inside `emulation/emulation-session/*`, matches the dependency guardrails, and reduces drift across linked serial validation paths that future GBA link behavior ports will keep touching.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`.
+- Registered a new `serial_transfer_request_stability` module for shared linked-transfer request mutation validation.
+- Added `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_transfer_request_stability.rs`.
+- Introduced `GbaSerialTransferRequestStabilityContext` plus `validate_transfer_request_stability(...)` to centralize equality/error handling for active transfer request mutations.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_multiplayer_validation.rs`.
+- Routed prepared multiplayer request mutation checks through the new helper while preserving the existing prepared Multiplayer error wording.
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`.
+- Routed in-flight request mutation checks through the same helper while preserving the existing per-mode in-flight error wording and tracked-transfer clearing behavior.
+
+Behavior locked in:
+- No public behavior changed.
+- Prepared multiplayer validation still reports the same request mutation, transfer clear, local start, mode switch, cycle-count mutation, and restart errors.
+- In-flight transfer validation still reports the same request mutation, cycle-count mutation, ready-state mutation, mode switch, clear, and restart errors, and still clears tracked ownership on validation failures.
+- The helper only centralizes request comparison/error construction; generation and timing stability remain in `serial_transfer_identity_stability.rs`.
+
+Implementation notes:
+- The new helper stays in `emulation/emulation-session/*`, which matches deterministic emulation placement in `docs/architecture/dependency-rules.md`.
+- I kept the helper deliberately narrow so it does not absorb multiplayer-ready or countdown-progress logic that still belongs in the lifecycle-specific validators.
+- This helper now covers both multiplayer prepared validation and all in-flight validation, including normal-link in-flight request mutation checks.
+
+Why this helps:
+- Linked-session serial validation now has one request-mutation comparison seam instead of separate prepared multiplayer and in-flight branches carrying nearly identical logic.
+- Future work on linked transfer mutation handling can preserve wording and semantics across multiplayer and normal in-flight paths more reliably.
+- The remaining specialized validators are more clearly scoped: request mutation, identity stability, and lifecycle-specific progress checks each live in their own file.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_inflight_transfer_validation.rs`
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_prepared_multiplayer_validation.rs`
+- `?? dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/serial_transfer_request_stability.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changed.
+
+Next likely task:
+- Audit whether the remaining multiplayer-ready mutation check in `serial_inflight_transfer_validation.rs` deserves its own narrow helper, or whether the next higher-leverage task is to shift from cleanup into another linked-session GBA behavior port that uses the now-smaller validation seams.
