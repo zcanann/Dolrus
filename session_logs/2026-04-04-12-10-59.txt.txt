@@ -1,0 +1,88 @@
+Session: 2026-04-04 12:10:59
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and current milestone needs, then stop after one coherent unit of work.
+
+Why this task was chosen:
+- The latest execution log moved the owner-ROM skip-BIOS failure from a fatal BIOS write to a later indirect branch inside IWRAM, but the remaining diagnostics still did not expose the straight-line load path that fed the bad `BX r0`.
+- Jumping directly into another speculative CPU or BIOS-behavior change would have been architecture risk without seeing the exact failing instructions.
+- The smallest enabling task was therefore to improve error-only ARM7TDMI diagnostics so the next owner-ROM repro could show the live code bytes around `lr` and the live stack words around `sp` without adding new hot-path work.
+
+Workspace state at session start:
+- The worktree was not clean.
+- It already contained the prior uncommitted controlled-burn changes recorded in `session_logs/2026-04-04-12-00-21.txt.txt`.
+- I kept those existing changes and continued on top of them.
+
+What changed this session:
+- Extended `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs` so ARM7TDMI execution errors now also include:
+- a word window centered on `lr`
+- a word window centered on `sp`
+- Widened those word windows enough to recover the straight-line IWRAM thunk around the failing indirect branch.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs` so the existing diagnostics regression now asserts the new `link-register word window` and `stack word window` sections are present.
+
+Behavior changed:
+- ARM7TDMI execution failures now include extra error-only memory context around `lr` and `sp`.
+- Normal execution behavior and hot-path stepping are unchanged; the new work only runs when formatting an execution error.
+
+Why this helps:
+- Re-running the owner-ROM repro now exposes the exact failing interworking thunk instead of only the final bogus target:
+- `0x03000800: 0xE5910000` (`ldr r0, [r1]`)
+- `0x03000804: 0xE92D4000` (`stmdb sp!, {lr}`)
+- `0x03000808: 0xE28FE000` (`add lr, pc, #0`)
+- `0x0300080C: 0xE12FFF10` (`bx r0`)
+- The same repro shows the live register state at that thunk:
+- `r1 = 0x00000000`
+- `r0 = 0xE8BD500F`
+- `lr = 0x03000810`
+- That means the immediate branch failure is no longer mysterious: the thunk is branching through a function pointer loaded from address `0x00000000`, and the next concrete question is whether:
+- `r1` was corrupted earlier when it should have pointed elsewhere, or
+- the no-BIOS BIOS-window read at address `0x00000000` is returning the wrong CPU-visible value for this path.
+- The new stack window also shows the current stack top is not full of code words, which makes a simple “stack pop loaded the next opcode” explanation much less likely.
+
+Relevant owner-ROM repro output after this change:
+- `Dolrus headless run failed: address 0xE8BD500E is not mapped to a bus device`
+- `registers: r0=0xE8BD500F r1=0x00000000 r2=0x00010010 r3=0x2000001F r4=0x03007E6A r5=0x00000000 r6=0x00000000 r7=0x00000004 r8=0x00023280 r9=0x00000000 r10=0x00000000 r11=0x00005656 r12=0x00000000 r13=0x03007E62 r14=0x03000810 r15=0xE8BD5012 cpsr=0x2000003F`
+- `link-register word window (current=0x03000810):`
+- `  0x03000800: 0xE5910000`
+- `  0x03000804: 0xE92D4000`
+- `  0x03000808: 0xE28FE000`
+- `  0x0300080C: 0xE12FFF10`
+- `=> 0x03000810: 0xE8BD4000`
+- `stack word window (current=0x03007E62):`
+- `=> 0x03007E60: 0x02FC11C4`
+- `  0x03007E64: 0x03007E70`
+- `  0x03007E68: 0x000029FC`
+
+Interpretation of the new repro:
+- The failure is now narrowed to a specific indirect-call setup inside the post-IRQ IWRAM path.
+- `BX r0` is not the primary bug; `r0` is already wrong before the branch.
+- The highest-leverage next task is to inspect the straight-line code leading into `0x03000800` and determine whether the real mismatch is:
+- register corruption that zeroes `r1`
+- a no-BIOS BIOS-window read contract mismatch at address `0x00000000`
+- or an earlier state/setup issue that causes the thunk to select the wrong callback slot
+
+Verification:
+- `cargo test -p emulation-gba-machine basic_execution_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails, but now with the narrowed thunk/context above instead of only the final invalid branch target.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `A session_logs/2026-04-04-12-00-21.txt.txt`
+- `A session_logs/2026-04-04-12-10-59.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- The work stayed inside `emulation-gba-machine` diagnostics/tests, which is acceptable here because it only augments error reporting and does not move deterministic behavior across layers.
+
+Next likely task:
+- Inspect the straight-line instructions before `0x03000800` in the same owner-ROM repro to determine why `r1` is zero when the thunk loads `r0` from `[r1]`.
+- In parallel, compare Dolrus's no-BIOS CPU-visible BIOS read/prefetch contract against mGBA around IRQ exit, since the loaded value `0xE8BD500F` strongly suggests the BIOS-window fallback is participating in the bad target.

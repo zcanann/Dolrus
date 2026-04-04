@@ -120,7 +120,7 @@ fn ignores_arm_bios_halfword_stores_instead_of_failing_execution() {
 }
 
 #[test]
-fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_instruction_context() {
+fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_control_transfer_context() {
     let mut machine = GbaMachine::new().unwrap();
     let first_instruction_address = 0x0200_0000;
     let branch_target_address = 0x0200_0100;
@@ -146,12 +146,12 @@ fn unsupported_arm_opcode_errors_include_register_fetch_and_recent_instruction_c
             .contains("current fetch window (Arm, current=0x02000100):")
     );
     assert!(execution_error.message().contains("=> 0x02000100: 0x97969594"));
+    assert!(execution_error.message().contains("link-register word window"));
+    assert!(execution_error.message().contains("stack word window"));
     assert!(execution_error.message().contains("recent control transfers:"));
     assert!(
         execution_error
             .message()
             .contains("Arm 0x02000000: 0xEA00003E -> Arm 0x02000100")
     );
-    assert!(execution_error.message().contains("recent instructions:"));
-    assert!(execution_error.message().contains("Arm 0x02000000: 0xEA00003E"));
 }

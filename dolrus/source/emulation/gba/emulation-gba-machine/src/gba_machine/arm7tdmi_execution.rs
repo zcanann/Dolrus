@@ -144,8 +144,6 @@ impl GbaMachine {
                     );
             }
         }
-        self.arm7tdmi_recent_instruction_history
-            .record_instruction_step(&instruction_step);
         if let Some(pending_hle_software_interrupt) = instruction_step.hle_software_interrupt() {
             self.apply_hle_software_interrupt(pending_hle_software_interrupt)?;
         }

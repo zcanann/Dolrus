@@ -1,0 +1,60 @@
+Session: 2026-04-04 12:00:21
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the CONTROLLED BURN RUNBOOK.
+- Determine and complete one high-leverage removal in the recently touched GBA execution path that reduces unnecessary code or overhead without conflicting with the architecture docs.
+
+Why this task was chosen:
+- The recent sessions added skip-BIOS execution fixes plus extra ARM7TDMI execution diagnostics inside `emulation-gba-machine`.
+- `docs/architecture/dependency-rules.md` says tracing and similar augmentation belongs in `runtime/*`, while deterministic core emulation should stay lean inside `emulation/*`.
+- The current machine hot path was recording a rolling per-instruction history on every ARM7TDMI step purely to decorate later error messages.
+- The recent handoff logs relied on register snapshots, fetch windows, and control-transfer history, but not the always-on recent-instruction history.
+- The smallest controlled-burn task was therefore to remove the per-instruction tracing surface that was adding hot-path work and locking runtime-style diagnostics into the emulation core.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `858c30c6358ba21e3deec4b747566b574e5b4ae1`.
+
+What changed this session:
+- Removed `GbaMachineArm7tdmiRecentInstructionHistory` and its helper struct from `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`.
+- Stopped storing that history in `GbaMachine` and removed the related initialization/reset bookkeeping from:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- Removed the per-instruction `record_instruction_step` call from the ARM7TDMI execution hot path in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+- Kept register snapshots, fetch-window decoration, and recent control-transfer history intact because those are the parts the recent owner-ROM debugging actually used.
+- Deleted the diagnostics unit test that only existed for the removed recent-instruction history and updated the basic execution error test to assert the remaining useful diagnostics instead of the removed instruction log.
+
+Behavior changed:
+- ARM7TDMI execution errors no longer append a `recent instructions:` section.
+- ARM7TDMI execution still decorates failures with:
+- register snapshot
+- current fetch window
+- recent control transfers
+- Normal execution no longer performs the extra recent-instruction history bookkeeping on every CPU step.
+
+Why this helps:
+- It removes runtime-style tracing work from a deterministic emulation hot path, which is more consistent with the placement rules.
+- It cuts code that was only supporting error decoration and was not part of the actual emulated machine behavior.
+- It keeps the lower-volume control-transfer context that has been useful for the current skip-BIOS bring-up, so this burn trims overhead without throwing away the most actionable diagnostics.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_diagnostics.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/basic_execution_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `A session_logs/2026-04-04-12-00-21.txt.txt`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No layer boundaries changed.
+- This removal reduced runtime-style tracing in `emulation-gba-machine` rather than adding more of it, which is consistent with `docs/architecture/dependency-rules.md`.
+
+Next likely task:
+- Inspect whether the remaining always-on recent control-transfer history should also be narrowed, gated, or eventually moved behind a runtime-facing diagnostics seam once current skip-BIOS bring-up no longer needs it on every failure.
+- Otherwise continue from the latest owner-ROM breakpoint, since this burn did not change emulated behavior and should make future bring-up iterations slightly leaner.
