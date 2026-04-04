@@ -1,0 +1,54 @@
+Session: 2026-04-03 18:04:53
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Extend max-topology coverage in the multiplayer in-flight validation seam so the remaining machine-3 mutation paths are guarded before more linked GBA behavior lands on top.
+
+Why this task was chosen:
+- The two most recent session logs explicitly shifted the max-topology audit toward the remaining in-flight mutation validators that still stopped at 3 machines.
+- Repo state showed `gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs` still lacked 4-machine coverage for the exact seams called out in the handoff: request mutation, countdown drift, cycle-count mutation, local restart, and ready-state drift.
+- Tightening this seam is a small, high-leverage enabling task inside `emulation/emulation-session/*` that matches the dependency rules and reduces the chance of machine-index or count drift regressions as more GBA link behavior is ported.
+
+Workspace state at session start:
+- The worktree was clean.
+
+What changed this session:
+- Updated `dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`.
+- Added 4-machine in-flight send-data mutation coverage for machine 3.
+- Added 4-machine in-flight remaining-cycle drift coverage for machine 3 after propagated multiplayer countdown advancement.
+- Added 4-machine remaining-cycle drift coverage for the already-active multiplayer tracking path before the session takes ownership.
+- Added 4-machine in-flight transfer-cycle reconfiguration coverage for machine 3.
+- Added 4-machine in-flight local-restart coverage for machine 3.
+- Added 4-machine in-flight ready-state mutation coverage for machine 3.
+- Added focused 4-machine builder helpers for zero-cycle propagated sessions and already-active multiplayer sessions.
+
+Behavior locked in:
+- The multiplayer in-flight validator now has explicit max-topology coverage for machine 3 mutating its active request payload, countdown, configured timing, restart generation, or ready state while a 4-machine linked transfer is still owned by the session.
+- The already-active multiplayer tracking path now also proves machine-3 countdown drift at the supported 4-machine ceiling.
+- The new helpers keep the 4-machine cases explicit and local to the multiplayer in-flight seam instead of reusing unrelated builders.
+
+Implementation notes:
+- No production code changed; this session was intentionally test-only.
+- The work stayed entirely inside `emulation-session-orchestrator` test coverage and did not change crate or layer boundaries.
+- The countdown-drift case intentionally mirrors the existing progressed-transfer validation by stepping one cycle before mutating machine 3, so the 4-machine assertion covers real in-flight divergence rather than only zero-cycle state.
+
+Why this helps:
+- Future GBA linked-session work now has a regression net around the supported 4-machine multiplayer topology for the mutation paths most likely to hide machine-index off-by-one mistakes.
+- The max-topology audit is now extended deeper into multiplayer in-flight tracking instead of stopping at machine 2.
+- This closes a concrete handoff item without inventing new architecture or broadening scope beyond one coherent unit of work.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `git status --short --untracked-files=all` showed:
+- `M dolrus/source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_tests/gba_linked_session_multiplayer_transfer_inflight_validation_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- No crate or layer boundary changed.
+
+Next likely task:
+- Continue the same max-topology audit in the remaining in-flight validator gaps, especially `gba_linked_session_normal_transfer_inflight_validation_tests.rs`, where the analogous machine-3 Normal32 mutation and restart seams still stop at 3 attached GBAs.
