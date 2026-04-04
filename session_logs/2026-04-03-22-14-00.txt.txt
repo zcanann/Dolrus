@@ -1,0 +1,47 @@
+Session: 2026-04-03 22:14:00
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task from repo state and complete one coherent unit of work.
+
+Why this task was chosen:
+- The last two execution sessions corrected hidden `EXWAITCNT` access-width behavior in `emulation-gba-io` and `emulation-gba-memory`, but the CPU-visible machine seam still only had regressions for hidden halfword stores and ignored hidden byte stores.
+- Since BIOS-backed timing work relies on the ARM7TDMI memory view rather than the standalone memory map, the next smallest enabling task was to pin hidden `EXWAITCNT` word-store behavior at that upper seam before future timing or boot work builds on an untested assumption.
+- This stayed inside the active GBA memory/MMIO/timing milestone and did not require inventing new architecture beyond the existing machine, memory, and IO boundaries.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `88c5851e2e6cf9f06d2291087f2d1d17a2af2603`.
+
+What changed this session:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory_tests.rs`.
+- Wrote this session log.
+
+Behavior covered:
+- Added a CPU-memory regression that stores a 32-bit value to hidden `EXWAITCNT` through the ARM7TDMI memory view.
+- The regression pins that the hidden low halfword remains ignored and still reads back as the reset-mirrored `0x0020`.
+- The same regression also pins that the hidden high halfword is applied and that the following EWRAM fetch timing changes to the slower 8-cycle total already expected from the hidden waitstate update.
+
+Implementation notes:
+- I kept the work in `emulation-gba-machine`, which matches the dependency rules because this is deterministic CPU-visible emulation behavior, not runtime tooling.
+- No production code changes were needed; the session goal was to close the remaining regression gap at the machine seam after the underlying IO and memory-map fixes from the previous sessions.
+
+Why this helps:
+- Future BIOS-backed waitstate tracing now has a direct regression at the actual CPU-visible seam instead of relying only on lower-level IO and memory-map tests.
+- If a later refactor changes how ARM7TDMI word stores are decomposed or routed, this test will catch regressions before more timing-sensitive work is layered on top.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine hidden_exwaitcnt_word_stores_ignore_the_low_halfword_but_change_following_ewram_fetch_timing -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory_tests.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- The change stayed within the existing GBA machine seam and did not introduce new dependencies or crate boundary changes.
+
+Next likely task:
+- Continue the waitstate/timing trace by checking whether another CPU-visible width-sensitive MMIO rule remains unpinned after hidden `EXWAITCNT` word stores are now covered at the machine seam, or move to the next mGBA-backed timing mismatch if the hidden-register path is fully stable.

@@ -5,6 +5,7 @@ use super::{GbaMachine, arm7tdmi_timing::GbaMachineArm7tdmiFetchKind};
 
 const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
+const GBA_HIDDEN_EXWAITCNT_LO_ADDRESS: u32 = 0x0400_0800;
 const GBA_HIDDEN_EXWAITCNT_HI_ADDRESS: u32 = 0x0400_0802;
 
 #[test]
@@ -95,6 +96,31 @@ fn hidden_exwaitcnt_halfword_stores_change_following_ewram_fetch_timing() {
     machine
         .with_arm7tdmi_memory(|memory| {
             memory.store(GBA_HIDDEN_EXWAITCNT_HI_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword, 0x0C00)?;
+            assert_eq!(memory.load(GBA_HIDDEN_EXWAITCNT_HI_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword)?, 0x0C00);
+            Ok(())
+        })
+        .unwrap();
+
+    machine
+        .with_arm7tdmi_execution_context(|_register_file, memory| {
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None);
+            assert_eq!(memory.load(GBA_EWRAM_START_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)?, 0x0000_0000);
+            let timing_outcome = memory.finish_instruction_cycle_counting()?;
+
+            assert_eq!(timing_outcome.total_cycle_count(), 8);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn hidden_exwaitcnt_word_stores_ignore_the_low_halfword_but_change_following_ewram_fetch_timing() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(GBA_HIDDEN_EXWAITCNT_LO_ADDRESS, Arm7tdmiMemoryAccessWidth::Word, 0x0C00_ABCD)?;
+            assert_eq!(memory.load(GBA_HIDDEN_EXWAITCNT_LO_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)?, 0x0C00_0020);
             assert_eq!(memory.load(GBA_HIDDEN_EXWAITCNT_HI_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword)?, 0x0C00);
             Ok(())
         })
