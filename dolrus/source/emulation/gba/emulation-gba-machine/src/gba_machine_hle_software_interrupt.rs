@@ -10,7 +10,23 @@ pub(crate) enum GbaMachineHleSoftwareInterrupt {
         destination_address: u32,
         source_address: u32,
     },
+    Lz77UnCompVram {
+        destination_address: u32,
+        source_address: u32,
+    },
+    Lz77UnCompWram {
+        destination_address: u32,
+        source_address: u32,
+    },
     RegisterRamReset {
         reset_flags: u8,
+    },
+    RlUnCompVram {
+        destination_address: u32,
+        source_address: u32,
+    },
+    RlUnCompWram {
+        destination_address: u32,
+        source_address: u32,
     },
 }

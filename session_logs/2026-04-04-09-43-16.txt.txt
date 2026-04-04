@@ -1,0 +1,73 @@
+Session: 2026-04-04 09:43:16
+
+Task:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the requested recent session logs.
+- Follow the EXECUTION RUNBOOK.
+- Determine the highest-leverage next concrete GBA task and stop after one coherent unit of work.
+
+Why this task was chosen:
+- The two prior sessions established a clear skip-BIOS failure boundary: owner-media execution without a BIOS still reaches an invalid ARM word `0x97969594` at `0x020011CC`, while the BIOS-backed run reaches 1000 completed frames.
+- The existing no-BIOS HLE seam already covered `RegisterRamReset`, `CpuSet`, and `CpuFastSet`, so the next highest-leverage behavior was another RAM-mutating BIOS service rather than more register-only helpers.
+- The current failure still looks like earlier RAM corruption rather than an isolated instruction decoder gap, and LZ77 / run-length decompression are common early boot helpers for staging code and data into WRAM or VRAM.
+
+Workspace state at session start:
+- The worktree was clean.
+- The current base commit was `947d64be442eb909016766016efe93e4c7f9d2fe`.
+
+What changed this session:
+- Extended `emulation-gba-firmware` HLE SWI decode to recognize:
+  - `SWI 0x11 LZ77UnCompWram`
+  - `SWI 0x12 LZ77UnCompVram`
+  - `SWI 0x14 RLUnCompWram`
+  - `SWI 0x15 RLUnCompVram`
+- Extended `emulation-gba-machine` HLE payload mapping so the machine receives source and destination addresses for those decompression calls.
+- Added machine-side no-BIOS HLE application for:
+  - LZ77 decompression to WRAM byte destinations
+  - LZ77 decompression to VRAM halfword-packed destinations
+  - run-length decompression to WRAM byte destinations
+  - run-length decompression to VRAM halfword-packed destinations, including trailing word-alignment zero padding
+- Added focused regression coverage for:
+  - ARM `LZ77UnCompWram` uncompressed copy and fallthrough execution
+  - Thumb `LZ77UnCompVram` halfword packing and fallthrough execution
+  - ARM `RLUnCompWram` run expansion and fallthrough execution
+  - Thumb `RLUnCompVram` trailing zero padding and fallthrough execution
+
+Behavior changed:
+- When no BIOS is loaded, `SWI 0x11`, `0x12`, `0x14`, and `0x15` now execute through HLE instead of falling into missing BIOS exception behavior.
+- The machine now mutates memory directly for these BIOS services within `emulation/gba/*`, which matches the placement rules because the change is deterministic console-core behavior.
+- `LZ77UnCompVram` and `RLUnCompVram` now respect the BIOS-style halfword packing model used for VRAM-targeted decompression rather than blindly byte-storing into VRAM.
+
+Implementation notes:
+- I used local mGBA BIOS behavior as the reference surface, primarily `mgba/src/gba/bios.c`.
+- I kept SWI opcode recognition in `emulation-gba-firmware` and kept all register and memory mutation in `emulation-gba-machine`, preserving the same split used by the existing no-BIOS HLE path.
+- I implemented little-endian byte readers inside the machine HLE path instead of broadening any memory-layer API, which kept the change local to the current seam.
+- I did not introduce a speculative BIOS timing or stall framework in this session. This remained a practical skip-BIOS correctness change.
+
+Why this helps:
+- It closes another major category of no-BIOS firmware gaps that can silently corrupt staged RAM contents before real game execution branches into WRAM.
+- It gives future no-BIOS firmware work a reusable pattern for transformation-style BIOS helpers that are more complex than `CpuSet` but still fit the current machine-owned HLE seam.
+- It keeps forward momentum inside the current milestone and GBA porting order without inventing new architecture above the emulation layer.
+
+Verification:
+- `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_tests -- --nocapture` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`: passed.
+- `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"` from `C:\Projects\Dolrus\dolrus`: still fails with `gba machine ARM7TDMI does not yet support Arm opcode 0x97969594 at instruction address 0x020011CC`.
+
+Diff footprint before writing this log:
+- `M dolrus/source/emulation/gba/emulation-gba-firmware/src/gba_firmware_hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `M dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_hle_software_interrupt.rs`
+
+ADR / architecture notes:
+- No ADR was needed.
+- This change stayed within the dependency rules:
+  - firmware crate owns SWI decoding
+  - machine crate owns deterministic register and memory mutation
+  - no runtime, platform, or app layer changes were required
+
+Next likely task:
+- Continue the same skip-BIOS owner-media bring-up by covering the next RAM-transforming BIOS gaps before execution reaches `0x020011CC`.
+- The strongest next candidates are `BitUnPack`, `HuffUnComp`, or differential unfilter helpers rather than unrelated MMIO work, because the failure boundary still looks like bad staged RAM contents rather than incorrect register-only state.

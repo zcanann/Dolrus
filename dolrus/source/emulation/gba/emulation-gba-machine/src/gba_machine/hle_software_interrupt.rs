@@ -42,7 +42,23 @@ impl GbaMachine {
                 destination_address,
                 source_address,
             } => self.apply_cpu_set(source_address, destination_address, control),
+            GbaMachineHleSoftwareInterrupt::Lz77UnCompVram {
+                destination_address,
+                source_address,
+            } => self.apply_lz77_uncomp(source_address, destination_address, Arm7tdmiMemoryAccessWidth::Halfword),
+            GbaMachineHleSoftwareInterrupt::Lz77UnCompWram {
+                destination_address,
+                source_address,
+            } => self.apply_lz77_uncomp(source_address, destination_address, Arm7tdmiMemoryAccessWidth::Byte),
             GbaMachineHleSoftwareInterrupt::RegisterRamReset { reset_flags } => self.apply_register_ram_reset(reset_flags),
+            GbaMachineHleSoftwareInterrupt::RlUnCompVram {
+                destination_address,
+                source_address,
+            } => self.apply_rl_uncomp(source_address, destination_address, Arm7tdmiMemoryAccessWidth::Halfword),
+            GbaMachineHleSoftwareInterrupt::RlUnCompWram {
+                destination_address,
+                source_address,
+            } => self.apply_rl_uncomp(source_address, destination_address, Arm7tdmiMemoryAccessWidth::Byte),
         }
     }
 
@@ -159,6 +175,156 @@ impl GbaMachine {
             .write_register(3, GBA_CPU_SET_R3_CLOBBER_VALUE)
     }
 
+    fn apply_lz77_uncomp(
+        &mut self,
+        source_address: u32,
+        destination_address: u32,
+        destination_access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<(), DolrusError> {
+        let mut source_address = source_address;
+        let mut destination_address = destination_address;
+        let header = read_little_endian_word(&self.memory_map, source_address)?;
+        let mut remaining_byte_count = header >> 8;
+        source_address = checked_transfer_address(source_address, 4, "Lz77 source")?;
+        let mut block_header = 0u8;
+        let mut block_bit_count = 0u8;
+        let mut pending_halfword_low_byte = None;
+
+        while remaining_byte_count != 0 {
+            if block_bit_count == 0 {
+                block_header = self.memory_map.read_u8(source_address)?;
+                source_address = checked_transfer_address(source_address, 1, "Lz77 source")?;
+                block_bit_count = 8;
+            }
+
+            if block_header & 0x80 != 0 {
+                let compressed_block = read_little_endian_halfword(&self.memory_map, source_address)?;
+                source_address = checked_transfer_address(source_address, 2, "Lz77 source")?;
+                let displacement = u32::from(compressed_block & 0x0FFF) + 1;
+                let mut copied_byte_count = u32::from((compressed_block >> 12) & 0x000F) + 3;
+                let mut copy_source_address = destination_address.checked_sub(displacement).ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "gba machine Lz77 source underflowed while copying with destination 0x{destination_address:08X} and displacement 0x{displacement:04X}"
+                    ))
+                })?;
+
+                while copied_byte_count != 0 && remaining_byte_count != 0 {
+                    let copied_byte = read_decompressed_byte(&self.memory_map, copy_source_address, destination_access_width)?;
+                    write_decompressed_byte(
+                        &mut self.memory_map,
+                        destination_address,
+                        destination_access_width,
+                        copied_byte,
+                        &mut pending_halfword_low_byte,
+                    )?;
+                    copy_source_address = checked_transfer_address(copy_source_address, 1, "Lz77 copy source")?;
+                    destination_address = checked_transfer_address(destination_address, 1, "Lz77 destination")?;
+                    copied_byte_count -= 1;
+                    remaining_byte_count -= 1;
+                }
+            } else {
+                let copied_byte = self.memory_map.read_u8(source_address)?;
+                source_address = checked_transfer_address(source_address, 1, "Lz77 source")?;
+                write_decompressed_byte(
+                    &mut self.memory_map,
+                    destination_address,
+                    destination_access_width,
+                    copied_byte,
+                    &mut pending_halfword_low_byte,
+                )?;
+                destination_address = checked_transfer_address(destination_address, 1, "Lz77 destination")?;
+                remaining_byte_count -= 1;
+            }
+
+            block_header <<= 1;
+            block_bit_count -= 1;
+        }
+
+        self.arm7tdmi_register_file.write_register(0, source_address)?;
+        self.arm7tdmi_register_file
+            .write_register(1, destination_address)?;
+        self.arm7tdmi_register_file.write_register(3, 0)
+    }
+
+    fn apply_rl_uncomp(
+        &mut self,
+        source_address: u32,
+        destination_address: u32,
+        destination_access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<(), DolrusError> {
+        let mut source_address = source_address;
+        let mut destination_address = destination_address;
+        let header = read_little_endian_word(&self.memory_map, source_address & !0x3)?;
+        let mut remaining_byte_count = header >> 8;
+        let mut trailing_padding_byte_count = (4 - remaining_byte_count) & 0x3;
+        source_address = checked_transfer_address(source_address, 4, "Rl source")?;
+        let mut pending_halfword_low_byte = None;
+
+        while remaining_byte_count != 0 {
+            let mut block_header = self.memory_map.read_u8(source_address)?;
+            source_address = checked_transfer_address(source_address, 1, "Rl source")?;
+
+            if block_header & 0x80 != 0 {
+                block_header &= 0x7F;
+                let repeated_byte = self.memory_map.read_u8(source_address)?;
+                source_address = checked_transfer_address(source_address, 1, "Rl source")?;
+                let mut repeated_byte_count = u32::from(block_header) + 3;
+                while repeated_byte_count != 0 && remaining_byte_count != 0 {
+                    write_decompressed_byte(
+                        &mut self.memory_map,
+                        destination_address,
+                        destination_access_width,
+                        repeated_byte,
+                        &mut pending_halfword_low_byte,
+                    )?;
+                    destination_address = checked_transfer_address(destination_address, 1, "Rl destination")?;
+                    repeated_byte_count -= 1;
+                    remaining_byte_count -= 1;
+                }
+            } else {
+                let mut literal_byte_count = u32::from(block_header) + 1;
+                while literal_byte_count != 0 && remaining_byte_count != 0 {
+                    let literal_byte = self.memory_map.read_u8(source_address)?;
+                    source_address = checked_transfer_address(source_address, 1, "Rl source")?;
+                    write_decompressed_byte(
+                        &mut self.memory_map,
+                        destination_address,
+                        destination_access_width,
+                        literal_byte,
+                        &mut pending_halfword_low_byte,
+                    )?;
+                    destination_address = checked_transfer_address(destination_address, 1, "Rl destination")?;
+                    literal_byte_count -= 1;
+                    remaining_byte_count -= 1;
+                }
+            }
+        }
+
+        if destination_access_width == Arm7tdmiMemoryAccessWidth::Halfword {
+            if destination_address & 0x1 != 0 {
+                trailing_padding_byte_count = trailing_padding_byte_count.saturating_sub(1);
+                destination_address = checked_transfer_address(destination_address, 1, "Rl destination")?;
+            }
+
+            while trailing_padding_byte_count != 0 {
+                self.memory_map
+                    .store(destination_address, Arm7tdmiMemoryAccessWidth::Halfword, 0)?;
+                destination_address = checked_transfer_address(destination_address, 2, "Rl destination")?;
+                trailing_padding_byte_count = trailing_padding_byte_count.saturating_sub(2);
+            }
+        } else {
+            while trailing_padding_byte_count != 0 {
+                self.memory_map.write_u8(destination_address, 0)?;
+                destination_address = checked_transfer_address(destination_address, 1, "Rl destination")?;
+                trailing_padding_byte_count -= 1;
+            }
+        }
+
+        self.arm7tdmi_register_file.write_register(0, source_address)?;
+        self.arm7tdmi_register_file
+            .write_register(1, destination_address)
+    }
+
     fn apply_register_ram_reset(
         &mut self,
         reset_flags: u8,
@@ -220,6 +386,63 @@ fn checked_transfer_address(
     base_address
         .checked_add(byte_offset)
         .ok_or_else(|| DolrusError::new(format!("gba machine {address_label} overflowed during HLE software interrupt execution")))
+}
+
+fn read_little_endian_halfword(
+    memory_map: &GbaMemoryMap,
+    address: u32,
+) -> Result<u16, DolrusError> {
+    let low_byte = u16::from(memory_map.read_u8(address)?);
+    let high_byte = u16::from(memory_map.read_u8(checked_transfer_address(address, 1, "HLE halfword read")?)?);
+    Ok(low_byte | (high_byte << 8))
+}
+
+fn read_little_endian_word(
+    memory_map: &GbaMemoryMap,
+    address: u32,
+) -> Result<u32, DolrusError> {
+    let byte_0 = u32::from(memory_map.read_u8(address)?);
+    let byte_1 = u32::from(memory_map.read_u8(checked_transfer_address(address, 1, "HLE word read")?)?);
+    let byte_2 = u32::from(memory_map.read_u8(checked_transfer_address(address, 2, "HLE word read")?)?);
+    let byte_3 = u32::from(memory_map.read_u8(checked_transfer_address(address, 3, "HLE word read")?)?);
+    Ok(byte_0 | (byte_1 << 8) | (byte_2 << 16) | (byte_3 << 24))
+}
+
+fn read_decompressed_byte(
+    memory_map: &GbaMemoryMap,
+    address: u32,
+    destination_access_width: Arm7tdmiMemoryAccessWidth,
+) -> Result<u8, DolrusError> {
+    if destination_access_width == Arm7tdmiMemoryAccessWidth::Byte {
+        return memory_map.read_u8(address);
+    }
+
+    let stored_halfword = u32::from(read_little_endian_halfword(memory_map, address & !0x1)?);
+    Ok(if address & 0x1 == 0 {
+        stored_halfword as u8
+    } else {
+        (stored_halfword >> 8) as u8
+    })
+}
+
+fn write_decompressed_byte(
+    memory_map: &mut GbaMemoryMap,
+    address: u32,
+    destination_access_width: Arm7tdmiMemoryAccessWidth,
+    byte_value: u8,
+    pending_halfword_low_byte: &mut Option<u8>,
+) -> Result<(), DolrusError> {
+    if destination_access_width == Arm7tdmiMemoryAccessWidth::Byte {
+        return memory_map.write_u8(address, byte_value);
+    }
+
+    if address & 0x1 == 0 {
+        *pending_halfword_low_byte = Some(byte_value);
+        return Ok(());
+    }
+
+    let halfword_value = u16::from(pending_halfword_low_byte.take().unwrap_or(0)) | (u16::from(byte_value) << 8);
+    memory_map.store(address & !0x1, Arm7tdmiMemoryAccessWidth::Halfword, u32::from(halfword_value))
 }
 
 fn clear_memory_range(

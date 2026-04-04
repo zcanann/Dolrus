@@ -2,7 +2,11 @@
 pub enum GbaFirmwareHleSoftwareInterrupt {
     CpuFastSet,
     CpuSet,
+    Lz77UnCompVram,
+    Lz77UnCompWram,
     RegisterRamReset,
+    RlUnCompVram,
+    RlUnCompWram,
 }
 
 impl GbaFirmwareHleSoftwareInterrupt {
@@ -26,6 +30,10 @@ impl GbaFirmwareHleSoftwareInterrupt {
         match immediate {
             0x0B => Some(Self::CpuSet),
             0x0C => Some(Self::CpuFastSet),
+            0x11 => Some(Self::Lz77UnCompWram),
+            0x12 => Some(Self::Lz77UnCompVram),
+            0x14 => Some(Self::RlUnCompWram),
+            0x15 => Some(Self::RlUnCompVram),
             0x01 => Some(Self::RegisterRamReset),
             _ => None,
         }
@@ -65,6 +73,42 @@ mod tests {
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF0C),
             Some(GbaFirmwareHleSoftwareInterrupt::CpuFastSet)
+        );
+    }
+
+    #[test]
+    fn decodes_lz77_and_run_length_decompression_from_arm_and_thumb_software_interrupts() {
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0011),
+            Some(GbaFirmwareHleSoftwareInterrupt::Lz77UnCompWram)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF11),
+            Some(GbaFirmwareHleSoftwareInterrupt::Lz77UnCompWram)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0012),
+            Some(GbaFirmwareHleSoftwareInterrupt::Lz77UnCompVram)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF12),
+            Some(GbaFirmwareHleSoftwareInterrupt::Lz77UnCompVram)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0014),
+            Some(GbaFirmwareHleSoftwareInterrupt::RlUnCompWram)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF14),
+            Some(GbaFirmwareHleSoftwareInterrupt::RlUnCompWram)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0015),
+            Some(GbaFirmwareHleSoftwareInterrupt::RlUnCompVram)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(0xDF15),
+            Some(GbaFirmwareHleSoftwareInterrupt::RlUnCompVram)
         );
     }
 
