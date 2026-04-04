@@ -1,5 +1,6 @@
 use common_errors::DolrusError;
 use common_types::FrameIndex;
+use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmRegisterFile};
 
 use super::GbaMachine;
@@ -15,6 +16,8 @@ const GBA_MULTIBOOT_MAX_PAYLOAD_BYTE_COUNT: usize = GBA_EWRAM_BYTE_COUNT - GBA_M
 const GBA_SYSTEM_STACK_POINTER: u32 = 0x0300_7F00;
 const GBA_IRQ_STACK_POINTER: u32 = 0x0300_7FA0;
 const GBA_SUPERVISOR_STACK_POINTER: u32 = 0x0300_7FE0;
+const GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS: u32 = 0x03FF_FFF8;
+const GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS: u32 = 0x03FF_FFFC;
 
 impl GbaMachine {
     /// Infers which boot entry path the currently staged media would use without mutating machine state.
@@ -154,6 +157,7 @@ impl GbaMachine {
         self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
         self.ppu_controller.initialize_skip_bios_timing_state();
+        self.clear_no_bios_irq_scratch_words()?;
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             register_bank.mark_skipped_bios_boot();
             Ok(())
@@ -190,10 +194,18 @@ impl GbaMachine {
         self.completed_frame = None;
         self.next_completed_frame_index = FrameIndex(0);
         self.visible_frame = GbaMachineVisibleFrame::new();
+        self.clear_no_bios_irq_scratch_words()?;
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             register_bank.reset_to_power_on_defaults();
             Ok(())
         })
+    }
+
+    fn clear_no_bios_irq_scratch_words(&mut self) -> Result<(), DolrusError> {
+        self.memory_map
+            .store(GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS, Arm7tdmiMemoryAccessWidth::Word, 0)?;
+        self.memory_map
+            .store(GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS, Arm7tdmiMemoryAccessWidth::Word, 0)
     }
 }
 

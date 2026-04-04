@@ -1,0 +1,37 @@
+Session: 2026-04-04 15:15:07
+Base commit: 44a1582
+
+Context read:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-04-15-03-41.txt.txt
+- session_logs/2026-04-04-14-47-19.txt.txt
+
+Milestone context:
+- Recent work narrowed the owner-ROM skip-BIOS failure to the no-BIOS IRQ return path.
+- The highest-leverage small follow-up was to make program-entry initialization reset machine-owned no-BIOS IRQ scratch words deterministically instead of preserving stale top-of-IWRAM state across entry initialization.
+
+Work completed:
+- Added a boot helper in `emulation-gba-machine/src/gba_machine/boot.rs` to clear the no-BIOS IRQ acknowledge flags scratch word at `0x03FF_FFF8` and the no-BIOS IRQ handler pointer scratch word at `0x03FF_FFFC`.
+- Invoked that helper from skip-BIOS program-entry initialization and from boot coordinator reset so fresh program-entry setup always starts from cleared machine-owned IRQ scratch state.
+- Added boot tests in `emulation-gba-machine/src/gba_machine/arm7tdmi_boot_tests.rs` covering both cartridge skip-BIOS entry and multiboot entry paths. Each test seeds both scratch words with nonzero data, initializes program entry, and verifies both words are cleared.
+
+Verification:
+- `cargo fmt --all` from `dolrus/`: passed
+- `cargo test -p emulation-gba-machine arm7tdmi_boot_tests -- --nocapture` from `dolrus/`: passed
+- `cargo test --workspace` from `dolrus/`: passed
+- Owner ROM repro:
+  `cargo run --release -q -p app-headless -- gba-linked-run --completed-frame-publications 1000 --detailed-report --cartridge-rom-file "0=C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+  Result unchanged: still fails with `address 0xE8BD500E is not mapped to a bus device`
+
+Interpretation:
+- Program-entry boot/reset semantics are now explicit for the no-BIOS IRQ scratch contract, which removes one source of stale state from future debugging.
+- The remaining owner-ROM failure still points at the live IRQ thunk / stack-backed self-modifying path rather than stale boot scratch state. The recent logs' lead remains valid: `0x03000C4C` sources from `0x03007E6A`, and the word later observed at `0x0300083C` still collapses to zero before the bad branch.
+
+Worktree note:
+- A pre-existing unrelated modification was present in `emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_arithmetic_tests.rs`. Inspection showed it was only rustfmt line wrapping, not a behavior change.
+
+Suggested next task:
+- Build a tighter regression around the stack-backed no-BIOS IRQ return thunk source/patched destination path, or instrument the writes that transform the value loaded from `0x03007E6A` before the bad branch target is formed.

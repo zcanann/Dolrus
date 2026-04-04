@@ -449,7 +449,13 @@ fn thumb_skip_bios_hle_software_interrupt_populates_supervisor_lr_and_spsr() {
 
     assert_eq!(instruction_step.instruction_address(), instruction_address);
     assert_eq!(instruction_step.opcode_bits(), u32::from(THUMB_DIV_ARM_OPCODE));
-    assert_eq!(machine.arm7tdmi_register_file().program_status_register().execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        ArmExecutionMode::Thumb
+    );
     assert_eq!(
         machine
             .arm7tdmi_register_file()

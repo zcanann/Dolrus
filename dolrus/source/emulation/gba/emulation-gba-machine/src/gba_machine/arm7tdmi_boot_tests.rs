@@ -1,3 +1,4 @@
+use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode};
 use emulation_gba_input::GbaKey;
 
@@ -10,6 +11,8 @@ const GBA_PPU_HDRAW_CYCLE_COUNT: u32 = 1008;
 const GBA_SYSTEM_STACK_POINTER: u32 = 0x0300_7F00;
 const GBA_IRQ_STACK_POINTER: u32 = 0x0300_7FA0;
 const GBA_SUPERVISOR_STACK_POINTER: u32 = 0x0300_7FE0;
+const GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS: u32 = 0x03FF_FFF8;
+const GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS: u32 = 0x03FF_FFFC;
 
 #[test]
 fn initializes_bios_boot_register_banks_with_mgba_reset_stack_pointers() {
@@ -164,6 +167,39 @@ fn loaded_program_entry_uses_skip_bios_state_when_only_a_cartridge_is_loaded() {
 }
 
 #[test]
+fn loaded_program_entry_clears_no_bios_irq_scratch_words_for_skip_bios_boot() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom(0x0002_0000))
+        .unwrap();
+    machine
+        .memory_map
+        .store(GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS, Arm7tdmiMemoryAccessWidth::Word, 0xA5A5_5A5A)
+        .unwrap();
+    machine
+        .memory_map
+        .store(GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS, Arm7tdmiMemoryAccessWidth::Word, 0x0300_0710)
+        .unwrap();
+
+    machine.initialize_loaded_program_entry().unwrap();
+
+    assert_eq!(
+        machine
+            .memory_map
+            .load(GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load(GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
 fn loaded_program_entry_prefers_skip_bios_cartridge_boot_over_a_staged_multiboot_payload() {
     let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
     let mut machine = GbaMachine::new().unwrap();
@@ -217,6 +253,40 @@ fn loaded_program_entry_uses_the_multiboot_entry_address_when_an_explicit_payloa
     assert_eq!(instruction_step.instruction_address(), GBA_MULTIBOOT_ENTRY_ADDRESS);
     assert_eq!(instruction_step.opcode_bits(), 0xE3A0_0001);
     assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 1);
+}
+
+#[test]
+fn loaded_program_entry_clears_no_bios_irq_scratch_words_for_multiboot_boot() {
+    let multiboot_payload_bytes = 0xE3A0_0001u32.to_le_bytes();
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .load_multiboot_payload_bytes(&multiboot_payload_bytes)
+        .unwrap();
+    machine
+        .memory_map
+        .store(GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS, Arm7tdmiMemoryAccessWidth::Word, 0xA5A5_5A5A)
+        .unwrap();
+    machine
+        .memory_map
+        .store(GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS, Arm7tdmiMemoryAccessWidth::Word, 0x0300_0710)
+        .unwrap();
+
+    machine.initialize_loaded_program_entry().unwrap();
+
+    assert_eq!(
+        machine
+            .memory_map
+            .load(GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        machine
+            .memory_map
+            .load(GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0
+    );
 }
 
 #[test]
